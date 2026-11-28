@@ -5,15 +5,27 @@ namespace App\Domain\Account\Aggregates;
 use App\Domain\Account\DataObjects\Hash;
 use App\Domain\Account\Events\AccountLimitHit;
 use App\Domain\Account\Events\AssetBalanceAdded;
+use App\Domain\Account\Events\AssetBalanceAligned;
 use App\Domain\Account\Events\AssetBalanceSubtracted;
+use App\Domain\Account\Events\MoneyAdded;
+use App\Domain\Account\Events\MoneySubtracted;
 use App\Domain\Account\Events\TransactionThresholdReached;
 use App\Domain\Account\Exceptions\InvalidHashException;
 use App\Domain\Account\Exceptions\NotEnoughFunds;
 use App\Domain\Account\Repositories\TransactionRepository;
 use App\Domain\Account\Repositories\TransactionSnapshotRepository;
 use App\Domain\Account\Utils\ValidatesHash;
+use Illuminate\Support\LazyCollection;
 use Spatie\EventSourcing\AggregateRoots\AggregateRoot;
+use Spatie\EventSourcing\StoredEvents\StoredEvent;
 
+/**
+ * The account's balances, one per asset, as its event stream records them.
+ *
+ * This aggregate is the truth for a custodial balance; account_balances is its
+ * projection. Change a balance only through LedgerPostingService, which
+ * records these events, the projection and the history in one transaction.
+ */
 class AssetTransactionAggregate extends AggregateRoot
 {
     use ValidatesHash;
@@ -50,15 +62,17 @@ class AssetTransactionAggregate extends AggregateRoot
     }
 
     /**
+     * @param  array<string, mixed>  $metadata  stored on the event, for example the posting reference
      * @return $this
      */
-    public function credit(string $assetCode, int $amount): static
+    public function credit(string $assetCode, int $amount, array $metadata = []): static
     {
         $this->recordThat(
             domainEvent: new AssetBalanceAdded(
                 assetCode: $assetCode,
                 amount: $amount,
                 hash: $this->generateHashForAsset($assetCode, $amount),
+                metadata: $metadata,
             )
         );
 
@@ -95,9 +109,10 @@ class AssetTransactionAggregate extends AggregateRoot
     }
 
     /**
+     * @param  array<string, mixed>  $metadata  stored on the event, for example the posting reference
      * @return $this
      */
-    public function debit(string $assetCode, int $amount): static
+    public function debit(string $assetCode, int $amount, array $metadata = []): static
     {
         if (! $this->hasSufficientFundsToSubtractAmount($assetCode, $amount)) {
             $this->recordThat(
@@ -113,7 +128,8 @@ class AssetTransactionAggregate extends AggregateRoot
             new AssetBalanceSubtracted(
                 assetCode: $assetCode,
                 amount: $amount,
-                hash: $this->generateHashForAsset($assetCode, $amount)
+                hash: $this->generateHashForAsset($assetCode, $amount),
+                metadata: $metadata,
             )
         );
 
@@ -140,6 +156,68 @@ class AssetTransactionAggregate extends AggregateRoot
         $this->storeHash($event->hash);
 
         return $this;
+    }
+
+    /**
+     * Bring the stream in line with a balance that was recorded outside it
+     * (ledger:align-balances). The row already holds the money, so the
+     * projector does not apply this event.
+     *
+     * @param  array<string, mixed>  $metadata
+     * @return $this
+     */
+    public function align(string $assetCode, int $delta, array $metadata = []): static
+    {
+        $this->recordThat(new AssetBalanceAligned(assetCode: $assetCode, delta: $delta, metadata: $metadata));
+
+        return $this;
+    }
+
+    public function applyAssetBalanceAligned(AssetBalanceAligned $event): void
+    {
+        $this->balances[$event->assetCode] = ($this->balances[$event->assetCode] ?? 0) + $event->delta;
+    }
+
+    /**
+     * The legacy USD TransactionAggregate writes MoneyAdded and MoneySubtracted
+     * to the same stream. They are USD, so the stream keeps one USD balance.
+     */
+    public function applyMoneyAdded(MoneyAdded $event): void
+    {
+        $this->balances['USD'] = ($this->balances['USD'] ?? 0) + $event->money->getAmount();
+    }
+
+    public function applyMoneySubtracted(MoneySubtracted $event): void
+    {
+        $this->balances['USD'] = ($this->balances['USD'] ?? 0) - $event->money->getAmount();
+    }
+
+    /**
+     * Record that a debit was refused for lack of funds, as debit() does.
+     *
+     * @return $this
+     */
+    public function limitHit(): static
+    {
+        $this->recordThat(new AccountLimitHit());
+
+        return $this;
+    }
+
+    /**
+     * Store the recorded events without running their handlers, for
+     * LedgerPostingService, which projects them in its own transaction and
+     * runs the handlers after the commit. Throws CouldNotPersistAggregate when
+     * another writer moved the stream since it was retrieved.
+     *
+     * @return LazyCollection<int, StoredEvent>
+     */
+    public function persistForPosting(): LazyCollection
+    {
+        $storedEvents = $this->persistWithoutApplyingToEventHandlers();
+        $this->aggregateVersionAfterReconstitution = $this->aggregateVersion;
+
+        return $storedEvents;
     }
 
     protected function hasSufficientFundsToSubtractAmount(string $assetCode, int $amount): bool
