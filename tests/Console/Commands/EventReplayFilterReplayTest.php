@@ -9,10 +9,10 @@ use App\Domain\Account\DataObjects\Money;
 use App\Domain\Account\Models\Account;
 use App\Domain\Account\Models\AccountBalance;
 use App\Domain\Asset\Aggregates\AssetTransactionAggregate;
-use App\Domain\Asset\Aggregates\AssetTransferAggregate;
 use App\Domain\Asset\Events\AssetTransactionCreated;
 use App\Domain\Asset\Models\Asset;
 use App\Domain\Asset\Projectors\AssetTransactionProjector;
+use App\Domain\Asset\Services\AssetTransferBooking;
 use App\Domain\Shared\EventSourcing\AppliedStoredEvents;
 use App\Domain\Shared\EventSourcing\ClaimsAppliedStoredEvents;
 use App\Domain\Shared\EventSourcing\StoredEventReplayer;
@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Spatie\EventSourcing\EventHandlers\Projectors\Projector;
+use Tests\Support\LedgerBalances;
 
 /*
  * event:replay used to ignore --event-type and --aggregate-id: it replayed every
@@ -80,11 +81,9 @@ it('replays only the events of the given type', function (): void {
     $from = replayCommandAccount(10_000);
     $to = replayCommandAccount(0);
     replayCommandCredit($from, 1_000);
+    LedgerBalances::align($from->uuid, 'USD');
     $transferId = (string) Str::uuid();
-    AssetTransferAggregate::retrieve($transferId)
-        ->initiate(new AccountUuid($from->uuid), new AccountUuid($to->uuid), 'USD', 'USD', new Money(2_500), new Money(2_500))
-        ->complete($transferId)
-        ->persist();
+    app(AssetTransferBooking::class)->book($transferId, $from->uuid, $to->uuid, 'USD', 'USD', 2_500, 2_500, 1.0);
     expect(replayCommandUsd($from))->toBe(8_500);
     replayCommandForgetAllClaims();
 
@@ -93,9 +92,10 @@ it('replays only the events of the given type', function (): void {
         ->expectsOutputToContain('Filtered events to replay: 1')
         ->assertSuccessful();
 
-    // The transfer is booked again, the credit is not.
-    expect(replayCommandUsd($from))->toBe(6_000)
-        ->and(replayCommandUsd($to))->toBe(5_000);
+    // Only the completed transfer is replayed, and it moves no money: the
+    // transfer's money moved through the account streams when it was booked.
+    expect(replayCommandUsd($from))->toBe(8_500)
+        ->and(replayCommandUsd($to))->toBe(2_500);
 });
 
 it('replays nothing when no stored event matches', function (): void {

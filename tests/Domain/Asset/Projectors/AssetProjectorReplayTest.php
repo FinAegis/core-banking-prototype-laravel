@@ -8,22 +8,24 @@ use App\Domain\Account\Models\Account;
 use App\Domain\Account\Models\AccountBalance;
 use App\Domain\Account\Models\TransactionProjection;
 use App\Domain\Asset\Aggregates\AssetTransactionAggregate;
-use App\Domain\Asset\Aggregates\AssetTransferAggregate;
 use App\Domain\Asset\Events\AssetTransactionCreated;
 use App\Domain\Asset\Events\AssetTransferCompleted;
 use App\Domain\Asset\Models\Asset;
 use App\Domain\Asset\Projectors\AssetTransactionProjector;
 use App\Domain\Asset\Projectors\AssetTransferProjector;
+use App\Domain\Asset\Services\AssetTransferBooking;
 use Illuminate\Support\Str;
 use Spatie\EventSourcing\Projectionist;
 use Spatie\EventSourcing\StoredEvents\Repositories\StoredEventRepository;
 use Spatie\EventSourcing\StoredEvents\StoredEvent;
+use Tests\Support\LedgerBalances;
 
 /*
- * The asset projectors move balances and write history. Transfers get both
- * from AssetTransferProjector, and single-account asset transactions get both
- * from AssetTransactionProjector, in the transaction that changes the balance.
- * A replay (event-sourcing:replay) or a stored event delivered a second time
+ * Transfers move their money and write their history through
+ * AssetTransferBooking (the account streams) before the completed event is
+ * stored, so AssetTransferProjector only logs. Single-account asset
+ * transactions still get both from AssetTransactionProjector, in the
+ * transaction that changes the balance. A replay (event-sourcing:replay) or a stored event delivered a second time
  * used to run them again, which debited and credited the money again and added
  * the history rows again. Each stored event must change balances and history
  * once, and a refused debit writes no history.
@@ -40,7 +42,7 @@ function replayTestAccount(int $usdBalance = 0): Account
     $account = Account::factory()->create(['uuid' => (string) Str::uuid(), 'frozen' => false]);
 
     if ($usdBalance > 0) {
-        AccountBalance::query()->create(['account_uuid' => $account->uuid, 'asset_code' => 'USD', 'balance' => $usdBalance]);
+        LedgerBalances::seed($account->uuid, 'USD', $usdBalance);
     }
 
     return $account;
@@ -78,10 +80,7 @@ function replayTestTransfer(Account $from, Account $to, int $amount): string
 {
     $transferId = (string) Str::uuid();
 
-    AssetTransferAggregate::retrieve($transferId)
-        ->initiate(new AccountUuid($from->uuid), new AccountUuid($to->uuid), 'USD', 'USD', new Money($amount), new Money($amount))
-        ->complete($transferId)
-        ->persist();
+    app(AssetTransferBooking::class)->book($transferId, $from->uuid, $to->uuid, 'USD', 'USD', $amount, $amount, 1.0);
 
     return $transferId;
 }

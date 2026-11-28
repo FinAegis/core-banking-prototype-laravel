@@ -18,6 +18,7 @@ use App\Domain\Wallet\Activities\ConvertAssetActivity;
 use App\Domain\Wallet\Workflows\WalletConvertWorkflow;
 use Illuminate\Support\Str;
 use Spatie\EventSourcing\StoredEvents\Models\EloquentStoredEvent;
+use Tests\Support\LedgerBalances;
 use Workflow\Models\StoredWorkflow;
 use Workflow\WorkflowStub;
 
@@ -79,7 +80,7 @@ beforeEach(function (): void {
 
 it('converts a balance to another asset inside the same account', function (): void {
     $account = assetAccount();
-    $account->balances()->updateOrCreate(['asset_code' => 'USD'], ['balance' => 10_000]);
+    LedgerBalances::seed($account->uuid, 'USD', 10_000);
 
     $activity = new ConvertAssetActivity(0, activityTimestamp(), storedWorkflowFor(WalletConvertWorkflow::class), new AccountUuid($account->uuid), 'USD', 'EUR', 10_000);
     $result = $activity->handle();
@@ -97,7 +98,7 @@ it('converts a balance to another asset inside the same account', function (): v
 
 it('refuses a conversion above the balance without recording anything', function (): void {
     $account = assetAccount();
-    $account->balances()->updateOrCreate(['asset_code' => 'USD'], ['balance' => 500]);
+    LedgerBalances::seed($account->uuid, 'USD', 500);
     $events = EloquentStoredEvent::query()->count();
 
     $activity = new ConvertAssetActivity(0, activityTimestamp(), storedWorkflowFor(WalletConvertWorkflow::class), new AccountUuid($account->uuid), 'USD', 'EUR', 1_000);
@@ -111,7 +112,7 @@ it('refuses a conversion above the balance without recording anything', function
 it('moves both balances when the transfer service sends an asset', function (): void {
     $from = assetAccount();
     $to = assetAccount();
-    $from->balances()->updateOrCreate(['asset_code' => 'USD'], ['balance' => 5_000]);
+    LedgerBalances::seed($from->uuid, 'USD', 5_000);
 
     $transferId = app(AssetTransferService::class)->transfer((string) $from->uuid, (string) $to->uuid, 'USD', '25.00');
 
@@ -125,7 +126,7 @@ it('moves both balances when the transfer service sends an asset', function (): 
 it('converts and sends an asset through the transfer service', function (): void {
     $from = assetAccount();
     $to = assetAccount();
-    $from->balances()->updateOrCreate(['asset_code' => 'USD'], ['balance' => 10_000]);
+    LedgerBalances::seed($from->uuid, 'USD', 10_000);
 
     $result = app(AssetTransferService::class)->convertAndTransfer((string) $from->uuid, (string) $to->uuid, 'USD', 'EUR', '100.00');
 
@@ -137,7 +138,7 @@ it('converts and sends an asset through the transfer service', function (): void
 it('initiates an asset transfer through the workflow activity', function (): void {
     $from = assetAccount();
     $to = assetAccount();
-    $from->balances()->updateOrCreate(['asset_code' => 'USD'], ['balance' => 5_000]);
+    LedgerBalances::seed($from->uuid, 'USD', 5_000);
     $events = EloquentStoredEvent::query()->count();
 
     $activity = new InitiateAssetTransferActivity(0, activityTimestamp(), storedWorkflowFor(AssetTransferWorkflow::class), new AccountUuid($from->uuid), new AccountUuid($to->uuid), 'USD', 'USD', new Money(1_000), null);
@@ -162,7 +163,7 @@ it('compares the transfer amount with the balance in the same units', function (
     // it through, then booked 25.00 as 2 500 000 000 minor units.
     $from = assetAccount();
     $to = assetAccount();
-    $from->balances()->updateOrCreate(['asset_code' => 'USD'], ['balance' => 30]);
+    LedgerBalances::seed($from->uuid, 'USD', 30);
     $events = EloquentStoredEvent::query()->count();
 
     expect(fn () => app(AssetTransferService::class)->transfer((string) $from->uuid, (string) $to->uuid, 'USD', '25.00'))
@@ -174,7 +175,7 @@ it('compares the transfer amount with the balance in the same units', function (
 it('refuses an amount with more decimals than the asset has', function (): void {
     $from = assetAccount();
     $to = assetAccount();
-    $from->balances()->updateOrCreate(['asset_code' => 'USD'], ['balance' => 5_000]);
+    LedgerBalances::seed($from->uuid, 'USD', 5_000);
 
     expect(fn () => app(AssetTransferService::class)->transfer((string) $from->uuid, (string) $to->uuid, 'USD', '10.005'))
         ->toThrow(InvalidArgumentException::class, 'USD amounts can have at most 2 decimal places')
@@ -189,7 +190,7 @@ it('converts between assets that have different decimal places', function (): vo
         ExchangeRate::query()->create(['from_asset_code' => $from, 'to_asset_code' => $to, 'rate' => $rate, 'source' => 'manual', 'valid_at' => now()->subMinute(), 'is_active' => true]);
     }
     $account = assetAccount();
-    $account->balances()->updateOrCreate(['asset_code' => 'BTC'], ['balance' => 100_000_000]);
+    LedgerBalances::seed($account->uuid, 'BTC', 100_000_000);
     $uuid = new AccountUuid($account->uuid);
 
     $toUsd = (new ConvertAssetActivity(0, activityTimestamp(), storedWorkflowFor(WalletConvertWorkflow::class), $uuid, 'BTC', 'USD', 100_000_000))->handle();
@@ -205,7 +206,7 @@ it('does not convert twice when the same activity runs again', function (): void
     // A worker can stop after the conversion is booked but before the
     // workflow records the result; the retry must not book it again.
     $account = assetAccount();
-    $account->balances()->updateOrCreate(['asset_code' => 'USD'], ['balance' => 10_000]);
+    LedgerBalances::seed($account->uuid, 'USD', 10_000);
     $stored = storedWorkflowFor(WalletConvertWorkflow::class);
     $uuid = new AccountUuid($account->uuid);
 
@@ -219,7 +220,7 @@ it('does not convert twice when the same activity runs again', function (): void
 
 it('refuses a same-asset transfer to the same account', function (): void {
     $account = assetAccount();
-    $account->balances()->updateOrCreate(['asset_code' => 'USD'], ['balance' => 5_000]);
+    LedgerBalances::seed($account->uuid, 'USD', 5_000);
 
     expect(fn () => app(AssetTransferService::class)->transfer((string) $account->uuid, (string) $account->uuid, 'USD', '10.00'))
         ->toThrow(InvalidArgumentException::class, 'The source and destination accounts must be different')
@@ -230,7 +231,7 @@ it('converts at a rate the caller gives instead of the rate table', function ():
     // GCU buy and sell pass the quoted basket price; the table has no GCU rate.
     Asset::query()->updateOrCreate(['code' => 'GCU'], ['name' => 'Global Currency Unit', 'type' => 'custom', 'precision' => 2, 'is_active' => true]);
     $account = assetAccount();
-    $account->balances()->updateOrCreate(['asset_code' => 'USD'], ['balance' => 10_000]);
+    LedgerBalances::seed($account->uuid, 'USD', 10_000);
 
     $result = (new ConvertAssetActivity(0, activityTimestamp(), storedWorkflowFor(WalletConvertWorkflow::class), new AccountUuid($account->uuid), 'USD', 'GCU', 10_000, '0.7920000000'))->handle();
 
@@ -241,7 +242,7 @@ it('converts at a rate the caller gives instead of the rate table', function ():
 
 it('refuses a given rate that is not a positive number', function (string $rate): void {
     $account = assetAccount();
-    $account->balances()->updateOrCreate(['asset_code' => 'USD'], ['balance' => 10_000]);
+    LedgerBalances::seed($account->uuid, 'USD', 10_000);
 
     expect(fn () => (new ConvertAssetActivity(0, activityTimestamp(), storedWorkflowFor(WalletConvertWorkflow::class), new AccountUuid($account->uuid), 'USD', 'EUR', 1_000, $rate))->handle())
         ->toThrow(InvalidArgumentException::class);

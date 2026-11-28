@@ -24,6 +24,7 @@ use App\Domain\Batch\Services\BatchProcessingService;
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
+use Tests\Support\LedgerBalances;
 use Workflow\WorkflowStub;
 
 beforeEach(function (): void {
@@ -43,7 +44,7 @@ beforeEach(function (): void {
 function ownedUsdAccount(User $owner, int $cents, bool $frozen = false): Account
 {
     $account = Account::factory()->create(['uuid' => (string) Str::uuid(), 'user_uuid' => $owner->uuid, 'frozen' => $frozen, 'balance' => 0]);
-    AccountBalance::query()->updateOrCreate(['account_uuid' => $account->uuid, 'asset_code' => 'USD'], ['balance' => $cents]);
+    LedgerBalances::seed($account->uuid, 'USD', $cents);
 
     return $account;
 }
@@ -302,7 +303,7 @@ it('retries the failed items once, as a new checked batch', function (): void {
     $batch = BatchJob::query()->where('uuid', $data->uuid)->firstOrFail();
     expect(BatchJobItem::query()->where('batch_job_uuid', $batch->uuid)->value('status'))->toBe('failed');
 
-    AccountBalance::query()->where('account_uuid', $from->uuid)->update(['balance' => 10_000]);
+    LedgerBalances::seed($from->uuid, 'USD', 10_000);
 
     $this->actingAs($user)->post(route('batch-processing.retry', $batch))->assertRedirect()->assertSessionHasNoErrors();
     $this->actingAs($user)->post(route('batch-processing.retry', $batch))->assertSessionHasErrors('error');
