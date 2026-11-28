@@ -7,10 +7,10 @@ use App\Domain\Account\DataObjects\Money;
 use App\Domain\Account\Models\Account;
 use App\Domain\Account\Models\AccountBalance;
 use App\Domain\Account\Models\TransactionProjection;
-use App\Domain\Asset\Aggregates\AssetTransactionAggregate;
 use App\Domain\Asset\Exceptions\InsufficientAssetBalanceException;
 use App\Domain\Asset\Models\Asset;
 use App\Domain\Asset\Models\ExchangeRate;
+use App\Domain\Asset\Services\AssetTransactionBooking;
 use App\Domain\Asset\Services\AssetTransferService;
 use App\Domain\Asset\Workflows\Activities\InitiateAssetTransferActivity;
 use App\Domain\Asset\Workflows\AssetTransferWorkflow;
@@ -150,9 +150,7 @@ it('initiates an asset transfer through the workflow activity', function (): voi
 it('writes a history row for an asset deposit', function (): void {
     $account = assetAccount();
 
-    AssetTransactionAggregate::retrieve((string) Str::uuid())
-        ->credit(new AccountUuid($account->uuid), 'EUR', new Money(1_250), 'Top-up')
-        ->persist();
+    app(AssetTransactionBooking::class)->deposit((string) Str::uuid(), $account->uuid, 'EUR', 1_250, 'Top-up');
 
     expect(assetBalance($account, 'EUR'))->toBe(1_250)
         ->and(assetHistory($account))->toBe([['type' => 'deposit', 'asset_code' => 'EUR', 'amount' => 1_250]]);

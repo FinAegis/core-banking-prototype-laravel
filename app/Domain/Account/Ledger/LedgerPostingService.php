@@ -259,8 +259,10 @@ final class LedgerPostingService
                 throw new PostingRefused("Account not found: {$leg->accountUuid}");
             }
 
-            // An align leg only records what the row already holds.
-            if ($account->frozen && $request->kind !== 'align') {
+            // A frozen account cannot pay out. A deposit (money already
+            // received, such as a card payment) and an align leg (what the row
+            // already holds) are still booked.
+            if ($account->frozen && ! in_array($request->kind, ['deposit', 'align'], true)) {
                 throw new PostingRefused("Account {$leg->accountUuid} is frozen.");
             }
         }

@@ -4,17 +4,15 @@ declare(strict_types=1);
 
 namespace Tests\MultiConnection\Asset;
 
-use App\Domain\Account\DataObjects\AccountUuid;
-use App\Domain\Account\DataObjects\Money;
 use App\Domain\Account\Models\Account;
 use App\Domain\Account\Models\AccountBalance;
 use App\Domain\Account\Models\TransactionProjection;
-use App\Domain\Asset\Aggregates\AssetTransactionAggregate;
 use App\Domain\Asset\Aggregates\AssetTransferAggregate;
 use App\Domain\Asset\Events\AssetTransactionCreated;
 use App\Domain\Asset\Events\AssetTransferCompleted;
 use App\Domain\Asset\Models\Asset;
 use App\Domain\Asset\Projectors\AssetTransferProjector;
+use App\Domain\Asset\Services\AssetTransactionBooking;
 use App\Domain\Asset\Services\AssetTransferBooking;
 use App\Domain\Asset\Services\AssetTransferService;
 use Illuminate\Support\Str;
@@ -95,16 +93,14 @@ it('books a transfer once when its completion is delivered again and replayed', 
         ->and(TransactionProjection::query()->where('reference', AssetTransferBooking::reference($transferId))->count())->toBe(2);
 });
 
-it('credits an asset deposit and writes its history once when it is delivered again', function (): void {
+it('credits an asset deposit and writes its history once when it is booked and delivered again', function (): void {
     $account = Account::factory()->create(['uuid' => (string) Str::uuid()]);
-    $aggregateUuid = (string) Str::uuid();
+    $transactionId = (string) Str::uuid();
 
-    AssetTransactionAggregate::retrieve($aggregateUuid)
-        ->credit(new AccountUuid($account->uuid), 'USD', new Money(1_000))
-        ->persist();
+    app(AssetTransactionBooking::class)->deposit($transactionId, $account->uuid, 'USD', 1_000, 'Test deposit');
+    app(AssetTransactionBooking::class)->deposit($transactionId, $account->uuid, 'USD', 1_000, 'Test deposit');
 
-    $created = mcStoredEvent($aggregateUuid, AssetTransactionCreated::class);
-    app(Projectionist::class)->handleWithSyncEventHandlers($created);
+    $created = mcStoredEvent($transactionId, AssetTransactionCreated::class);
     app(Projectionist::class)->handleWithSyncEventHandlers($created);
 
     expect(mcBalance($account, 'USD'))->toBe(1_000)

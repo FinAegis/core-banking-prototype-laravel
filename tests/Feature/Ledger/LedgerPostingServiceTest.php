@@ -170,6 +170,20 @@ it('refuses a frozen account', function (): void {
     expect(postingAggregate($from))->toBe(1_000);
 });
 
+it('credits a deposit to a frozen account, since the money was already received', function (): void {
+    $account = postingAccount(frozen: true);
+
+    app(LedgerPostingService::class)->post(new PostingRequest('test_deposit:frozen', 'deposit', [
+        new PostingLeg($account->uuid, 'USD', 400, 'deposit', 'Card deposit'),
+    ]));
+
+    expect(postingAggregate($account))->toBe(400)->and(postingRow($account))->toBe(400);
+
+    expect(fn () => app(LedgerPostingService::class)->post(new PostingRequest('test_withdrawal:frozen', 'withdrawal', [
+        new PostingLeg($account->uuid, 'USD', -100, 'withdrawal', 'Withdrawal'),
+    ])))->toThrow(PostingRefused::class);
+});
+
 it('records an align leg on the aggregate without changing the row or writing history', function (): void {
     $account = postingAccount();
     AccountBalance::query()->create(['account_uuid' => $account->uuid, 'asset_code' => 'EUR', 'balance' => 2_500]);

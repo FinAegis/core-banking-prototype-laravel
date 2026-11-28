@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Domain\Account\DataObjects\AccountUuid;
 use App\Domain\Account\DataObjects\Money;
+use App\Domain\Account\Ledger\Exceptions\InsufficientFunds;
 use App\Domain\Account\Models\Account;
 use App\Domain\Asset\Workflows\Activities\DepositAssetActivity;
 use App\Domain\Asset\Workflows\Activities\WithdrawAssetActivity;
@@ -11,6 +12,7 @@ use App\Domain\Asset\Workflows\AssetDepositWorkflow;
 use App\Domain\Asset\Workflows\AssetWithdrawWorkflow;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Spatie\EventSourcing\StoredEvents\Models\EloquentStoredEvent;
+use Tests\Support\LedgerBalances;
 use Workflow\Exceptions\TransitionNotFound;
 use Workflow\Models\StoredWorkflow;
 use Workflow\States\WorkflowFailedStatus;
@@ -86,7 +88,7 @@ it('debits an asset balance through the withdraw activity', function (): void {
     // WithdrawAssetActivity called AccountUuid::toString(), which did not exist,
     // so every asset withdrawal failed before it checked the balance.
     $account = Account::factory()->create(['frozen' => false]);
-    $account->balances()->updateOrCreate(['asset_code' => 'EUR'], ['balance' => 5000]);
+    LedgerBalances::seed($account->uuid, 'EUR', 5000);
     $stored = StoredWorkflow::query()->whereKey(WorkflowStub::make(AssetWithdrawWorkflow::class)->id())->firstOrFail();
     $events = EloquentStoredEvent::query()->count();
 
@@ -98,12 +100,12 @@ it('debits an asset balance through the withdraw activity', function (): void {
 
 it('refuses an asset withdrawal above the balance', function (): void {
     $account = Account::factory()->create(['frozen' => false]);
-    $account->balances()->updateOrCreate(['asset_code' => 'EUR'], ['balance' => 500]);
+    LedgerBalances::seed($account->uuid, 'EUR', 500);
     $stored = StoredWorkflow::query()->whereKey(WorkflowStub::make(AssetWithdrawWorkflow::class)->id())->firstOrFail();
     $events = EloquentStoredEvent::query()->count();
 
     $activity = new WithdrawAssetActivity(0, now()->format('Y-m-d\TH:i:s.u\Z'), $stored, new AccountUuid($account->uuid), 'EUR', new Money(1200), null);
 
-    expect(fn () => $activity->handle())->toThrow(Exception::class, 'Insufficient balance for EUR')
+    expect(fn () => $activity->handle())->toThrow(InsufficientFunds::class, 'Insufficient balance for asset: EUR')
         ->and(EloquentStoredEvent::query()->count())->toBe($events);
 });

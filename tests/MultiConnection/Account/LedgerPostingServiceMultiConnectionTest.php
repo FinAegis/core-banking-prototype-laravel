@@ -73,7 +73,12 @@ it('retries on the fresh stream when another session moved it, and refuses what 
     config(['database.connections.mc_race' => config('database.connections.tenant')]);
     DB::purge('mc_race');
 
-    McRacingAggregate::$race = function (string $uuid): void {
+    $sender = $from->uuid;
+    McRacingAggregate::$race = function (string $uuid) use ($sender): void {
+        // Aggregates persist in uuid order; race on the sender's stream only.
+        if ($uuid !== $sender) {
+            return;
+        }
         McRacingAggregate::$race = null;
 
         // A second worker's event, committed on its own session.
