@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Domain\Account\Models\Account;
 use App\Domain\Account\Models\AccountBalance;
 use App\Domain\Asset\Models\Asset;
+use App\Domain\Wallet\Activities\TransferAssetActivity;
 use App\Domain\Wallet\Workflows\WalletDepositWorkflow;
 use App\Domain\Wallet\Workflows\WalletTransferWorkflow;
 use App\Domain\Wallet\Workflows\WalletWithdrawWorkflow;
@@ -12,6 +13,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
+use Tests\Support\LedgerBalances;
 use Workflow\WorkflowStub;
 
 /*
@@ -20,15 +22,16 @@ use Workflow\WorkflowStub;
 | or a 5xx. A retry that carries the same Idempotency-Key must replay the
 | first response and must not move money a second time.
 |
-| A transfer runs as a WalletTransferWorkflow that debits the sender through
-| a WalletWithdrawWorkflow and credits the recipient through a
-| WalletDepositWorkflow. The two child workflows are faked, so every debit
+| A transfer runs as a WalletTransferWorkflow whose one TransferAssetActivity
+| debits the sender and credits the recipient in one posting. The activity
+| is faked, so every debit
 | and credit the server orders is recorded and can be counted.
 */
 
 beforeEach(function (): void {
     WorkflowStub::fake();
     WorkflowStub::mock(WalletWithdrawWorkflow::class, true);
+    WorkflowStub::mock(TransferAssetActivity::class, true);
     WorkflowStub::mock(WalletDepositWorkflow::class, true);
 
     $this->sender = User::factory()->create();
@@ -54,6 +57,7 @@ beforeEach(function (): void {
             'asset_code'   => 'USD',
             'balance'      => 100000, // 1000.00 USD in cents
         ]);
+        LedgerBalances::alignAll();
     }
 
     Sanctum::actingAs($this->sender, ['read', 'write', 'delete']);
@@ -86,9 +90,9 @@ function v2TransfersStarted(): int
 function v2DebitsFrom(Account $account): array
 {
     /** @var list<int> $amounts */
-    $amounts = WorkflowStub::dispatched(WalletWithdrawWorkflow::class)
+    $amounts = WorkflowStub::dispatched(TransferAssetActivity::class)
         ->filter(fn (array $arguments): bool => (string) $arguments[0] === $account->uuid)
-        ->map(fn (array $arguments): int => $arguments[2])
+        ->map(fn (array $arguments): int => $arguments[3])
         ->values()
         ->all();
 
@@ -112,7 +116,7 @@ it('replays the first response and moves money once when the same key is sent tw
     // One transfer, one debit of 25.00 USD, one credit.
     expect(v2TransfersStarted())->toBe(1)
         ->and(v2DebitsFrom($this->fromAccount))->toBe([2500]);
-    WorkflowStub::assertDispatchedTimes(WalletDepositWorkflow::class, 1);
+    WorkflowStub::assertDispatchedTimes(TransferAssetActivity::class, 1);
 });
 
 it('refuses the same key with a different body and moves no money for it', function (): void {

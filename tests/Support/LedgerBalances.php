@@ -30,6 +30,17 @@ final class LedgerBalances
     }
 
     /**
+     * Align every account's stream to the account_balances rows a test wrote
+     * directly, so those balances become spendable.
+     */
+    public static function alignAll(): void
+    {
+        AccountBalance::query()->get(['account_uuid', 'asset_code'])->each(
+            fn (AccountBalance $row) => self::align((string) $row->account_uuid, (string) $row->asset_code)
+        );
+    }
+
+    /**
      * Align the stream of one account and asset to its account_balances row.
      */
     public static function align(string $accountUuid, string $assetCode): void

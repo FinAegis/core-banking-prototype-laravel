@@ -9,6 +9,7 @@ use App\Models\User;
 use Laravel\Sanctum\Sanctum;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\ControllerTestCase;
+use Tests\Support\LedgerBalances;
 
 class TransferControllerTest extends ControllerTestCase
 {
@@ -69,6 +70,7 @@ class TransferControllerTest extends ControllerTestCase
             'asset_code'   => 'USD',
             'balance'      => 100000, // 1000.00 USD
         ]);
+        LedgerBalances::alignAll();
 
         AccountBalance::create([
             'account_uuid' => $this->toAccount->uuid,
@@ -76,6 +78,7 @@ class TransferControllerTest extends ControllerTestCase
             'asset_code'   => 'USD',
             'balance'      => 0, // 0 USD
         ]);
+        LedgerBalances::alignAll();
     }
 
     #[Test]
@@ -231,6 +234,7 @@ class TransferControllerTest extends ControllerTestCase
             'asset_code'   => 'USD',
             'balance'      => 50000, // 500.00 USD
         ]);
+        LedgerBalances::alignAll();
 
         $response = $this->postJson('/api/transfers', [
             'from_account_uuid' => $frozenAccount->uuid,
@@ -439,6 +443,7 @@ class TransferControllerTest extends ControllerTestCase
             'asset_code'   => 'EUR',
             'balance'      => 50000, // 500.00 EUR
         ]);
+        LedgerBalances::alignAll();
 
         $response = $this->postJson('/api/transfers', [
             'from_account_uuid' => $eurAccount->uuid,

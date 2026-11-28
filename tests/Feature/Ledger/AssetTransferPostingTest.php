@@ -48,7 +48,7 @@ function atpAccount(?User $owner = null): Account
 {
     return Account::factory()->create([
         'uuid'      => (string) Str::uuid(),
-        'user_uuid' => $owner?->uuid ?? User::factory()->create()->uuid,
+        'user_uuid' => ($owner ?? User::factory()->create())->uuid,
         'frozen'    => false,
     ]);
 }

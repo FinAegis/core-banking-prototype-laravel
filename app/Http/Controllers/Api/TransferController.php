@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api;
 
+use App\Domain\Account\Aggregates\AssetTransactionAggregate;
 use App\Domain\Account\DataObjects\AccountUuid;
 use App\Domain\Account\Models\Account;
 use App\Domain\Account\Models\Transfer;
@@ -137,8 +138,9 @@ class TransferController extends Controller
         $asset = Asset::where('code', $validated['asset_code'])->firstOrFail();
         $amountInMinorUnits = $this->minorUnitsOrFail($validated['amount'], $asset);
 
-        // Check sufficient balance
-        $fromBalance = $fromAccount->getBalance($validated['asset_code']);
+        // The account's stream is the truth for what it holds; the transfer
+        // itself checks again when it posts.
+        $fromBalance = AssetTransactionAggregate::retrieve($fromAccountUuid)->getBalance($validated['asset_code']);
 
         if ($fromBalance < $amountInMinorUnits) {
             return response()->json(

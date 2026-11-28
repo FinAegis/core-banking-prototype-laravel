@@ -27,6 +27,7 @@ use App\Domain\MCP\Server\McpToolCatalog;
 use App\Domain\SMS\Services\SmsPricingService;
 use App\Domain\SMS\Services\SmsSendBudget;
 use App\Domain\SMS\Services\SmsService;
+use App\Domain\Wallet\Activities\TransferAssetActivity;
 use App\Domain\Wallet\Workflows\WalletDepositWorkflow;
 use App\Domain\Wallet\Workflows\WalletWithdrawWorkflow;
 use App\Models\Agent;
@@ -41,6 +42,7 @@ use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Mockery\MockInterface;
 use Spatie\Permission\Models\Role;
+use Tests\Support\LedgerBalances;
 use Workflow\WorkflowStub;
 
 /*
@@ -549,6 +551,7 @@ describe('C59: MCP account tools are owner-only', function (): void {
         $team = $owner->currentTeam;
         $account = Account::factory()->create(['user_uuid' => $owner->uuid, 'team_id' => $team->id]);
         AccountBalance::query()->create(['account_uuid' => $account->uuid, 'asset_code' => 'USD', 'balance' => 123456]);
+        LedgerBalances::alignAll();
 
         $caller = ghsaAgentsUser($who === 'admin' ? 'admin' : null);
         if ($who === 'team member') {
@@ -568,6 +571,7 @@ describe('C59: MCP account tools are owner-only', function (): void {
         $owner = User::factory()->create();
         $account = Account::factory()->create(['user_uuid' => $owner->uuid]);
         AccountBalance::query()->create(['account_uuid' => $account->uuid, 'asset_code' => 'USD', 'balance' => 123456]);
+        LedgerBalances::alignAll();
         $this->actingAs($owner);
 
         $result = app(AccountBalanceTool::class)->execute(['account_uuid' => $account->uuid]);
@@ -582,6 +586,7 @@ describe('C59: MCP account tools are owner-only', function (): void {
         $account = Account::factory()->create(['user_uuid' => $victim->uuid]);
         $destination = Account::factory()->create();
         AccountBalance::query()->create(['account_uuid' => $account->uuid, 'asset_code' => 'USD', 'balance' => 100000]);
+        LedgerBalances::alignAll();
         $this->actingAs(ghsaAgentsUser('admin'));
 
         WorkflowStub::fake();
@@ -620,10 +625,12 @@ describe('C59: MCP account tools are owner-only', function (): void {
         $account = Account::factory()->create(['user_uuid' => $owner->uuid]);
         $destination = Account::factory()->create();
         AccountBalance::query()->create(['account_uuid' => $account->uuid, 'asset_code' => 'USD', 'balance' => 100000]);
+        LedgerBalances::alignAll();
         $this->actingAs($owner);
 
         WorkflowStub::fake();
         WorkflowStub::mock(WalletWithdrawWorkflow::class, true);
+        WorkflowStub::mock(TransferAssetActivity::class, true);
         WorkflowStub::mock(WalletDepositWorkflow::class, true);
         $exchange = Mockery::mock(ExchangeService::class);
         $exchange->shouldReceive('placeOrder')->once()->andReturn(['order_id' => 'order-1', 'status' => 'pending']);
@@ -644,7 +651,7 @@ describe('C59: MCP account tools are owner-only', function (): void {
             'price'          => '1',
         ]);
 
-        WorkflowStub::assertDispatched(WalletWithdrawWorkflow::class, fn (AccountUuid $uuid, string $asset, int $units): bool => $uuid->getUuid() === $account->uuid && $units === 1000);
+        WorkflowStub::assertDispatched(TransferAssetActivity::class, fn (AccountUuid $from, AccountUuid $to, string $asset, int $units): bool => $from->getUuid() === $account->uuid && $units === 1000);
         expect($transfer->isSuccess())->toBeTrue()
             ->and($trade->isSuccess())->toBeTrue()
             ->and($trade->getData()['order_id'] ?? null)->toBe('order-1');

@@ -4,16 +4,23 @@ declare(strict_types=1);
 
 namespace App\Domain\Account\Services;
 
-use App\Domain\Account\Aggregates\AssetTransactionAggregate;
+use App\Domain\Account\Exceptions\NotEnoughFunds;
+use App\Domain\Account\Ledger\Exceptions\InsufficientFunds;
+use App\Domain\Account\Ledger\LedgerPostingService;
+use App\Domain\Account\Ledger\PostingLeg;
+use App\Domain\Account\Ledger\PostingRequest;
 use App\Domain\Account\Models\Account;
 use App\Domain\Shared\Contracts\AccountOperationsInterface;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 
 /**
  * Adapter implementing AccountOperationsInterface for domain decoupling.
  *
  * This adapter bridges the shared interface with the concrete Account domain
- * implementation, enabling other domains to depend on the abstraction.
+ * implementation, enabling other domains to depend on the abstraction. Every
+ * balance change goes through LedgerPostingService (the account stream is the
+ * truth), never straight to the aggregate or the balance row.
  */
 class AccountOperationsAdapter implements AccountOperationsInterface
 {
@@ -23,6 +30,11 @@ class AccountOperationsAdapter implements AccountOperationsInterface
      * @var array<string, array{account_id: string, asset_code: string, amount: string}>
      */
     private array $locks = [];
+
+    public function __construct(
+        private readonly LedgerPostingService $ledger,
+    ) {
+    }
 
     /**
      * {@inheritDoc}
@@ -62,21 +74,9 @@ class AccountOperationsAdapter implements AccountOperationsInterface
         string $reference,
         array $metadata = []
     ): string {
-        $account = Account::where('uuid', $accountId)->firstOrFail();
-
-        // Use the event-sourced aggregate for the transaction
-        $transactionId = (string) Str::uuid();
-        $aggregate = AssetTransactionAggregate::retrieve($accountId);
-        $aggregate->credit($assetCode, (int) $amount);
-        $aggregate->persist();
-
-        // Also update the read model (AccountBalance)
-        $balance = $account->getBalanceForAsset($assetCode);
-        if ($balance) {
-            $balance->credit((int) $amount);
-        }
-
-        return $transactionId;
+        return $this->post('deposit', [
+            new PostingLeg($accountId, $assetCode, $this->minorUnits($amount), 'deposit', $reference !== '' ? $reference : "Credit {$assetCode}"),
+        ], $reference, $metadata);
     }
 
     /**
@@ -89,28 +89,9 @@ class AccountOperationsAdapter implements AccountOperationsInterface
         string $reference,
         array $metadata = []
     ): string {
-        $account = Account::where('uuid', $accountId)->firstOrFail();
-
-        // Check sufficient balance first
-        if (! $account->hasSufficientBalance($assetCode, (int) $amount)) {
-            throw new \App\Domain\Account\Exceptions\NotEnoughFunds(
-                "Insufficient {$assetCode} balance for debit"
-            );
-        }
-
-        // Use the event-sourced aggregate for the transaction
-        $transactionId = (string) Str::uuid();
-        $aggregate = AssetTransactionAggregate::retrieve($accountId);
-        $aggregate->debit($assetCode, (int) $amount);
-        $aggregate->persist();
-
-        // Also update the read model (AccountBalance)
-        $balance = $account->getBalanceForAsset($assetCode);
-        if ($balance) {
-            $balance->debit((int) $amount);
-        }
-
-        return $transactionId;
+        return $this->post('withdrawal', [
+            new PostingLeg($accountId, $assetCode, -$this->minorUnits($amount), 'withdrawal', $reference !== '' ? $reference : "Debit {$assetCode}"),
+        ], $reference, $metadata);
     }
 
     /**
@@ -124,15 +105,53 @@ class AccountOperationsAdapter implements AccountOperationsInterface
         string $reference,
         array $metadata = []
     ): string {
-        $transferId = (string) Str::uuid();
+        $minor = $this->minorUnits($amount);
 
-        // Debit source
-        $this->debit($fromAccountId, $assetCode, $amount, $reference, $metadata);
+        // One posting: the debit and the credit commit together.
+        return $this->post('transfer', [
+            new PostingLeg($fromAccountId, $assetCode, -$minor, 'transfer_out', 'Transfer to ' . substr($toAccountId, 0, 8), $toAccountId),
+            new PostingLeg($toAccountId, $assetCode, $minor, 'transfer_in', 'Transfer from ' . substr($fromAccountId, 0, 8), $fromAccountId),
+        ], $reference, $metadata);
+    }
 
-        // Credit destination
-        $this->credit($toAccountId, $assetCode, $amount, $reference, $metadata);
+    /**
+     * Book through LedgerPostingService. The interface does not promise
+     * idempotency (a caller's reference may repeat), so every call is its own
+     * posting; the caller's reference is kept in the metadata.
+     *
+     * @param  list<PostingLeg>  $legs
+     * @param  array<string, mixed>  $metadata
+     *
+     * @throws NotEnoughFunds
+     */
+    private function post(string $kind, array $legs, string $reference, array $metadata): string
+    {
+        $transactionId = (string) Str::uuid();
 
-        return $transferId;
+        try {
+            $this->ledger->post(new PostingRequest(
+                reference: "account_ops:{$transactionId}",
+                kind: $kind,
+                legs: $legs,
+                metadata: ['client_reference' => $reference] + $metadata,
+            ));
+        } catch (InsufficientFunds $short) {
+            throw new NotEnoughFunds("Insufficient {$short->assetCode} balance for {$kind}", 0, $short);
+        }
+
+        return $transactionId;
+    }
+
+    /**
+     * Amounts arrive as strings of whole minor units.
+     */
+    private function minorUnits(string $amount): int
+    {
+        if (preg_match('/^\d+$/', $amount) !== 1 || (int) $amount <= 0) {
+            throw new InvalidArgumentException('The amount must be a positive whole number of minor units.');
+        }
+
+        return (int) $amount;
     }
 
     /**
@@ -147,7 +166,7 @@ class AccountOperationsAdapter implements AccountOperationsInterface
         $account = Account::where('uuid', $accountId)->firstOrFail();
 
         if (! $account->hasSufficientBalance($assetCode, (int) $amount)) {
-            throw new \App\Domain\Account\Exceptions\NotEnoughFunds(
+            throw new NotEnoughFunds(
                 "Insufficient {$assetCode} balance for lock"
             );
         }

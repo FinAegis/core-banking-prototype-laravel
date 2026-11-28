@@ -79,6 +79,8 @@ it('retries on the fresh stream when another session moved it, and refuses what 
         // A second worker's event, committed on its own session.
         $race = DB::connection('mc_race');
         $latest = $race->table('transactions')->where('aggregate_uuid', $uuid)->orderByDesc('aggregate_version')->first();
+        expect($latest)->not->toBeNull();
+        assert($latest !== null);
         $version = (int) $latest->aggregate_version + 1;
         $metaData = json_decode((string) $latest->meta_data, true);
         $metaData['aggregate-root-version'] = $version;

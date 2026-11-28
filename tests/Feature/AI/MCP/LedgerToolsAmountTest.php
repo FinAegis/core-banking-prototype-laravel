@@ -26,9 +26,11 @@ use App\Domain\AI\MCP\Tools\Payment\TransferTool;
 use App\Domain\Asset\Models\Asset;
 use App\Domain\Asset\Workflows\Activities\DepositAssetActivity;
 use App\Domain\Asset\Workflows\Activities\WithdrawAssetActivity;
+use App\Domain\Wallet\Activities\TransferAssetActivity;
 use App\Domain\Wallet\Workflows\WalletDepositWorkflow;
 use App\Domain\Wallet\Workflows\WalletWithdrawWorkflow;
 use App\Models\User;
+use Tests\Support\LedgerBalances;
 use Workflow\WorkflowStub;
 
 beforeEach(function (): void {
@@ -46,6 +48,7 @@ beforeEach(function (): void {
     WorkflowStub::mock(DepositAssetActivity::class, 'transaction-id');
     WorkflowStub::mock(WithdrawAssetActivity::class, 'transaction-id');
     WorkflowStub::mock(WalletWithdrawWorkflow::class, true);
+    WorkflowStub::mock(TransferAssetActivity::class, true);
     WorkflowStub::mock(WalletDepositWorkflow::class, true);
 });
 
@@ -91,7 +94,9 @@ describe('account.deposit', function (): void {
 describe('account.withdraw', function (): void {
     it('withdraws the exact minor units of the asset', function (): void {
         AccountBalance::create(['account_uuid' => $this->account->uuid, 'asset_code' => 'USD', 'balance' => 29]);
+        LedgerBalances::alignAll();
         AccountBalance::create(['account_uuid' => $this->account->uuid, 'asset_code' => 'BTC', 'balance' => 110000000]);
+        LedgerBalances::alignAll();
 
         $usd = app(WithdrawTool::class)->execute(['account_uuid' => $this->account->uuid, 'amount' => 0.29, 'currency' => 'USD']);
         $btc = app(WithdrawTool::class)->execute(['account_uuid' => $this->account->uuid, 'amount' => 1.1, 'currency' => 'BTC']);
@@ -112,6 +117,7 @@ describe('account.withdraw', function (): void {
     it('stays off while direct ledger funding is off', function (): void {
         config(['ledger.direct_funding_enabled' => false]);
         AccountBalance::create(['account_uuid' => $this->account->uuid, 'asset_code' => 'USD', 'balance' => 10000]);
+        LedgerBalances::alignAll();
 
         $result = app(WithdrawTool::class)->execute(['account_uuid' => $this->account->uuid, 'amount' => 10, 'currency' => 'USD']);
 
@@ -128,6 +134,7 @@ describe('payment.transfer', function (): void {
 
     it('moves the exact minor units of the asset', function (string $asset, int $balance, float $amount, int $minor, string $shown): void {
         AccountBalance::create(['account_uuid' => $this->account->uuid, 'asset_code' => $asset, 'balance' => $balance]);
+        LedgerBalances::alignAll();
 
         $result = app(TransferTool::class)->execute([
             'from_account_uuid' => $this->account->uuid,
@@ -141,12 +148,9 @@ describe('payment.transfer', function (): void {
             ->and($result->getData()['fee'])->toBe('0');
 
         WorkflowStub::assertDispatched(
-            WalletWithdrawWorkflow::class,
-            fn (AccountUuid $uuid, string $code, int $units): bool => $uuid->getUuid() === $this->account->uuid && $code === $asset && $units === $minor
-        );
-        WorkflowStub::assertDispatched(
-            WalletDepositWorkflow::class,
-            fn (AccountUuid $uuid, string $code, int $units): bool => $uuid->getUuid() === $this->destination->uuid && $code === $asset && $units === $minor
+            TransferAssetActivity::class,
+            fn (AccountUuid $from, AccountUuid $to, string $code, int $units): bool => $from->getUuid() === $this->account->uuid
+                && $to->getUuid() === $this->destination->uuid && $code === $asset && $units === $minor
         );
     })->with([
         '0.29 USD' => ['USD', 29, 0.29, 29, '0.29'],
@@ -155,6 +159,7 @@ describe('payment.transfer', function (): void {
 
     it('refuses a transfer one minor unit above the balance', function (): void {
         AccountBalance::create(['account_uuid' => $this->account->uuid, 'asset_code' => 'USD', 'balance' => 28]);
+        LedgerBalances::alignAll();
 
         $result = app(TransferTool::class)->execute([
             'from_account_uuid' => $this->account->uuid,
@@ -170,6 +175,7 @@ describe('payment.transfer', function (): void {
 
     it('refuses a transfer from or to a frozen account', function (string $frozen, string $error): void {
         AccountBalance::create(['account_uuid' => $this->account->uuid, 'asset_code' => 'USD', 'balance' => 10000]);
+        LedgerBalances::alignAll();
         ($frozen === 'source' ? $this->account : $this->destination)->update(['frozen' => true]);
 
         $result = app(TransferTool::class)->execute([
