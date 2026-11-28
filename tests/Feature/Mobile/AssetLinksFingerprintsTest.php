@@ -13,18 +13,10 @@ declare(strict_types=1);
 const PLAY_KEY = '05:B4:46:39:64:CB:46:65:E5:6F:6E:F7:FB:E4:79:3D:5B:70:0C:A0:88:41:5E:BD:76:37:76:89:4F:D7:83:25';
 const UPLOAD_KEY = 'B9:98:E5:63:4A:D0:9D:C8:84:FC:04:EF:C8:44:8C:E3:13:AE:19:F8:A9:14:35:34:DE:73:DB:2B:2C:7E:26:2D';
 
-/** @return list<string> */
-function servedFingerprints(): array
-{
-    $json = test()->get('/.well-known/assetlinks.json')->assertOk()->json();
-
-    return $json[0]['target']['sha256_cert_fingerprints'];
-}
-
 it('lists every configured fingerprint, in order', function (): void {
     config(['mobile.android_sha256_fingerprints' => [PLAY_KEY, UPLOAD_KEY]]);
 
-    expect(servedFingerprints())->toBe([PLAY_KEY, UPLOAD_KEY]);
+    expect($this->get('/.well-known/assetlinks.json')->assertOk()->json('0.target.sha256_cert_fingerprints'))->toBe([PLAY_KEY, UPLOAD_KEY]);
 });
 
 it('reads a comma-separated list, trimmed, upper-cased and without repeats', function (): void {
@@ -43,7 +35,7 @@ it('drops values that are not SHA-256 fingerprints', function (): void {
 it('serves an empty list when nothing is configured', function (): void {
     config(['mobile.android_sha256_fingerprints' => []]);
 
-    expect(servedFingerprints())->toBe([]);
+    expect($this->get('/.well-known/assetlinks.json')->assertOk()->json('0.target.sha256_cert_fingerprints'))->toBe([]);
 });
 
 /**
