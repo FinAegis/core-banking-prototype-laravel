@@ -355,11 +355,10 @@ Route::get('/.well-known/assetlinks.json', function () {
                 'delegate_permission/common.get_login_creds',
             ],
             'target' => [
-                'namespace'                => 'android_app',
-                'package_name'             => 'com.zelta.wallet',
-                'sha256_cert_fingerprints' => array_filter([
-                    config('mobile.android_sha256_fingerprint', ''),
-                ]),
+                'namespace'    => 'android_app',
+                'package_name' => 'com.zelta.wallet',
+                // The Play app signing key and the upload key (config/mobile.php).
+                'sha256_cert_fingerprints' => array_values((array) config('mobile.android_sha256_fingerprints', [])),
             ],
         ],
     ], 200, ['Content-Type' => 'application/json']);

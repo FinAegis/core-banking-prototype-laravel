@@ -315,4 +315,20 @@ return [
     'apple_team_id' => env('MOBILE_APPLE_TEAM_ID') ?: 'V6JGV96RCA',
 
     'android_sha256_fingerprint' => env('MOBILE_ANDROID_SHA256_FINGERPRINT', ''),
+
+    // Every signing key the Android app ships with, served in assetlinks.json.
+    // Android allows a passkey only when the installed app's key is listed, and
+    // the Google Play build is signed with the Play app signing key while
+    // development builds use the upload key, so both must be listed (Play key
+    // first). MOBILE_ANDROID_SHA256_FINGERPRINTS is comma-separated; the single
+    // MOBILE_ANDROID_SHA256_FINGERPRINT is the fallback. Values are trimmed,
+    // upper-cased and de-duplicated, and anything that is not a SHA-256
+    // fingerprint (32 colon-separated hex pairs) is dropped.
+    'android_sha256_fingerprints' => array_values(array_unique(array_filter(
+        array_map(
+            fn (string $value): string => strtoupper(trim($value)),
+            explode(',', (string) (env('MOBILE_ANDROID_SHA256_FINGERPRINTS') ?: env('MOBILE_ANDROID_SHA256_FINGERPRINT', '')))
+        ),
+        fn (string $value): bool => preg_match('/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/', $value) === 1
+    ))),
 ];
