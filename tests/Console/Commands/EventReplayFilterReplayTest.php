@@ -69,7 +69,7 @@ it('replays only the events of the given aggregate', function (): void {
     $second = replayCommandAccount(0);
     $firstCredit = replayCommandCredit($first, 1_000);
     replayCommandCredit($second, 400);
-    /** @var \Mockery\MockInterface $log */
+    /** @var Mockery\MockInterface $log */
     $log = Log::spy();
 
     $this->artisan('event:replay', ['--projector' => AssetTransactionProjector::class, '--aggregate-id' => $firstCredit])
