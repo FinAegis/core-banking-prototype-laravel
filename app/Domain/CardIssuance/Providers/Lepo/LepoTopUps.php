@@ -14,6 +14,7 @@ use App\Domain\CardIssuance\Providers\CardProviderException;
 use App\Domain\CardIssuance\Providers\CardProviderSelector;
 use App\Infrastructure\Lepo\LepoApiException;
 use App\Infrastructure\Lepo\LepoClient;
+use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Cache;
 
@@ -42,6 +43,17 @@ final class LepoTopUps
     public static function enabled(): bool
     {
         return (bool) config('cardissuance.providers.lepo_topups_enabled', false);
+    }
+
+    /**
+     * The switch is on and, while the Lepo pilot is on, the user is a pilot
+     * user (the same check as cards and withdrawals). Starting and estimating
+     * a top-up ask this; AdvanceLepoTopUps keeps the plain switch, so a
+     * top-up already under way still finishes.
+     */
+    public static function availableFor(User $user): bool
+    {
+        return self::enabled() && CardProviderSelector::passesLepoPilot($user);
     }
 
     /**

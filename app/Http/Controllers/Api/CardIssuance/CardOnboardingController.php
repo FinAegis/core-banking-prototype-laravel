@@ -71,7 +71,7 @@ final class CardOnboardingController extends Controller
             'provider'       => $provider,
             'step'           => $step,
             'kyc_method'     => LepoCardOnboarding::kycMethod(),
-            'topups_enabled' => LepoTopUps::enabled(),
+            'topups_enabled' => LepoTopUps::availableFor($user),
             // "Send to wallet" (money from the card back to the wallet).
             'withdrawals_enabled' => LepoWithdrawals::availableFor($user),
             'card_fees'           => LepoCardFees::describe(),

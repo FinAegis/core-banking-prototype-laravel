@@ -35,7 +35,8 @@ final class CardTopUpController extends Controller
     #[OA\Response(response: 503, description: 'ERR_CARDS_027: top-ups are not available yet')]
     public function estimate(Request $request, string $card): JsonResponse
     {
-        if (! LepoTopUps::enabled()) {
+        $user = $request->user();
+        if (! $user instanceof User || ! LepoTopUps::availableFor($user)) {
             return ErrorResponse::make('ERR_CARDS_027');
         }
 
@@ -70,7 +71,8 @@ final class CardTopUpController extends Controller
     #[OA\Response(response: 503, description: 'ERR_CARDS_027: top-ups are not available yet')]
     public function store(Request $request, string $card): JsonResponse
     {
-        if (! LepoTopUps::enabled()) {
+        $user = $request->user();
+        if (! $user instanceof User || ! LepoTopUps::availableFor($user)) {
             return ErrorResponse::make('ERR_CARDS_027');
         }
 

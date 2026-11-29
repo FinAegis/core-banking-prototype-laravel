@@ -95,17 +95,7 @@ final class LepoWithdrawals
      */
     public static function availableFor(User $user): bool
     {
-        if (! self::enabled()) {
-            return false;
-        }
-
-        if (! (bool) config('cardissuance.providers.lepo_pilot_only', true)) {
-            return true;
-        }
-
-        $pilot = CardProviderSelector::listFromConfig('cardissuance.providers.lepo_pilot_users');
-
-        return in_array(strtolower((string) $user->uuid), $pilot, true) || in_array(strtolower((string) $user->email), $pilot, true);
+        return self::enabled() && CardProviderSelector::passesLepoPilot($user);
     }
 
     /**

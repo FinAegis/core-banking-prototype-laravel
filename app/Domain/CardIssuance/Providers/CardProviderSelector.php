@@ -34,14 +34,27 @@ final class CardProviderSelector
             return false;
         }
 
-        if ($provider === 'lepo' && (bool) config('cardissuance.providers.lepo_pilot_only', true)) {
-            $pilot = self::listFromConfig('cardissuance.providers.lepo_pilot_users');
-
-            return in_array(strtolower((string) $user->uuid), $pilot, true)
-                || in_array(strtolower((string) $user->email), $pilot, true);
+        if ($provider === 'lepo') {
+            return self::passesLepoPilot($user);
         }
 
         return true;
+    }
+
+    /**
+     * True when the Lepo pilot is off, or the user is on its list (uuid or
+     * email, case-insensitive). Cards, top-ups and withdrawals all ask this.
+     */
+    public static function passesLepoPilot(User $user): bool
+    {
+        if (! (bool) config('cardissuance.providers.lepo_pilot_only', true)) {
+            return true;
+        }
+
+        $pilot = self::listFromConfig('cardissuance.providers.lepo_pilot_users');
+
+        return in_array(strtolower((string) $user->uuid), $pilot, true)
+            || in_array(strtolower((string) $user->email), $pilot, true);
     }
 
     /**
