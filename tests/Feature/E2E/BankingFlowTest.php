@@ -8,6 +8,7 @@ use App\Domain\Asset\Models\Asset;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
+use Tests\Support\LedgerBalances;
 
 uses(RefreshDatabase::class);
 
@@ -46,6 +47,7 @@ it('chains deposit then transfer between two accounts', function () {
         ['account_uuid' => $accountA->uuid, 'asset_code' => 'USD'],
         ['balance' => 50000]
     );
+    LedgerBalances::alignAll();
 
     // Step 3: Transfer $200 — balance check is synchronous
     $this->postJson('/api/transfers', [
@@ -73,6 +75,7 @@ it('accepts a well-formed exchange order', function () {
         ['account_uuid' => $account->uuid, 'asset_code' => 'USD'],
         ['balance' => 100000]
     );
+    LedgerBalances::alignAll();
 
     Sanctum::actingAs($user, ['read', 'write', 'delete']);
 
@@ -98,6 +101,7 @@ it('handles loan application submission', function () {
         ['account_uuid' => $account->uuid, 'asset_code' => 'USD'],
         ['balance' => 500000]
     );
+    LedgerBalances::alignAll();
 
     Sanctum::actingAs($user, ['read', 'write', 'delete']);
 
@@ -122,6 +126,7 @@ it('prevents overdraft and returns correct error', function () {
         ['account_uuid' => $accountA->uuid, 'asset_code' => 'USD'],
         ['balance' => 10000] // $100.00
     );
+    LedgerBalances::alignAll();
 
     $userB = User::factory()->create();
     $accountB = Account::factory()->create(['user_uuid' => $userB->uuid, 'frozen' => false]);
@@ -157,6 +162,7 @@ it('prevents withdrawal exceeding balance', function () {
         ['account_uuid' => $account->uuid, 'asset_code' => 'USD'],
         ['balance' => 5000] // $50.00
     );
+    LedgerBalances::alignAll();
 
     Sanctum::actingAs($user, ['read', 'write', 'delete']);
 
@@ -180,6 +186,7 @@ it('prevents transfers from frozen accounts', function () {
         ['account_uuid' => $accountA->uuid, 'asset_code' => 'USD'],
         ['balance' => 50000]
     );
+    LedgerBalances::alignAll();
 
     $userB = User::factory()->create();
     $accountB = Account::factory()->create(['user_uuid' => $userB->uuid, 'frozen' => false]);

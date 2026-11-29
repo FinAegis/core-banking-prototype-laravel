@@ -136,7 +136,7 @@ class HyperSwitchWebhookController extends Controller
         // reconcilable audit gap (logged), never money lost. Matches the shipped
         // Bridge ramp webhook.
         try {
-            $this->creditService->credit($claim['account_uuid'], $claim['amount_cents'], $claim['currency']);
+            $this->creditService->credit($claim['account_uuid'], $claim['amount_cents'], $claim['currency'], "credit:hyperswitch:{$claim['payment_id']}");
             PaymentDepositAggregate::retrieve($claim['deposit_uuid'])
                 ->completeDeposit('hs_' . $claim['payment_id'])
                 ->persist();

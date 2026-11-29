@@ -114,6 +114,7 @@ return [
         'transfer_threshold_reached'    => App\Domain\Account\Events\TransferThresholdReached::class,
         'asset_balance_added'           => App\Domain\Account\Events\AssetBalanceAdded::class,
         'asset_balance_subtracted'      => App\Domain\Account\Events\AssetBalanceSubtracted::class,
+        'asset_balance_aligned'         => App\Domain\Account\Events\AssetBalanceAligned::class,
         'asset_transferred'             => App\Domain\Account\Events\AssetTransferred::class,
         'asset_transaction_created'     => App\Domain\Asset\Events\AssetTransactionCreated::class,
         'asset_transfer_initiated'      => App\Domain\Asset\Events\AssetTransferInitiated::class,

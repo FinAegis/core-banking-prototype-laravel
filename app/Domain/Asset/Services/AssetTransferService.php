@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Asset\Services;
 
-use App\Domain\Account\DataObjects\AccountUuid;
-use App\Domain\Account\DataObjects\Money;
+use App\Domain\Account\Ledger\Exceptions\InsufficientFunds;
 use App\Domain\Account\Models\Account;
 use App\Domain\Asset\Aggregates\AssetTransferAggregate;
 use App\Domain\Asset\Exceptions\AssetNotFoundException;
@@ -25,7 +24,8 @@ class AssetTransferService implements AssetTransferInterface
     use AuditLogger;
 
     public function __construct(
-        private readonly ExchangeRateService $exchangeRateService
+        private readonly ExchangeRateService $exchangeRateService,
+        private readonly AssetTransferBooking $booking,
     ) {
     }
 
@@ -61,31 +61,14 @@ class AssetTransferService implements AssetTransferInterface
 
         $this->validateAsset($assetCode);
         $amountMinor = $this->toMinorUnits($assetCode, $amount, exact: true);
-        $this->validateSufficientBalance($fromAccountId, $assetCode, $amountMinor, $amount);
+        $this->validateSourceAccount($fromAccountId, $assetCode, $amount);
 
         $transferId = (string) Str::uuid();
 
         try {
-            // Convert to value objects for aggregate
-            $fromAccountUuid = new AccountUuid($fromAccountId);
-            $toAccountUuid = new AccountUuid($toAccountId);
-            $amountMoney = new Money($amountMinor);
-
-            $aggregate = AssetTransferAggregate::retrieve($transferId);
-            $aggregate->initiate(
-                $fromAccountUuid,
-                $toAccountUuid,
-                $assetCode,
-                $assetCode,
-                $amountMoney,
-                $amountMoney,
-                1.0,
-                null
-            );
-            // A ledger transfer has no outside step to wait for, so it completes
-            // at once; the completion is what moves the balances.
-            $aggregate->complete($transferId);
-            $aggregate->persist();
+            // A ledger transfer has no outside step to wait for: the money
+            // moves through the account streams, then the record completes.
+            $this->book($transferId, $fromAccountId, $toAccountId, $assetCode, $assetCode, $amountMinor, $amountMinor, 1.0, $amount);
 
             $this->auditOperationSuccess('asset_transfer', [
                 'transfer_id'     => $transferId,
@@ -141,7 +124,7 @@ class AssetTransferService implements AssetTransferInterface
         $this->validateAsset($fromAssetCode);
         $this->validateAsset($toAssetCode);
         $fromAmountMinor = $this->toMinorUnits($fromAssetCode, $fromAmount, exact: true);
-        $this->validateSufficientBalance($fromAccountId, $fromAssetCode, $fromAmountMinor, $fromAmount);
+        $this->validateSourceAccount($fromAccountId, $fromAssetCode, $fromAmount);
 
         if ($exchangeRate === null) {
             $exchangeRate = $this->getExchangeRate($fromAssetCode, $toAssetCode);
@@ -165,25 +148,7 @@ class AssetTransferService implements AssetTransferInterface
         $transferId = (string) Str::uuid();
 
         try {
-            // Convert to value objects for aggregate
-            $fromAccountUuid = new AccountUuid($fromAccountId);
-            $toAccountUuid = new AccountUuid($toAccountId);
-            $fromAmountMoney = new Money($fromAmountMinor);
-            $toAmountMoney = new Money($toAmountMinor);
-
-            $aggregate = AssetTransferAggregate::retrieve($transferId);
-            $aggregate->initiate(
-                $fromAccountUuid,
-                $toAccountUuid,
-                $fromAssetCode,
-                $toAssetCode,
-                $fromAmountMoney,
-                $toAmountMoney,
-                (float) $exchangeRate,
-                null
-            );
-            $aggregate->complete($transferId);
-            $aggregate->persist();
+            $this->book($transferId, $fromAccountId, $toAccountId, $fromAssetCode, $toAssetCode, $fromAmountMinor, $toAmountMinor, (float) $exchangeRate, $fromAmount);
 
             $result = [
                 'transfer_id' => $transferId,
@@ -424,20 +389,42 @@ class AssetTransferService implements AssetTransferInterface
     /**
      * Validate the account holds at least the amount, both in minor units.
      */
-    private function validateSufficientBalance(string $accountId, string $assetCode, int $amountMinor, string $amount): void
+    /**
+     * A source account that does not exist holds nothing. Whether an existing
+     * account holds enough is decided by its stream when the money moves.
+     */
+    private function validateSourceAccount(string $accountId, string $assetCode, string $amount): void
     {
-        $account = Account::where('uuid', $accountId)->first();
-
-        if (! $account) {
+        if (! Account::where('uuid', $accountId)->exists()) {
             throw new InsufficientAssetBalanceException($accountId, $assetCode, $amount, '0');
         }
+    }
 
-        $balance = $account->getBalance($assetCode);
-
-        if ($balance < $amountMinor) {
-            $available = $this->minorUnitsToString($assetCode, $balance);
-
-            throw new InsufficientAssetBalanceException($accountId, $assetCode, $amount, $available);
+    /**
+     * Move the money through the account streams, then complete the record.
+     * A short source stream is reported as InsufficientAssetBalanceException,
+     * as before.
+     */
+    private function book(
+        string $transferId,
+        string $fromAccountId,
+        string $toAccountId,
+        string $fromAssetCode,
+        string $toAssetCode,
+        int $fromAmountMinor,
+        int $toAmountMinor,
+        float $exchangeRate,
+        string $requestedAmount,
+    ): void {
+        try {
+            $this->booking->book($transferId, $fromAccountId, $toAccountId, $fromAssetCode, $toAssetCode, $fromAmountMinor, $toAmountMinor, $exchangeRate);
+        } catch (InsufficientFunds $short) {
+            throw new InsufficientAssetBalanceException(
+                $fromAccountId,
+                $fromAssetCode,
+                $requestedAmount,
+                $this->minorUnitsToString($fromAssetCode, $short->available)
+            );
         }
     }
 

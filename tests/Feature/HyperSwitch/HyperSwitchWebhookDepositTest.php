@@ -11,6 +11,7 @@
 
 declare(strict_types=1);
 
+use App\Domain\Account\Ledger\LedgerPostingService;
 use App\Domain\Account\Models\Account;
 use App\Domain\Account\Models\AccountBalance;
 use App\Domain\Account\Services\AccountCreditService;
@@ -169,8 +170,8 @@ it('marks the intent completion_failed (not completed) when crediting throws', f
 
     // Force the tenant-side credit to fail; the webhook must NOT disguise this
     // as a successful, completed deposit.
-    app()->instance(AccountCreditService::class, new class () extends AccountCreditService {
-        public function credit(string $accountUuid, int $amountMinor, string $assetCode): void
+    app()->instance(AccountCreditService::class, new class (app(LedgerPostingService::class)) extends AccountCreditService {
+        public function credit(string $accountUuid, int $amountMinor, string $assetCode, ?string $reference = null): void
         {
             throw new RuntimeException('credit boom');
         }

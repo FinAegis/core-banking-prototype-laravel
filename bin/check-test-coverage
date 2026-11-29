@@ -40,6 +40,7 @@ declare -A CLAIMED=(
     [Browser]="Laravel Dusk — not run in CI (needs Chrome); run locally with php artisan dusk"
     [Fixtures]="test fixtures, not executable tests"
     [Traits]="shared test traits, not executable tests"
+    [Support]="shared test support classes (LedgerBalances), not executable tests"
     [k6]="k6 load scripts — executed by 05-performance.yml load-tests job"
 )
 

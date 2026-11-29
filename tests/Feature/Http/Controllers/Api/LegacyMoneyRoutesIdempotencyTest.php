@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Domain\Account\Models\Account;
 use App\Domain\Account\Models\AccountBalance;
 use App\Domain\Asset\Models\Asset;
+use App\Domain\Wallet\Activities\TransferAssetActivity;
 use App\Domain\Wallet\Workflows\WalletDepositWorkflow;
 use App\Domain\Wallet\Workflows\WalletWithdrawWorkflow;
 use App\Models\User;
@@ -13,6 +14,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
+use Tests\Support\LedgerBalances;
 use Workflow\WorkflowStub;
 
 /*
@@ -47,6 +49,7 @@ it('does not count a replayed transfer against the rate and amount limits', func
     config(['rate_limiting.enabled' => true, 'rate_limiting.force_in_tests' => true, 'cache.default' => 'array']);
     WorkflowStub::fake();
     WorkflowStub::mock(WalletWithdrawWorkflow::class, true);
+    WorkflowStub::mock(TransferAssetActivity::class, true);
     WorkflowStub::mock(WalletDepositWorkflow::class, true);
 
     $sender = User::factory()->create();
@@ -55,6 +58,7 @@ it('does not count a replayed transfer against the rate and amount limits', func
     $to = Account::factory()->create(['user_uuid' => $recipient->uuid, 'frozen' => false]);
     Asset::firstOrCreate(['code' => 'USD'], ['name' => 'US Dollar', 'type' => 'fiat', 'precision' => 2, 'is_active' => true]);
     AccountBalance::create(['account_uuid' => $from->uuid, 'asset_code' => 'USD', 'balance' => 100000]);
+    LedgerBalances::alignAll();
 
     Sanctum::actingAs($sender, ['read', 'write', 'delete']);
     $key = Str::uuid()->toString();
@@ -68,5 +72,5 @@ it('does not count a replayed transfer against the rate and amount limits', func
     expect(Cache::get("tx_rate_limit:{$sender->id}:transfer:hourly"))->toBe(1)
         ->and(Cache::get("tx_rate_limit:{$sender->id}:transfer:daily"))->toBe(1)
         ->and(Cache::get("tx_amount_limit:{$sender->id}:transfer:hourly"))->toBe(2500);
-    WorkflowStub::assertDispatchedTimes(WalletWithdrawWorkflow::class, 1);
+    WorkflowStub::assertDispatchedTimes(TransferAssetActivity::class, 1);
 });

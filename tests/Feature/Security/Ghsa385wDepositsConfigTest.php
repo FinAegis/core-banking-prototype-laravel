@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Domain\Account\Aggregates\AssetTransactionAggregate;
 use App\Domain\Account\DataObjects\AccountUuid;
 use App\Domain\Account\DataObjects\Money;
 use App\Domain\Account\Models\Account;
@@ -1085,7 +1086,9 @@ describe('queued direct-funding deposits after the switch is off (review D3)', f
         $transactionId = ghsaDcRunDepositActivity(DepositAssetActivity::class, AssetDepositWorkflow::class, [new AccountUuid($account->uuid), 'EUR', new Money(700), null]);
 
         expect($credited)->toBeTrue()
-            ->and(Transaction::query()->where('aggregate_uuid', $account->uuid)->count())->toBe(1)
+            // Both credits reach the account stream (the truth for the balance).
+            ->and(AssetTransactionAggregate::retrieve($account->uuid)->getBalance('USD'))->toBe(1000)
+            ->and(AssetTransactionAggregate::retrieve($account->uuid)->getBalance('EUR'))->toBe(700)
             ->and(EloquentStoredEvent::query()->where('aggregate_uuid', $transactionId)->count())->toBe(1);
     });
 
@@ -1096,7 +1099,7 @@ describe('queued direct-funding deposits after the switch is off (review D3)', f
         $credited = ghsaDcRunDepositActivity(DepositAccountActivity::class, DepositAccountWorkflow::class, [new AccountUuid($account->uuid), new Money(1000)], TransferWorkflow::class);
 
         expect($credited)->toBeTrue()
-            ->and(Transaction::query()->where('aggregate_uuid', $account->uuid)->count())->toBe(1);
+            ->and(AssetTransactionAggregate::retrieve($account->uuid)->getBalance('USD'))->toBe(1000);
     });
 });
 

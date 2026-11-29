@@ -4,22 +4,23 @@ declare(strict_types=1);
 
 namespace Tests\Console\Commands;
 
-use App\Domain\Account\DataObjects\AccountUuid;
-use App\Domain\Account\DataObjects\Money;
 use App\Domain\Account\Models\Account;
 use App\Domain\Account\Models\AccountBalance;
-use App\Domain\Asset\Aggregates\AssetTransactionAggregate;
-use App\Domain\Asset\Aggregates\AssetTransferAggregate;
 use App\Domain\Asset\Events\AssetTransactionCreated;
 use App\Domain\Asset\Models\Asset;
 use App\Domain\Asset\Projectors\AssetTransactionProjector;
+use App\Domain\Asset\Services\AssetTransactionBooking;
+use App\Domain\Asset\Services\AssetTransferBooking;
 use App\Domain\Shared\EventSourcing\AppliedStoredEvents;
 use App\Domain\Shared\EventSourcing\ClaimsAppliedStoredEvents;
 use App\Domain\Shared\EventSourcing\StoredEventReplayer;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Mockery;
 use Spatie\EventSourcing\EventHandlers\Projectors\Projector;
+use Tests\Support\LedgerBalances;
 
 /*
  * event:replay used to ignore --event-type and --aggregate-id: it replayed every
@@ -50,8 +51,10 @@ function replayCommandUsd(Account $account): int
 
 function replayCommandCredit(Account $account, int $amount): string
 {
+    // The money moves through the account stream; the record is the
+    // AssetTransactionCreated stored event these tests replay.
     $aggregateUuid = (string) Str::uuid();
-    AssetTransactionAggregate::retrieve($aggregateUuid)->credit(new AccountUuid($account->uuid), 'USD', new Money($amount))->persist();
+    app(AssetTransactionBooking::class)->deposit($aggregateUuid, $account->uuid, 'USD', $amount, 'Test deposit');
 
     return $aggregateUuid;
 }
@@ -66,13 +69,18 @@ it('replays only the events of the given aggregate', function (): void {
     $second = replayCommandAccount(0);
     $firstCredit = replayCommandCredit($first, 1_000);
     replayCommandCredit($second, 400);
-    replayCommandForgetAllClaims();
+    /** @var Mockery\MockInterface $log */
+    $log = Log::spy();
 
     $this->artisan('event:replay', ['--projector' => AssetTransactionProjector::class, '--aggregate-id' => $firstCredit])
         ->expectsConfirmation(REPLAY_CONFIRMATION, 'yes')
         ->assertSuccessful();
 
-    expect(replayCommandUsd($first))->toBe(2_000)
+    // Only the first record is replayed (the projector logs it), and
+    // replaying a record moves no money.
+    $log->shouldHaveReceived('info')->with('Asset transaction recorded', Mockery::on(fn (array $context): bool => $context['account_uuid'] === $first->uuid))->once();
+    $log->shouldNotHaveReceived('info', ['Asset transaction recorded', Mockery::on(fn (array $context): bool => $context['account_uuid'] === $second->uuid)]);
+    expect(replayCommandUsd($first))->toBe(1_000)
         ->and(replayCommandUsd($second))->toBe(400);
 });
 
@@ -80,11 +88,9 @@ it('replays only the events of the given type', function (): void {
     $from = replayCommandAccount(10_000);
     $to = replayCommandAccount(0);
     replayCommandCredit($from, 1_000);
+    LedgerBalances::align($from->uuid, 'USD');
     $transferId = (string) Str::uuid();
-    AssetTransferAggregate::retrieve($transferId)
-        ->initiate(new AccountUuid($from->uuid), new AccountUuid($to->uuid), 'USD', 'USD', new Money(2_500), new Money(2_500))
-        ->complete($transferId)
-        ->persist();
+    app(AssetTransferBooking::class)->book($transferId, $from->uuid, $to->uuid, 'USD', 'USD', 2_500, 2_500, 1.0);
     expect(replayCommandUsd($from))->toBe(8_500);
     replayCommandForgetAllClaims();
 
@@ -93,9 +99,10 @@ it('replays only the events of the given type', function (): void {
         ->expectsOutputToContain('Filtered events to replay: 1')
         ->assertSuccessful();
 
-    // The transfer is booked again, the credit is not.
-    expect(replayCommandUsd($from))->toBe(6_000)
-        ->and(replayCommandUsd($to))->toBe(5_000);
+    // Only the completed transfer is replayed, and it moves no money: the
+    // transfer's money moved through the account streams when it was booked.
+    expect(replayCommandUsd($from))->toBe(8_500)
+        ->and(replayCommandUsd($to))->toBe(2_500);
 });
 
 it('replays nothing when no stored event matches', function (): void {
@@ -119,8 +126,10 @@ it('changes nothing when a full replay runs over projectors that keep their stat
         ->expectsConfirmation(REPLAY_CONFIRMATION, 'yes')
         ->assertSuccessful();
 
+    // AssetTransactionProjector only logs: the deposit's money moved through
+    // the account stream, so the replay changes nothing and claims nothing.
     expect(replayCommandUsd($account))->toBe(1_000)
-        ->and(DB::table(AppliedStoredEvents::TABLE)->where('projection', 'asset_transaction')->count())->toBe(1);
+        ->and(DB::table(AppliedStoredEvents::TABLE)->where('projection', 'asset_transaction')->count())->toBe(0);
 });
 
 /**

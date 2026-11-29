@@ -5,14 +5,13 @@ declare(strict_types=1);
 namespace App\Domain\Wallet\Activities;
 
 use App\Domain\Account\DataObjects\AccountUuid;
-use App\Domain\Account\DataObjects\Money;
-use App\Domain\Account\Models\AccountBalance;
-use App\Domain\Asset\Aggregates\AssetTransferAggregate;
+use App\Domain\Account\Ledger\Exceptions\InsufficientFunds;
 use App\Domain\Asset\Models\Asset;
 use App\Domain\Asset\Models\ExchangeRate;
-use Exception;
+use App\Domain\Asset\Services\AssetTransferBooking;
 use InvalidArgumentException;
 use Workflow\Activity;
+use Workflow\Exceptions\NonRetryableException;
 
 class ConvertAssetActivity extends Activity
 {
@@ -22,10 +21,11 @@ class ConvertAssetActivity extends Activity
      * Amounts are in each asset's minor units. A caller that quoted a price
      * (GCU buy and sell use the basket value less the fee) passes it as $rate,
      * so the booking matches the quote; otherwise the rate table decides. The
-     * transfer id is derived from
-     * the workflow and this activity's position in it, so a retry after the
-     * conversion was booked returns the booked result instead of converting
-     * again.
+     * money moves through AssetTransferBooking (the account stream decides
+     * whether the source asset covers it) before the record is completed. The
+     * transfer id is derived from the workflow and this activity's position
+     * in it, so a retry after the conversion was booked returns the booked
+     * result instead of converting again.
      *
      * @return array{success: true, transfer_id: string, from_asset: string, to_asset: string, original_amount: int, converted_amount: int, exchange_rate: float}
      */
@@ -37,9 +37,11 @@ class ConvertAssetActivity extends Activity
         ?string $rate = null
     ): array {
         $transferId = $this->transferId();
-        $booked = AssetTransferAggregate::retrieve($transferId);
+        $booking = app(AssetTransferBooking::class);
 
-        if ($booked->getStatus() === 'completed') {
+        // Booked by an earlier attempt: finish its record, convert nothing.
+        $booked = $booking->completeIfBooked($transferId);
+        if ($booked !== null) {
             return $this->result($transferId, $fromAssetCode, $toAssetCode, $amount, (int) $booked->getToAmount()?->getAmount(), (float) $booked->getExchangeRate());
         }
 
@@ -54,28 +56,21 @@ class ConvertAssetActivity extends Activity
             throw new InvalidArgumentException("The amount is too small to convert {$fromAssetCode} to {$toAssetCode}.");
         }
 
-        $available = (int) AccountBalance::query()
-            ->where('account_uuid', (string) $accountUuid)
-            ->where('asset_code', $fromAssetCode)
-            ->value('balance');
-
-        if ($available < $amount) {
-            throw new Exception("Insufficient {$fromAssetCode} balance. Required: {$amount}, Available: {$available}");
+        try {
+            $booking->book(
+                transferId: $transferId,
+                fromAccountUuid: (string) $accountUuid,
+                toAccountUuid: (string) $accountUuid, // Same account conversion
+                fromAssetCode: $fromAssetCode,
+                toAssetCode: $toAssetCode,
+                fromAmount: $amount,
+                toAmount: $convertedAmount,
+                exchangeRate: (float) $rateUsed,
+                description: 'Wallet currency conversion',
+            );
+        } catch (InsufficientFunds $short) {
+            throw new NonRetryableException("Insufficient {$fromAssetCode} balance. Required: {$amount}, Available: {$short->available}");
         }
-
-        $booked
-            ->initiate(
-                $accountUuid,
-                $accountUuid, // Same account conversion
-                $fromAssetCode,
-                $toAssetCode,
-                new Money($amount),
-                new Money($convertedAmount),
-                (float) $rateUsed,
-                'Wallet currency conversion'
-            )
-            ->complete($transferId)
-            ->persist();
 
         return $this->result($transferId, $fromAssetCode, $toAssetCode, $amount, $convertedAmount, (float) $rateUsed);
     }

@@ -2,12 +2,10 @@
 
 namespace App\Console\Commands;
 
-use App\Domain\Account\DataObjects\AccountUuid;
-use App\Domain\Account\DataObjects\Money;
 use App\Domain\Account\Models\Account;
 use App\Domain\Account\Services\AccountService;
-use App\Domain\Asset\Aggregates\AssetTransactionAggregate;
 use App\Domain\Asset\Models\Asset;
+use App\Domain\Asset\Services\AssetTransactionBooking;
 use App\Models\User;
 use Exception;
 use Illuminate\Console\Command;
@@ -146,24 +144,24 @@ class DemoDepositCommand extends Command
 
             if (! $instant || ! app()->environment('demo')) {
                 // Regular event sourcing deposit
-                $transactionAggregate = app(AssetTransactionAggregate::class);
                 $transactionId = Str::uuid()->toString();
 
-                $transactionAggregate->retrieve($transactionId)
-                    ->credit(
-                        accountUuid: AccountUuid::fromString($account->uuid),
-                        assetCode: $assetCode,
-                        money: new Money($amountInCents),
-                        description: $description,
-                        metadata: [
-                            'type'           => 'demo_deposit',
-                            'created_by'     => 'console_command',
-                            'environment'    => config('app.env'),
-                            'instant'        => $instant,
-                            'transaction_id' => $transactionId,
-                        ]
-                    )
-                    ->persist();
+                // The money moves through the account stream, then the record
+                // is written (AssetTransactionBooking).
+                app(AssetTransactionBooking::class)->deposit(
+                    transactionId: $transactionId,
+                    accountUuid: (string) $account->uuid,
+                    assetCode: $assetCode,
+                    amount: $amountInCents,
+                    description: (string) $description,
+                    metadata: [
+                        'type'           => 'demo_deposit',
+                        'created_by'     => 'console_command',
+                        'environment'    => config('app.env'),
+                        'instant'        => $instant,
+                        'transaction_id' => $transactionId,
+                    ],
+                );
 
                 // Process event queue
                 $this->call(

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Domain\Account\Models\Account;
 use App\Domain\Account\Models\AccountBalance;
 use App\Domain\Asset\Models\Asset;
+use App\Domain\Wallet\Activities\TransferAssetActivity;
 use App\Domain\Wallet\Workflows\WalletDepositWorkflow;
 use App\Domain\Wallet\Workflows\WalletTransferWorkflow;
 use App\Domain\Wallet\Workflows\WalletWithdrawWorkflow;
@@ -16,6 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
+use Tests\Support\LedgerBalances;
 use Workflow\WorkflowStub;
 
 /*
@@ -39,6 +41,7 @@ beforeEach(function (): void {
 
     WorkflowStub::fake();
     WorkflowStub::mock(WalletWithdrawWorkflow::class, true);
+    WorkflowStub::mock(TransferAssetActivity::class, true);
     WorkflowStub::mock(WalletDepositWorkflow::class, true);
 
     $this->owner = User::factory()->create();
@@ -58,6 +61,7 @@ function akmlAccount(User $user, int $cents): Account
 {
     $account = Account::factory()->create(['user_uuid' => $user->uuid, 'frozen' => false]);
     AccountBalance::create(['account_uuid' => $account->uuid, 'asset_code' => 'USD', 'balance' => $cents]);
+    LedgerBalances::alignAll();
 
     return $account;
 }

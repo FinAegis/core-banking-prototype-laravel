@@ -4,12 +4,11 @@ declare(strict_types=1);
 
 namespace App\Domain\Batch\Activities;
 
-use App\Domain\Account\DataObjects\AccountUuid;
-use App\Domain\Account\DataObjects\Money;
+use App\Domain\Account\Ledger\Exceptions\InsufficientFunds;
+use App\Domain\Account\Ledger\Exceptions\PostingRefused;
 use App\Domain\Account\Models\Account;
-use App\Domain\Account\Models\AccountBalance;
-use App\Domain\Asset\Aggregates\AssetTransferAggregate;
 use App\Domain\Asset\Models\Asset;
+use App\Domain\Asset\Services\AssetTransferBooking;
 use App\Domain\Batch\Aggregates\BatchAggregate;
 use App\Domain\Batch\Exceptions\BatchItemRefused;
 use App\Domain\Batch\Models\BatchJob;
@@ -19,17 +18,17 @@ use Workflow\Activity;
 /**
  * Processes one item of a batch.
  *
- * A transfer or payment item moves money with an asset transfer (the same
- * aggregate and projector as asset transfers and wallet conversions): the
- * debit, the credit and both history rows are written in one locked
- * transaction. Before it moves anything the activity checks the item again,
- * whatever the API checked: the source account must belong to the batch
- * owner, both accounts must exist and differ and not be frozen, the amount
- * must fit the asset's decimals, and the balance must cover it.
+ * A transfer or payment item is booked as an asset transfer through
+ * AssetTransferBooking: the money moves first, through the account streams
+ * (LedgerPostingService), and the transfer record is completed after it.
+ * Before it moves anything the activity checks the item again, whatever the
+ * API checked: the source account must belong to the batch owner, both
+ * accounts must exist and differ and not be frozen, the amount must fit the
+ * asset's decimals, and the source stream must cover it.
  *
  * The transfer id is derived from the batch and the item index, so a retried
- * activity or a re-run workflow finds the transfer already booked and does
- * not move the money a second time.
+ * activity or a re-run workflow finds the transfer already booked, completes
+ * its record if that is missing, and does not move the money a second time.
  */
 class ProcessBatchItemActivity extends Activity
 {
@@ -71,9 +70,11 @@ class ProcessBatchItemActivity extends Activity
     private function processTransfer(BatchJob $batch, int $itemIndex, array $item): array
     {
         $transferId = self::transferId((string) $batch->uuid, $itemIndex);
-        $booked = AssetTransferAggregate::retrieve($transferId);
+        $booking = app(AssetTransferBooking::class);
 
-        if ($booked->getStatus() === 'completed') {
+        // Booked by an earlier attempt: finish its record, move nothing.
+        $booked = $booking->completeIfBooked($transferId);
+        if ($booked !== null) {
             return $this->result($transferId, (int) $booked->getFromAmount()?->getAmount(), (string) $booked->getFromAssetCode());
         }
 
@@ -125,36 +126,31 @@ class ProcessBatchItemActivity extends Activity
             throw new BatchItemRefused("The amount must be positive and can have at most {$precision} decimal places for {$currency}");
         }
 
-        $balance = (int) AccountBalance::query()
-            ->where('account_uuid', (string) $from->uuid)
-            ->where('asset_code', $currency)
-            ->value('balance');
-
-        if ($balance < $amount) {
-            throw new BatchItemRefused('Insufficient balance');
-        }
-
         $description = isset($item['description']) && $item['description'] !== ''
             ? (string) $item['description']
             : "Batch {$batch->name}";
 
-        $booked
-            ->initiate(
-                fromAccountUuid: new AccountUuid((string) $from->uuid),
-                toAccountUuid: new AccountUuid((string) $to->uuid),
+        try {
+            $booking->book(
+                transferId: $transferId,
+                fromAccountUuid: (string) $from->uuid,
+                toAccountUuid: (string) $to->uuid,
                 fromAssetCode: $currency,
                 toAssetCode: $currency,
-                fromAmount: new Money($amount),
-                toAmount: new Money($amount),
+                fromAmount: $amount,
+                toAmount: $amount,
                 exchangeRate: 1.0,
                 description: $description,
                 metadata: [
                     'batch_job_uuid' => (string) $batch->uuid,
                     'item_index'     => $itemIndex,
-                ]
-            )
-            ->complete($transferId)
-            ->persist();
+                ],
+            );
+        } catch (InsufficientFunds) {
+            throw new BatchItemRefused('Insufficient balance');
+        } catch (PostingRefused $refused) {
+            throw new BatchItemRefused($refused->getMessage());
+        }
 
         return $this->result($transferId, $amount, $currency);
     }

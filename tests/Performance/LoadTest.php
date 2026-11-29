@@ -88,12 +88,8 @@ class LoadTest extends DomainTestCase
         foreach ($users as $user) {
             $account = Account::factory()->forUser($user)->create();
 
-            // Create account balance directly for performance test
-            \App\Domain\Account\Models\AccountBalance::factory()->create([
-                'account_uuid' => $account->uuid,
-                'asset_code'   => 'USD',
-                'balance'      => 1000000, // $10,000 in cents
-            ]);
+            // A spendable balance for the performance test: the row and its account stream.
+            \Tests\Support\LedgerBalances::seed((string) $account->uuid, 'USD', 1000000); // $10,000 in cents
 
             $accounts[] = $account;
             // Map account to user for authentication

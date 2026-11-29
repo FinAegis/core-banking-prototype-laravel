@@ -28,6 +28,7 @@ use App\Domain\Batch\Models\BatchJobItem;
 use App\Domain\Batch\Workflows\ProcessBatchJobWorkflow;
 use App\Models\User;
 use Illuminate\Support\Str;
+use Tests\Support\LedgerBalances;
 use Workflow\Models\StoredWorkflow;
 use Workflow\WorkflowStub;
 
@@ -38,7 +39,7 @@ beforeEach(function (): void {
 function batchUsdAccount(User $owner, int $cents): Account
 {
     $account = Account::factory()->create(['uuid' => (string) Str::uuid(), 'user_uuid' => $owner->uuid, 'frozen' => false, 'balance' => 0]);
-    AccountBalance::query()->updateOrCreate(['account_uuid' => $account->uuid, 'asset_code' => 'USD'], ['balance' => $cents]);
+    LedgerBalances::seed($account->uuid, 'USD', $cents);
 
     return $account;
 }

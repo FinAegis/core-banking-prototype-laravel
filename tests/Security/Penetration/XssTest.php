@@ -75,12 +75,8 @@ class XssTest extends DomainTestCase
 
         $account = Account::where('uuid', $accountUuid)->first();
 
-        // Create balance directly
-        \App\Domain\Account\Models\AccountBalance::create([
-            'account_uuid' => $account->uuid,
-            'asset_code'   => 'USD',
-            'balance'      => 100000, // $1000.00
-        ]);
+        // A spendable balance: the row and its account stream.
+        \Tests\Support\LedgerBalances::seed($account->uuid, 'USD', 100000); // $1000.00
 
         // Attempt XSS in transaction description
         $response = $this->withToken($this->token)

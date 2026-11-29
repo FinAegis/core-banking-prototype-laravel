@@ -7,6 +7,8 @@ namespace App\Domain\Asset\Workflows\Activities;
 use App\Domain\Account\DataObjects\AccountUuid;
 use App\Domain\Account\DataObjects\Money;
 use App\Domain\Asset\Aggregates\AssetTransferAggregate;
+use App\Domain\Asset\Services\AssetTransferBooking;
+use Illuminate\Support\Facades\Log;
 use Workflow\Activity;
 
 class FailAssetTransferActivity extends Activity
@@ -23,6 +25,17 @@ class FailAssetTransferActivity extends Activity
         Money $fromAmount,
         string $reason
     ): bool {
+        // A transfer whose money already moved is not failed: its record is
+        // completed instead, so the record never contradicts the balances.
+        if ($transferId && app(AssetTransferBooking::class)->completeIfBooked($transferId) !== null) {
+            Log::warning('Asset transfer was booked before it was failed; its record is completed instead', [
+                'transfer_id' => $transferId,
+                'reason'      => $reason,
+            ]);
+
+            return true;
+        }
+
         // Only fail if we have a transfer ID (transfer was initiated)
         if ($transferId) {
             AssetTransferAggregate::retrieve($transferId)

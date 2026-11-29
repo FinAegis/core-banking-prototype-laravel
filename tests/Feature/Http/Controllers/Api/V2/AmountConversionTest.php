@@ -12,6 +12,7 @@ use App\Domain\Asset\Workflows\AssetWithdrawWorkflow;
 use App\Domain\Wallet\Workflows\WalletTransferWorkflow;
 use App\Models\User;
 use Laravel\Sanctum\Sanctum;
+use Tests\Support\LedgerBalances;
 use Workflow\Models\StoredWorkflow;
 
 /*
@@ -35,7 +36,9 @@ beforeEach(function (): void {
     Asset::updateOrCreate(['code' => 'ETH'], ['name' => 'Ethereum', 'type' => 'crypto', 'precision' => 18, 'is_active' => true]);
 
     AccountBalance::create(['account_uuid' => $this->account->uuid, 'asset_code' => 'USD', 'balance' => 1000000]);
+    LedgerBalances::alignAll();
     AccountBalance::create(['account_uuid' => $this->account->uuid, 'asset_code' => 'ETH', 'balance' => 5000000000000000000]);
+    LedgerBalances::alignAll();
 
     Sanctum::actingAs($this->user, ['read', 'write', 'delete']);
 });
