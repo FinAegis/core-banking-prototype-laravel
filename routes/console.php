@@ -405,6 +405,15 @@ Schedule::command('cards:purge-expired-deposits')
     ->appendOutputTo(storage_path('logs/cards-deposits-purge.log'))
     ->withoutOverlapping();
 
+// Every account_balances row must equal its account event stream (the truth
+// for a balance; LedgerPostingService changes both together). A row changed
+// any other way is reported here as CRITICAL and the command exits 1.
+Schedule::command('ledger:verify-balances')
+    ->dailyAt('02:15')
+    ->description('Check every account balance against its account event stream')
+    ->appendOutputTo(storage_path('logs/ledger-verify-balances.log'))
+    ->withoutOverlapping();
+
 // Reconcile cached FinCard account balances against FinCard (catches drift from
 // a missed wallet webhook). No-op unless CARD_ISSUER=fincard.
 Schedule::command('fincard:reconcile-balances')

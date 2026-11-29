@@ -96,6 +96,7 @@ namespace App\Domain\Exchange\Services;
 | Webhook metadata | Whitelist fields via `array_intersect_key()` — never store raw `$tx` payload |
 | Bypass flag missing test | Every new bypass flag in `account_flags` needs a matching feature test in `tests/Feature/AccountProvisioning/Bypasses/` asserting both sides (flag set = allow, flag unset = enforce) |
 | Multi-connection deadlock under DB::transaction | Do not wrap flows that touch UsesTenantConnection models in `DB::transaction()` — those models run on a separate MySQL session and will self-deadlock against the wrapping connection's row locks. Add a regression test in `tests/MultiConnection/`. |
+| Changing a custodial balance | Only through `LedgerPostingService` (`app/Domain/Account/Ledger/`): the account event stream (`Account\AssetTransactionAggregate`) is the truth and `account_balances` its projection. Pass a stable reference per operation (retries book once). A direct `account_balances` write fails the daily `ledger:verify-balances`; tests seed spendable money with `Tests\Support\LedgerBalances::seed()`. Runbook: `docs/operations/ledger-balances.md` |
 
 ```bash
 gh pr checks <PR_NUMBER>              # Check PR status

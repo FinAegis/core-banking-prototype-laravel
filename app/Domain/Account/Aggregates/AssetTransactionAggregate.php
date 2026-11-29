@@ -227,6 +227,15 @@ class AssetTransactionAggregate extends AggregateRoot
         return $balance - $amount >= self::ACCOUNT_LIMIT;
     }
 
+    /**
+     * The number of events in the stream, for references that must change
+     * whenever the stream does (ledger:align-balances).
+     */
+    public function streamVersion(): int
+    {
+        return $this->aggregateVersion;
+    }
+
     public function getBalance(string $assetCode): int
     {
         return $this->balances[$assetCode] ?? 0;
