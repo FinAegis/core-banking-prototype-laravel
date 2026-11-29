@@ -12,8 +12,8 @@ use App\Domain\Account\Events\MoneySubtracted;
 use App\Domain\Account\Events\TransactionThresholdReached;
 use App\Domain\Account\Exceptions\InvalidHashException;
 use App\Domain\Account\Exceptions\NotEnoughFunds;
+use App\Domain\Account\Repositories\NoSnapshotRepository;
 use App\Domain\Account\Repositories\TransactionRepository;
-use App\Domain\Account\Repositories\TransactionSnapshotRepository;
 use App\Domain\Account\Utils\ValidatesHash;
 use Illuminate\Support\LazyCollection;
 use Spatie\EventSourcing\AggregateRoots\AggregateRoot;
@@ -54,11 +54,13 @@ class AssetTransactionAggregate extends AggregateRoot
     /**
      * @throws \Illuminate\Contracts\Container\BindingResolutionException
      */
-    protected function getSnapshotRepository(): TransactionSnapshotRepository
+    /**
+     * No snapshots: the stream is always rebuilt from its events (see
+     * NoSnapshotRepository for why a shared snapshot zeroed the balances).
+     */
+    protected function getSnapshotRepository(): NoSnapshotRepository
     {
-        return app()->make(
-            abstract: TransactionSnapshotRepository::class
-        );
+        return new NoSnapshotRepository();
     }
 
     /**
@@ -76,7 +78,18 @@ class AssetTransactionAggregate extends AggregateRoot
             )
         );
 
+        // Recorded here, not while applying, so a rebuild of the stream never
+        // records a new event of its own.
+        if ($this->count >= self::COUNT_THRESHOLD) {
+            $this->recordThat(new TransactionThresholdReached());
+        }
+
         return $this;
+    }
+
+    public function applyTransactionThresholdReached(TransactionThresholdReached $event): void
+    {
+        $this->count = 0;
     }
 
     /**
@@ -95,13 +108,7 @@ class AssetTransactionAggregate extends AggregateRoot
         }
 
         $this->balances[$event->assetCode] += $event->amount;
-
-        if (++$this->count >= self::COUNT_THRESHOLD) {
-            $this->recordThat(
-                domainEvent: new TransactionThresholdReached()
-            );
-            $this->count = 0;
-        }
+        $this->count++;
 
         $this->storeHash($event->hash);
 

@@ -23,7 +23,23 @@ final class LedgerVerifyBalancesCommand extends Command
 
     public function handle(BalanceComparison $comparison): int
     {
-        $mismatches = $comparison->differences();
+        // A posting that commits between reading a row and its stream looks
+        // like a mismatch for a moment, so only a difference that is still
+        // there on a second look is reported.
+        $first = $comparison->differences();
+        $mismatches = [];
+        if ($first !== []) {
+            $again = [];
+            foreach ($comparison->differences() as $difference) {
+                $again["{$difference['account_uuid']}|{$difference['asset_code']}"] = $difference;
+            }
+            foreach ($first as $difference) {
+                $key = "{$difference['account_uuid']}|{$difference['asset_code']}";
+                if (isset($again[$key])) {
+                    $mismatches[] = $again[$key];
+                }
+            }
+        }
         $unapplied = $comparison->unappliedRecords();
 
         if ($mismatches !== []) {

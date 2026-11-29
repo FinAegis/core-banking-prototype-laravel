@@ -7,8 +7,6 @@ namespace App\Console\Commands;
 use App\Domain\Account\Ledger\BalanceComparison;
 use App\Domain\Account\Ledger\Exceptions\PostingRefused;
 use App\Domain\Account\Ledger\LedgerPostingService;
-use App\Domain\Account\Ledger\PostingLeg;
-use App\Domain\Account\Ledger\PostingRequest;
 use Illuminate\Console\Command;
 
 /**
@@ -17,8 +15,11 @@ use Illuminate\Console\Command;
  * AssetBalanceAligned event the stream counts and the projector ignores, so
  * no balance row moves and no history row is written.
  *
- * A dry run unless --apply. Run it once at deploy, show the dry run to the
- * owner first, then ledger:verify-balances.
+ * A dry run unless --apply. Each delta is recomputed inside its own posting
+ * transaction with the balance row locked, so live traffic cannot make it
+ * stale. Run it once at deploy, in maintenance mode with the queue workers
+ * stopped (docs/operations/ledger-balances.md); show the dry run to the
+ * owner first, then run ledger:verify-balances.
  */
 final class LedgerAlignBalancesCommand extends Command
 {
@@ -48,28 +49,21 @@ final class LedgerAlignBalancesCommand extends Command
             return self::SUCCESS;
         }
 
+        $aligned = 0;
         $failed = 0;
         foreach ($differences as $difference) {
             try {
-                $ledger->post(new PostingRequest(
-                    reference: "align:{$difference['account_uuid']}:{$difference['asset_code']}:{$difference['stream_version']}",
-                    kind: 'align',
-                    legs: [new PostingLeg(
-                        $difference['account_uuid'],
-                        $difference['asset_code'],
-                        $difference['row'] - $difference['stream'],
-                        'align',
-                        'Aligned to the recorded balance'
-                    )],
-                    metadata: ['stream_before' => $difference['stream'], 'row' => $difference['row']],
-                ));
+                // Recomputed inside the posting transaction, with the row locked.
+                if ($ledger->alignToRecordedBalance($difference['account_uuid'], $difference['asset_code']) !== null) {
+                    $aligned++;
+                }
             } catch (PostingRefused $refused) {
                 $failed++;
                 $this->error("{$difference['account_uuid']} {$difference['asset_code']}: {$refused->getMessage()}");
             }
         }
 
-        $this->info('Aligned ' . (count($differences) - $failed) . ' balance(s).');
+        $this->info("Aligned {$aligned} balance(s).");
 
         return $failed === 0 ? self::SUCCESS : self::FAILURE;
     }

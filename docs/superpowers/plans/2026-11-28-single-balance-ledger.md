@@ -273,11 +273,14 @@ Each line has a test in the task that owns the code.
 
 ### Deploy notes (after merge, owner approval needed)
 
-1. Take the usual backup off the box.
-2. Deploy, which runs `migrate --force` and creates the `ledger_postings` table.
-3. Run `ledger:align-balances` (dry run), show the differences to the owner, then with their approval `ledger:align-balances --apply` and `ledger:verify-balances`. Expected: no mismatch.
-4. Ledger the output and compare it with Task 0.
-5. Everything else stays switched off. The only live behaviour change on zelta.app is in the transfer endpoints: they still decide on the aggregate, but after the align step the aggregate holds the money the row shows, so transfers that fail today for lack of funds can start to succeed.
+Follow `docs/operations/ledger-balances.md`, section "Once at deploy" (added after the final review):
+1. Task 0 baseline and `ledger:in-flight-workflows` (nothing may be in flight).
+2. Backup, `artisan down`, stop the workers and the scheduler.
+3. Deploy and `migrate --force`.
+4. `ledger:align-balances` dry run, shown to the owner.
+5. `--apply` with the owner's approval.
+6. `ledger:verify-balances`.
+7. Start the workers and `artisan up`.
 
 Out of scope, listed for the owner:
 - `BasketAccountService` direct writes (Basket module off on zelta.app);

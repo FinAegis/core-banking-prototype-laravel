@@ -9,6 +9,7 @@ use App\Domain\Account\Actions\DebitAccount;
 use App\Domain\Account\Aggregates\AssetTransactionAggregate;
 use App\Domain\Account\Events\AssetBalanceAdded;
 use App\Domain\Account\Events\AssetBalanceSubtracted;
+use App\Domain\Account\Ledger\Exceptions\BalanceDrift;
 use App\Domain\Account\Ledger\Exceptions\InsufficientFunds;
 use App\Domain\Account\Ledger\Exceptions\PostingConflict;
 use App\Domain\Account\Ledger\Exceptions\PostingRefused;
@@ -17,8 +18,11 @@ use App\Domain\Account\Models\Account;
 use App\Domain\Account\Models\AccountBalance;
 use App\Domain\Account\Models\Transaction;
 use App\Domain\Account\Models\TransactionProjection;
+use Closure;
+use Exception;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DetectsConcurrencyErrors;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use LogicException;
@@ -58,39 +62,67 @@ final class LedgerPostingService
         $this->assertOneConnection($connection);
 
         $fingerprint = $request->fingerprint();
-        // A deadlock ends an enclosing transaction too, so it is retried only
-        // when this posting is the outermost transaction.
-        $outermost = $connection->transactionLevel() === 0;
 
-        $attempt = 0;
-        while (true) {
-            $attempt++;
+        try {
+            /** @var array{0: Posting, 1: list<StoredEvent>} $booked */
+            $booked = $this->transact($connection, fn (): array => $this->book($connection, $request, $fingerprint));
+        } catch (InsufficientFunds $refused) {
+            $this->recordLimitHit($refused->accountUuid);
 
-            try {
-                /** @var array{0: Posting, 1: list<StoredEvent>} $booked */
-                $booked = $connection->transaction(fn (): array => $this->book($connection, $request, $fingerprint));
-
-                break;
-            } catch (InsufficientFunds $refused) {
-                $this->recordLimitHit($refused->accountUuid);
-
-                throw $refused;
-            } catch (CouldNotPersistAggregate $stale) {
-                if ($attempt >= self::MAX_ATTEMPTS) {
-                    throw $stale;
-                }
-            } catch (Throwable $e) {
-                if ($attempt >= self::MAX_ATTEMPTS || ! $outermost || ! $this->causedByConcurrencyError($e)) {
-                    throw $e;
-                }
-            }
+            throw $refused;
         }
 
         [$posting, $storedEvents] = $booked;
+        $this->runHandlers($posting, $storedEvents);
 
-        foreach ($storedEvents as $storedEvent) {
-            $storedEvent->handleForAggregateRoot();
+        return $posting;
+    }
+
+    /**
+     * Bring the stream of one account and asset in line with its
+     * account_balances row (ledger:align-balances). The row is locked and the
+     * stream read inside the same transaction as the align event, so a
+     * posting that commits meanwhile either waits or makes this one retry on
+     * the fresh stream; the delta can never be taken from a stale pair.
+     * Returns null when the stream already matches the row.
+     */
+    public function alignToRecordedBalance(string $accountUuid, string $assetCode): ?Posting
+    {
+        $connection = (new AccountBalance())->getConnection();
+        $this->assertOneConnection($connection);
+
+        /** @var array{0: Posting, 1: list<StoredEvent>}|null $booked */
+        $booked = $this->transact($connection, function () use ($connection, $accountUuid, $assetCode): ?array {
+            $aggregate = AssetTransactionAggregate::retrieve($accountUuid);
+            $stream = $aggregate->getBalance($assetCode);
+
+            $row = (int) AccountBalance::query()
+                ->where('account_uuid', $accountUuid)
+                ->where('asset_code', $assetCode)
+                ->lockForUpdate()
+                ->value('balance');
+
+            $delta = $row - $stream;
+            if ($delta === 0) {
+                return null;
+            }
+
+            $request = new PostingRequest(
+                reference: "align:{$accountUuid}:{$assetCode}:{$aggregate->streamVersion()}",
+                kind: 'align',
+                legs: [new PostingLeg($accountUuid, $assetCode, $delta, 'align', 'Aligned to the recorded balance')],
+                metadata: ['stream_before' => $stream, 'row' => $row],
+            );
+
+            return $this->book($connection, $request, $request->fingerprint());
+        });
+
+        if ($booked === null) {
+            return null;
         }
+
+        [$posting, $storedEvents] = $booked;
+        $this->runHandlers($posting, $storedEvents);
 
         return $posting;
     }
@@ -101,6 +133,68 @@ final class LedgerPostingService
         $posting = LedgerPosting::query()->where('reference', $reference)->first();
 
         return $posting === null ? null : Posting::fromModel($posting, alreadyPosted: true);
+    }
+
+    /**
+     * Run one posting transaction on the balances' connection. A stale stream
+     * version (another writer persisted first) is retried on the fresh
+     * stream up to five times. Under MySQL REPEATABLE READ a retry inside an
+     * enclosing transaction keeps that transaction's read view, so it only
+     * helps when the posting is the outermost transaction (and on SQLite);
+     * it is harmless otherwise. A deadlock ends an enclosing transaction too,
+     * so it is retried only when the posting is the outermost transaction.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $work
+     * @return T
+     */
+    private function transact(Connection $connection, Closure $work): mixed
+    {
+        $outermost = $connection->transactionLevel() === 0;
+
+        $attempt = 0;
+        while (true) {
+            $attempt++;
+
+            try {
+                return $connection->transaction(fn (): mixed => $work());
+            } catch (CouldNotPersistAggregate $stale) {
+                if ($attempt >= self::MAX_ATTEMPTS) {
+                    throw $stale;
+                }
+            } catch (Throwable $e) {
+                if ($attempt >= self::MAX_ATTEMPTS || ! $outermost || ! $this->causedByConcurrencyError($e)) {
+                    throw $e;
+                }
+            }
+        }
+    }
+
+    /**
+     * Run the stored events' handlers after the commit (the queued
+     * AccountProjector, which finds its claim, and the reactors). The money
+     * has moved by now, so a failing handler is logged as CRITICAL instead of
+     * reporting the booked posting as failed: a caller that believed it
+     * failed would book or credit it again by hand.
+     *
+     * @param  list<StoredEvent>  $storedEvents
+     */
+    private function runHandlers(Posting $posting, array $storedEvents): void
+    {
+        foreach ($storedEvents as $storedEvent) {
+            try {
+                $storedEvent->handleForAggregateRoot();
+            } catch (Throwable $e) {
+                Log::critical('An event handler failed after a ledger posting was booked', [
+                    'reference'       => $posting->reference,
+                    'posting_uuid'    => $posting->uuid,
+                    'stored_event_id' => $storedEvent->id,
+                    'event'           => $storedEvent->event_class,
+                    'error'           => $e->getMessage(),
+                ]);
+            }
+        }
     }
 
     /**
@@ -181,10 +275,24 @@ final class LedgerPostingService
         foreach ($storedEvents as $storedEvent) {
             $event = $storedEvent->event;
 
-            if ($event instanceof AssetBalanceAdded) {
-                app(CreditAccount::class)($event);
-            } elseif ($event instanceof AssetBalanceSubtracted) {
-                app(DebitAccount::class)($event);
+            try {
+                if ($event instanceof AssetBalanceAdded) {
+                    app(CreditAccount::class)($event);
+                } elseif ($event instanceof AssetBalanceSubtracted) {
+                    app(DebitAccount::class)($event);
+                }
+            } catch (QueryException $databaseError) {
+                // Deadlocks and other database errors are retried or reported as they are.
+                throw $databaseError;
+            } catch (Exception $refused) {
+                // The row holds less than the stream, or is missing.
+                Log::critical('account_balances drifted from the account stream; posting refused', [
+                    'reference'    => $request->reference,
+                    'account_uuid' => $storedEvent->aggregate_uuid,
+                    'error'        => $refused->getMessage(),
+                ]);
+
+                throw new BalanceDrift("The balance row of account {$storedEvent->aggregate_uuid} does not match its stream: {$refused->getMessage()}", 0, $refused);
             }
         }
 
@@ -246,6 +354,20 @@ final class LedgerPostingService
                 throw new PostingRefused('The source and destination must be different accounts or assets.');
             }
             $seen[$key] = true;
+        }
+
+        // A leg's sign must match the kind, so a caller's sign bug cannot turn
+        // a deposit into a debit (deposits skip the frozen check).
+        $signs = array_map(fn (PostingLeg $leg): int => $leg->delta <=> 0, $request->legs);
+        sort($signs);
+        $valid = match ($request->kind) {
+            'deposit'                => ! in_array(-1, $signs, true),
+            'withdrawal'             => ! in_array(1, $signs, true),
+            'transfer', 'conversion' => $signs === [-1, 1],
+            default                  => true,
+        };
+        if (! $valid) {
+            throw new PostingRefused("The legs of a {$request->kind} posting have the wrong signs.");
         }
     }
 
