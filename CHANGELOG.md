@@ -9,6 +9,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >
 > Entries below describe software changes. Named third-party providers are integration adapters for third-party APIs; no partnership or endorsement implied. Mentions of the Global Currency Unit (GCU) refer to a software demonstration that is not issued, offered or sold to anyone and has no monetary value.
 
+## [7.19.0] - 2026-11-29
+
+**One balance ledger.** Every change to a custodial balance now goes through one service. The account's own event stream decides whether the money is there, and `account_balances` shows the same numbers. A retried payment books once, a transfer is never marked completed before its money moved, and a daily check reports any balance that drifts.
+
+### Changed
+- `LedgerPostingService` is the only way to change a custodial balance (#1298).
+  - One posting records the account stream events, the balance row, one history row per account and a unique reference, in one database transaction.
+  - It is used by batches, wallet transfers, conversions and GCU, the asset transfer service and GraphQL, card and bank deposits, bank withdrawals, asset deposits and withdrawals, USD deposits, withdrawals and reversals, and the account operations adapter.
+- A wallet transfer is one posting with both legs, in place of a withdrawal followed by a deposit with compensation (#1298).
+- The asset transfer and asset transaction projectors only log, so replaying events moves no money (#1298).
+
+### Fixed
+- A short asset withdrawal was logged and reported as a success. It is now refused (#1298).
+- A batch item or conversion could be stored as completed before its money moved. The money now moves first (#1298).
+- USD deposits through the account workflow never reached `account_balances` (#1298).
+- The bank withdrawal debit read and wrote the balance without a lock (#1298).
+- A card webhook delivered twice could credit twice (#1298).
+
+### Added
+- `ledger:verify-balances`, daily at 02:15: every balance must equal its account stream, otherwise it logs CRITICAL (#1298).
+- `ledger:align-balances`, which aligns balances written before this change (a dry run unless `--apply`), and `ledger:in-flight-workflows` for deploys. The runbook is `docs/operations/ledger-balances.md` (#1298).
+
 ## [7.18.9] - 2026-11-29
 
 **Fingerprint sign-in works in the Android app from Google Play.** Android allows a passkey only for an app whose signing key the website lists. The site listed only the upload key, not the key Google Play signs the app with.
