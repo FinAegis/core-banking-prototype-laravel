@@ -3252,6 +3252,17 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.19.1 — Pilot Card Money, App-Readable SSL Pins (November 2026)
+
+**Theme**: Card top-ups follow the pilot list, and the SSL pins endpoint serves the shape the mobile app reads.
+
+### Delivered Features
+- **SSL pins in the app's shape:** per-domain entries with the pins the builds bundle (#1301).
+- **Pilot-only top-ups:** one pilot check for cards, top-ups and withdrawals (#1302).
+- **Optimized transfer compensation:** the fail step gets its full arguments (#1300).
+
+---
+
 ## Version 7.19.0 — One Balance Ledger (November 2026)
 
 **Theme**: Every custodial balance change goes through one posting service on the account's own event stream, the truth the platform was built on.
@@ -3598,5 +3609,5 @@ Embeddable JS widget that renders Zelta's 402 payment flow inside the partner's 
 
 ---
 
-*Document Version: 7.19.0*
-*Updated: November 29, 2026 (v7.19.0 one balance ledger on the account event stream)*
+*Document Version: 7.19.1*
+*Updated: November 29, 2026 (v7.19.1 pilot-only card top-ups, app-readable SSL pins)*

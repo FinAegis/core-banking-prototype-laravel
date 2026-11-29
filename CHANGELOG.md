@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >
 > Entries below describe software changes. Named third-party providers are integration adapters for third-party APIs; no partnership or endorsement implied. Mentions of the Global Currency Unit (GCU) refer to a software demonstration that is not issued, offered or sold to anyone and has no monetary value.
 
+## [7.19.1] - 2026-11-29
+
+**Card top-ups and withdrawals for pilot users, SSL pins the app can read.** Lepo top-ups now follow the same pilot list as cards and withdrawals. The SSL pins endpoint serves the shape the mobile app reads.
+
+### Fixed
+- `GET /api/v1/mobile/ssl-pins` serves one entry per domain, `{domain, pins, includeSubdomains, expiresAt}`, which is the shape the mobile app reads. The old `{algorithm, hash}` shape would have broken every installed app as soon as pins were configured. `MOBILE_SSL_PINS` is trimmed and de-duplicated, and the new `MOBILE_SSL_PIN_DOMAIN` defaults to the host of `APP_URL` (#1301).
+- Lepo card top-ups are offered only to pilot users while the pilot is on, the same check as for cards and withdrawals. A top-up already under way still finishes (#1302).
+- The optimized asset transfer workflow passed two of the seven arguments to its compensation step, so the compensation itself failed (#1300).
+
 ## [7.19.0] - 2026-11-29
 
 **One balance ledger.** Every change to a custodial balance now goes through one service. The account's own event stream decides whether the money is there, and `account_balances` shows the same numbers. A retried payment books once, a transfer is never marked completed before its money moved, and a daily check reports any balance that drifts.
