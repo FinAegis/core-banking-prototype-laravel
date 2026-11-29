@@ -70,6 +70,11 @@ class OptimizedAssetTransferWorkflow extends Workflow
                 fn () => ActivityStub::make(
                     FailAssetTransferActivity::class,
                     $transferId,
+                    $fromAccountUuid,
+                    $toAccountUuid,
+                    $fromAssetCode,
+                    $toAssetCode,
+                    $fromAmount,
                     'Transfer failed during workflow execution'
                 )
             );
