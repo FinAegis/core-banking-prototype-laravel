@@ -29901,16 +29901,30 @@
                                         "data": {
                                             "properties": {
                                                 "pins": {
+                                                    "description": "One entry per pinned domain; empty when no pins are configured",
                                                     "type": "array",
                                                     "items": {
                                                         "properties": {
-                                                            "algorithm": {
+                                                            "domain": {
                                                                 "type": "string",
-                                                                "example": "sha256"
+                                                                "example": "zelta.app"
                                                             },
-                                                            "hash": {
+                                                            "pins": {
+                                                                "description": "SPKI SHA-256 hashes, base64",
+                                                                "type": "array",
+                                                                "items": {
+                                                                    "type": "string",
+                                                                    "example": "brzvtCELCIZUo4sD/qPX0ccRtPsd3DY6RfmxpOU9oB4="
+                                                                }
+                                                            },
+                                                            "includeSubdomains": {
+                                                                "type": "boolean",
+                                                                "example": true
+                                                            },
+                                                            "expiresAt": {
                                                                 "type": "string",
-                                                                "example": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+                                                                "format": "date-time",
+                                                                "example": "2026-11-30T12:00:00+00:00"
                                                             }
                                                         },
                                                         "type": "object"
