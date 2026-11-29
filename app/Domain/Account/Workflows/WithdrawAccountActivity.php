@@ -34,7 +34,7 @@ class WithdrawAccountActivity extends Activity
             app(LedgerPostingService::class)->post(new PostingRequest(
                 reference: "account_withdraw:{$this->storedWorkflow->id}:{$this->index}",
                 kind: 'withdrawal',
-                legs: [new PostingLeg($uuid->getUuid(), 'USD', -$money->getAmount(), 'withdrawal', 'Withdrawal USD')],
+                legs: [new PostingLeg((string) $uuid, 'USD', -$money->getAmount(), 'withdrawal', 'Withdrawal USD')],
             ));
         } catch (InsufficientFunds $short) {
             throw new NotEnoughFunds($short->getMessage(), 0, $short);

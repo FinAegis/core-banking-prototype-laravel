@@ -31,7 +31,7 @@ class DepositAccountActivity extends Activity
         app(LedgerPostingService::class)->post(new PostingRequest(
             reference: "account_deposit:{$this->storedWorkflow->id}:{$this->index}",
             kind: 'deposit',
-            legs: [new PostingLeg($uuid->getUuid(), 'USD', $money->getAmount(), 'deposit', 'Deposit USD')],
+            legs: [new PostingLeg((string) $uuid, 'USD', $money->getAmount(), 'deposit', 'Deposit USD')],
         ));
 
         return true;
