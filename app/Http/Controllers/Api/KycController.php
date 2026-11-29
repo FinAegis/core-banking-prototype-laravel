@@ -409,6 +409,14 @@ class KycController extends Controller
         response: 500,
         description: 'Failed to start verification'
     )]
+    #[OA\Response(
+        response: 503,
+        description: 'KYC_PROVIDER_NOT_CONFIGURED: identity verification is not available yet (no Ondato credentials)',
+        content: new OA\JsonContent(properties: [
+        new OA\Property(property: 'error', type: 'string', example: 'Identity verification is not available yet.'),
+        new OA\Property(property: 'code', type: 'string', example: 'KYC_PROVIDER_NOT_CONFIGURED'),
+        ])
+    )]
     public function startOndatoVerification(Request $request, OndatoService $ondatoService): JsonResponse
     {
         /** @var User $user */
@@ -416,6 +424,15 @@ class KycController extends Controller
 
         if ($user->kyc_status === 'approved') {
             return response()->json(['error' => 'KYC already approved'], 400);
+        }
+
+        // Without Ondato credentials the call can only fail; say so plainly
+        // instead of a 500, so the app can hide or explain the step.
+        if (blank(config('services.ondato.application_id')) || blank(config('services.ondato.secret'))) {
+            return response()->json([
+                'error' => 'Identity verification is not available yet.',
+                'code'  => 'KYC_PROVIDER_NOT_CONFIGURED',
+            ], 503);
         }
 
         $request->validate([

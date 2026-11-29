@@ -26418,6 +26418,26 @@
                     },
                     "500": {
                         "description": "Failed to start verification"
+                    },
+                    "503": {
+                        "description": "KYC_PROVIDER_NOT_CONFIGURED: identity verification is not available yet (no Ondato credentials)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "error": {
+                                            "type": "string",
+                                            "example": "Identity verification is not available yet."
+                                        },
+                                        "code": {
+                                            "type": "string",
+                                            "example": "KYC_PROVIDER_NOT_CONFIGURED"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
                     }
                 },
                 "security": [

@@ -192,6 +192,20 @@ it('shows withdrawals as available on the onboarding state', function (): void {
     $this->getJson('/api/v1/cards/onboarding')->assertJsonPath('data.withdrawals_enabled', true);
 });
 
+it('does not offer withdrawals until an offered network has a chain code', function (): void {
+    config(['cardissuance.providers.lepo_withdrawal_chain_codes' => '']);
+    $card = wdCard();
+    Http::fake();
+
+    $this->getJson('/api/v1/cards/onboarding')->assertJsonPath('data.withdrawals_enabled', false);
+    wdStart($this, $card)->assertStatus(503)->assertJsonPath('error.code', 'ERR_CARDS_034');
+    Http::assertNothingSent();
+
+    // One usable network is enough.
+    config(['cardissuance.providers.lepo_withdrawal_chain_codes' => 'polygon:MATIC']);
+    $this->getJson('/api/v1/cards/onboarding')->assertJsonPath('data.withdrawals_enabled', true);
+});
+
 it('hides other users cards and non-Lepo cards', function (): void {
     $theirs = wdCard();
     $mine = wdCard(token: '778', withAddress: false);

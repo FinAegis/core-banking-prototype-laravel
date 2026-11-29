@@ -350,9 +350,12 @@ it('cancels a withdrawal that has not reached the unload when the switch is off,
         ->assertCreated()->assertJsonPath('data.status', 'awaiting_deposit');
 });
 
-it('keeps finishing rows past the unload while the switch is off', function (array $row, string $expected): void {
+it('keeps finishing rows past the unload while the switch is off', function (Closure $row, string $expected): void {
     config(['cardissuance.providers.lepo_withdrawals_enabled' => false]);
-    $w = pwWithdrawal($row);
+    // The row is built when the test runs: a now() taken when the file loads
+    // is stale by the time a long suite reaches this test, and the unload
+    // then looks past its 15-minute window.
+    $w = pwWithdrawal($row());
     pwLepo(['crypto' => Http::response(['transfers' => [['id' => 'il-1', 'status' => 'COMPLETED', 'amount' => ['amount' => 48.65], 'destination' => ['address' => PW_ADDRESS]]]])]);
     if ($expected === 'needs_attention') {
         $this->travel(73)->hours();
@@ -360,10 +363,10 @@ it('keeps finishing rows past the unload while the switch is off', function (arr
 
     expect(pwRun($w)->status)->toBe($expected);
 })->with([
-    'unload call in flight' => [['step_started_at' => now(), 'unload_requested_at' => now(), 'card_balance_before_cents' => 6210], 'unloading'],
-    'converting'            => [['status' => 'converting', 'unloaded_cents' => 5000, 'unloaded_at' => now()], 'awaiting_code'],
-    'awaiting_code'         => [['status' => 'awaiting_code', 'code_sent_at' => now(), 'provider_verification_token' => 'tok-1'], 'needs_attention'],
-    'sending'               => [['status' => 'sending', 'withdrawal_amount' => '49.650500', 'provider_transfer_id' => 'il-1', 'confirm_requested_at' => now()], 'completed'],
+    'unload call in flight' => [fn (): array => ['step_started_at' => now(), 'unload_requested_at' => now(), 'card_balance_before_cents' => 6210], 'unloading'],
+    'converting'            => [fn (): array => ['status' => 'converting', 'unloaded_cents' => 5000, 'unloaded_at' => now()], 'awaiting_code'],
+    'awaiting_code'         => [fn (): array => ['status' => 'awaiting_code', 'code_sent_at' => now(), 'provider_verification_token' => 'tok-1'], 'needs_attention'],
+    'sending'               => [fn (): array => ['status' => 'sending', 'withdrawal_amount' => '49.650500', 'provider_transfer_id' => 'il-1', 'confirm_requested_at' => now()], 'completed'],
 ]);
 
 it('cancels before the unload when support froze the card meanwhile', function (): void {
