@@ -6,6 +6,7 @@ use App\Domain\CardIssuance\Models\Card;
 use App\Domain\CardIssuance\Models\CardFundingAccount;
 use App\Domain\CardIssuance\Models\Cardholder;
 use App\Domain\CardIssuance\Models\CardTopUp;
+use App\Domain\CardIssuance\Providers\Lepo\LepoTopUps;
 use App\Models\User;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -74,6 +75,26 @@ it('refuses top-ups while the switch is off', function (): void {
     $this->getJson('/api/v1/cards/onboarding')->assertJsonPath('data.topups_enabled', false);
     Http::assertNothingSent();
 });
+
+it('refuses top-ups to a user outside the pilot while the pilot is on, even with the switch on', function (): void {
+    config(['cardissuance.providers.lepo_pilot_only' => true, 'cardissuance.providers.lepo_pilot_users' => 'someone-else@example.com']);
+    $card = tuCard();
+    Http::fake();
+
+    tuStart($this, $card)->assertStatus(503)->assertJsonPath('error.code', 'ERR_CARDS_027');
+    $this->getJson("/api/v1/cards/issued/{$card->id}/topups/estimate?amount=25.00&network=arbitrum")->assertStatus(503);
+    Http::assertNothingSent();
+});
+
+it('offers top-ups to a pilot user, by uuid or by email', function (string $by): void {
+    $user = User::factory()->create();
+    config(['cardissuance.providers.lepo_pilot_only' => true, 'cardissuance.providers.lepo_pilot_users' => $by === 'email' ? strtoupper((string) $user->email) : (string) $user->uuid]);
+    $card = tuCard(user: $user);
+    Http::fake(['lepo.test/api/v2/cards/quantum-topup/estimate*' => Http::response(tuEstimate())]);
+
+    $this->getJson("/api/v1/cards/issued/{$card->id}/topups/estimate?amount=25.00&network=arbitrum")->assertOk();
+    expect(LepoTopUps::availableFor($user))->toBeTrue();
+})->with(['uuid', 'email']);
 
 it('estimates a top-up with the issuance fee for a new card', function (): void {
     $card = tuCard();
