@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\Mobile\MobileFeaturesController;
 use App\Http\Controllers\Api\Mobile\UserPreferencesController;
 use App\Http\Controllers\Api\MobileController;
 use Illuminate\Support\Facades\Route;
@@ -13,6 +14,9 @@ Route::prefix('v1/app')->name('api.app.')->group(function () {
 
 Route::prefix('v1/mobile')->name('api.mobile.v1.')->group(function () {
     Route::get('/ssl-pins', [MobileController::class, 'getSslPins'])->name('ssl-pins');
+    Route::get('/features', MobileFeaturesController::class)
+        ->middleware(['auth:sanctum', 'throttle:60,1'])
+        ->name('features');
 });
 
 Route::prefix('mobile')->name('api.mobile.')->group(function () {

@@ -252,6 +252,28 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Feature States for the Mobile App
+    |--------------------------------------------------------------------------
+    |
+    | GET /api/v1/mobile/features answers "live", "preview" or "hidden" per
+    | feature. A feature is live only when its switch is exactly "live";
+    | provider credentials are never read here. Otherwise a user on the
+    | preview list (never an app review account) sees "preview".
+    |
+    */
+
+    'feature_states' => [
+        'identity_verification' => (string) env('FEATURE_IDENTITY_VERIFICATION', ''),
+        'bank_transfers'        => (string) env('FEATURE_BANK_TRANSFERS', ''),
+    ],
+
+    'feature_preview_user_ids' => array_values(array_unique(array_filter(
+        array_map('trim', explode(',', (string) env('MOBILE_FEATURE_PREVIEW_USER_IDS', ''))),
+        static fn (string $id): bool => $id !== '',
+    ))),
+
+    /*
+    |--------------------------------------------------------------------------
     | Android Notification Channels
     |--------------------------------------------------------------------------
     |

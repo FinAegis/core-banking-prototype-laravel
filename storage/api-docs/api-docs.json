@@ -29062,6 +29062,61 @@
                 }
             }
         },
+        "/api/v1/mobile/features": {
+            "get": {
+                "tags": [
+                    "Mobile"
+                ],
+                "summary": "Feature states for the signed-in user",
+                "description": "Per feature: \"live\" when the operator switched it on (FEATURE_IDENTITY_VERIFICATION, FEATURE_BANK_TRANSFERS = live), otherwise \"preview\" for a user on MOBILE_FEATURE_PREVIEW_USER_IDS (never an app review account), otherwise \"hidden\". Provider credentials are not consulted.",
+                "operationId": "mobileFeatureStates",
+                "responses": {
+                    "200": {
+                        "description": "Feature states",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "identity_verification": {
+                                                    "type": "string",
+                                                    "example": "preview",
+                                                    "enum": [
+                                                        "live",
+                                                        "preview",
+                                                        "hidden"
+                                                    ]
+                                                },
+                                                "bank_transfers": {
+                                                    "type": "string",
+                                                    "example": "hidden",
+                                                    "enum": [
+                                                        "live",
+                                                        "preview",
+                                                        "hidden"
+                                                    ]
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
         "/api/v1/user/preferences": {
             "get": {
                 "tags": [
