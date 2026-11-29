@@ -3259,6 +3259,7 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 ### Delivered Features
 - **Card withdrawals need a usable network:** "Send to wallet" is offered once a network has a chain code (#1304).
 - **Ondato without credentials:** the start call answers 503 `KYC_PROVIDER_NOT_CONFIGURED` instead of 500 (#1304).
+- **Feature states for the app:** `GET /api/v1/mobile/features` answers live, preview or hidden per user (#1306).
 
 ---
 

@@ -11,7 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [7.19.2] - 2026-11-29
 
-**Features show as available only when they can work.** "Send to wallet" appears once a network can carry the money. The identity check answers clearly when it is not set up.
+**Features show as available only when they can work.** "Send to wallet" appears once a network can carry the money. The identity check answers clearly when it is not set up. The app can ask which unfinished features to show.
+
+### Added
+- `GET /api/v1/mobile/features` tells the app, per user, whether identity verification and bank transfers are `live`, `preview` or `hidden`. A feature is `live` only when `FEATURE_IDENTITY_VERIFICATION` or `FEATURE_BANK_TRANSFERS` is set to `live`. Users in `MOBILE_FEATURE_PREVIEW_USER_IDS` see `preview`, except an app review account. Everyone else sees `hidden` (#1306).
 
 ### Fixed
 - Card withdrawals are offered only when at least one network has a chain code (`LEPO_WITHDRAWAL_CHAIN_CODES`). Before this, onboarding returned `withdrawals_enabled: true` for pilot users while every network was refused (#1304).
