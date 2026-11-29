@@ -3252,6 +3252,17 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.19.0 — One Balance Ledger (November 2026)
+
+**Theme**: Every custodial balance change goes through one posting service on the account's own event stream, the truth the platform was built on.
+
+### Delivered Features
+- **LedgerPostingService:** stream events, balance row, history and a unique reference in one transaction; all six former balance writers moved onto it (#1298).
+- **Money before records:** transfers, conversions and batch items are completed only after their money moved; projectors only log, so replays move nothing (#1298).
+- **Operations:** daily `ledger:verify-balances`, `ledger:align-balances` for old balances, `ledger:in-flight-workflows` for deploys (#1298).
+
+---
+
 ## Version 7.18.9 — Android Passkeys from Google Play (November 2026)
 
 **Theme**: The Android app installed from Google Play can sign in with a fingerprint, because the site now lists its signing key.
@@ -3587,5 +3598,5 @@ Embeddable JS widget that renders Zelta's 402 payment flow inside the partner's 
 
 ---
 
-*Document Version: 7.18.9*
-*Updated: November 29, 2026 (v7.18.9 Android passkeys for the Google Play build)*
+*Document Version: 7.19.0*
+*Updated: November 29, 2026 (v7.19.0 one balance ledger on the account event stream)*
