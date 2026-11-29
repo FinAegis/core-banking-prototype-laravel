@@ -24,7 +24,11 @@ use LogicException;
  *
  * The record is completed from the posting, not from the caller's figures, so
  * a retry that would now compute a different amount (a changed exchange rate)
- * still records what was booked.
+ * still records what was booked. For the same reason book() returns the
+ * already-booked transfer when the transfer id was booked before, whatever
+ * amounts the caller passes now: the transfer id is the idempotency key, so
+ * callers must derive it from the operation (the batch item, the workflow
+ * step), never reuse one id for a different transfer.
  */
 final class AssetTransferBooking
 {
