@@ -2,10 +2,8 @@
 
 declare(strict_types=1);
 
-use App\Domain\Account\DataObjects\AccountUuid;
-use App\Domain\Account\DataObjects\Money;
 use App\Domain\Account\Models\Account;
-use App\Domain\Asset\Aggregates\AssetTransactionAggregate;
+use App\Domain\Asset\Services\AssetTransactionBooking;
 use App\Domain\Newsletter\Models\Subscriber;
 use App\Domain\Newsletter\Services\SubscriberEmailService;
 use App\Domain\Wallet\Workflows\Activities\BlockchainWithdrawalActivities;
@@ -21,17 +19,11 @@ use Illuminate\Support\Str;
 
 it('updates the asset balance when an asset transaction is recorded', function (): void {
     // AssetTransactionProjector used to log "Account not found" and skip the
-    // balance update for every asset transaction.
+    // balance update for every asset transaction. The money now moves through
+    // the account stream when the transaction is booked.
     $account = Account::factory()->create(['frozen' => false]);
 
-    AssetTransactionAggregate::retrieve((string) Str::uuid())
-        ->credit(
-            accountUuid: new AccountUuid($account->uuid),
-            assetCode: 'EUR',
-            money: new Money(700),
-            description: 'Regression test credit',
-        )
-        ->persist();
+    app(AssetTransactionBooking::class)->deposit((string) Str::uuid(), $account->uuid, 'EUR', 700, 'Regression test credit');
 
     expect($account->fresh()?->getBalance('EUR'))->toBe(700);
 });
