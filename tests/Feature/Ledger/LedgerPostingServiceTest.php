@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+namespace Tests\Feature\Ledger;
+
 use App\Domain\Account\Aggregates\AssetTransactionAggregate;
 use App\Domain\Account\Aggregates\TransactionAggregate;
 use App\Domain\Account\DataObjects\Money;
@@ -19,6 +21,7 @@ use App\Domain\Account\Models\AccountBalance;
 use App\Domain\Account\Models\TransactionProjection;
 use App\Domain\Account\Repositories\TransactionRepository;
 use App\Domain\Asset\Models\Asset;
+use Closure;
 use Illuminate\Support\LazyCollection;
 use Illuminate\Support\Str;
 use Spatie\EventSourcing\Projectionist;
