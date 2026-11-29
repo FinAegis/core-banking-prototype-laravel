@@ -3252,6 +3252,16 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.19.2 — Clearer Availability (November 2026)
+
+**Theme**: Features answer as available only when they can work.
+
+### Delivered Features
+- **Card withdrawals need a usable network:** "Send to wallet" is offered once a network has a chain code (#1304).
+- **Ondato without credentials:** the start call answers 503 `KYC_PROVIDER_NOT_CONFIGURED` instead of 500 (#1304).
+
+---
+
 ## Version 7.19.1 — Pilot Card Money, App-Readable SSL Pins (November 2026)
 
 **Theme**: Card top-ups follow the pilot list, and the SSL pins endpoint serves the shape the mobile app reads.
@@ -3609,5 +3619,5 @@ Embeddable JS widget that renders Zelta's 402 payment flow inside the partner's 
 
 ---
 
-*Document Version: 7.19.1*
-*Updated: November 29, 2026 (v7.19.1 pilot-only card top-ups, app-readable SSL pins)*
+*Document Version: 7.19.2*
+*Updated: November 29, 2026 (v7.19.2 withdrawals need a usable network, Ondato answers 503 without credentials)*

@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >
 > Entries below describe software changes. Named third-party providers are integration adapters for third-party APIs; no partnership or endorsement implied. Mentions of the Global Currency Unit (GCU) refer to a software demonstration that is not issued, offered or sold to anyone and has no monetary value.
 
+## [7.19.2] - 2026-11-29
+
+**Features show as available only when they can work.** "Send to wallet" appears once a network can carry the money. The identity check answers clearly when it is not set up.
+
+### Fixed
+- Card withdrawals are offered only when at least one network has a chain code (`LEPO_WITHDRAWAL_CHAIN_CODES`). Before this, onboarding returned `withdrawals_enabled: true` for pilot users while every network was refused (#1304).
+- `POST /api/compliance/kyc/ondato/start` answers 503 `KYC_PROVIDER_NOT_CONFIGURED` when the Ondato application id or secret is missing, instead of 500 after a failed sign-in call (#1304).
+
 ## [7.19.1] - 2026-11-29
 
 **Card top-ups and withdrawals for pilot users, SSL pins the app can read.** Lepo top-ups now follow the same pilot list as cards and withdrawals. The SSL pins endpoint serves the shape the mobile app reads.
