@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
+use App\Domain\Account\Ledger\Exceptions\PostingRefused;
 use App\Domain\Account\Models\Account;
 use App\Domain\Account\Models\AccountBalance;
 use App\Domain\Account\Services\AccountCreditService;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 it('credits an existing balance by the exact integer minor-unit amount', function () {
     $account = Account::factory()->create();
@@ -44,5 +44,5 @@ it('accumulates across multiple credits without precision loss', function () {
 
 it('throws when the account does not exist', function () {
     expect(fn () => app(AccountCreditService::class)->credit('00000000-0000-0000-0000-000000000000', 100, 'USD'))
-        ->toThrow(ModelNotFoundException::class);
+        ->toThrow(PostingRefused::class);
 });
