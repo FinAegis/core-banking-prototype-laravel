@@ -264,13 +264,22 @@ return [
     | SSL Certificate Pinning
     |--------------------------------------------------------------------------
     |
-    | SHA-256 hashes of the server's public key certificates for mobile
-    | certificate pinning. Mobile clients use these to validate the server
-    | identity and prevent MITM attacks.
+    | SPKI SHA-256 hashes (base64) of the certificates the mobile app pins,
+    | served by GET /api/v1/mobile/ssl-pins. The app enforces the pins bundled
+    | in its build; it uses this list only to report drift, and reports it
+    | when any bundled pin is missing here. So list exactly the pins the
+    | current builds bundle: the stable intermediates and roots, never the
+    | leaf (it changes on every renewal). MOBILE_SSL_PINS is comma-separated.
+    | MOBILE_SSL_PIN_DOMAIN defaults to the host of APP_URL.
     |
     */
 
-    'ssl_pins' => array_filter(explode(',', (string) env('MOBILE_SSL_PINS', ''))),
+    'ssl_pins' => array_values(array_unique(array_filter(
+        array_map('trim', explode(',', (string) env('MOBILE_SSL_PINS', ''))),
+        fn (string $pin): bool => $pin !== ''
+    ))),
+
+    'ssl_pin_domain' => env('MOBILE_SSL_PIN_DOMAIN'),
 
     'ssl_pin_max_age' => env('MOBILE_SSL_PIN_MAX_AGE', 86400),
 

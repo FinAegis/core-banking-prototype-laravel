@@ -1135,9 +1135,11 @@ class MobileController extends Controller
         content: new OA\JsonContent(properties: [
         new OA\Property(property: 'success', type: 'boolean', example: true),
         new OA\Property(property: 'data', type: 'object', properties: [
-        new OA\Property(property: 'pins', type: 'array', items: new OA\Items(properties: [
-        new OA\Property(property: 'algorithm', type: 'string', example: 'sha256'),
-        new OA\Property(property: 'hash', type: 'string', example: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='),
+        new OA\Property(property: 'pins', type: 'array', description: 'One entry per pinned domain; empty when no pins are configured', items: new OA\Items(properties: [
+        new OA\Property(property: 'domain', type: 'string', example: 'zelta.app'),
+        new OA\Property(property: 'pins', type: 'array', description: 'SPKI SHA-256 hashes, base64', items: new OA\Items(type: 'string', example: 'brzvtCELCIZUo4sD/qPX0ccRtPsd3DY6RfmxpOU9oB4=')),
+        new OA\Property(property: 'includeSubdomains', type: 'boolean', example: true),
+        new OA\Property(property: 'expiresAt', type: 'string', format: 'date-time', example: '2026-11-30T12:00:00+00:00'),
         ])),
         new OA\Property(property: 'max_age', type: 'integer', example: 86400),
         new OA\Property(property: 'include_subdomains', type: 'boolean', example: true),
@@ -1149,17 +1151,30 @@ class MobileController extends Controller
         /** @var array<int, string> $configuredPins */
         $configuredPins = (array) config('mobile.ssl_pins', []);
 
-        $pins = collect($configuredPins)->map(fn (string $hash) => [
-            'algorithm' => 'sha256',
-            'hash'      => $hash,
-        ])->values()->all();
+        $maxAge = (int) config('mobile.ssl_pin_max_age', 86400);
+        $includeSubdomains = (bool) config('mobile.ssl_pin_include_subdomains', true);
+
+        // The shape the app reads (useSslPins): one entry per domain with a
+        // list of pins. An empty config gives an empty list, never an entry
+        // without pins.
+        $pins = [];
+        if ($configuredPins !== []) {
+            $domain = (string) (config('mobile.ssl_pin_domain') ?: parse_url((string) config('app.url'), PHP_URL_HOST));
+
+            $pins[] = [
+                'domain'            => $domain,
+                'pins'              => array_values($configuredPins),
+                'includeSubdomains' => $includeSubdomains,
+                'expiresAt'         => now()->addSeconds($maxAge)->toIso8601String(),
+            ];
+        }
 
         return response()->json([
             'success' => true,
             'data'    => [
                 'pins'               => $pins,
-                'max_age'            => (int) config('mobile.ssl_pin_max_age', 86400),
-                'include_subdomains' => (bool) config('mobile.ssl_pin_include_subdomains', true),
+                'max_age'            => $maxAge,
+                'include_subdomains' => $includeSubdomains,
             ],
         ]);
     }
