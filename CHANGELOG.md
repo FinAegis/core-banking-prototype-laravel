@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >
 > Entries below describe software changes. Named third-party providers are integration adapters for third-party APIs; no partnership or endorsement implied. Mentions of the Global Currency Unit (GCU) refer to a software demonstration that is not issued, offered or sold to anyone and has no monetary value.
 
+## [7.18.9] - 2026-11-29
+
+**Fingerprint sign-in works in the Android app from Google Play.** Android allows a passkey only for an app whose signing key the website lists. The site listed only the upload key, not the key Google Play signs the app with.
+
+### Fixed
+- `/.well-known/assetlinks.json` lists every Android signing key in `MOBILE_ANDROID_SHA256_FINGERPRINTS`, a comma-separated list with the Google Play app signing key first. The single `MOBILE_ANDROID_SHA256_FINGERPRINT` stays as the fallback. Values are trimmed and upper-cased, repeats are removed, and anything that is not a SHA-256 fingerprint is dropped (#1296).
+
 ## [7.18.8] - 2026-11-28
 
 **Transfer limits hold under load, smaller backups, working AI money tools.** Transfers sent at the same moment can no longer slip past the hourly count and amount limits. The nightly backup reads the database in one consistent pass and leaves out monitoring log rows. The AI deposit, withdraw and transfer tools now work and use exact amounts.

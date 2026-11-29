@@ -3252,6 +3252,15 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.18.9 — Android Passkeys from Google Play (November 2026)
+
+**Theme**: The Android app installed from Google Play can sign in with a fingerprint, because the site now lists its signing key.
+
+### Delivered Features
+- **Every Android signing key in assetlinks.json:** the Play app signing key and the upload key, from `MOBILE_ANDROID_SHA256_FINGERPRINTS` (#1296).
+
+---
+
 ## Version 7.18.8 — Transfer Limits Under Load, Smaller Backups (November 2026)
 
 **Theme**: The transaction limiter holds when transfers arrive at the same moment, the nightly backup reads consistently and skips monitoring rows, and the AI money tools and scheduled batches work.
@@ -3578,5 +3587,5 @@ Embeddable JS widget that renders Zelta's 402 payment flow inside the partner's 
 
 ---
 
-*Document Version: 7.18.8*
-*Updated: November 28, 2026 (v7.18.8 transaction limits under load, consistent smaller backups, AI ledger tools, scheduled batches)*
+*Document Version: 7.18.9*
+*Updated: November 29, 2026 (v7.18.9 Android passkeys for the Google Play build)*
