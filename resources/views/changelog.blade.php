@@ -5,7 +5,7 @@
 @section('seo')
     @include('partials.seo', [
         'title' => 'Changelog | ' . config('brand.name', 'Zelta'),
-        'description' => 'Release history for the Zelta core banking platform. Track every feature shipped, bug fixed, and improvement made — v7.0 through v7.19.1.',
+        'description' => 'Release history for the Zelta core banking platform. Track every feature shipped, bug fixed, and improvement made — v7.0 through v7.19.2.',
         'keywords' => 'changelog, release notes, updates, ' . config('brand.name', 'Zelta') . ', version history, core banking',
     ])
 
@@ -43,6 +43,18 @@
 
             @php
                 $releases = [
+                    [
+                        'version' => 'v7.19.2',
+                        'date' => 'November 29, 2026',
+                        'label' => 'Clearer Availability',
+                        'label_color' => 'slate',
+                        'badge_color' => 'bg-slate-100 text-slate-700 border-slate-200',
+                        'dot_color' => 'bg-slate-500',
+                        'items' => [
+                            'Sending money from a card to your wallet appears only once at least one network can carry it.',
+                            'When identity verification is not set up yet, the app gets a clear answer instead of an error.',
+                        ],
+                    ],
                     [
                         'version' => 'v7.19.1',
                         'date' => 'November 29, 2026',
