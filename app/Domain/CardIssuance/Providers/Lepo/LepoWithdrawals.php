@@ -91,11 +91,26 @@ final class LepoWithdrawals
     }
 
     /**
-     * The switch is on and, while the Lepo pilot is on, the user is a pilot user.
+     * The switch is on, at least one offered network has a chain code (so a
+     * withdrawal can go somewhere) and, while the Lepo pilot is on, the user
+     * is a pilot user. The app shows "Send to wallet" when this is true.
      */
     public static function availableFor(User $user): bool
     {
-        return self::enabled() && CardProviderSelector::passesLepoPilot($user);
+        return self::enabled() && self::usableNetworks() !== [] && CardProviderSelector::passesLepoPilot($user);
+    }
+
+    /**
+     * The offered withdrawal networks that have a chain code configured.
+     *
+     * @return list<string>
+     */
+    public static function usableNetworks(): array
+    {
+        return array_values(array_filter(
+            CardProviderSelector::listFromConfig('cardissuance.providers.lepo_withdrawal_networks'),
+            static fn (string $network): bool => self::chainCode($network) !== null,
+        ));
     }
 
     /**

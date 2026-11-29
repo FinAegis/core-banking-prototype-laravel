@@ -36,6 +36,9 @@ class OndatoKycFlowTest extends ControllerTestCase
         $this->ondatoService = $ondatoService;
         $this->app->instance(OndatoService::class, $this->ondatoService);
 
+        // Ondato credentials present (the service itself is mocked).
+        config(['services.ondato.application_id' => 'test-app', 'services.ondato.secret' => 'test-secret']);
+
         // Set up a default TrustCert application in cache
         Cache::put("trustcert_application:{$this->user->id}", [
             'id'     => 'app_test_123',
@@ -81,6 +84,20 @@ class OndatoKycFlowTest extends ControllerTestCase
                     'status'                   => 'pending',
                 ],
             ]);
+    }
+
+    #[Test]
+    public function test_start_ondato_verification_is_unavailable_without_credentials(): void
+    {
+        config(['services.ondato.application_id' => null, 'services.ondato.secret' => null]);
+        Sanctum::actingAs($this->user, ['read', 'write', 'delete']);
+        $this->ondatoService->shouldNotReceive('createIdentityVerification');
+
+        $this->postJson('/api/compliance/kyc/ondato/start', [
+            'application_id' => 'app_test_123',
+            'target_level'   => 2,
+        ])->assertStatus(503)
+            ->assertJsonPath('code', 'KYC_PROVIDER_NOT_CONFIGURED');
     }
 
     #[Test]
