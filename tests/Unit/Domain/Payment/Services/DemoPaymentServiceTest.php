@@ -4,10 +4,16 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Domain\Payment\Services;
 
+use App\Domain\Account\Aggregates\AssetTransactionAggregate;
+use App\Domain\Account\Ledger\Exceptions\InsufficientFunds;
 use App\Domain\Account\Models\Account;
+use App\Domain\Account\Models\AccountBalance;
 use App\Domain\Account\Models\TransactionProjection;
+use App\Domain\Asset\Models\Asset;
 use App\Domain\Payment\Services\DemoPaymentService;
 use App\Models\User;
+use Illuminate\Support\Str;
+use Tests\Support\LedgerBalances;
 use Tests\TestCase;
 
 class DemoPaymentServiceTest extends TestCase
@@ -22,13 +28,17 @@ class DemoPaymentServiceTest extends TestCase
     {
         parent::setUp();
 
-        $this->service = new DemoPaymentService();
+        $this->service = app(DemoPaymentService::class);
+
+        Asset::query()->firstOrCreate(['code' => 'USD'], ['name' => 'US Dollar', 'type' => 'fiat', 'precision' => 2, 'is_active' => true]);
+        Asset::query()->firstOrCreate(['code' => 'EUR'], ['name' => 'Euro', 'type' => 'fiat', 'precision' => 2, 'is_active' => true]);
 
         // Create test user and account
         $this->user = User::factory()->create();
         $this->account = Account::factory()->create([
             'user_uuid' => $this->user->uuid,
-            'uuid'      => 'test-account-uuid',
+            'uuid'      => (string) Str::uuid(),
+            'frozen'    => false,
         ]);
     }
 
@@ -61,6 +71,8 @@ class DemoPaymentServiceTest extends TestCase
 
     public function test_process_bank_withdrawal(): void
     {
+        LedgerBalances::seed($this->account->uuid, 'USD', 8000);
+
         $data = [
             'account_uuid'        => $this->account->uuid,
             'amount'              => 5000, // $50
@@ -80,11 +92,13 @@ class DemoPaymentServiceTest extends TestCase
         $this->assertStringStartsWith('demo_wd_', $result['reference']);
         $this->assertEquals('completed', $result['status']);
 
-        // Assert that the transaction was created with negative amount
+        // The ledger history row records the amount with its type, unsigned
         $transaction = TransactionProjection::where('reference', $data['reference'])->first();
         $this->assertNotNull($transaction);
         $this->assertEquals('withdrawal', $transaction->type);
-        $this->assertEquals(-$data['amount'], $transaction->amount);
+        $this->assertEquals($data['amount'], $transaction->amount);
+        $this->assertSame(3000, $this->row('USD'));
+        $this->assertSame(3000, $this->stream('USD'));
         $this->assertEquals($data['currency'], $transaction->asset_code);
         $this->assertEquals('completed', $transaction->status);
     }
@@ -143,5 +157,58 @@ class DemoPaymentServiceTest extends TestCase
         // Demo service should complete in under 1 second
         // Real Stripe API calls would take 1-5 seconds
         $this->assertLessThan(1.0, $executionTime);
+    }
+
+    public function test_deposit_moves_the_stream_and_row_once_per_reference(): void
+    {
+        $data = [
+            'account_uuid' => $this->account->uuid,
+            'amount'       => 10000,
+            'currency'     => 'USD',
+            'reference'    => 'DEP-RETRY-1',
+        ];
+
+        $this->service->processStripeDeposit($data);
+        $this->service->processStripeDeposit($data);
+
+        $this->assertSame(10000, $this->row('USD'));
+        $this->assertSame(10000, $this->stream('USD'));
+        $this->assertSame(1, TransactionProjection::query()->where('account_uuid', $this->account->uuid)->count());
+    }
+
+    public function test_withdrawal_beyond_the_stream_is_refused_and_moves_nothing(): void
+    {
+        LedgerBalances::seed($this->account->uuid, 'USD', 1000);
+
+        try {
+            $this->service->processBankWithdrawal([
+                'account_uuid'        => $this->account->uuid,
+                'amount'              => 5000,
+                'currency'            => 'USD',
+                'reference'           => 'WD-SHORT-1',
+                'bank_name'           => 'Test Bank',
+                'account_number'      => '1234567890',
+                'account_holder_name' => 'Test User',
+            ]);
+            $this->fail('A withdrawal beyond the stream must be refused.');
+        } catch (InsufficientFunds) {
+        }
+
+        $this->assertSame(1000, $this->row('USD'));
+        $this->assertSame(1000, $this->stream('USD'));
+        $this->assertSame(0, TransactionProjection::query()->where('account_uuid', $this->account->uuid)->count());
+    }
+
+    private function row(string $asset): int
+    {
+        return (int) AccountBalance::query()
+            ->where('account_uuid', $this->account->uuid)
+            ->where('asset_code', $asset)
+            ->value('balance');
+    }
+
+    private function stream(string $asset): int
+    {
+        return AssetTransactionAggregate::retrieve($this->account->uuid)->getBalance($asset);
     }
 }
