@@ -30,8 +30,8 @@
         </section>
         <section id="sent" hidden>
             <p>Thank you. Your identity check has been sent for review. You can go back to the {{ $brand }} app.</p>
-            @if ($returnUrl !== '')
-                <a class="button" href="{{ $returnUrl }}">Back to the app</a>
+            @if ($submittedReturnUrl !== '')
+                <a class="button" href="{{ $submittedReturnUrl }}">Back to the app</a>
             @endif
         </section>
         <section id="failed" hidden>
@@ -48,7 +48,7 @@
         <script src="https://static.sumsub.com/idensic/static/sns-websdk-builder.js"></script>
         <script>
             (function () {
-                var returnUrl = @json($returnUrl);
+                var submittedReturnUrl = @json($submittedReturnUrl);
                 var refreshUrl = @json($refreshUrl);
                 var submittedUrl = @json($submittedUrl);
                 var finished = false;
@@ -64,7 +64,7 @@
                     show('sent');
 
                     // Tell the server the check was sent, then return to the app.
-                    var back = function () { if (returnUrl) { window.location.href = returnUrl; } };
+                    var back = function () { if (submittedReturnUrl) { window.location.href = submittedReturnUrl; } };
                     var csrf = document.querySelector('meta[name="csrf-token"]');
                     var timer = window.setTimeout(back, 1500);
                     fetch(submittedUrl, {

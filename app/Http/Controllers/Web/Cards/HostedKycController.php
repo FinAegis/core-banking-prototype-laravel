@@ -111,11 +111,18 @@ final class HostedKycController extends Controller
      */
     private function page(string $state, int $status = 200, array $data = []): Response
     {
+        $returnUrl = (string) config('cardissuance.providers.kyc_return_url', '');
+
         return response()
             ->view('cards.kyc-hosted', [
                 'state'     => $state,
                 'brand'     => (string) config('brand.name', 'Zelta'),
-                'returnUrl' => (string) config('cardissuance.providers.kyc_return_url', ''),
+                'returnUrl' => $returnUrl,
+                // Only a submission returns with ?status=submitted, so the app
+                // never shows "under review" after an error or a plain back.
+                'submittedReturnUrl' => $returnUrl === ''
+                    ? ''
+                    : $returnUrl . (str_contains($returnUrl, '?') ? '&' : '?') . 'status=submitted',
                 ...$data,
             ], $status)
             ->header('Cache-Control', 'no-store, private')
