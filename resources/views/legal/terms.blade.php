@@ -1,4 +1,6 @@
-<x-guest-layout>
+<x-guest-layout
+    :title="'Terms of Service - ' . config('brand.name')"
+    :description="'These are the terms of service for the ' . config('brand.name') . ' website and software. They explain what you agree to when you use it.'">
     <div class="bg-white">
         <!-- Header -->
         <div class="bg-gray-50 border-b">

@@ -29,7 +29,7 @@
                 <div class="flex justify-center mb-6">
                     <span class="inline-flex items-center gap-2 px-4 py-2 bg-blue-500/10 border border-blue-500/20 rounded-full text-sm text-blue-300 font-medium">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
-                        v7.18.1
+                        Card-payment adapter
                     </span>
                 </div>
                 @include('partials.breadcrumb', ['items' => [
@@ -92,7 +92,7 @@
                         <span class="text-2xl font-bold text-blue-600">3</span>
                     </div>
                     <h3 class="font-display text-lg font-semibold text-slate-900 mb-3">Payment Settles</h3>
-                    <p class="text-slate-500 text-sm">The payment is made with the card that is enrolled in the third-party tool. Each change of status is stored as a <code class="text-xs bg-white px-1.5 py-0.5 rounded border border-slate-200">ShouldBeStored</code> event that cannot be changed, so it can be audited later.</p>
+                    <p class="text-slate-500 text-sm">The payment is made with the card that is enrolled in the third-party tool. Each change of status is stored as an event that is kept for audit.</p>
                 </div>
             </div>
         </div>
@@ -151,14 +151,14 @@
                         <svg class="w-6 h-6 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
                     </div>
                     <h3 class="text-lg font-semibold mb-2">Safe Spending Limits</h3>
-                    <p class="text-slate-500 text-sm">Each agent has a daily budget and a limit for each payment. The adapter enforces them with <code>lockForUpdate()</code>. Parallel requests from the same agent cannot go over the budget.</p>
+                    <p class="text-slate-500 text-sm">Each agent has a daily budget and a limit for each payment. The adapter locks the budget row while it checks it, so parallel requests from the same agent cannot go over the budget.</p>
                 </div>
                 <div class="card-feature">
                     <div class="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center mb-4">
                         <svg class="w-6 h-6 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
                     </div>
                     <h3 class="text-lg font-semibold mb-2">Invoice Payment Gateway</h3>
-                    <p class="text-slate-500 text-sm">Partner invoices are paid through <code>POST /billing/invoices/{'{id}'}/pay</code>. On success the adapter calls <code>PartnerInvoice::markAsPaid()</code>. This gives the banking-as-a-service module a way to collect payments.</p>
+                    <p class="text-slate-500 text-sm">Partner invoices are paid through <code>POST /billing/invoices/{'{id}'}/pay</code>. On success the partner's invoice is marked as paid. This gives the banking-as-a-service module a way to collect payments.</p>
                 </div>
                 <div class="card-feature">
                     <div class="w-12 h-12 bg-amber-100 rounded-lg flex items-center justify-center mb-4">
@@ -172,7 +172,7 @@
                         <svg class="w-6 h-6 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
                     </div>
                     <h3 class="text-lg font-semibold mb-2">Event-Sourced Audit Trail</h3>
-                    <p class="text-slate-500 text-sm">The adapter records five domain events with Spatie Event Sourcing. They are <code>PaymentInitiated</code>, <code>Completed</code>, <code>Failed</code>, <code>CardEnrolled</code> and <code>CardRemoved</code>, and they cannot be changed.</p>
+                    <p class="text-slate-500 text-sm">The adapter records five domain events with Spatie Event Sourcing. They are <code>PaymentInitiated</code>, <code>Completed</code>, <code>Failed</code>, <code>CardEnrolled</code> and <code>CardRemoved</code>. They are written to an append-only event store.</p>
                 </div>
                 <div class="card-feature">
                     <div class="w-12 h-12 bg-cyan-100 rounded-lg flex items-center justify-center mb-4">
@@ -227,7 +227,7 @@
                                 <span class="w-2 h-2 rounded-full bg-red-500"></span>
                                 <span class="font-semibold text-sm text-slate-900">Locked spending checks</span>
                             </div>
-                            <p class="text-xs text-slate-500 ml-5">The check and the reservation happen under <code>lockForUpdate()</code>. Parallel requests cannot go over the budget.</p>
+                            <p class="text-xs text-slate-500 ml-5">The adapter locks the budget row during the check and the reservation. Parallel requests cannot go over the budget.</p>
                         </div>
                         <div class="bg-white rounded-xl p-4 border border-slate-100">
                             <div class="flex items-center gap-3 mb-1">
@@ -324,7 +324,7 @@ VISACLI_PER_TX_LIMIT=1000    <span class="text-slate-500"># $10.00 per transacti
                     </thead>
                     <tbody class="divide-y divide-slate-100">
                         <tr><td class="py-3 px-6 text-slate-700">Payment method</td><td class="py-3 px-6 text-center text-slate-600">Card, through the third-party tool</td><td class="py-3 px-6 text-center text-slate-600">USDC on-chain</td></tr>
-                        <tr><td class="py-3 px-6 text-slate-700">Settlement</td><td class="py-3 px-6 text-center text-slate-600">Card network, in 1 to 2 days</td><td class="py-3 px-6 text-center text-slate-600">Instant on-chain</td></tr>
+                        <tr><td class="py-3 px-6 text-slate-700">Settlement</td><td class="py-3 px-6 text-center text-slate-600">Through the card network</td><td class="py-3 px-6 text-center text-slate-600">On the blockchain</td></tr>
                         <tr><td class="py-3 px-6 text-slate-700">Best for</td><td class="py-3 px-6 text-center text-slate-600">Traditional APIs and software services</td><td class="py-3 px-6 text-center text-slate-600">APIs that accept crypto</td></tr>
                         <tr><td class="py-3 px-6 text-slate-700">Sign-in</td><td class="py-3 px-6 text-center text-slate-600">GitHub account and an enrolled card</td><td class="py-3 px-6 text-center text-slate-600">Wallet signature</td></tr>
                         <tr><td class="py-3 px-6 text-slate-700">Agent spending limits</td><td class="py-3 px-6 text-center"><svg class="w-5 h-5 text-emerald-500 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg></td><td class="py-3 px-6 text-center"><svg class="w-5 h-5 text-emerald-500 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg></td></tr>

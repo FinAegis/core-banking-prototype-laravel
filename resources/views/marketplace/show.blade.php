@@ -127,10 +127,10 @@
                 <div class="bg-slate-900 rounded-lg p-4 text-xs text-green-400 overflow-x-auto code-font">
                     <div class="text-slate-500"># Install</div>
                     <div>php artisan plugin:install \</div>
-                    <div class="pl-4">plugins/{{ $plugin->vendor }}/{{ $plugin->name }}/plugin.json</div>
+                    <div class="pl-4">plugins/{{ $plugin->vendor }}/{{ $plugin->name }}</div>
                     <div class="mt-2 text-slate-500"># Enable</div>
                     <div>php artisan plugin:enable \</div>
-                    <div class="pl-4">{{ $plugin->vendor }} {{ $plugin->name }}</div>
+                    <div class="pl-4">{{ $plugin->vendor }}/{{ $plugin->name }}</div>
                 </div>
             </div>
         </div>

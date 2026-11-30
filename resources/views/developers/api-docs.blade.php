@@ -39,7 +39,7 @@
                     <a href="#baskets" class="text-gray-600 hover:text-gray-900">Baskets</a>
                     <a href="#crosschain" class="text-cyan-600 hover:text-cyan-800">CrossChain</a>
                     <a href="#defi" class="text-emerald-600 hover:text-emerald-800">Decentralised Finance</a>
-                    <a href="#regtech" class="text-amber-600 hover:text-amber-800">RegTech</a>
+                    <a href="#regtech" class="text-amber-600 hover:text-amber-800">Regulatory reporting</a>
                     <a href="#mobile-payment" class="text-violet-600 hover:text-violet-800">Mobile Payment</a>
                     <a href="#partner-baas" class="text-rose-600 hover:text-rose-800">Partner API</a>
                     <a href="#sms" class="text-orange-600 hover:text-orange-800">SMS</a>
@@ -53,6 +53,8 @@
                     <a href="#interledger" class="text-purple-600 hover:text-purple-800">Interledger</a>
                     <a href="#ledger" class="text-slate-600 hover:text-slate-900">Ledger</a>
                     <a href="#microfinance" class="text-green-600 hover:text-green-800">Microfinance</a>
+                    <a href="#cards" class="text-fuchsia-600 hover:text-fuchsia-800">Virtual Cards</a>
+                    <a href="#ramp" class="text-indigo-600 hover:text-indigo-800">Bank Transfer Ramp</a>
                     <a href="#webhooks" class="text-gray-600 hover:text-gray-900">Webhooks</a>
                     <a href="#rate-limits" class="text-gray-600 hover:text-gray-900">Rate Limits</a>
                 </nav>
@@ -936,12 +938,12 @@ curl -H "Authorization: Bearer your_api_key" \
                         </div>
                     </section>
 
-                    <!-- RegTech API -->
+                    <!-- Regulatory Reporting API -->
                     <section id="regtech" class="mb-16">
-                        <h2 class="text-3xl font-bold text-gray-900 mb-8">RegTech API</h2>
+                        <h2 class="text-3xl font-bold text-gray-900 mb-8">Regulatory Reporting API</h2>
 
                         <div class="prose prose-lg max-w-none mb-8">
-                            <p>The RegTech API holds reporting and data-exchange modules. They are modelled on the European markets in financial instruments rules, the European markets in crypto-assets rules and the Travel Rule, and each jurisdiction has its own adapter settings. They do not by themselves make a deployment compliant.</p>
+                            <p>The regulatory reporting API holds reporting and data-exchange modules. They are modelled on the European markets in financial instruments rules, the European markets in crypto-assets rules and the Travel Rule, and each jurisdiction has its own adapter settings. They do not by themselves make a deployment compliant.</p>
                             <p class="text-sm text-gray-500">11 routes &middot; <a href="/api/documentation#/RegTech" target="_blank" class="text-amber-600 hover:text-amber-800">View in Swagger UI</a></p>
                         </div>
 
@@ -1110,7 +1112,7 @@ curl -X POST \
 
                         <div class="prose prose-lg max-w-none mb-8">
                             <p>The Partner API serves institutions that build on the platform. It covers the partner profile, usage and billing, branding, embeddable widgets, the integration marketplace and the SDK generator. Each request carries the partner client ID and client secret in the <code>X-Partner-Client-Id</code> and <code>X-Partner-Client-Secret</code> headers.</p>
-                            <p class="text-sm text-gray-500">27 routes &middot; <a href="/api/documentation#/Partner" target="_blank" class="text-rose-600 hover:text-rose-800">View in Swagger UI</a></p>
+                            <p class="text-sm text-gray-500">28 routes &middot; <a href="/api/documentation#/Partner" target="_blank" class="text-rose-600 hover:text-rose-800">View in Swagger UI</a></p>
                         </div>
 
                         <div class="space-y-8">
@@ -1219,9 +1221,9 @@ curl -H "X-Partner-Client-Id: your_client_id" \
 curl -X POST \
   -H "Content-Type: application/json" \
   -d '{
-    "to": "+37069912345",
-    "from": "Zelta",
-    "message": "Hello from Zelta!"
+    "to": "+447700900123",
+    "from": "{{ config('brand.name', 'Zelta') }}",
+    "message": "Hello from {{ config('brand.name', 'Zelta') }}!"
   }' \
   {{ config('app.url') }}/api/v1/sms/send
 
@@ -1230,9 +1232,9 @@ curl -X POST \
   -H "Content-Type: application/json" \
   -H "Authorization: Payment ..." \
   -d '{
-    "to": "+37069912345",
-    "from": "Zelta",
-    "message": "Hello from Zelta!"
+    "to": "+447700900123",
+    "from": "{{ config('brand.name', 'Zelta') }}",
+    "message": "Hello from {{ config('brand.name', 'Zelta') }}!"
   }' \
   {{ config('app.url') }}/api/v1/sms/send
 
@@ -1243,7 +1245,7 @@ curl -X POST \
 #     "message_id": "1281532560",
 #     "status": "sent",
 #     "parts": 1,
-#     "destination": "+37069912345",
+#     "destination": "+447700900123",
 #     "price_usdc": "48000"
 #   }
 # }
@@ -1331,8 +1333,8 @@ curl "{{ config('app.url') }}/api/v1/sms/info"
 {
   "tool": "sms.send",
   "input": {
-    "to": "+37069912345",
-    "from": "Zelta",
+    "to": "+447700900123",
+    "from": "{{ config('brand.name', 'Zelta') }}",
     "message": "Hello from AI"
   }
 }
@@ -1951,6 +1953,22 @@ if (response.status === 402) {
                         </div>
                     </section>
 
+                    <section id="cards" class="mb-16">
+                        <h2 class="text-3xl font-bold text-gray-900 mb-8">Virtual Cards API</h2>
+                        <div class="prose prose-lg max-w-none mb-8">
+                            <p>The card API issues virtual cards through a provider adapter. Lepo Finance is the first provider. The routes start with <code>/api/v1/cards</code>.</p>
+                            <p>The card API runs only in a closed pilot in the Zelta app. It is switched off in this sandbox.</p>
+                        </div>
+                    </section>
+
+                    <section id="ramp" class="mb-16">
+                        <h2 class="text-3xl font-bold text-gray-900 mb-8">Bank Transfer Ramp API</h2>
+                        <div class="prose prose-lg max-w-none mb-8">
+                            <p>The ramp API turns a bank transfer into USDC on Polygon through the Bridge.xyz adapter. A session starts with <code>POST /api/v1/ramp/session</code>.</p>
+                            <p>Only the onramp direction exists today. A request to send money back to a bank answers with the error code <code>OFFRAMP_NOT_AVAILABLE</code>.</p>
+                        </div>
+                    </section>
+
                     <section id="rate-limits" class="mb-16">
                         <h2 class="text-3xl font-bold text-gray-900 mb-8">Rate Limits</h2>
                         <div class="prose prose-lg max-w-none mb-6">
@@ -2005,19 +2023,21 @@ if (response.status === 402) {
                             <ul class="space-y-2 text-sm">
                                 <li><a href="#crosschain" class="text-cyan-600 hover:text-cyan-800 flex justify-between"><span>CrossChain</span><span class="text-gray-400">6 routes</span></a></li>
                                 <li><a href="#defi" class="text-emerald-600 hover:text-emerald-800 flex justify-between"><span>Decentralised Finance</span><span class="text-gray-400">8 routes</span></a></li>
-                                <li><a href="#regtech" class="text-amber-600 hover:text-amber-800 flex justify-between"><span>RegTech</span><span class="text-gray-400">11 routes</span></a></li>
+                                <li><a href="#regtech" class="text-amber-600 hover:text-amber-800 flex justify-between"><span>Regulatory reporting</span><span class="text-gray-400">11 routes</span></a></li>
                                 <li><a href="#mobile-payment" class="text-violet-600 hover:text-violet-800 flex justify-between"><span>Mobile Payment</span><span class="text-gray-400">More than 25 routes</span></a></li>
-                                <li><a href="#partner-baas" class="text-rose-600 hover:text-rose-800 flex justify-between"><span>Partner API</span><span class="text-gray-400">27 routes</span></a></li>
+                                <li><a href="#partner-baas" class="text-rose-600 hover:text-rose-800 flex justify-between"><span>Partner API</span><span class="text-gray-400">28 routes</span></a></li>
                                 <li><a href="#ai" class="text-gray-600 hover:text-gray-800 flex justify-between"><span>AI Query</span><span class="text-gray-400">2 routes</span></a></li>
                                 <li><a href="#graphql" class="text-sky-600 hover:text-sky-800 flex justify-between"><span>GraphQL</span><span class="text-gray-400">43 domains</span></a></li>
                                 <li><a href="#event-streaming" class="text-lime-600 hover:text-lime-800 flex justify-between"><span>Event Streaming</span><span class="text-gray-400">5 endpoints</span></a></li>
                                 <li><a href="#x402" class="text-emerald-600 hover:text-emerald-800 flex justify-between"><span>x402 Protocol</span><span class="text-gray-400">15 endpoints</span></a></li>
-                                <li><a href="#iso20022" class="text-blue-600 hover:text-blue-800 flex justify-between"><span>ISO 20022</span><span class="text-gray-400">8 msg types</span></a></li>
+                                <li><a href="#iso20022" class="text-blue-600 hover:text-blue-800 flex justify-between"><span>ISO 20022</span><span class="text-gray-400">8 message types</span></a></li>
                                 <li><a href="#open-banking" class="text-teal-600 hover:text-teal-800 flex justify-between"><span>Open Banking</span><span class="text-gray-400">Consents and payments</span></a></li>
-                                <li><a href="#payment-rails" class="text-orange-600 hover:text-orange-800 flex justify-between"><span>Payment Rails</span><span class="text-gray-400">ACH/Fedwire/SEPA</span></a></li>
+                                <li><a href="#payment-rails" class="text-orange-600 hover:text-orange-800 flex justify-between"><span>Payment Rails</span><span class="text-gray-400">Five rails</span></a></li>
                                 <li><a href="#interledger" class="text-purple-600 hover:text-purple-800 flex justify-between"><span>Interledger</span><span class="text-gray-400">Quotes and payments</span></a></li>
                                 <li><a href="#ledger" class="text-slate-600 hover:text-slate-800 flex justify-between"><span>Ledger</span><span class="text-gray-400">Double-entry</span></a></li>
                                 <li><a href="#microfinance" class="text-green-600 hover:text-green-800 flex justify-between"><span>Microfinance</span><span class="text-gray-400">Group lending</span></a></li>
+                                <li><a href="#cards" class="text-fuchsia-600 hover:text-fuchsia-800 flex justify-between"><span>Virtual Cards</span><span class="text-gray-400">Closed pilot</span></a></li>
+                                <li><a href="#ramp" class="text-indigo-600 hover:text-indigo-800 flex justify-between"><span>Bank Transfer Ramp</span><span class="text-gray-400">Deposits only</span></a></li>
                             </ul>
                         </div>
 
@@ -2025,7 +2045,7 @@ if (response.status === 402) {
                             <h3 class="text-lg font-semibold text-blue-900 mb-4">OpenAPI Specification</h3>
                             <p class="text-blue-800 mb-4">You can download the OpenAPI specification or open it in the interactive explorer.</p>
                             <div class="flex gap-3">
-                                <a href="/docs/api-docs.json" download="zelta-api-v2.json" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 transition duration-200">
+                                <a href="/docs/api-docs.json" download="{{ \Illuminate\Support\Str::slug(config('brand.name', 'Zelta')) }}-api-v2.json" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 transition duration-200">
                                     Download OpenAPI JSON
                                 </a>
                                 <a href="/api/documentation" target="_blank" class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700 transition duration-200">

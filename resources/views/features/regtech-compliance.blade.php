@@ -4,7 +4,7 @@
 
 @section('seo')
     @include('partials.seo', [
-        'title' => 'Regulatory Technology and Compliance',
+        'title' => 'Regulatory Technology and Compliance - ' . config('brand.name', 'Zelta'),
         'description' => 'The regulatory technology modules build reports and exchange data in the formats that European Union and other rules describe. They are modelled on the Markets in Financial Instruments Directive, the Markets in Crypto-Assets Regulation and the Travel Rule. They do not by themselves make a deployment compliant.',
         'keywords' => 'regulatory technology, compliance, Markets in Financial Instruments Directive, Markets in Crypto-Assets Regulation, Travel Rule, Financial Action Task Force, regulatory reporting, jurisdiction adapters, identity checks, anti-money laundering, ' . config('brand.name', 'Zelta'),
     ])
@@ -243,7 +243,7 @@
                             <svg class="w-6 h-6 text-green-500 mr-3 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
                             </svg>
-                            <span>An audit trail stored as events that cannot be changed</span>
+                            <span>An audit trail written to an append-only event store</span>
                         </li>
                         <li class="flex items-start">
                             <svg class="w-6 h-6 text-green-500 mr-3 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">

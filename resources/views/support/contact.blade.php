@@ -38,7 +38,7 @@
                     </div>
                     <h3 class="text-xl font-semibold mb-2">Email Support</h3>
                     <p class="text-slate-500 mb-2">For general questions</p>
-                    <a href="mailto:{{ config('brand.support_email', 'info@zelta.app') }}" class="text-indigo-600 hover:text-indigo-700 font-medium">{{ config('brand.support_email', 'info@zelta.app') }}</a>
+                    <a href="mailto:{{ config('brand.support_email') }}" class="text-indigo-600 hover:text-indigo-700 font-medium">{{ config('brand.support_email') }}</a>
                 </div>
                 
                 <!-- GitHub Issues -->
@@ -115,7 +115,6 @@
                                 <option value="">Select a topic</option>
                                 <option value="account">Account Issues</option>
                                 <option value="technical">Technical Support</option>
-                                <option value="billing">Billing & Payments</option>
                                 <option value="gcu">GCU Demo Questions</option>
                                 <option value="api">API & Integration</option>
                                 <option value="compliance">Compliance & Security</option>
@@ -151,11 +150,8 @@
                                     <input type="radio" name="priority" value="high" class="mr-2">
                                     <span class="text-sm text-slate-500">High</span>
                                 </label>
-                                <label class="flex items-center">
-                                    <input type="radio" name="priority" value="urgent" class="mr-2">
-                                    <span class="text-sm text-slate-500">Urgent</span>
-                                </label>
                             </div>
+                            <p class="text-sm text-slate-400 mt-1">This helps us sort messages. It does not change the reply time.</p>
                         </div>
                         
                         <!-- Attachment -->
@@ -169,6 +165,8 @@
                             <p class="text-sm text-slate-400 mt-1">The file can be up to 10 megabytes. You can attach a PDF, PNG, JPG, DOC or DOCX file.</p>
                         </div>
                         
+                        <p class="text-xs text-slate-500">We use these details only to answer you. Read the <a href="{{ route('legal.privacy') }}" class="underline hover:text-slate-700">privacy policy</a> to see how we store them.</p>
+
                         <!-- Submit Button -->
                         <div>
                             <button type="submit"

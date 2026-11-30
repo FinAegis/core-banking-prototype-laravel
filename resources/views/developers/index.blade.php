@@ -137,13 +137,13 @@
                 <div class="text-center">
                     <div class="inline-flex items-center px-4 py-2 bg-white/10 backdrop-blur-sm rounded-full text-sm mb-6">
                         <span class="w-2 h-2 bg-green-400 rounded-full mr-2 animate-pulse"></span>
-                        <span>Documentation for v7.18.1, with 61 domain modules and more than 1,000 API routes</span>
+                        <span>Documentation for v7.19.2, with 61 domain modules and more than 1,000 API routes</span>
                     </div>
                     <h1 class="text-5xl md:text-7xl font-bold mb-6 bg-clip-text text-transparent bg-gradient-to-r from-white to-blue-200">
-                        Build with More Than 1,000 API Routes
+                        {{ config('brand.name', 'Zelta') }} developer documentation
                     </h1>
                     <p class="text-xl md:text-2xl text-gray-300 max-w-4xl mx-auto mb-12">
-                        You can use REST, GraphQL, WebSockets and a command-line tool. They give you access to payments, lending, compliance tooling and the other modules.
+                        The documentation covers the REST and GraphQL APIs, WebSockets and the command-line tool.
                     </p>
                     <div class="flex flex-col sm:flex-row gap-4 justify-center">
                         <a href="#quickstart" class="group bg-white text-slate-900 px-8 py-4 rounded-lg text-lg font-semibold hover:bg-gray-100 transition shadow-lg hover:shadow-xl inline-flex items-center justify-center">
@@ -177,8 +177,8 @@
                     <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
                     </svg>
-                    <span class="font-medium">Version 7.18.1 is out.</span>
-                    <span class="ml-2">Asset transfers, wallet currency conversions and Global Currency Unit demo trades now book the right amounts. The daily spending limit a person sets when connecting an AI assistant is now saved. The identity check in the closed card pilot now starts, and adding money to a card stays switched off. Version 7.18.0 added the provider-neutral card layer. It also removed the liquidity add, remove and rebalance flow and the saved bank accounts on the withdrawal page, because they never worked.</span>
+                    <span class="font-medium">Version 7.19.2 is out.</span>
+                    <span class="ml-2">Every change to a custodial balance now goes through one ledger service, so a retried payment is booked only once. Version 7.19.2 shows a feature in the app only when it can work.</span>
                 </div>
             </div>
         </section>
@@ -483,7 +483,7 @@
                             </div>
                         </a>
 
-                        <!-- RegTech -->
+                        <!-- Regulatory Reporting -->
                         <a href="{{ route('developers.show', 'api-docs') }}#regtech" class="group block">
                             <div class="bg-white rounded-xl border border-gray-200 p-6 hover:shadow-lg transition-all hover:-translate-y-1 h-full">
                                 <div class="flex items-center mb-3">
@@ -513,7 +513,7 @@
                                     </div>
                                     <div>
                                         <h4 class="text-lg font-semibold text-slate-900">Mobile Payment</h4>
-                                        <span class="text-xs text-slate-400">15+ routes</span>
+                                        <span class="text-xs text-slate-400">More than 25 routes</span>
                                     </div>
                                 </div>
                                 <p class="text-slate-500 text-sm mb-3">The mobile endpoints handle payment intents, receipts, the activity feed, receive addresses and peer-to-peer transfers. People sign in with passkeys or biometrics.</p>
@@ -666,7 +666,7 @@
                                     </div>
                                     <div>
                                         <h4 class="text-lg font-semibold text-slate-900">Open Banking</h4>
-                                        <span class="text-xs text-slate-400">Consents &middot; Accounts &middot; Payments</span>
+                                        <span class="text-xs text-slate-400">Consents, account access and payments</span>
                                     </div>
                                 </div>
                                 <p class="text-slate-500 text-sm mb-3">The API manages consents, account access and payment initiation under the European Union's second Payment Services Directive. It includes adapters for the Berlin Group standard and the United Kingdom Open Banking standard, and it runs in demo mode.</p>
@@ -685,10 +685,10 @@
                                     </div>
                                     <div>
                                         <h4 class="text-lg font-semibold text-slate-900">Payment Rails</h4>
-                                        <span class="text-xs text-slate-400">ACH &middot; Fedwire &middot; SEPA &middot; RTP &middot; FedNow</span>
+                                        <span class="text-xs text-slate-400">Five payment rails in the United States and Europe</span>
                                     </div>
                                 </div>
-                                <p class="text-slate-500 text-sm mb-3">These modules build messages for the Automated Clearing House network, Fedwire, Real-Time Payments, FedNow and SEPA. Routing logic picks a rail for each payment. They do not settle real payments.</p>
+                                <p class="text-slate-500 text-sm mb-3">These modules build Automated Clearing House files, FedNow messages and SEPA messages. They track Fedwire and Real-Time Payments transfer requests. Routing logic picks a rail for each payment. They work at the message layer and do not settle real payments.</p>
                                 <span class="text-orange-600 text-sm font-medium group-hover:text-orange-700">View endpoints &rarr;</span>
                             </div>
                         </a>
@@ -704,7 +704,7 @@
                                     </div>
                                     <div>
                                         <h4 class="text-lg font-semibold text-slate-900">Interledger</h4>
-                                        <span class="text-xs text-slate-400">Connector &middot; Open Payments &middot; Quotes</span>
+                                        <span class="text-xs text-slate-400">A connector, Open Payments and quotes</span>
                                     </div>
                                 </div>
                                 <p class="text-slate-500 text-sm mb-3">The Interledger connector moves value between networks and quotes across currencies. It supports Open Payments with its own authorisation protocol.</p>
@@ -726,7 +726,7 @@
                                         <span class="text-xs text-slate-400">Double-entry accounting</span>
                                     </div>
                                 </div>
-                                <p class="text-slate-500 text-sm mb-3">The ledger keeps double-entry books with a chart of accounts and journal entries. It posts to the general ledger and produces a trial balance. An optional TigerBeetle driver handles high volumes.</p>
+                                <p class="text-slate-500 text-sm mb-3">The ledger keeps double-entry books with a chart of accounts and journal entries. It posts to the general ledger and produces a trial balance. An optional driver stores entries in TigerBeetle, a database built for financial transfers.</p>
                                 <span class="text-slate-600 text-sm font-medium group-hover:text-slate-800">View endpoints &rarr;</span>
                             </div>
                         </a>
@@ -742,13 +742,49 @@
                                     </div>
                                     <div>
                                         <h4 class="text-lg font-semibold text-slate-900">Microfinance</h4>
-                                        <span class="text-xs text-slate-400">Group lending &middot; Provisions &middot; Tellers</span>
+                                        <span class="text-xs text-slate-400">Group loans, provisions and teller work</span>
                                     </div>
                                 </div>
                                 <p class="text-slate-500 text-sm mb-3">The API supports group loans, loan-loss provisions by days overdue, share accounts, teller work and savings accounts.</p>
                                 <span class="text-green-600 text-sm font-medium group-hover:text-green-700">View endpoints &rarr;</span>
                             </div>
                         </a>
+
+                        <!-- Cards -->
+                        <div class="block">
+                            <div class="bg-white rounded-xl border border-gray-200 p-6 h-full">
+                                <div class="flex items-center mb-3">
+                                    <div class="w-10 h-10 bg-gradient-to-br from-fuchsia-500 to-pink-600 rounded-lg flex items-center justify-center text-white mr-3">
+                                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"></path>
+                                        </svg>
+                                    </div>
+                                    <div>
+                                        <h4 class="text-lg font-semibold text-slate-900">Virtual Cards</h4>
+                                        <span class="text-xs text-slate-400">Closed pilot only</span>
+                                    </div>
+                                </div>
+                                <p class="text-slate-500 text-sm">The card API issues virtual cards through a provider adapter. It runs only in a closed pilot in the Zelta app. It is switched off in this sandbox.</p>
+                            </div>
+                        </div>
+
+                        <!-- Ramp -->
+                        <div class="block">
+                            <div class="bg-white rounded-xl border border-gray-200 p-6 h-full">
+                                <div class="flex items-center mb-3">
+                                    <div class="w-10 h-10 bg-gradient-to-br from-indigo-500 to-blue-700 rounded-lg flex items-center justify-center text-white mr-3">
+                                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 6l9-4 9 4M4 10h16M6 10v8m4-8v8m4-8v8m4-8v8M3 21h18"></path>
+                                        </svg>
+                                    </div>
+                                    <div>
+                                        <h4 class="text-lg font-semibold text-slate-900">Bank Transfer Ramp</h4>
+                                        <span class="text-xs text-slate-400">Deposits only</span>
+                                    </div>
+                                </div>
+                                <p class="text-slate-500 text-sm">The ramp API turns a bank transfer into USDC on Polygon through the Bridge.xyz adapter. Only the onramp direction exists today.</p>
+                            </div>
+                        </div>
 
                         <div class="col-span-full mt-2">
                             <p class="text-slate-500 text-sm text-center">
@@ -777,14 +813,13 @@
                 <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
                     <a href="{{ route('developers.show', 'mcp-tools') }}" class="group">
                         <div class="bg-white border border-emerald-200 rounded-xl p-8 hover:shadow-xl transition-all hover:-translate-y-2 h-full relative">
-                            <span class="absolute top-3 right-3 text-[10px] font-bold uppercase tracking-wider text-emerald-600 bg-emerald-50 border border-emerald-200 rounded-full px-2 py-0.5">New</span>
-                            <div class="w-14 h-14 bg-emerald-100 text-emerald-600 rounded-lg flex items-center justify-center mb-6 group-hover:bg-emerald-600 group-hover:text-white transition-colors">
+                                                        <div class="w-14 h-14 bg-emerald-100 text-emerald-600 rounded-lg flex items-center justify-center mb-6 group-hover:bg-emerald-600 group-hover:text-white transition-colors">
                                 <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
                                 </svg>
                             </div>
                             <h3 class="text-xl font-semibold mb-2">Model Context Protocol Tools</h3>
-                            <p class="text-slate-500 mb-4">{{ count(\App\Domain\MCP\Server\McpToolCatalog::enabledTools()) }} tools and 4 resources behind an OAuth 2.1 sign-in. Any client that follows the specification can connect.</p>
+                            <p class="text-slate-500 mb-4">The catalog has {{ count((array) config('mcp.tools')) }} tools and 4 resources behind an OAuth 2.1 sign-in. On the public server at mcp.zelta.app, the tools that move money inside the platform are switched off.</p>
                             <span class="text-emerald-600 font-medium group-hover:text-emerald-700">Explore the tools →</span>
                         </div>
                     </a>
@@ -847,55 +882,11 @@
         </section>
 
         <!-- Stats -->
-        <section class="py-20 bg-indigo-900 text-white">
-            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                <div class="grid grid-cols-2 md:grid-cols-5 gap-8 text-center">
-                    <div>
-                        <div class="text-4xl md:text-5xl font-bold mb-2">1,000+</div>
-                        <p class="text-indigo-200 flex items-center justify-center">
-                            <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
-                            </svg>
-                            API Routes
-                        </p>
-                    </div>
-                    <div>
-                        <div class="text-4xl md:text-5xl font-bold mb-2">61</div>
-                        <p class="text-indigo-200 flex items-center justify-center">
-                            <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path>
-                            </svg>
-                            Domain Modules
-                        </p>
-                    </div>
-                    <div>
-                        <div class="text-4xl md:text-5xl font-bold mb-2">3</div>
-                        <p class="text-indigo-200 flex items-center justify-center">
-                            <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"></path>
-                            </svg>
-                            Official Libraries
-                        </p>
-                    </div>
-                    <div>
-                        <div class="text-4xl md:text-5xl font-bold mb-2">Apache-2.0</div>
-                        <p class="text-indigo-200 flex items-center justify-center">
-                            <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path>
-                            </svg>
-                            Open Source
-                        </p>
-                    </div>
-                    <div>
-                        <div class="text-4xl md:text-5xl font-bold mb-2">43</div>
-                        <p class="text-indigo-200 flex items-center justify-center">
-                            <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l-3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-5 0a4 4 0 11-8 0 4 4 0 018 0z"></path>
-                            </svg>
-                            GraphQL Domains
-                        </p>
-                    </div>
-                </div>
+        <section class="py-16 bg-indigo-900 text-white">
+            <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+                <p class="text-xl md:text-2xl text-indigo-100 leading-relaxed">
+                    The platform has 61 domain modules and more than 1,000 API routes. The GraphQL API covers 43 of those domains. It is open source under the Apache 2.0 licence and has official libraries for JavaScript, Python and PHP.
+                </p>
             </div>
         </section>
 
@@ -1169,20 +1160,23 @@
 <span class="text-purple-400">const</span> <span class="text-white">crypto</span> = <span class="text-green-400">require</span>(<span class="text-amber-400">'crypto'</span>);
 
 <span class="text-purple-400">const</span> <span class="text-white">app</span> = <span class="text-green-400">express</span>();
-<span class="text-white">app</span>.<span class="text-green-400">use</span>(<span class="text-white">express</span>.<span class="text-green-400">json</span>());
+<span class="text-gray-400">// Keep the raw body, because the signature is computed over the exact bytes</span>
+<span class="text-white">app</span>.<span class="text-green-400">use</span>(<span class="text-white">express</span>.<span class="text-green-400">json</span>({ <span class="text-green-400">verify</span>: (<span class="text-white">req</span>, <span class="text-white">res</span>, <span class="text-white">buf</span>) <span class="text-blue-400">=></span> { <span class="text-white">req</span>.<span class="text-cyan-400">rawBody</span> = <span class="text-white">buf</span>; } }));
 
 <span class="text-white">app</span>.<span class="text-green-400">post</span>(<span class="text-amber-400">'/webhooks'</span>, (<span class="text-white">req</span>, <span class="text-white">res</span>) <span class="text-blue-400">=></span> {
-    <span class="text-gray-400">// Verify webhook signature</span>
-    <span class="text-purple-400">const</span> <span class="text-white">signature</span> = <span class="text-white">req</span>.<span class="text-cyan-400">headers</span>[<span class="text-amber-400">'x-webhook-signature'</span>];
-    <span class="text-purple-400">const</span> <span class="text-white">payload</span> = <span class="text-white">JSON</span>.<span class="text-green-400">stringify</span>(<span class="text-white">req</span>.<span class="text-cyan-400">body</span>);
+    <span class="text-gray-400">// Verify webhook signature (header value: sha256=&lt;hex&gt;)</span>
+    <span class="text-purple-400">const</span> <span class="text-white">signature</span> = <span class="text-white">req</span>.<span class="text-cyan-400">headers</span>[<span class="text-amber-400">'x-webhook-signature'</span>] || <span class="text-amber-400">''</span>;
     <span class="text-purple-400">const</span> <span class="text-white">secret</span> = <span class="text-white">process</span>.<span class="text-cyan-400">env</span>.<span class="text-cyan-400">WEBHOOK_SECRET</span>;
-    
-    <span class="text-purple-400">const</span> <span class="text-white">expectedSignature</span> = <span class="text-white">crypto</span>
+
+    <span class="text-purple-400">const</span> <span class="text-white">expected</span> = <span class="text-amber-400">'sha256='</span> + <span class="text-white">crypto</span>
         .<span class="text-green-400">createHmac</span>(<span class="text-amber-400">'sha256'</span>, <span class="text-white">secret</span>)
-        .<span class="text-green-400">update</span>(<span class="text-white">payload</span>)
+        .<span class="text-green-400">update</span>(<span class="text-white">req</span>.<span class="text-cyan-400">rawBody</span>)
         .<span class="text-green-400">digest</span>(<span class="text-amber-400">'hex'</span>);
-    
-    <span class="text-purple-400">if</span> (<span class="text-white">signature</span> !== <span class="text-white">expectedSignature</span>) {
+
+    <span class="text-purple-400">const</span> <span class="text-white">valid</span> = <span class="text-white">signature</span>.<span class="text-cyan-400">length</span> === <span class="text-white">expected</span>.<span class="text-cyan-400">length</span>
+        &amp;&amp; <span class="text-white">crypto</span>.<span class="text-green-400">timingSafeEqual</span>(<span class="text-white">Buffer</span>.<span class="text-green-400">from</span>(<span class="text-white">signature</span>), <span class="text-white">Buffer</span>.<span class="text-green-400">from</span>(<span class="text-white">expected</span>));
+
+    <span class="text-purple-400">if</span> (!<span class="text-white">valid</span>) {
         <span class="text-purple-400">return</span> <span class="text-white">res</span>.<span class="text-green-400">status</span>(<span class="text-pink-400">401</span>).<span class="text-green-400">send</span>(<span class="text-amber-400">'Invalid signature'</span>);
     }
     

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\BlogPost;
 use Carbon\Carbon;
 use Illuminate\Http\Response;
 use OpenApi\Attributes as OA;
@@ -12,6 +13,9 @@ use OpenApi\Attributes as OA;
 )]
 class SitemapController extends Controller
 {
+    /** Used when a page has no single view file to date it by. */
+    private const FALLBACK_LASTMOD = '2026-11-30';
+
         #[OA\Get(
             path: '/sitemap.xml',
             operationId: 'sitemapIndex',
@@ -48,7 +52,7 @@ class SitemapController extends Controller
         $xml = '<?xml version="1.0" encoding="UTF-8"?>';
         $xml .= '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">';
 
-        $routes = $this->getPublicRoutes();
+        $routes = $this->withLastModified($this->getPublicRoutes(), (string) config('app.url'));
 
         foreach ($routes as $route) {
             $xml .= $this->generateUrlEntry($route);
@@ -76,18 +80,18 @@ class SitemapController extends Controller
 
     /**
      * Get all public routes for the sitemap.
+     *
+     * @return array<int, array{url: string, changefreq: string, priority: string}>
      */
     private function getPublicRoutes(): array
     {
-        $baseUrl = config('app.url');
-        $now = Carbon::now()->toW3cString();
+        $baseUrl = (string) config('app.url');
         $showPromo = (bool) config('brand.show_promo_pages', true);
 
         $routes = [
             // Homepage - always included
             [
                 'url'        => $baseUrl,
-                'lastmod'    => $now,
                 'changefreq' => 'daily',
                 'priority'   => '1.0',
             ],
@@ -97,29 +101,30 @@ class SitemapController extends Controller
         $legalRoutes = [
             [
                 'url'        => $baseUrl . '/legal/terms',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.5',
             ],
             [
                 'url'        => $baseUrl . '/legal/privacy',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.5',
             ],
             [
                 'url'        => $baseUrl . '/legal/cookies',
-                'lastmod'    => $now,
-                'changefreq' => 'monthly',
-                'priority'   => '0.5',
-            ],
-            [
-                'url'        => $baseUrl . '/legal/delete-account',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.5',
             ],
         ];
+
+        // The account deletion page is about the Zelta app, so it belongs in
+        // the zelta.app sitemap only, not in the open-source demo's.
+        if (! $showPromo) {
+            $legalRoutes[] = [
+                'url'        => $baseUrl . '/legal/delete-account',
+                'changefreq' => 'monthly',
+                'priority'   => '0.5',
+            ];
+        }
 
         // Promo/marketing pages — only when SHOW_PROMO_PAGES=true (e.g. finaegis.org)
         if (! $showPromo) {
@@ -130,25 +135,21 @@ class SitemapController extends Controller
             // Main pages - high priority
             [
                 'url'        => $baseUrl . '/about',
-                'lastmod'    => $now,
                 'changefreq' => 'weekly',
                 'priority'   => '0.9',
             ],
             [
                 'url'        => $baseUrl . '/platform',
-                'lastmod'    => $now,
                 'changefreq' => 'weekly',
                 'priority'   => '0.9',
             ],
             [
                 'url'        => $baseUrl . '/gcu',
-                'lastmod'    => $now,
                 'changefreq' => 'weekly',
                 'priority'   => '0.9',
             ],
             [
                 'url'        => $baseUrl . '/pricing',
-                'lastmod'    => $now,
                 'changefreq' => 'weekly',
                 'priority'   => '0.9',
             ],
@@ -156,211 +157,176 @@ class SitemapController extends Controller
             // Feature pages
             [
                 'url'        => $baseUrl . '/features',
-                'lastmod'    => $now,
                 'changefreq' => 'weekly',
                 'priority'   => '0.8',
             ],
             [
                 'url'        => $baseUrl . '/changelog',
-                'lastmod'    => $now,
                 'changefreq' => 'weekly',
                 'priority'   => '0.8',
             ],
             [
                 'url'        => $baseUrl . '/features/multi-asset',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.7',
             ],
             [
                 'url'        => $baseUrl . '/features/settlements',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.7',
             ],
             [
                 'url'        => $baseUrl . '/features/governance',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.7',
             ],
             [
                 'url'        => $baseUrl . '/features/bank-integration',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.7',
             ],
             [
                 'url'        => $baseUrl . '/features/api',
-                'lastmod'    => $now,
                 'changefreq' => 'weekly',
                 'priority'   => '0.8',
             ],
             [
                 'url'        => $baseUrl . '/features/crosschain-defi',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.7',
             ],
             [
                 'url'        => $baseUrl . '/features/privacy-identity',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.7',
             ],
             [
                 'url'        => $baseUrl . '/features/mobile-payments',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.7',
             ],
             [
                 'url'        => $baseUrl . '/features/regtech-compliance',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.7',
             ],
             [
                 'url'        => $baseUrl . '/features/baas-platform',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.7',
             ],
             [
                 'url'        => $baseUrl . '/features/ai-framework',
-                'lastmod'    => $now,
                 'changefreq' => 'weekly',
                 'priority'   => '0.7',
             ],
             [
                 'url'        => $baseUrl . '/ai-framework',
-                'lastmod'    => $now,
                 'changefreq' => 'weekly',
                 'priority'   => '0.8',
             ],
             [
                 'url'        => $baseUrl . '/ai-framework/demo',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.7',
             ],
             [
                 'url'        => $baseUrl . '/ai-framework/docs',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.7',
             ],
             [
                 'url'        => $baseUrl . '/features/multi-tenancy',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.6',
             ],
             [
                 'url'        => $baseUrl . '/features/x402-protocol',
-                'lastmod'    => $now,
                 'changefreq' => 'weekly',
                 'priority'   => '0.8',
             ],
             [
                 'url'        => $baseUrl . '/features/visa-cli',
-                'lastmod'    => $now,
                 'changefreq' => 'weekly',
                 'priority'   => '0.7',
             ],
             [
                 'url'        => $baseUrl . '/features/virtuals-protocol',
-                'lastmod'    => $now,
                 'changefreq' => 'weekly',
                 'priority'   => '0.7',
             ],
             [
                 'url'        => $baseUrl . '/features/plugin-marketplace',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.6',
             ],
             [
                 'url'        => $baseUrl . '/marketplace',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.7',
             ],
             [
                 'url'        => $baseUrl . '/features/machine-payments',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.7',
             ],
             [
                 'url'        => $baseUrl . '/features/agent-protocol',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.7',
             ],
             [
                 'url'        => $baseUrl . '/features/zelta-cli',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.7',
             ],
             [
                 'url'        => $baseUrl . '/features/iso20022',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.7',
             ],
             [
                 'url'        => $baseUrl . '/features/open-banking',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.7',
             ],
             [
                 'url'        => $baseUrl . '/features/payment-rails',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.7',
             ],
             [
                 'url'        => $baseUrl . '/features/interledger',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.7',
             ],
             [
                 'url'        => $baseUrl . '/features/ledger',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.7',
             ],
             [
                 'url'        => $baseUrl . '/features/microfinance',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.7',
             ],
             [
                 'url'        => $baseUrl . '/features/developer-experience',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.7',
             ],
             [
                 'url'        => $baseUrl . '/features/mcp',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.8',
             ],
             [
                 'url'        => $baseUrl . '/security',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.8',
             ],
             [
                 'url'        => $baseUrl . '/compliance',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.8',
             ],
@@ -368,31 +334,26 @@ class SitemapController extends Controller
             // Sub-products
             [
                 'url'        => $baseUrl . '/sub-products',
-                'lastmod'    => $now,
                 'changefreq' => 'weekly',
                 'priority'   => '0.8',
             ],
             [
                 'url'        => $baseUrl . '/subproducts/exchange',
-                'lastmod'    => $now,
                 'changefreq' => 'weekly',
                 'priority'   => '0.7',
             ],
             [
                 'url'        => $baseUrl . '/subproducts/lending',
-                'lastmod'    => $now,
                 'changefreq' => 'weekly',
                 'priority'   => '0.7',
             ],
             [
                 'url'        => $baseUrl . '/subproducts/stablecoins',
-                'lastmod'    => $now,
                 'changefreq' => 'weekly',
                 'priority'   => '0.7',
             ],
             [
                 'url'        => $baseUrl . '/subproducts/treasury',
-                'lastmod'    => $now,
                 'changefreq' => 'weekly',
                 'priority'   => '0.7',
             ],
@@ -400,67 +361,56 @@ class SitemapController extends Controller
             // Developer resources
             [
                 'url'        => $baseUrl . '/developers',
-                'lastmod'    => $now,
                 'changefreq' => 'weekly',
                 'priority'   => '0.7',
             ],
             [
                 'url'        => $baseUrl . '/developers/sdks',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.7',
             ],
             [
                 'url'        => $baseUrl . '/developers/api-docs',
-                'lastmod'    => $now,
                 'changefreq' => 'weekly',
                 'priority'   => '0.7',
             ],
             [
                 'url'        => $baseUrl . '/developers/graphql',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.6',
             ],
             [
                 'url'        => $baseUrl . '/developers/webhooks',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.6',
             ],
             [
                 'url'        => $baseUrl . '/developers/event-streaming',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.6',
             ],
             [
                 'url'        => $baseUrl . '/developers/mcp-tools',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.6',
             ],
             [
                 'url'        => $baseUrl . '/developers/postman',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.6',
             ],
             [
                 'url'        => $baseUrl . '/developers/sandbox',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.6',
             ],
             [
                 'url'        => $baseUrl . '/developers/examples',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.6',
             ],
             [
                 'url'        => $baseUrl . '/developers/plugins',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.6',
             ],
@@ -468,25 +418,21 @@ class SitemapController extends Controller
             // Support pages
             [
                 'url'        => $baseUrl . '/support',
-                'lastmod'    => $now,
                 'changefreq' => 'weekly',
                 'priority'   => '0.7',
             ],
             [
                 'url'        => $baseUrl . '/support/contact',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.6',
             ],
             [
                 'url'        => $baseUrl . '/support/faq',
-                'lastmod'    => $now,
                 'changefreq' => 'weekly',
                 'priority'   => '0.6',
             ],
             [
                 'url'        => $baseUrl . '/support/guides',
-                'lastmod'    => $now,
                 'changefreq' => 'weekly',
                 'priority'   => '0.6',
             ],
@@ -494,34 +440,23 @@ class SitemapController extends Controller
             // Other pages
             [
                 'url'        => $baseUrl . '/cgo',
-                'lastmod'    => $now,
                 'changefreq' => 'weekly',
                 'priority'   => '0.7',
             ],
             [
                 'url'        => $baseUrl . '/partners',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.6',
             ],
             [
-                'url'        => $baseUrl . '/blog',
-                'lastmod'    => $now,
-                'changefreq' => 'daily',
-                'priority'   => '0.7',
-            ],
-
-            [
-                'url'        => $baseUrl . '/cgo/terms',
-                'lastmod'    => $now,
+                'url'        => $baseUrl . '/demo/ai-agent',
                 'changefreq' => 'monthly',
-                'priority'   => '0.5',
+                'priority'   => '0.6',
             ],
 
             // Status page
             [
                 'url'        => $baseUrl . '/status',
-                'lastmod'    => $now,
                 'changefreq' => 'hourly',
                 'priority'   => '0.6',
             ],
@@ -529,16 +464,74 @@ class SitemapController extends Controller
             // Financial institutions
             [
                 'url'        => $baseUrl . '/financial-institutions/apply',
-                'lastmod'    => $now,
                 'changefreq' => 'monthly',
                 'priority'   => '0.6',
             ],
         ];
 
+        // The blog is listed only once it has a published post.
+        if ($this->blogHasPosts()) {
+            $promoRoutes[] = [
+                'url'        => $baseUrl . '/blog',
+                'changefreq' => 'weekly',
+                'priority'   => '0.7',
+            ];
+        }
+
         // Auth pages excluded from sitemap — they provide no SEO value
         // and are blocked by robots.txt anyway
 
         return array_merge($routes, $promoRoutes, $legalRoutes);
+    }
+
+    /**
+     * Set each entry's lastmod from the view file that renders the page, so
+     * the date only moves when the page changes (not on every request).
+     *
+     * @param  array<int, array{url: string, changefreq: string, priority: string}>  $routes
+     * @return array<int, array{url: string, lastmod: string, changefreq: string, priority: string}>
+     */
+    private function withLastModified(array $routes, string $baseUrl): array
+    {
+        return array_map(function (array $route) use ($baseUrl): array {
+            $path = trim(substr($route['url'], strlen($baseUrl)), '/');
+
+            return [
+                'url'        => $route['url'],
+                'lastmod'    => $this->lastModifiedFor($path),
+                'changefreq' => $route['changefreq'],
+                'priority'   => $route['priority'],
+            ];
+        }, $routes);
+    }
+
+    private function lastModifiedFor(string $path): string
+    {
+        if ($path === '') {
+            $path = app()->environment('production') ? 'app' : 'welcome';
+        }
+
+        $candidates = [
+            resource_path('views/' . $path . '.blade.php'),
+            resource_path('views/' . $path . '/index.blade.php'),
+        ];
+
+        foreach ($candidates as $file) {
+            if (is_file($file)) {
+                $mtime = filemtime($file);
+                if ($mtime !== false) {
+                    return Carbon::createFromTimestamp($mtime)->toW3cString();
+                }
+            }
+        }
+
+        return Carbon::parse(self::FALLBACK_LASTMOD)->toW3cString();
+    }
+
+    private function blogHasPosts(): bool
+    {
+        // The sitemap must still render when the database is unreachable.
+        return (bool) rescue(fn (): bool => BlogPost::query()->published()->exists(), false, false);
     }
 
         #[OA\Get(

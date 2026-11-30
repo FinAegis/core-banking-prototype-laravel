@@ -4,13 +4,13 @@
         <div class="flex justify-between h-16">
             <div class="flex items-center">
                 <a href="/" class="flex items-center">
-                    <h1 class="text-2xl font-bold">
+                    <span class="text-2xl font-bold">
                         @if(config('brand.show_promo_pages'))
                             <span class="text-indigo-600">Fin</span><span class="text-purple-600">Aegis</span>
                         @else
                             <span class="text-indigo-600">{{ config('brand.name', 'Zelta') }}</span>
                         @endif
-                    </h1>
+                    </span>
                 </a>
             </div>
             

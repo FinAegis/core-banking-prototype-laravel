@@ -165,6 +165,7 @@
                     <p class="text-gray-600 mb-4">
                         The framework has providers for OpenAI and Anthropic Claude. If the primary provider fails, the request goes to the fallback provider.
                     </p>
+                    <p class="text-xs text-gray-500 mb-4">These are integration adapters for third-party APIs. No partnership or endorsement is implied.</p>
                     <div class="flex flex-wrap gap-2">
                         <span class="tech-badge">OpenAI</span>
                         <span class="tech-badge">Claude</span>
@@ -219,6 +220,7 @@
                     <p class="text-gray-600 mb-4">
                         The framework includes a Pinecone adapter for a vector database. It stores text embeddings and finds texts with a similar meaning.
                     </p>
+                    <p class="text-xs text-gray-500 mb-4">This is an integration adapter for a third-party API. No partnership or endorsement is implied.</p>
                     <div class="flex flex-wrap gap-2">
                         <span class="tech-badge">Pinecone</span>
                         <span class="tech-badge">Embeddings</span>
@@ -627,7 +629,7 @@
                     </div>
                     <h3 class="text-xl font-semibold mb-2">Tool Registry</h3>
                     <p class="text-gray-600 mb-4">
-                        The tool registry holds 24 banking tools for the platform's own agents. The public Model Context Protocol server offers {{ count((array) config('mcp.tools')) }} tools to outside agents.
+                        The tool registry holds 24 banking tools for the platform's own agents. The public Model Context Protocol catalog has {{ count((array) config('mcp.tools')) }} tools for outside agents. On the public server at mcp.zelta.app, the tools that move money inside the platform are switched off.
                     </p>
                     <ul class="text-sm text-gray-500 space-y-1">
                         <li>• Account and balance tools</li>
@@ -647,11 +649,7 @@
                     <p class="text-gray-600 mb-4">
                         AIInteractionAggregate records every request to a language model and every answer. The records form an audit trail for reviews and analytics.
                     </p>
-                    <ul class="text-sm text-gray-500 space-y-1">
-                        <li>• Immutable event store</li>
-                        <li>• Decision tracking</li>
-                        <li>• Compliance audit trail</li>
-                    </ul>
+                    <p class="text-sm text-gray-500">Each request and answer is stored as an event. Reviewers can trace every decision later.</p>
                 </div>
 
                 <!-- Technical Analysis -->
@@ -683,11 +681,6 @@
                     <p class="text-gray-600 mb-4">
                         A saga runs a long operation as a series of steps. When a step fails, compensation handlers undo the earlier steps, so the data stays consistent.
                     </p>
-                    <ul class="text-sm text-gray-500 space-y-1">
-                        <li>• Automatic rollback</li>
-                        <li>• Compensation handlers</li>
-                        <li>• Transaction integrity</li>
-                    </ul>
                 </div>
             </div>
         </div>
@@ -876,7 +869,7 @@
                 <a href="{{ route('register') }}" class="bg-white text-purple-600 px-8 py-4 rounded-lg text-lg font-semibold hover:bg-gray-100 transition shadow-lg hover:shadow-xl">
                     Create Sandbox Account
                 </a>
-                <a href="mailto:{{ config('brand.support_email', 'info@zelta.app') }}" class="border-2 border-white text-white px-8 py-4 rounded-lg text-lg font-semibold hover:bg-white hover:text-purple-600 transition">
+                <a href="mailto:{{ config('brand.support_email') }}" class="border-2 border-white text-white px-8 py-4 rounded-lg text-lg font-semibold hover:bg-white hover:text-purple-600 transition">
                     Email Us
                 </a>
             </div>

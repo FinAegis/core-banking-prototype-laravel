@@ -4,7 +4,7 @@
 
 @section('seo')
     @include('partials.seo', [
-        'title' => 'Developer Experience',
+        'title' => 'Developer Experience - ' . config('brand.name', 'Zelta'),
         'description' => 'Developer tools for partner integrations. A sandbox can be created with one of three seed profiles. Test webhooks are signed with HMAC-SHA256, and console commands create, rotate and revoke API keys.',
         'keywords' => 'developer experience, sandbox, webhook testing, API key management, command line, developer tools, integration, developer portal, sandbox provisioning',
     ])

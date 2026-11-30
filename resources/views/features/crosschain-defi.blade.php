@@ -4,7 +4,7 @@
 
 @section('seo')
     @include('partials.seo', [
-        'title' => 'Cross-Chain and Decentralised Finance Integration',
+        'title' => 'Cross-Chain and Decentralised Finance Integration - ' . config('brand.name', 'Zelta'),
         'description' => 'The cross-chain module moves assets between blockchains through bridge adapters for Wormhole, Circle\'s Cross-Chain Transfer Protocol, LayerZero and Axelar. The decentralised finance module has connectors for Uniswap, Aave, Curve and Lido. Integration adapters for third-party APIs; no partnership or endorsement implied.',
         'keywords' => 'cross-chain, DeFi, bridge protocol, Wormhole, Circle CCTP, LayerZero, Axelar, Uniswap, Aave, Curve, Lido, decentralised exchange, flash loans, multi-chain portfolio',
     ])
@@ -70,7 +70,7 @@
                 The module has bridge adapters for Wormhole, Circle's Cross-Chain Transfer Protocol, LayerZero and Axelar. Each adapter builds the contract calls and sends them through a blockchain node. The module compares the fees of all bridges before a transfer.
             </p>
 
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
                 <!-- Wormhole -->
                 <div class="protocol-card card-feature !p-8">
                     <div class="w-14 h-14 bg-indigo-50 rounded-lg flex items-center justify-center mb-6">
@@ -166,6 +166,26 @@
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
                             </svg>
                             Contract calls across chains
+                        </li>
+                    </ul>
+                </div>
+                <!-- Circle CCTP -->
+                <div class="protocol-card card-feature !p-8">
+                    <div class="w-14 h-14 bg-blue-50 rounded-lg flex items-center justify-center mb-6">
+                        <svg class="w-7 h-7 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                        </svg>
+                    </div>
+                    <h3 class="text-2xl font-bold mb-3">Circle CCTP</h3>
+                    <p class="text-slate-500 mb-4">
+                        Circle's Cross-Chain Transfer Protocol burns USDC on one chain and mints it on another.
+                    </p>
+                    <ul class="space-y-2 text-sm text-gray-500">
+                        <li class="flex items-center">
+                            <svg class="w-4 h-4 text-green-500 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+                            </svg>
+                            Moves USDC without a wrapped token
                         </li>
                     </ul>
                 </div>
@@ -317,7 +337,7 @@ const response = await fetch('{{ config('app.url') }}/api/v1/crosschain/bridge/q
 });
 
 const { quotes } = await response.json();
-// quotes array sorted by best fee, includes Wormhole, LayerZero, Axelar options
+// quotes array sorted by best fee, includes Wormhole, Circle CCTP, LayerZero and Axelar options
 console.log('Best route:', quotes[0].provider);
 console.log('Fee:', quotes[0].fee);
 console.log('ETA:', quotes[0].estimated_time);</code></pre>

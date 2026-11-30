@@ -4,7 +4,7 @@
 
 @section('seo')
     @include('partials.seo', [
-        'title' => 'ISO 20022 Financial Messaging',
+        'title' => 'ISO 20022 Financial Messaging - ' . config('brand.name', 'Zelta'),
         'description' => 'A reference implementation of ISO 20022 payment messages. It generates, parses and checks eight pain, pacs and camt message types through REST and GraphQL APIs. It runs in demo mode and has no live connection to any payment scheme.',
         'keywords' => 'ISO 20022, financial messaging, pacs, pain, camt, SEPA messaging, cross-border payments, unique end-to-end transaction reference, XML validation, payment standards, reference implementation',
     ])

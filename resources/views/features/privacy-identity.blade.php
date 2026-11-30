@@ -4,8 +4,8 @@
 
 @section('seo')
     @include('partials.seo', [
-        'title' => 'Privacy and Identity',
-        'description' => 'The privacy and identity modules let a person prove facts about themselves without showing the underlying data. They use zero-knowledge proofs, verifiable credentials and Merkle trees, and ERC-4337 smart accounts let users send without holding gas.',
+        'title' => 'Privacy and Identity - ' . config('brand.name', 'Zelta'),
+        'description' => 'The privacy and identity modules let a person prove facts about themselves without showing the underlying data. They use zero-knowledge proofs, verifiable credentials and Merkle trees, and smart accounts under the ERC-4337 standard let users send without holding the network\'s own coin.',
         'keywords' => 'privacy identity, zero knowledge proofs, zero-knowledge identity checks, verifiable credentials, Merkle trees, soulbound tokens, ERC-4337, gas sponsorship, key management, ' . config('brand.name', 'Zelta'),
     ])
 
@@ -226,33 +226,20 @@
             </p>
 
             <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
-                <!-- Delegated Proofs -->
+                <!-- Proofs on the device -->
                 <div class="card-feature !p-8">
                     <div class="w-14 h-14 bg-indigo-50 rounded-lg flex items-center justify-center mb-6">
                         <svg class="w-7 h-7 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path>
                         </svg>
                     </div>
-                    <h3 class="text-xl font-bold mb-3 text-slate-900">Delegated Proofs</h3>
+                    <h3 class="text-xl font-bold mb-3 text-slate-900">Proofs on the Device</h3>
                     <p class="text-slate-500 mb-4">
-                        A trusted service can generate a proof for a user without seeing the raw data. Institutions can use this to run checks while the person's data stays private.
+                        The user's device builds each privacy proof. The server never receives the spending key or the proof inputs. Private transfers through RAILGUN are moving to this model and are not available yet.
                     </p>
                     <div class="border-t pt-4 mt-4">
-                        <h4 class="font-semibold text-sm text-slate-900 mb-2">Use Cases</h4>
-                        <ul class="space-y-1 text-sm text-gray-500">
-                            <li class="flex items-start">
-                                <span class="text-indigo-400 mr-2 mt-0.5">--</span>
-                                Compliance checks run for a company
-                            </li>
-                            <li class="flex items-start">
-                                <span class="text-indigo-400 mr-2 mt-0.5">--</span>
-                                Automated regulatory reporting
-                            </li>
-                            <li class="flex items-start">
-                                <span class="text-indigo-400 mr-2 mt-0.5">--</span>
-                                Checks that pass through several parties
-                            </li>
-                        </ul>
+                        <h4 class="font-semibold text-sm text-slate-900 mb-2">RAILGUN status</h4>
+                        <p class="text-sm text-gray-500">Private transfers through RAILGUN are being rebuilt so that the user's device holds every key and builds every proof. The server only registers the public address and passes network requests. Private transfers are not available until the app ships this.</p>
                     </div>
                 </div>
 
@@ -429,12 +416,12 @@
         </div>
     </section>
 
-    <!-- ERC-4337 Gas Abstraction -->
+    <!-- ERC-4337 smart accounts and fee sponsorship -->
     <section class="py-20 bg-gray-50">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <h2 class="font-display text-3xl md:text-4xl font-bold text-center text-slate-900 mb-4">ERC-4337 Smart Accounts and Gas Sponsorship</h2>
+            <h2 class="font-display text-3xl md:text-4xl font-bold text-center text-slate-900 mb-4">Smart Accounts and Sponsored Network Fees</h2>
             <p class="text-lg text-slate-500 text-center max-w-2xl mx-auto mb-12">
-                Users of a blockchain normally pay a fee, called gas, for each transaction. With ERC-4337 smart accounts, the platform can pay that fee for them. Users can then send stablecoins without holding the network's own coin.
+                Users of a blockchain normally pay a network fee, called gas, for each transaction. With smart accounts under the ERC-4337 standard, the platform can pay that fee for them. Users can then send stablecoins without holding the network's own coin.
             </p>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
@@ -449,20 +436,20 @@
                         <h3 class="text-xl font-bold text-slate-900">Smart Accounts</h3>
                     </div>
                     <p class="text-slate-500 mb-6">
-                        A smart account is a contract that holds the user's assets. Its rules can set spending limits, require several signatures or allow recovery through trusted contacts. Users get a smart account instead of a plain key-based account.
+                        A smart account is a contract that holds the user's assets. Privy creates it, and the user's passkey controls it. The platform can pay its network fees.
                     </p>
                     <div class="grid grid-cols-2 gap-3">
                         <div class="bg-blue-50 rounded-lg p-3 text-center">
-                            <p class="text-sm font-semibold text-blue-900">Social Recovery</p>
+                            <p class="text-sm font-semibold text-blue-900">Passkey Control</p>
                         </div>
                         <div class="bg-blue-50 rounded-lg p-3 text-center">
-                            <p class="text-sm font-semibold text-blue-900">Spending Limits</p>
+                            <p class="text-sm font-semibold text-blue-900">Sponsored Fees</p>
                         </div>
                         <div class="bg-blue-50 rounded-lg p-3 text-center">
-                            <p class="text-sm font-semibold text-blue-900">Session Keys</p>
+                            <p class="text-sm font-semibold text-blue-900">Daily Send Limits</p>
                         </div>
                         <div class="bg-blue-50 rounded-lg p-3 text-center">
-                            <p class="text-sm font-semibold text-blue-900">Multi-sig</p>
+                            <p class="text-sm font-semibold text-blue-900">Device Signing</p>
                         </div>
                     </div>
                 </div>
@@ -682,7 +669,7 @@
                     </svg>
                     <div>
                         <h4 class="font-semibold text-slate-900">Audit Trail Logging</h4>
-                        <p class="text-sm text-gray-500">Every check is logged and cannot be changed</p>
+                        <p class="text-sm text-gray-500">Every check is written to an append-only audit log</p>
                     </div>
                 </div>
             </div>

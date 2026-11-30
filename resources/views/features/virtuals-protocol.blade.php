@@ -4,9 +4,9 @@
 
 @section('seo')
     @include('partials.seo', [
-        'title' => 'Virtuals Protocol Adapter for AI Agent Commerce',
+        'title' => 'Virtuals Protocol Adapter for AI Agent Commerce - ' . config('brand.name', 'Zelta'),
         'description' => 'An integration adapter for the Agent Commerce Protocol of the Virtuals Protocol. It tracks agent tokens, enforces spending limits and pays for services on behalf of agents. Integration adapters for third-party APIs; no partnership or endorsement implied.',
-        'keywords' => 'virtuals protocol, agent commerce protocol, ai agent commerce, agent token, agent economic output, pimlico, autonomous agents, agent banking, zelta',
+        'keywords' => 'virtuals protocol, agent commerce protocol, ai agent commerce, agent token, agent economic output, pimlico, autonomous agents, agent banking, ' . config('brand.name', 'Zelta'),
     ])
 
     {{-- Schema.org Markup --}}
@@ -149,7 +149,7 @@
 
 <span class="text-slate-500">// Hire {{ config('brand.name', 'Zelta') }} to execute a payment</span>
 <span class="text-blue-400">const</span> job = <span class="text-violet-400">await</span> acpClient.initiateJob({
-  providerId: <span class="text-emerald-400">"zelta-banking"</span>,
+  providerId: <span class="text-emerald-400">"your-provider-id"</span>,
   serviceType: <span class="text-emerald-400">"payments"</span>,
   params: {
     chain: <span class="text-emerald-400">"base"</span>,

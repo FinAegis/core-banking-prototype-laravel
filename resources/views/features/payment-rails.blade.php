@@ -4,7 +4,7 @@
 
 @section('seo')
     @include('partials.seo', [
-        'title' => 'Multi-Rail Payment Processing',
+        'title' => 'Multi-Rail Payment Processing - ' . config('brand.name', 'Zelta'),
         'description' => 'A reference implementation of payment rails. It models ACH, Fedwire, RTP, FedNow and SEPA payments, builds NACHA files and FedNow messages, and scores rails to pick one. It runs in demo mode and nothing is settled in a live scheme.',
         'keywords' => 'payment rails, ACH, Fedwire, RTP, FedNow, SEPA, NACHA, ISO 8583, rail routing, same-day ACH, SEPA Instant, payment processing, reference implementation',
     ])
@@ -266,7 +266,7 @@
     </section>
 
     <!-- ISO 8583 -->
-    <section class="py-20 bg-gray-50">
+    <section id="iso8583" class="py-20 bg-gray-50">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="max-w-4xl mx-auto text-center">
                 <h2 class="font-display text-3xl md:text-4xl font-bold text-slate-900 mb-4">ISO 8583 Message Processing</h2>

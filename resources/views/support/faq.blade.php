@@ -14,7 +14,7 @@
     $faqText = [
         'status' => [
             'question' => 'What is the current status of ' . $faqBrand . '?',
-            'intro' => $faqBrand . ' is an open-source reference platform for core banking software. The current version is v7.18.1. You can try it for free in the sandbox.',
+            'intro' => $faqBrand . ' is an open-source reference platform for core banking software. The current version is v7.19.2. You can try it for free in the sandbox.',
             'items' => [
                 'The platform has 61 domain modules. They include decentralised finance, cross-chain transfers, privacy, rewards and a Model Context Protocol server for AI agents.',
                 'It offers more than 1,000 API routes and a GraphQL API that covers 43 domains.',
@@ -41,7 +41,7 @@
                 'Register for a free sandbox account.',
                 'Try the sandbox features with test transactions.',
                 'Report bugs and problems on GitHub.',
-                'Send feedback by email to ' . config('brand.support_email', 'info@zelta.app') . '.',
+                'Send feedback by email to ' . config('brand.support_email') . '.',
                 'Ask questions in GitHub Discussions.',
             ],
             'outro' => 'You can also install the code on your own server. The README file on GitHub explains how.',
@@ -139,7 +139,7 @@
                     Technical
                 </button>
                 <button class="category-filter px-4 py-2 rounded-full bg-slate-200 text-slate-600 hover:bg-slate-300 transition" data-category="future">
-                    Future Features
+                    Recent releases
                 </button>
             </div>
         </div>
@@ -337,11 +337,11 @@
                     </div>
                 </div>
 
-                <!-- Future Features -->
+                <!-- Recent releases -->
                 <div class="faq-item" data-category="future">
                     <button class="faq-question w-full text-left px-6 py-4 bg-white rounded-lg hover:bg-slate-50 transition shadow-sm">
                         <div class="flex justify-between items-center">
-                            <h3 class="text-lg font-semibold text-slate-900">What features are coming next?</h3>
+                            <h3 class="text-lg font-semibold text-slate-900">What changed in recent releases?</h3>
                             <svg class="w-5 h-5 text-slate-400 transform transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
                             </svg>
@@ -349,15 +349,15 @@
                     </button>
                     <div class="faq-answer px-6 py-4 bg-white rounded-b-lg">
                         <p class="text-slate-500">
-                            Version 7.18.1 is the latest release.
+                            Version 7.19.2 is the latest release.
                         </p>
                         <ul class="list-disc list-inside mt-2 text-slate-500 space-y-1">
-                            <li>Version 7.18.1 made asset transfers, wallet currency conversions and Global Currency Unit demo trades book the right amounts. It also lets the identity check in the card pilot start, and it saves the spending limit a person gives an AI assistant.</li>
-                            <li>Version 7.18.0 added virtual cards for a closed pilot. People in the pilot will be able to top up a card from their wallet, and the app shows approval codes for online card payments. Cards stay switched off until the pilot starts. Top-ups also stay switched off for now.</li>
+                            <li>Version 7.19.0 moved every change to a custodial balance onto one ledger service. A retried payment is now booked only once.</li>
+                            <li>Version 7.19.2 shows a feature in the app only when it can work.</li>
+                            <li>Version 7.18.0 added virtual cards. They run as a closed pilot in the Zelta app and are switched off in this sandbox.</li>
                             <li>Version 7.18.0 also removed two features that never worked. These are the liquidity pool add, remove and rebalance flow and saved bank accounts on the withdrawal page.</li>
                             <li>Versions 7.17.0 and 7.17.1 were security releases.</li>
-                            <li>Earlier releases added the mobile wallet backend, passkey sign-in, wallet sends where the device holds the keys, the public Model Context Protocol server and x402 payments for APIs.</li>
-                            <li>Next, we plan to extend the mobile features.</li>
+                            <li>Earlier releases added the mobile wallet backend, passkey sign-in, wallet sends where the device holds the keys, the public Model Context Protocol server, bank transfers into stablecoins, and x402 payments for APIs.</li>
                         </ul>
                         <p class="text-slate-500 mt-3">
                             The changelog and the GitHub repository show what each release changed.

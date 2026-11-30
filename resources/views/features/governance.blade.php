@@ -4,7 +4,7 @@
 
 @section('seo')
     @include('partials.seo', [
-        'title' => 'Governance Module Demo',
+        'title' => 'Governance Module Demo - ' . config('brand.name', 'Zelta'),
         'description' => 'The governance module runs proposals with weighted voting and counts the votes. The GCU demo shows it with simulated votes.',
         'keywords' => 'governance module, weighted voting, proposals, GCU demo, ' . config('brand.name', 'Zelta'),
     ])

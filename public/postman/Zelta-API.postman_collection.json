@@ -145164,10 +145164,10 @@
     ],
     "info": {
         "_postman_id": "abd623dd-0590-48aa-ab78-fb05567c2df7",
-        "name": "Zelta API",
+        "name": "Core banking API",
         "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
         "description": {
-            "content": "Open-source core banking software API — non-custodial wallet, card-issuing integration adapters, ISO 20022, Open Banking, US Payment Rails, Interledger, and Microfinance modules. Built with Laravel 12, featuring 61 DDD domains, event sourcing, CQRS, and privacy-preserving architecture. Integration adapters for third-party APIs; no partnership or endorsement implied.\n\nContact Support:\n Name: Zelta Support\n Email: support@finaegis.org",
+            "content": "Open-source core banking software API — non-custodial wallet, card-issuing integration adapters, ISO 20022, Open Banking, US Payment Rails, Interledger, and Microfinance modules. Built with Laravel 12, featuring 61 DDD domains, event sourcing, CQRS, and privacy-preserving architecture. Integration adapters for third-party APIs; no partnership or endorsement implied.\n\nContact Support:\n Name: Support\n Email: support@finaegis.org",
             "type": "text/plain"
         }
     }

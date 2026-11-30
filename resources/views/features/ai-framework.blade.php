@@ -4,8 +4,8 @@
 
 @section('seo')
     @include('partials.seo', [
-        'title' => 'AI Framework and Multi-Agent Intelligence for Banking',
-        'description' => 'The AI framework has six specialised agents and ' . count(\App\Domain\MCP\Server\McpToolCatalog::enabledTools()) . ' Model Context Protocol tools that use OAuth scopes. It also detects unusual transactions, answers questions in plain language and runs durable workflows.',
+        'title' => 'AI Framework and Multi-Agent Intelligence for Banking - ' . config('brand.name', 'Zelta'),
+        'description' => 'The AI framework has five specialised agents and an orchestrator. Its Model Context Protocol catalog has ' . count((array) config('mcp.tools')) . ' tools, and each tool needs an OAuth permission. It also detects unusual transactions, answers questions in plain language and runs durable workflows.',
         'keywords' => 'AI framework, Model Context Protocol tools, multi-agent, anomaly detection, natural language banking, agent orchestration, durable workflows, AI banking, ' . config('brand.name', 'Zelta'),
     ])
 
@@ -38,13 +38,13 @@
                 ]])
                 <div class="inline-flex items-center px-3 py-1 bg-white/10 backdrop-blur-sm rounded-full text-sm text-slate-300 mb-6">
                     <span class="w-2 h-2 bg-emerald-400 rounded-full mr-2"></span>
-                    v7.18.1 &middot; Multi-Agent Intelligence
+                    Multi-agent intelligence
                 </div>
                 <h1 class="font-display text-4xl md:text-5xl lg:text-6xl font-extrabold text-white tracking-tight mb-6">
                     AI Framework
                 </h1>
                 <p class="text-lg md:text-xl text-slate-300 max-w-3xl mx-auto mb-8">
-                    The artificial intelligence (AI) framework adds software agents to the platform. Six specialised agents share the work, and an orchestrator combines their answers. External agents connect through {{ count(\App\Domain\MCP\Server\McpToolCatalog::enabledTools()) }} Model Context Protocol (MCP) tools. The framework also detects unusual transactions and runs long financial tasks as durable workflows.
+                    The artificial intelligence (AI) framework adds software agents to the platform. Five specialised agents share the work, and an orchestrator combines their answers. External agents connect through the Model Context Protocol (MCP). Its catalog has {{ count((array) config('mcp.tools')) }} tools. The framework also detects unusual transactions and runs long financial tasks as durable workflows.
                 </p>
                 <div class="flex flex-wrap justify-center gap-4">
                     <a href="{{ route('features.show', 'agent-protocol') }}" class="btn-primary px-8 py-4 text-lg">Agent Protocol</a>
@@ -167,9 +167,9 @@
     <!-- MCP Tool Registry -->
     <section class="py-20 bg-white">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <h2 class="font-display text-3xl md:text-4xl font-bold text-center text-slate-900 mb-4">{{ count(\App\Domain\MCP\Server\McpToolCatalog::enabledTools()) }} MCP Tools</h2>
+            <h2 class="font-display text-3xl md:text-4xl font-bold text-center text-slate-900 mb-4">{{ count((array) config('mcp.tools')) }} MCP Tools in the Catalog</h2>
             <p class="text-lg text-slate-500 text-center max-w-3xl mx-auto mb-12">
-                The public MCP server offers {{ count(\App\Domain\MCP\Server\McpToolCatalog::enabledTools()) }} tools to external AI agents. Each tool needs its own OAuth scope. The wallet tools <code>wallet.addresses</code> and <code>wallet.activity</code> only read data. Every tool call is rate-limited and written to the audit log. The agents inside the platform use the larger internal set of tools listed below.
+                The catalog has {{ count((array) config('mcp.tools')) }} tools for external AI agents. On the public server at mcp.zelta.app, the tools that move money inside the platform are switched off. Each tool needs an OAuth permission that you grant. There are {{ count((array) config('mcp.scopes')) }} permissions in all. The wallet tools <code>wallet.addresses</code> and <code>wallet.activity</code> only read data. The ramp tools <code>ramp.start</code> and <code>ramp.status</code> start a bank transfer session and check its status. Every tool call is rate-limited and written to the audit log. The agents inside the platform use the larger internal set of tools listed below.
             </p>
 
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -276,30 +276,6 @@
                         <li>Command-Line Card Payment</li>
                     </ul>
                 </div>
-
-                <!-- Ramp -->
-                <div class="card-feature !p-5">
-                    <h4 class="font-bold text-slate-900 mb-3 flex items-center">
-                        <span class="w-8 h-8 bg-orange-100 rounded flex items-center justify-center mr-2 text-xs font-bold text-orange-700">2</span>
-                        Ramp
-                    </h4>
-                    <ul class="text-sm text-slate-500 space-y-1.5">
-                        <li>Start Session</li>
-                        <li>Session Status</li>
-                    </ul>
-                </div>
-
-                <!-- Wallet -->
-                <div class="card-feature !p-5">
-                    <h4 class="font-bold text-slate-900 mb-3 flex items-center">
-                        <span class="w-8 h-8 bg-teal-100 rounded flex items-center justify-center mr-2 text-xs font-bold text-teal-700">2</span>
-                        Wallet
-                    </h4>
-                    <ul class="text-sm text-slate-500 space-y-1.5">
-                        <li>Addresses</li>
-                        <li>Activity Feed</li>
-                    </ul>
-                </div>
             </div>
         </div>
     </section>
@@ -355,42 +331,13 @@
 
                 <div class="card-feature !p-8 rounded-2xl">
                     <h3 class="text-2xl font-bold mb-6 text-slate-900">Detection Models</h3>
-                    <div class="space-y-4">
-                        <div class="flex justify-between items-center p-4 bg-gray-50 rounded-lg">
-                            <div>
-                                <span class="font-semibold text-gray-800">Statistical Analysis</span>
-                                <p class="text-sm text-gray-500">Deviation from baseline patterns</p>
-                            </div>
-                            <span class="text-sm font-bold text-indigo-600 bg-indigo-50 px-3 py-1 rounded-full">Active</span>
-                        </div>
-                        <div class="flex justify-between items-center p-4 bg-gray-50 rounded-lg">
-                            <div>
-                                <span class="font-semibold text-gray-800">Behavioral Profiling</span>
-                                <p class="text-sm text-gray-500">User habit and routine modeling</p>
-                            </div>
-                            <span class="text-sm font-bold text-purple-600 bg-purple-50 px-3 py-1 rounded-full">Active</span>
-                        </div>
-                        <div class="flex justify-between items-center p-4 bg-gray-50 rounded-lg">
-                            <div>
-                                <span class="font-semibold text-gray-800">Velocity Checks</span>
-                                <p class="text-sm text-gray-500">Transaction frequency monitoring</p>
-                            </div>
-                            <span class="text-sm font-bold text-green-600 bg-green-50 px-3 py-1 rounded-full">Active</span>
-                        </div>
-                        <div class="flex justify-between items-center p-4 bg-gray-50 rounded-lg">
-                            <div>
-                                <span class="font-semibold text-gray-800">Geo-Based Detection</span>
-                                <p class="text-sm text-gray-500">Impossible travel identification</p>
-                            </div>
-                            <span class="text-sm font-bold text-pink-600 bg-pink-50 px-3 py-1 rounded-full">Active</span>
-                        </div>
-                        <div class="flex justify-between items-center p-4 bg-gray-50 rounded-lg">
-                            <div>
-                                <span class="font-semibold text-gray-800">Ensemble Scoring</span>
-                                <p class="text-sm text-gray-500">Weighted confidence aggregation</p>
-                            </div>
-                            <span class="text-sm font-bold text-cyan-600 bg-cyan-50 px-3 py-1 rounded-full">Active</span>
-                        </div>
+                    <div class="space-y-3 text-slate-600">
+                        <p>Five detection models run together.</p>
+                        <p>One compares each transaction with the user's normal pattern.</p>
+                        <p>One learns the user's habits.</p>
+                        <p>One counts how often payments happen.</p>
+                        <p>One spots travel that is physically impossible.</p>
+                        <p>The last one combines their scores into one result.</p>
                     </div>
                 </div>
             </div>
@@ -442,7 +389,7 @@
                         </li>
                         <li class="flex items-start">
                             <svg class="w-6 h-6 text-green-500 mr-3 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
-                            <span>Multi-turn reasoning with progressive query refinement</span>
+                            <span>You can ask a follow-up question, and the framework narrows the earlier answer.</span>
                         </li>
                         <li class="flex items-start">
                             <svg class="w-6 h-6 text-green-500 mr-3 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
@@ -483,7 +430,7 @@
                         <svg class="w-6 h-6 text-orange-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
                     </div>
                     <h3 class="font-bold text-slate-900 mb-2 group-hover:text-orange-700">Machine Payments</h3>
-                    <p class="text-sm text-slate-500">AI agents can pay for a service when it answers with HTTP status 402. The module supports Stripe, USDC, Lightning and x402 as payment rails. Integration adapters for third-party APIs; no partnership or endorsement implied.</p>
+                    <p class="text-sm text-slate-500">AI agents can pay for a service when it answers with HTTP status 402. The Machine Payments Protocol supports four rails: Stripe, Tempo, Lightning and card. These are integration adapters for third-party APIs. No partnership or endorsement is implied.</p>
                 </a>
                 <a href="{{ route('features.show', 'x402-protocol') }}" class="card-feature !p-6 hover:border-emerald-300 transition-colors group">
                     <div class="w-12 h-12 bg-emerald-100 rounded-lg flex items-center justify-center mb-4">

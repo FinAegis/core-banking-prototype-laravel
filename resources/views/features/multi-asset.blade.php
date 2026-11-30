@@ -4,7 +4,7 @@
 
 @section('seo')
     @include('partials.seo', [
-        'title' => 'Multi-Asset Support',
+        'title' => 'Multi-Asset Support - ' . config('brand.name', 'Zelta'),
         'description' => 'The multi-asset module keeps balances in fiat currencies, crypto-assets and commodities in one ledger account. It converts between them at current exchange rates.',
         'keywords' => 'multi-asset, multiple currencies, crypto, fiat, commodities, ' . config('brand.name', 'Zelta'),
     ])
@@ -281,27 +281,21 @@
                     GET /api/accounts/{uuid}/balances
                 </div>
                 <div class="mb-4">
-                    <span class="text-gray-500"># Get specific asset balance</span><br>
-                    GET /api/balances/{uuid}/{asset}
+                    <span class="text-gray-500"># Get the balances of all your accounts</span><br>
+                    GET /api/balances
                 </div>
                 <div class="mb-4">
-                    <span class="text-gray-500"># Convert between assets</span><br>
-                    POST /api/exchange-rates/convert<br>
-                    {<br>
-                    &nbsp;&nbsp;"from": "USD",<br>
-                    &nbsp;&nbsp;"to": "BTC",<br>
-                    &nbsp;&nbsp;"amount": 1000.00<br>
-                    }
+                    <span class="text-gray-500"># Convert an amount at the current rate</span><br>
+                    GET /api/exchange-rates/USD/BTC/convert?amount=1000
                 </div>
                 <div>
-                    <span class="text-gray-500"># Cross-asset transfer</span><br>
+                    <span class="text-gray-500"># Transfer one asset between two accounts</span><br>
                     POST /api/transfers<br>
                     {<br>
-                    &nbsp;&nbsp;"from_account": "uuid-1",<br>
-                    &nbsp;&nbsp;"to_account": "uuid-2",<br>
-                    &nbsp;&nbsp;"from_asset": "EUR",<br>
-                    &nbsp;&nbsp;"to_asset": "USD",<br>
-                    &nbsp;&nbsp;"amount": 500.00<br>
+                    &nbsp;&nbsp;"from_account_uuid": "uuid-1",<br>
+                    &nbsp;&nbsp;"to_account_uuid": "uuid-2",<br>
+                    &nbsp;&nbsp;"amount": "500.00",<br>
+                    &nbsp;&nbsp;"asset_code": "EUR"<br>
                     }
                 </div>
             </div>

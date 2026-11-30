@@ -8,16 +8,18 @@ use OpenApi\Attributes as OA;
 
 #[OA\Tag(
     name: 'Financial Institution Applications',
-    description: 'Financial institution partnership applications'
+    description: 'Integration interest form for financial institutions'
 )]
 class FinancialInstitutionApplicationController extends Controller
 {
+    public const SUCCESS_MESSAGE = 'Thank you. Your message was received. This is an open-source project, so we cannot promise a reply. For questions, please open a GitHub discussion.';
+
         #[OA\Get(
             path: '/fi-application',
             operationId: 'financialInstitutionApplicationsShow',
             tags: ['Financial Institution Applications'],
             summary: 'Show application form',
-            description: 'Returns the financial institution application form'
+            description: 'Returns the integration interest form for financial institutions'
         )]
     #[OA\Response(
         response: 200,
@@ -37,7 +39,7 @@ class FinancialInstitutionApplicationController extends Controller
             operationId: 'financialInstitutionApplicationsSubmit',
             tags: ['Financial Institution Applications'],
             summary: 'Submit application',
-            description: 'Submits a financial institution partnership application'
+            description: 'Submits the integration interest form. Sending it does not create a partnership.'
         )]
     #[OA\Response(
         response: 201,
@@ -55,26 +57,23 @@ class FinancialInstitutionApplicationController extends Controller
                 'country'                => 'required|string|max:255',
                 'contact_name'           => 'required|string|max:255',
                 'contact_email'          => 'required|email|max:255',
-                'technical_capabilities' => 'required|string|min:50',
-                'regulatory_compliance'  => 'required|string|min:50',
-                'financial_strength'     => 'required|string|min:50',
-                'insurance_coverage'     => 'required|string|min:50',
-                'partnership_vision'     => 'nullable|string',
+                'technical_capabilities' => 'required|string|min:50|max:5000',
+                'regulatory_compliance'  => 'required|string|min:50|max:5000',
+                'partnership_vision'     => 'nullable|string|max:5000',
                 'terms'                  => 'required|accepted',
             ],
             [
-                'terms.required'             => 'Please accept the terms and conditions.',
-                'terms.accepted'             => 'Please accept the terms and conditions.',
-                'technical_capabilities.min' => 'Please provide at least 50 characters describing your technical capabilities.',
-                'regulatory_compliance.min'  => 'Please provide at least 50 characters describing your regulatory compliance.',
-                'financial_strength.min'     => 'Please provide at least 50 characters describing your financial strength.',
-                'insurance_coverage.min'     => 'Please provide at least 50 characters describing your insurance coverage.',
+                'terms.required'             => 'Please tick the box to confirm the statement.',
+                'terms.accepted'             => 'Please tick the box to confirm the statement.',
+                'technical_capabilities.min' => 'Please describe your systems in at least 50 characters.',
+                'regulatory_compliance.min'  => 'Please describe your licences and regulation in at least 50 characters.',
             ]
         );
 
-        // Log the application
+        // The form is an expression of interest only. Nothing is stored or
+        // emailed, so the reply below promises nothing either.
         Log::info(
-            'New financial institution application received',
+            'Integration interest form received',
             [
                 'institution' => $validated['institution_name'],
                 'country'     => $validated['country'],
@@ -83,15 +82,8 @@ class FinancialInstitutionApplicationController extends Controller
             ]
         );
 
-        // In production, you would:
-        // 1. Store in database
-        // 2. Send email notifications
-        // 3. Create a case in CRM
-        // 4. Trigger due diligence workflow
-
-        // For now, we'll just log and redirect with success
         return redirect()
             ->route('financial-institutions.apply')
-            ->with('success', 'Thank you for your application. We will review it and contact you soon.');
+            ->with('success', self::SUCCESS_MESSAGE);
     }
 }

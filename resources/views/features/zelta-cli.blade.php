@@ -4,7 +4,7 @@
 
 @section('seo')
     @include('partials.seo', [
-        'title' => 'Zelta CLI for Payments from the Terminal',
+        'title' => 'Zelta CLI for Payments from the Terminal - ' . config('brand.name', 'Zelta'),
         'description' => 'The Zelta CLI is a command-line tool for the Zelta API. It pays for API endpoints, sends SMS and shows wallet and payment history. Every command can print JSON for scripts, build pipelines and AI agents.',
         'keywords' => 'zelta cli, payment command line, sms command line, terminal payments, json output, build pipeline payments, ai agent command line, command line banking',
     ])

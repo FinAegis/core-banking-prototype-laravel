@@ -4,7 +4,7 @@
 
 @section('seo')
     @include('partials.seo', [
-        'title' => 'Developer APIs',
+        'title' => 'Developer APIs - ' . config('brand.name', 'Zelta'),
         'description' => 'The platform has REST APIs, GraphQL, webhooks and official client libraries for PHP, JavaScript and Python. Developers use them to build applications on the platform.',
         'keywords' => 'API, REST API, webhooks, developer tools, integration, ' . config('brand.name', 'Zelta') . ' API',
     ])
@@ -163,7 +163,7 @@
                         <div class="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
                             <div class="flex items-center">
                                 <span class="bg-blue-100 text-blue-800 text-xs font-medium px-2 py-1 rounded">GET</span>
-                                <span class="ml-3 font-mono text-sm">/api/transactions</span>
+                                <span class="ml-3 font-mono text-sm">/api/accounts/{uuid}/transactions</span>
                             </div>
                         </div>
                         <div class="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
@@ -239,20 +239,21 @@ const transfer = await fetch('{{ config('app.url') }}/api/transfers', {
   method: 'POST',
   headers: {
     'Authorization': `Bearer ${access_token}`,
-    'Content-Type': 'application/json'
+    'Content-Type': 'application/json',
+    'Idempotency-Key': crypto.randomUUID()
   },
   body: JSON.stringify({
-    from_account: 'acc_123456',
-    to_account: 'acc_789012',
-    amount: 100.00,
-    currency: 'EUR',
+    from_account_uuid: '550e8400-e29b-41d4-a716-446655440000',
+    to_account_uuid: '660e8400-e29b-41d4-a716-446655440000',
+    amount: '100.00',
+    asset_code: 'EUR',
     description: 'Payment for services'
   })
 });
 
 const result = await transfer.json();
-console.log('Transfer ID:', result.id);
-console.log('Status:', result.status);</code></pre>
+console.log('Transfer ID:', result.data.transfer_uuid);
+console.log('Status:', result.data.status);</code></pre>
                     </div>
                 </div>
 

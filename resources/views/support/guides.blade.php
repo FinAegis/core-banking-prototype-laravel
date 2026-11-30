@@ -112,8 +112,8 @@
                             <p class="text-slate-500 mb-4">The public {{ config('brand.name', 'Zelta') }} site runs in sandbox mode.</p>
                             <ul class="list-disc list-inside text-slate-500 space-y-2">
                                 <li>All transactions and balances use test data, so no real money is involved.</li>
-                                <li>Most modules can be tried in demo mode. Some features, such as virtual cards, stay switched off until their pilot starts.</li>
-                                <li>The sandbox runs the latest release, which is v7.18.1.</li>
+                                <li>Most modules can be tried in demo mode. Virtual cards are switched off in the sandbox. They run only in a closed pilot.</li>
+                                <li>The sandbox runs the latest release, which is v7.19.2.</li>
                                 <li>Your feedback tells us what to fix and build next.</li>
                             </ul>
                             <div class="mt-4 p-4 bg-blue-50 border border-blue-200 rounded-lg">
@@ -318,13 +318,13 @@
                             <p class="text-slate-500 mb-4">You can talk to the project team and other users in two places.</p>
                             <ul class="list-disc list-inside text-slate-500 space-y-2">
                                 <li>GitHub Discussions is for general questions and ideas.</li>
-                                <li>You can email {{ config('brand.support_email', 'info@zelta.app') }} with direct feedback.</li>
+                                <li>You can email {{ config('brand.support_email') }} with direct feedback.</li>
                             </ul>
                             <div class="mt-4 flex gap-4">
                                 <a href="{{ config('brand.github_url') }}/discussions" class="text-indigo-600 font-medium hover:text-indigo-700">
                                     Join Discussions →
                                 </a>
-                                <a href="mailto:{{ config('brand.support_email', 'info@zelta.app') }}" class="text-indigo-600 font-medium hover:text-indigo-700">
+                                <a href="mailto:{{ config('brand.support_email') }}" class="text-indigo-600 font-medium hover:text-indigo-700">
                                     Email Feedback →
                                 </a>
                             </div>

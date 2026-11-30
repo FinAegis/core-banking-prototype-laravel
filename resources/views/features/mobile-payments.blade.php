@@ -5,7 +5,7 @@
 @section('seo')
     @include('partials.seo', [
         'title' => 'Mobile Payments with Passkeys and Solana Wallets | ' . config('brand.name', 'Zelta'),
-        'description' => 'The mobile payments backend serves a non-custodial wallet app. It covers payment intents, passkey sign-in, wallet-to-wallet sends and gas-free ERC-4337 transactions on Ethereum-compatible networks and Solana.',
+        'description' => 'The mobile payments backend serves a non-custodial wallet app. It covers payment intents, passkey sign-in and wallet-to-wallet sends on Ethereum-compatible networks and Solana. Smart accounts under the ERC-4337 standard let the platform pay the network fees.',
         'keywords' => 'mobile payments, payment intents, passkey authentication, FIDO2, WebAuthn, peer-to-peer transfers, QR code, gas-free transactions, ERC-4337, Solana, ' . config('brand.name', 'Zelta'),
     ])
 
@@ -56,7 +56,7 @@
                         </svg>
                     </div>
                     <h3 class="text-xl font-bold mb-3">Passkey Authentication</h3>
-                    <p class="text-slate-500">Users sign in with a passkey instead of a password. The passkey follows the FIDO2 and WebAuthn standards and stays on the device.</p>
+                    <p class="text-slate-500">Users sign in with a passkey instead of a password. The passkey follows the FIDO2 and WebAuthn standards for passkeys and stays on the device.</p>
                 </div>
 
                 <div class="card-feature !p-8 text-center">
@@ -66,7 +66,7 @@
                         </svg>
                     </div>
                     <h3 class="text-xl font-bold mb-3">Sponsored Transactions</h3>
-                    <p class="text-slate-500">ERC-4337 smart accounts let the platform pay the network fee. Users do not need to hold ETH to send on Polygon, Base or Arbitrum.</p>
+                    <p class="text-slate-500">Smart accounts under the ERC-4337 standard let the platform pay the network fee, which is also called gas. Users do not need to hold the network's own coin to send on Polygon, Base or Arbitrum. Sends on Ethereum mainnet are switched off because their fees have no cap.</p>
                 </div>
             </div>
         </div>
@@ -115,23 +115,11 @@
 
                 <div class="card-feature !p-8 rounded-2xl">
                     <h3 class="text-2xl font-bold mb-6 text-slate-900">Payment Capabilities</h3>
-                    <div class="space-y-4">
-                        <div class="flex justify-between items-center p-4 bg-gray-50 rounded-lg">
-                            <span class="text-slate-500">Wallet Sends</span>
-                            <span class="text-lg font-bold text-indigo-600">Device-signed</span>
-                        </div>
-                        <div class="flex justify-between items-center p-4 bg-gray-50 rounded-lg">
-                            <span class="text-slate-500">QR Code Payments</span>
-                            <span class="text-lg font-bold text-purple-600">Scan-to-Pay</span>
-                        </div>
-                        <div class="flex justify-between items-center p-4 bg-gray-50 rounded-lg">
-                            <span class="text-slate-500">Receipt Generation</span>
-                            <span class="text-lg font-bold text-green-600">Web and PDF</span>
-                        </div>
-                        <div class="flex justify-between items-center p-4 bg-gray-50 rounded-lg">
-                            <span class="text-slate-500">Activity Feed</span>
-                            <span class="text-lg font-bold text-pink-600">Live</span>
-                        </div>
+                    <div class="space-y-3 text-slate-600">
+                        <p>The device signs every send.</p>
+                        <p>Users can pay by scanning a quick response (QR) code.</p>
+                        <p>Receipts come as a web page and a PDF.</p>
+                        <p>The activity feed updates as payments happen.</p>
                     </div>
                 </div>
             </div>
@@ -262,7 +250,7 @@
                 </div>
 
                 <div class="card-feature !p-8">
-                    <h3 class="text-2xl font-bold mb-6">ERC-4337 Smart Accounts and Solana</h3>
+                    <h3 class="text-2xl font-bold mb-6">Smart Accounts and Solana</h3>
                     <ul class="space-y-3">
                         <li class="flex items-start">
                             <svg class="w-6 h-6 text-green-500 mr-3 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -280,7 +268,7 @@
                             <svg class="w-6 h-6 text-green-500 mr-3 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
                             </svg>
-                            <span>A paymaster pays the gas on Polygon, Base and Arbitrum</span>
+                            <span>A paymaster pays the network fees on Polygon, Base and Arbitrum</span>
                         </li>
                         <li class="flex items-start">
                             <svg class="w-6 h-6 text-green-500 mr-3 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -311,6 +299,18 @@
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
                             </svg>
                             <span>Helius webhooks report Solana transfers as they happen</span>
+                        </li>
+                        <li class="flex items-start">
+                            <svg class="w-6 h-6 text-green-500 mr-3 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+                            </svg>
+                            <span>A sponsor account can pay the Solana network fee, so a wallet without SOL can still send</span>
+                        </li>
+                        <li class="flex items-start">
+                            <svg class="w-6 h-6 text-green-500 mr-3 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+                            </svg>
+                            <span>Bank transfers can be turned into USDC on Polygon through the Bridge.xyz adapter. Only deposits are supported, and withdrawals to a bank are planned</span>
                         </li>
                     </ul>
                 </div>

@@ -1,10 +1,10 @@
 @extends('layouts.public')
 
-@section('title', 'Machine Payments Protocol — Multi-Rail Agent Payments | ' . config('brand.name', 'Zelta'))
+@section('title', 'Machine Payments Protocol for Agent Payments on Several Rails | ' . config('brand.name', 'Zelta'))
 
 @section('seo')
     @include('partials.seo', [
-        'title' => 'Machine Payments Protocol — Multi-Rail Agent Payments',
+        'title' => 'Machine Payments Protocol for Agent Payments on Several Rails - ' . config('brand.name', 'Zelta'),
         'description' => 'The Machine Payments Protocol lets AI agents pay for APIs with an HTTP 402 response. It supports Stripe, Tempo, Lightning and card payments, works over the Model Context Protocol and enforces spending limits.',
         'keywords' => 'machine payments, Machine Payments Protocol, HTTP 402, Stripe, Tempo, Lightning, AI agent payments, Model Context Protocol, spending limits, multi-rail',
     ])
@@ -34,16 +34,16 @@
                 </div>
                 <div class="inline-flex items-center px-3 py-1 bg-white/10 backdrop-blur-sm rounded-full text-sm text-slate-300 mb-6">
                     <span class="w-2 h-2 bg-emerald-400 rounded-full mr-2"></span>
-                    v7.18.1 &middot; Multi-Rail Payments
+                    Payments on several rails
                 </div>
                 <h1 class="text-4xl md:text-5xl lg:text-6xl font-bold text-white mb-6">
                     Machine Payments Protocol
                 </h1>
                 <p class="text-lg md:text-xl text-slate-300 max-w-3xl mx-auto mb-8">
-                    The Machine Payments Protocol lets an AI agent pay for an API call. The server answers with HTTP 402 Payment Required, and the agent pays with Stripe, Tempo, Lightning or a card. The agent can choose the payment method that suits each call, in fiat or in crypto.
+                    The Machine Payments Protocol lets an AI agent pay for an API call. The server answers with HTTP 402 Payment Required, and the agent pays. The Machine Payments Protocol supports four rails: Stripe, Tempo, Lightning and card. The agent can choose the payment method that suits each call, in fiat or in crypto.
                 </p>
                 <p class="text-sm text-slate-400 max-w-3xl mx-auto mb-8">
-                    Integration adapters for third-party APIs; no partnership or endorsement implied.
+                    These are integration adapters for third-party APIs. No partnership or endorsement is implied.
                 </p>
                 <div class="flex flex-wrap justify-center gap-4">
                     <a href="{{ url('/api/v1/mpp/status') }}" class="btn btn-outline">View Protocol Status</a>
@@ -94,15 +94,15 @@
                             <th class="p-4 font-semibold text-slate-900">Rail</th>
                             <th class="p-4 font-semibold text-slate-900">Type</th>
                             <th class="p-4 font-semibold text-slate-900">Currencies</th>
-                            <th class="p-4 font-semibold text-slate-900">Settlement</th>
+                            <th class="p-4 font-semibold text-slate-900">How it settles</th>
                             <th class="p-4 font-semibold text-slate-900">Best For</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-200">
-                        <tr><td class="p-4 font-medium">Stripe shared payment token</td><td class="p-4">Fiat</td><td class="p-4">USD, EUR, GBP</td><td class="p-4">Instant (PaymentIntents)</td><td class="p-4">SaaS, API monetization</td></tr>
-                        <tr><td class="p-4 font-medium">Tempo</td><td class="p-4">Stablecoin</td><td class="p-4">USDC, USDT</td><td class="p-4">About half a second on chain</td><td class="p-4">Decentralised finance, cross-border</td></tr>
-                        <tr><td class="p-4 font-medium">Lightning</td><td class="p-4">Bitcoin</td><td class="p-4">BTC</td><td class="p-4">Instant, proven by the payment preimage</td><td class="p-4">Micropayments</td></tr>
-                        <tr><td class="p-4 font-medium">Card</td><td class="p-4">Fiat</td><td class="p-4">USD, EUR, GBP</td><td class="p-4">Standard card networks</td><td class="p-4">Traditional commerce</td></tr>
+                        <tr><td class="p-4 font-medium">Stripe shared payment token</td><td class="p-4">Fiat</td><td class="p-4">USD, EUR, GBP</td><td class="p-4">Through a Stripe PaymentIntent</td><td class="p-4">SaaS, API monetization</td></tr>
+                        <tr><td class="p-4 font-medium">Tempo</td><td class="p-4">Stablecoin</td><td class="p-4">USDC, USDT</td><td class="p-4">On the Tempo network</td><td class="p-4">Decentralised finance, cross-border</td></tr>
+                        <tr><td class="p-4 font-medium">Lightning</td><td class="p-4">Bitcoin</td><td class="p-4">BTC</td><td class="p-4">Over Lightning, proven by the payment preimage</td><td class="p-4">Micropayments</td></tr>
+                        <tr><td class="p-4 font-medium">Card</td><td class="p-4">Fiat</td><td class="p-4">USD, EUR, GBP</td><td class="p-4">Through the card network</td><td class="p-4">Traditional commerce</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -195,11 +195,11 @@
                     <div class="flex-shrink-0 w-10 h-10 bg-blue-600 rounded-full flex items-center justify-center text-white font-bold">1</div>
                     <div class="flex-1">
                         <h3 class="font-semibold text-lg text-slate-900 mb-2">Find out which payment rails the server accepts</h3>
-                        <pre class="bg-slate-900 text-slate-300 rounded-lg p-4 text-sm overflow-x-auto"><code><span class="text-emerald-400">$</span> curl https://api.zelta.app/.well-known/mpp-configuration | jq
+                        <pre class="bg-slate-900 text-slate-300 rounded-lg p-4 text-sm overflow-x-auto"><code><span class="text-emerald-400">$</span> curl https://api.example.com/.well-known/mpp-configuration | jq
 
 {
   <span class="text-emerald-400">"mpp_version"</span>: 1,
-  <span class="text-emerald-400">"supported_rails"</span>: [<span class="text-amber-300">"stripe"</span>, <span class="text-amber-300">"tempo"</span>, <span class="text-amber-300">"lightning"</span>, <span class="text-amber-300">"card"</span>, <span class="text-amber-300">"x402"</span>],
+  <span class="text-emerald-400">"supported_rails"</span>: [<span class="text-amber-300">"stripe"</span>, <span class="text-amber-300">"tempo"</span>, <span class="text-amber-300">"lightning"</span>, <span class="text-amber-300">"card"</span>],
   <span class="text-emerald-400">"endpoints"</span>: { ... }
 }</code></pre>
                     </div>
@@ -208,21 +208,21 @@
                     <div class="flex-shrink-0 w-10 h-10 bg-blue-600 rounded-full flex items-center justify-center text-white font-bold">2</div>
                     <div class="flex-1">
                         <h3 class="font-semibold text-lg text-slate-900 mb-2">Call an endpoint that charges for access</h3>
-                        <pre class="bg-slate-900 text-slate-300 rounded-lg p-4 text-sm overflow-x-auto"><code><span class="text-emerald-400">$</span> curl -i https://api.zelta.app/v1/premium/data \
+                        <pre class="bg-slate-900 text-slate-300 rounded-lg p-4 text-sm overflow-x-auto"><code><span class="text-emerald-400">$</span> curl -i https://api.example.com/v1/premium/data \
   -H <span class="text-amber-300">"Authorization: Bearer YOUR_TOKEN"</span>
 
 <span class="text-red-400">HTTP/1.1 402 Payment Required</span>
 WWW-Authenticate: Payment eyJpZC...
 Content-Type: application/json
 
-{<span class="text-emerald-400">"error"</span>:<span class="text-amber-300">"PAYMENT_REQUIRED"</span>,<span class="text-emerald-400">"pricing"</span>:{<span class="text-emerald-400">"amount_cents"</span>:50,<span class="text-emerald-400">"currency"</span>:<span class="text-amber-300">"USD"</span>,<span class="text-emerald-400">"rails"</span>:[<span class="text-amber-300">"stripe"</span>,<span class="text-amber-300">"x402"</span>]}}</code></pre>
+{<span class="text-emerald-400">"error"</span>:<span class="text-amber-300">"PAYMENT_REQUIRED"</span>,<span class="text-emerald-400">"pricing"</span>:{<span class="text-emerald-400">"amount_cents"</span>:50,<span class="text-emerald-400">"currency"</span>:<span class="text-amber-300">"USD"</span>,<span class="text-emerald-400">"rails"</span>:[<span class="text-amber-300">"stripe"</span>,<span class="text-amber-300">"tempo"</span>]}}</code></pre>
                     </div>
                 </div>
                 <div class="flex gap-6">
                     <div class="flex-shrink-0 w-10 h-10 bg-blue-600 rounded-full flex items-center justify-center text-white font-bold">3</div>
                     <div class="flex-1">
                         <h3 class="font-semibold text-lg text-slate-900 mb-2">Pay and receive data</h3>
-                        <pre class="bg-slate-900 text-slate-300 rounded-lg p-4 text-sm overflow-x-auto"><code><span class="text-emerald-400">$</span> curl https://api.zelta.app/v1/premium/data \
+                        <pre class="bg-slate-900 text-slate-300 rounded-lg p-4 text-sm overflow-x-auto"><code><span class="text-emerald-400">$</span> curl https://api.example.com/v1/premium/data \
   -H <span class="text-amber-300">"Authorization: Payment eyJjaGFsbG..."</span> \
   -H <span class="text-amber-300">"Accept: application/json"</span>
 
@@ -271,8 +271,8 @@ Payment-Receipt: eyJzdGF0dXMi...
     <!-- CTA -->
     <section class="py-16 lg:py-20 bg-fa-navy">
         <div class="max-w-3xl mx-auto px-4 text-center">
-            <h2 class="text-3xl font-bold text-white mb-6">Three payment protocols in one platform</h2>
-            <p class="text-slate-300 mb-8">{{ config('brand.name', 'Zelta') }} supports x402, the Machine Payments Protocol and mandates from the Agent Payments Protocol. Your AI agents can choose the payment method that suits each payment.</p>
+            <h2 class="text-3xl font-bold text-white mb-6">The platform supports x402, the Machine Payments Protocol and the Agent Payments Protocol</h2>
+            <p class="text-slate-300 mb-8">Mandates from the Agent Payments Protocol limit what an agent may spend. Your AI agents can choose the payment method that suits each payment.</p>
             <div class="flex flex-wrap justify-center gap-4">
                 <a href="{{ url('/features/zelta-cli') }}" class="btn btn-outline">Zelta CLI</a>
                 <a href="{{ url('/features/x402-protocol') }}" class="btn btn-outline">x402 Protocol</a>

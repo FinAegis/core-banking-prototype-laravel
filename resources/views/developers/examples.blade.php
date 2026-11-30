@@ -247,7 +247,7 @@
 import { {{ config('brand.name', 'Zelta') }} } from '@finaegis/sdk';
 
 const client = new {{ config('brand.name', 'Zelta') }}({
-  apiKey: process.env.ZELTA_API_KEY,
+  apiKey: process.env.FINAEGIS_API_KEY,
   baseURL: '{{ config('app.url') }}/api/v2'
 });
 
@@ -292,7 +292,7 @@ from finaegis import {{ config('brand.name', 'Zelta') }}
 import os
 
 client = {{ config('brand.name', 'Zelta') }}(
-    api_key=os.environ['ZELTA_API_KEY'],
+    api_key=os.environ['FINAEGIS_API_KEY'],
     base_url='{{ config('app.url') }}/api/v2'
 )
 
@@ -331,36 +331,29 @@ create_account_and_check_balance()
                                 <x-code-block language="php">
 {!! '<?php' !!}
 
-// Install: composer require finaegis/payment-sdk
+// Install: composer require finaegis/php-sdk
 require_once 'vendor/autoload.php';
 
-use Zelta\PaymentSDK\Client;
+use FinAegis\Client;
 
-$client = new Client([
-    'apiKey' => $_ENV['ZELTA_API_KEY'],
-    'baseURL' => '{{ config('app.url') }}/api/v2'
+$client = new Client($_ENV['FINAEGIS_API_KEY'], [
+    'base_url' => '{{ config('app.url') }}/api/v2',
 ]);
 
 function createAccountAndCheckBalance($client) {
     try {
         // Create a new account
-        $account = $client->accounts->create([
-            'name' => 'My Main Account',
-            'type' => 'personal',
-            'metadata' => [
-                'customer_id' => 'cust_123',
-                'purpose' => 'savings'
-            ]
-        ]);
+        // The first argument is the UUID of the user who owns the account
+        $account = $client->accounts->create($_ENV['USER_UUID'], 'My Main Account');
 
-        echo "Account created: {$account->uuid}\n";
+        echo "Account created: {$account->getUuid()}\n";
 
         // Get account balances
-        $balances = $client->accounts->getBalances($account->uuid);
+        $balances = $client->accounts->getBalances($account->getUuid());
 
         echo "Current balances:\n";
-        foreach ($balances->data->balances as $balance) {
-            echo "{$balance->asset_code}: {$balance->available_balance}\n";
+        foreach ($balances['data']['balances'] ?? [] as $balance) {
+            echo "{$balance['asset_code']}: {$balance['available_balance']}\n";
         }
 
         return $account;
@@ -783,27 +776,31 @@ const express = require('express');
 const crypto = require('crypto');
 const app = express();
 
-// Middleware to verify webhook signatures
+// Middleware to verify webhook signatures.
+// The platform sends X-Webhook-Signature: sha256=<hex>, an HMAC-SHA256 of the raw request body.
 function verifyWebhookSignature(req, res, next) {
-  const signature = req.headers['x-zelta-signature'];
-  const payload = JSON.stringify(req.body);
+  const signature = req.headers['x-webhook-signature'] || '';
   const secret = process.env.WEBHOOK_SECRET;
-  
-  const expectedSignature = crypto
+
+  const expected = 'sha256=' + crypto
     .createHmac('sha256', secret)
-    .update(payload)
+    .update(req.rawBody)
     .digest('hex');
-  
-  if (signature !== expectedSignature) {
+
+  const valid = signature.length === expected.length
+    && crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected));
+
+  if (!valid) {
     return res.status(401).send('Invalid signature');
   }
-  
+
   next();
 }
 
 // Webhook endpoint
-app.post('/webhooks/zelta',
-  express.json(),
+app.post('/webhooks/{{ \Illuminate\Support\Str::slug(config('brand.name', 'Zelta')) }}',
+  // Keep the raw body, because the signature is computed over the exact bytes
+  express.json({ verify: (req, res, buf) => { req.rawBody = buf; } }),
   verifyWebhookSignature,
   (req, res) => {
     const { event_type, data } = req.body;
@@ -864,7 +861,7 @@ async function handleWorkflowCompleted(workflow) {
 // Configure webhook endpoints
 async function setupWebhooks() {
   const webhook = await client.webhooks.create({
-    url: 'https://yourapp.com/webhooks/zelta',
+    url: 'https://yourapp.com/webhooks/{{ \Illuminate\Support\Str::slug(config('brand.name', 'Zelta')) }}',
     events: [
       'transfer.completed',
       'transfer.failed',
@@ -933,7 +930,7 @@ async function testWebhook(webhookId) {
 import { {{ config('brand.name', 'Zelta') }}AI } from '@finaegis/sdk';
 
 const aiClient = new {{ config('brand.name', 'Zelta') }}AI({
-  apiKey: process.env.ZELTA_API_KEY,
+  apiKey: process.env.FINAEGIS_API_KEY,
   conversationId: 'conv_' + Math.random().toString(36).substr(2, 9)
 });
 
@@ -1017,13 +1014,13 @@ async function streamingChat() {
                             <div id="ai-chat-py" class="tab-content animate-fade-in">
                                 <x-code-block language="python">
 # Install: pip install finaegis
-from zelta import {{ config('brand.name', 'Zelta') }}AI
+from finaegis import {{ config('brand.name', 'Zelta') }}AI
 import asyncio
 import os
 import uuid
 
 ai_client = {{ config('brand.name', 'Zelta') }}AI(
-    api_key=os.environ['ZELTA_API_KEY'],
+    api_key=os.environ['FINAEGIS_API_KEY'],
     conversation_id=f'conv_{uuid.uuid4().hex[:9]}'
 )
 
@@ -1142,7 +1139,7 @@ asyncio.run(banking_conversation())
   },
   "metadata": {
     "processing_time_ms": 342,
-    "model_version": "zelta-ai-v2",
+    "model_version": "{{ \Illuminate\Support\Str::slug(config('brand.name', 'Zelta')) }}-ai-v2",
     "mcp_tools_available": 12,
     "workflow_id": "wf_banking_assist_789"
   }
@@ -1482,7 +1479,7 @@ console.log('MCP Banking Tools Server started on port 3001');
                                 <x-code-block language="javascript">
 // Using MCP tools in AI conversations
 const aiClient = new {{ config('brand.name', 'Zelta') }}AI({
-  apiKey: process.env.ZELTA_API_KEY,
+  apiKey: process.env.FINAEGIS_API_KEY,
   mcp_servers: [
     {
       url: 'http://localhost:3001',
@@ -1590,7 +1587,7 @@ aiClient.on('tool_executed', (event) => {
                             <div id="mcp-manifest" class="tab-content animate-fade-in">
                                 <x-code-block language="json">
 {
-  "name": "zelta-banking-tools",
+  "name": "{{ \Illuminate\Support\Str::slug(config('brand.name', 'Zelta')) }}-banking-tools",
   "version": "1.0.0",
   "description": "MCP tools for {{ config('brand.name', 'Zelta') }} banking operations",
   "author": "{{ config('brand.name', 'Zelta') }}",
@@ -1829,7 +1826,7 @@ processLoanApplication('cust_456', {
                                     <p class="text-gray-600 mt-1">This example gets a bridge quote from the Wormhole, LayerZero and Axelar adapters and starts the transfer. Integration adapters for third-party APIs; no partnership or endorsement implied.</p>
                                 </div>
                                 <div class="flex items-center gap-2">
-                                    <span class="px-3 py-1 bg-cyan-100 text-cyan-700 rounded-full text-xs font-medium">v3.0</span>
+                                    <span class="px-3 py-1 bg-cyan-100 text-cyan-700 rounded-full text-xs font-medium">v1</span>
                                     <span class="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-xs font-medium">POST</span>
                                 </div>
                             </div>
@@ -1939,7 +1936,7 @@ curl -X POST {{ config('app.url') }}/api/v1/crosschain/bridge/initiate \
                                     <p class="text-gray-600 mt-1">This example compares swap quotes across decentralised exchanges and runs the swap through the best route. The adapters cover Uniswap and Curve. Integration adapters for third-party APIs; no partnership or endorsement implied.</p>
                                 </div>
                                 <div class="flex items-center gap-2">
-                                    <span class="px-3 py-1 bg-teal-100 text-teal-700 rounded-full text-xs font-medium">v3.0</span>
+                                    <span class="px-3 py-1 bg-teal-100 text-teal-700 rounded-full text-xs font-medium">v1</span>
                                     <span class="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-xs font-medium">POST</span>
                                 </div>
                             </div>
@@ -2178,7 +2175,7 @@ curl -X POST {{ config('app.url') }}/api/v2/financial-institutions/apply \
     "institution_type": "payment_processor",
     "years_in_operation": 4,
     "contact_name": "Jane Doe",
-    "contact_email": "integration@acmefintech.com",
+    "contact_email": "integration@example.com",
     "contact_phone": "+44 20 0000 0000",
     "contact_position": "Head of Partnerships",
     "headquarters_address": "1 Example Street",
@@ -2225,17 +2222,16 @@ curl {{ config('app.url') }}/api/v2/financial-institutions/application/{applicat
     "sdk_packages": [
       {
         "language": "typescript",
-        "version": "3.0.0",
+        "version": "1.0.5",
         "package_name": "@finaegis/sdk",
-        "download_url": "{{ config('app.url') }}/developers/sdks/packages/typescript/zelta-sdk-2.0.0.tgz",
-        "docs_url": "{{ config('app.url') }}/developers/sdk/typescript"
+        "install": "npm install @finaegis/sdk",
+        "docs_url": "{{ url('/developers/sdks') }}"
       },
       {
         "language": "python",
-        "version": "3.0.0",
         "package_name": "finaegis",
-        "download_url": "{{ config('app.url') }}/developers/sdks/packages/python/zelta-sdk-2.0.0.tar.gz",
-        "docs_url": "{{ config('app.url') }}/developers/sdk/python"
+        "install": "pip install finaegis",
+        "docs_url": "{{ url('/developers/sdks') }}"
       }
     ],
     "rate_limits": {
@@ -2469,7 +2465,7 @@ class {{ config('brand.name', 'Zelta') }}Wrapper {
 }
 
 // Usage example
-const finAegis = new {{ config('brand.name', 'Zelta') }}Wrapper(process.env.ZELTA_API_KEY, {
+const finAegis = new {{ config('brand.name', 'Zelta') }}Wrapper(process.env.FINAEGIS_API_KEY, {
   environment: 'production',
   maxRetries: 3,
   backoffMultiplier: 2,

@@ -1,10 +1,10 @@
 @extends('layouts.public')
 
-@section('title', 'Features - Modern Banking Platform | ' . config('brand.name', 'Zelta'))
+@section('title', 'Features of the Open-Source Core Banking Software | ' . config('brand.name', 'Zelta'))
 
 @section('seo')
     @include('partials.seo', [
-        'title' => 'Features - Modern Banking Platform | ' . config('brand.name', 'Zelta'),
+        'title' => 'Features of the Open-Source Core Banking Software - ' . config('brand.name', 'Zelta'),
         'description' => 'See what the 61 modules of ' . config('brand.name', 'Zelta') . ' do. They cover payments, lending, open banking, virtual cards, digital assets, AI agents and developer tools.',
         'keywords' => config('brand.name', 'Zelta') . ' features, GCU demo, ISO 20022, open banking, payment rails, ACH, SEPA, Interledger, ledger, microfinance, cross-chain, decentralised finance, privacy, x402, virtual cards, regulatory reporting, banking as a service',
     ])
@@ -198,9 +198,9 @@
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
                         </svg>
                     </div>
-                    <h3 class="text-xl font-semibold mb-3">Model Context Protocol Server <span class="ml-1 text-xs font-bold text-emerald-600 align-middle">NEW</span></h3>
+                    <h3 class="text-xl font-semibold mb-3">Model Context Protocol Server</h3>
                     <p class="text-slate-500 mb-4">
-                        Claude, Cursor and other agents can use the payment, exchange and SMS APIs through the Model Context Protocol. They connect to one endpoint that is protected by an OAuth sign-in.
+                        Claude, Cursor and other agents can work with an account through the Model Context Protocol. They connect to one endpoint that is protected by an OAuth sign-in. The catalog has {{ count((array) config('mcp.tools')) }} tools. On the public server at mcp.zelta.app, the tools that move money inside the platform are switched off.
                     </p>
                     <a href="{{ route('features.show', 'mcp') }}" class="text-emerald-600 font-medium hover:text-emerald-700">
                         Explore the server →
@@ -319,7 +319,7 @@
                     </a>
                 </div>
 
-                <!-- Virtual Cards (v7.18.0) -->
+                <!-- Virtual Cards (v7.18.0, pilot) -->
                 <div class="card-feature">
                     <div class="w-14 h-14 bg-pink-100 rounded-lg flex items-center justify-center mb-6">
                         <svg class="w-8 h-8 text-pink-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -328,7 +328,7 @@
                     </div>
                     <h3 class="text-xl font-semibold mb-3">Virtual Cards</h3>
                     <p class="text-slate-500 mb-4">
-                        Version 7.18.0 added a provider-neutral card layer with Lepo Finance as the first provider. Virtual cards are built for a closed pilot and stay switched off until the pilot starts. Adding money to a card from the wallet also stays switched off for now. Card numbers are shown only on the card partner's secure page. Approval codes for online payments appear after the person confirms it is them.
+                        Version 7.18.0 added a provider-neutral card layer with Lepo Finance as the first provider. Cards, top-ups and withdrawals back to the wallet are open only to a closed pilot group in the Zelta app. They are switched off in this sandbox. Card numbers are shown only on the card partner's secure page. Approval codes for online payments appear after the person confirms it is them.
                     </p>
                     <a href="{{ route('changelog') }}" class="text-pink-600 font-medium hover:text-pink-700">
                         Read the release notes →
@@ -344,7 +344,7 @@
                     </div>
                     <h3 class="text-xl font-semibold mb-3">Mobile Payments</h3>
                     <p class="text-slate-500 mb-4">
-                        The mobile backend signs people in with passkeys and handles payment intents, peer-to-peer transfers and the activity feed. Smart accounts under ERC-4337 let the platform sponsor network fees. Solana wallets are supported, and balances update in real time.
+                        The mobile backend signs people in with passkeys and handles payment intents, peer-to-peer transfers and the activity feed. Smart accounts under the ERC-4337 standard let the platform pay the network fees. Solana wallets are supported, and balances update in real time.
                     </p>
                     <a href="{{ route('features.show', 'mobile-payments') }}" class="text-pink-600 font-medium hover:text-pink-700">
                         View mobile →
@@ -392,10 +392,10 @@
                     </div>
                     <div class="flex items-center gap-2 mb-3">
                         <h3 class="text-xl font-semibold">AI Framework</h3>
-                        <span class="inline-flex items-center px-2 py-0.5 bg-purple-100 text-purple-700 text-xs rounded-full font-medium">{{ count(\App\Domain\MCP\Server\McpToolCatalog::enabledTools()) }} Tools</span>
+                        <span class="inline-flex items-center px-2 py-0.5 bg-purple-100 text-purple-700 text-xs rounded-full font-medium">{{ count((array) config('mcp.tools')) }} tools in the catalog</span>
                     </div>
                     <p class="text-slate-500 mb-4">
-                        Six specialised agents share {{ count(\App\Domain\MCP\Server\McpToolCatalog::enabledTools()) }} Model Context Protocol tools, and each tool needs its own OAuth permission. Statistical models flag unusual transactions. Several agents can vote on a decision before it runs.
+                        Five specialised agents and an orchestrator share the work. External agents use the Model Context Protocol tools. Each tool needs an OAuth permission that you grant. There are {{ count((array) config('mcp.scopes')) }} permissions in all. Statistical models flag unusual transactions. Several agents can vote on a decision before it runs.
                     </p>
                     <a href="{{ route('features.show', 'ai-framework') }}" class="text-purple-600 font-medium hover:text-purple-700">
                         Explore AI →
@@ -411,7 +411,6 @@
                     </div>
                     <div class="flex items-center gap-2 mb-3">
                         <h3 class="text-xl font-semibold">Agent Protocol</h3>
-                        <span class="inline-flex items-center px-2 py-0.5 bg-cyan-100 text-cyan-700 text-xs rounded-full font-medium">New</span>
                     </div>
                     <p class="text-slate-500 mb-4">
                         Agents prove who they are with decentralised identifiers and message each other through Google's Agent2Agent protocol. Escrow with dispute resolution and reputation scores protect each trade. Payment mandates under the Agent Payments Protocol limit what an agent may spend.
@@ -448,7 +447,7 @@
                     <p class="text-slate-500 mb-4">
                         The GraphQL API is built with Lighthouse and covers 43 domains. It supports live subscriptions and cursor pagination, and it batches database queries.
                     </p>
-                    <a href="{{ route('features.show', 'api') }}" class="text-pink-600 font-medium hover:text-pink-700">
+                    <a href="{{ route('developers.show', 'graphql') }}" class="text-pink-600 font-medium hover:text-pink-700">
                         View API &rarr;
                     </a>
                 </div>
@@ -480,7 +479,7 @@
                     <p class="text-slate-500 mb-4">
                         Domain events are published to Redis Streams. Consumer groups read them, slow down when they fall behind and move failed events to a dead-letter queue. A live dashboard shows the flow.
                     </p>
-                    <a href="{{ route('features') }}" class="text-teal-600 font-medium hover:text-teal-700">
+                    <a href="{{ route('developers.show', 'event-streaming') }}" class="text-teal-600 font-medium hover:text-teal-700">
                         Learn more &rarr;
                     </a>
                 </div>
@@ -494,10 +493,10 @@
                     </div>
                     <div class="flex items-center gap-2 mb-3">
                         <h3 class="text-xl font-semibold">x402 Protocol</h3>
-                        <span class="inline-flex items-center px-2 py-0.5 bg-green-100 text-green-700 text-xs rounded-full font-medium">Available</span>
+                        <span class="inline-flex items-center px-2 py-0.5 bg-blue-100 text-blue-700 text-xs rounded-full font-medium">Demo Mode</span>
                     </div>
                     <p class="text-slate-500 mb-4">
-                        An API can ask for a small USDC payment before it answers a request. Payments run on Base, Ethereum, Avalanche and Solana. AI agents pay on their own within spending limits.
+                        An API can ask for a small payment in USD Coin (USDC), a dollar stablecoin, before it answers a request. Payments run on Base, Ethereum, Avalanche and Solana. AI agents pay on their own within spending limits.
                     </p>
                     <a href="{{ route('features.show', 'x402-protocol') }}" class="text-emerald-600 font-medium hover:text-emerald-700">
                         Learn more &rarr;
@@ -551,10 +550,9 @@
                     </div>
                     <div class="flex items-center gap-2 mb-3">
                         <h3 class="text-xl font-semibold">AI Agent Commerce</h3>
-                        <span class="inline-flex items-center px-2 py-0.5 bg-violet-100 text-violet-700 text-xs rounded-full font-medium">New</span>
                     </div>
                     <p class="text-slate-500 mb-4">
-                        AI agents get programmable wallets with spending limits. The Virtuals Protocol adapter checks each agent's identity with TrustCert. Pimlico enforces the limits on the network.
+                        AI agents get programmable wallets with spending limits. The Virtuals Protocol adapter checks each agent's identity with TrustCert and enforces the limits in the database.
                     </p>
                     <a href="{{ route('features.show', 'virtuals-protocol') }}" class="text-violet-600 font-medium hover:text-violet-700">
                         Learn more &rarr;
@@ -570,10 +568,9 @@
                     </div>
                     <div class="flex items-center gap-2 mb-3">
                         <h3 class="text-xl font-semibold">Machine Payments</h3>
-                        <span class="inline-flex items-center px-2 py-0.5 bg-orange-100 text-orange-700 text-xs rounded-full font-medium">New</span>
                     </div>
                     <p class="text-slate-500 mb-4">
-                        AI agents can pay through three protocols. x402 uses USDC, the Machine Payments Protocol supports Stripe, Lightning and stablecoins, and the Agent Payments Protocol uses spending mandates. SMS messages through VertexSMS can be paid on several rails.
+                        AI agents can pay through three protocols. x402 uses USDC. The Machine Payments Protocol supports four rails: Stripe, Tempo, Lightning and card. The Agent Payments Protocol uses spending mandates. SMS messages through VertexSMS can be paid on several rails.
                     </p>
                     <a href="{{ route('features.show', 'machine-payments') }}" class="text-orange-600 font-medium hover:text-orange-700">
                         Learn more &rarr;
@@ -637,7 +634,7 @@
                     </div>
                     <h3 class="text-xl font-semibold mb-3">Payment Rails</h3>
                     <p class="text-slate-500 mb-4">
-                        These modules build payment messages for Automated Clearing House files, Fedwire, Real-Time Payments, FedNow, SEPA direct debits and SEPA instant credit transfers. Routing logic picks a rail for each payment. They work at the message layer and do not settle real payments.
+                        These modules build Automated Clearing House files, FedNow messages and SEPA messages for direct debits and instant credit transfers. They track Fedwire and Real-Time Payments transfer requests. Routing logic picks a rail for each payment. They work at the message layer and do not settle real payments.
                     </p>
                     <a href="{{ route('features.show', 'payment-rails') }}" class="text-orange-600 font-medium hover:text-orange-700">
                         Learn more &rarr;
@@ -655,7 +652,7 @@
                     <p class="text-slate-500 mb-4">
                         ISO 8583 is the message format that card networks use. The module encodes and decodes these messages and handles authorisations, reversals and settlement messages.
                     </p>
-                    <a href="{{ route('features') }}" class="text-slate-600 font-medium hover:text-slate-700">
+                    <a href="{{ route('features.show', 'payment-rails') }}#iso8583" class="text-slate-600 font-medium hover:text-slate-700">
                         Learn more &rarr;
                     </a>
                 </div>
@@ -676,6 +673,25 @@
                     </a>
                 </div>
 
+                <!-- Single Balance Ledger (v7.19.0) -->
+                <div class="card-feature">
+                    <div class="w-14 h-14 bg-gray-100 rounded-lg flex items-center justify-center mb-6">
+                        <svg class="w-8 h-8 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path>
+                        </svg>
+                    </div>
+                    <div class="flex items-center gap-2 mb-3">
+                        <h3 class="text-xl font-semibold">One Balance Ledger</h3>
+                        <span class="inline-flex items-center px-2 py-0.5 bg-gray-100 text-gray-700 text-xs rounded-full font-medium">New</span>
+                    </div>
+                    <p class="text-slate-500 mb-4">
+                        Every change to a custodial balance goes through one posting service. The account's own event stream decides whether the money is there, and the balance table shows the same numbers. A retried payment is booked once, and a daily check reports any balance that drifts.
+                    </p>
+                    <a href="{{ route('features.show', 'ledger') }}#balance-ledger" class="text-gray-600 font-medium hover:text-gray-700">
+                        Learn more &rarr;
+                    </a>
+                </div>
+
                 <!-- Double-Entry Ledger -->
                 <div class="card-feature">
                     <div class="w-14 h-14 bg-gray-100 rounded-lg flex items-center justify-center mb-6">
@@ -685,7 +701,7 @@
                     </div>
                     <h3 class="text-xl font-semibold mb-3">Double-Entry Ledger</h3>
                     <p class="text-slate-500 mb-4">
-                        The accounting engine keeps a chart of accounts and journal entries, posts to the general ledger and produces a trial balance. It runs in PHP by default. An optional TigerBeetle driver handles very high volumes.
+                        The accounting engine keeps a chart of accounts and journal entries, posts to the general ledger and produces a trial balance. It runs in PHP by default. An optional driver stores entries in TigerBeetle, a database built for financial transfers.
                     </p>
                     <a href="{{ route('features.show', 'ledger') }}" class="text-gray-600 font-medium hover:text-gray-700">
                         Learn more &rarr;

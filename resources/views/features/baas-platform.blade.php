@@ -4,7 +4,7 @@
 
 @section('seo')
     @include('partials.seo', [
-        'title' => 'Banking-as-a-Service',
+        'title' => 'Banking-as-a-Service - ' . config('brand.name', 'Zelta'),
         'description' => 'The banking-as-a-service module lets partners build financial products on ' . config('brand.name', 'Zelta') . ' open-source software. It has partner APIs, generated client code, embeddable widgets and branding for each partner.',
         'keywords' => 'Banking-as-a-Service, partner APIs, SDK generation, embeddable widgets, white-label, billing, marketplace, ' . config('brand.name', 'Zelta'),
     ])

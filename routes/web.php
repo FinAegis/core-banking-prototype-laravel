@@ -16,7 +16,14 @@ Route::get('/', function () {
     return view('welcome');
 })->name('home');
 
+// The wallet landing page belongs to zelta.app. On the open-source demo
+// (promo pages on) it would duplicate that page under another domain, so
+// the demo sends it to zelta.app instead.
 Route::get('/app', function () {
+    if (config('brand.show_promo_pages')) {
+        return redirect()->away('https://zelta.app', 301);
+    }
+
     return view('app');
 })->name('app.landing');
 
@@ -138,14 +145,14 @@ if (config('brand.show_promo_pages')) {
         return view('sub-products.index');
     })->name('sub-products');
 
+    // Only /sub-products itself has content; the old /sub-products/index
+    // duplicate answers 301 to it, anything else stays a 404.
     Route::get('/sub-products/{product}', function ($product) {
-        $validProducts = ['index'];
-
-        if (! in_array($product, $validProducts)) {
+        if ($product !== 'index') {
             abort(404);
         }
 
-        return view('sub-products.' . $product);
+        return redirect()->route('sub-products', [], 301);
     })->name('sub-products.show');
 
     // Features routes
@@ -373,9 +380,9 @@ Route::middleware('module.enabled:Cgo')->group(function () {
         return view('cgo');
     })->name('cgo');
 
-    Route::get('/cgo/terms', function () {
-        return view('legal.cgo-terms');
-    })->name('cgo.terms');
+    // The CGO terms page is withdrawn: no contributions are accepted, so
+    // there are no terms for them. Old links land on the concept page.
+    Route::get('/cgo/terms', fn () => redirect()->route('cgo', [], 301))->name('cgo.terms');
 
     Route::post('/cgo/notify', [App\Http\Controllers\CgoController::class, 'notify'])
         ->middleware('throttle:10,1')

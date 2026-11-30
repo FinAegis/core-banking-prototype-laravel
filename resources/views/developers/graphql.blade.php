@@ -119,7 +119,7 @@
 
             <div class="code-container">
                 <div class="code-header"><span>cURL example</span></div>
-                <pre class="code-block p-4 text-green-400">curl -X POST https://api.zelta.app/graphql \
+                <pre class="code-block p-4 text-green-400">curl -X POST {{ rtrim(config('app.url'), '/') }}/graphql \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer YOUR_TOKEN" \
   -d '{"query": "{ accounts(first: 5) { data { id name balance } } }"}'</pre>
@@ -158,7 +158,7 @@
             'Compliance & Security' => [
                 ['name' => 'Compliance', 'file' => 'compliance', 'ops' => 'Queries + Mutations', 'desc' => 'Identity checks, anti-money laundering checks, alerts'],
                 ['name' => 'Fraud', 'file' => 'fraud', 'ops' => 'Queries + Mutations', 'desc' => 'Fraud cases, detection and escalation'],
-                ['name' => 'RegTech', 'file' => 'regtech', 'ops' => 'Queries + Mutations', 'desc' => 'Report formats, filing schedules, endpoint health checks'],
+                ['name' => 'Regulatory Reporting', 'file' => 'regtech', 'ops' => 'Queries + Mutations', 'desc' => 'Report formats, filing schedules, endpoint health checks'],
                 ['name' => 'Regulatory', 'file' => 'regulatory', 'ops' => 'Queries + Mutations', 'desc' => 'Report generation and filing records'],
             ],
             'Decentralised Finance and Cross-Chain' => [
@@ -168,7 +168,7 @@
                 ['name' => 'Treasury', 'file' => 'treasury', 'ops' => 'Queries + Mutations + Subs', 'desc' => 'Portfolios, portfolio rebalancing, net asset value'],
             ],
             'Identity & Privacy' => [
-                ['name' => 'Privacy', 'file' => 'privacy', 'ops' => 'Queries + Mutations', 'desc' => 'Zero-knowledge proofs, Merkle trees, delegated proofs'],
+                ['name' => 'Privacy', 'file' => 'privacy', 'ops' => 'Queries + Mutations', 'desc' => 'Zero-knowledge proofs and Merkle trees. Proofs are moving onto the user\'s device.'],
                 ['name' => 'Key Management', 'file' => 'key-management', 'ops' => 'Queries + Mutations', 'desc' => 'Key shares, Shamir secret sharing, recovery'],
                 ['name' => 'Trust Cert', 'file' => 'trust-cert', 'ops' => 'Queries', 'desc' => 'Certificates and verifiable credentials'],
                 ['name' => 'Commerce', 'file' => 'commerce', 'ops' => 'Queries + Mutations', 'desc' => 'Soulbound tokens and merchant onboarding'],

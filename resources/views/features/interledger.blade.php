@@ -4,7 +4,7 @@
 
 @section('seo')
     @include('partials.seo', [
-        'title' => 'Interledger Protocol',
+        'title' => 'Interledger Protocol - ' . config('brand.name', 'Zelta'),
         'description' => 'A reference implementation of the Interledger Protocol. It simulates a connector with STREAM connections, models Open Payments incoming and outgoing payments and gives cross-currency quotes. It runs in demo mode and connects to no live network.',
         'keywords' => 'Interledger, Interledger Protocol, Open Payments, Grant Negotiation and Authorization Protocol, STREAM protocol, cross-currency, payment pointer, cross-network payments, reference implementation',
     ])

@@ -1,14 +1,15 @@
-<x-guest-layout :title="'Blog — ' . config('app.name', config('brand.name', 'Zelta'))">
+<x-guest-layout
+    :title="'Blog - ' . config('brand.name')"
+    :description="'The ' . config('brand.name') . ' blog explains how the open-source core banking platform works. It covers new releases, architecture, security and compliance tooling.'"
+    :canonical="url('/blog')">
     @push('meta')
-        <meta name="description" content="The {{ config('brand.name', 'Zelta') }} blog explains how the open-source core banking platform works. It covers new releases, architecture, security and compliance tooling.">
-        <meta property="og:title" content="Blog — {{ config('app.name', config('brand.name', 'Zelta')) }}">
+        <meta property="og:title" content="Blog - {{ config('brand.name') }}">
         <meta property="og:description" content="The blog explains how the open-source core banking platform works. It covers new releases, architecture, security and compliance tooling.">
         <meta property="og:type" content="website">
         <meta property="og:url" content="{{ url('/blog') }}">
         <meta name="twitter:card" content="summary">
-        <meta name="twitter:title" content="Blog — {{ config('app.name', config('brand.name', 'Zelta')) }}">
+        <meta name="twitter:title" content="Blog - {{ config('brand.name') }}">
         <meta name="twitter:description" content="The blog explains how the open-source core banking platform works. It covers new releases, architecture, security and compliance tooling.">
-        <link rel="canonical" href="{{ url('/blog') }}">
     @endpush
 
     <div class="bg-white">

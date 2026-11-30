@@ -4,7 +4,7 @@
 
 @section('seo')
     @include('partials.seo', [
-        'title' => 'Open Banking Modules',
+        'title' => 'Open Banking Modules - ' . config('brand.name', 'Zelta'),
         'description' => 'A reference implementation of open banking modelled on the European Union\'s second Payment Services Directive. It covers the consent lifecycle, account information and payment initiation, and formats for Berlin Group NextGenPSD2 and the United Kingdom Open Banking standard. It runs in demo mode and has no live bank connections.',
         'keywords' => 'Open Banking, Payment Services Directive, account information service, payment initiation service, consent lifecycle, Berlin Group, NextGenPSD2, UK Open Banking, third-party providers, payment initiation, account information, reference implementation',
     ])
