@@ -87,6 +87,15 @@ The scheduler runs `ledger:verify-balances` every day at 02:15. Its output goes 
 
 If an event handler fails after a posting has committed, the failure is logged CRITICAL with the posting reference. The money has moved, so the posting is reported as booked. Look into the handler. Do not book the posting again.
 
+## Production switches
+
+Two switches in `config/ledger.php` keep money paths closed outside local, testing and demo.
+
+- `LEDGER_DIRECT_FUNDING_ENABLED` controls the demo endpoints that credit or debit a balance without a payment rail. These include the API account deposit and withdraw, opening balances, the BIAN API, transaction reversal and the simulated web wallet deposits. It is off by default in every other environment. `ops:verify-env` fails a production deploy while it is on, unless `LEDGER_DIRECT_FUNDING_ACKNOWLEDGED=true` confirms a production-mode demo.
+- `BATCH_PROCESSING_ENABLED` controls bulk transfers and payments. It is off by default in the same way. While it is off, `batch:start-scheduled` does nothing and a batch queued earlier moves no money.
+
+Keep both switches off on Zelta.
+
 ## Replays
 
 `event:replay` is safe for balances. `AssetTransferProjector` and `AssetTransactionProjector` only log. `AccountProjector` claims each stored event in `applied_stored_events`, and a posting claims its events when it projects them. A replay therefore moves no money and writes no history.

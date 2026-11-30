@@ -2,7 +2,7 @@
 
 > FinAegis is open-source software. Using it does not make a deployment compliant. Licensing and regulatory compliance are the responsibility of the operator of each deployment. Nothing here is legal advice.
 
-This guide explains how to deploy FinAegis, from a local Docker setup to a Kubernetes cluster. It describes the files that ship in this repository: `docker-compose.yml`, `docker/Dockerfile`, the Helm chart in `helm/finaegis` and the environment templates. The release described here is v7.18.1.
+This guide explains how to deploy FinAegis, from a local Docker setup to a Kubernetes cluster. It describes the files that ship in this repository: `docker-compose.yml`, `docker/Dockerfile`, the Helm chart in `helm/finaegis` and the environment templates. The release described here is v7.19.2.
 
 ## Table of Contents
 
@@ -122,16 +122,20 @@ Several settings decide which features are live. Check them before every product
 
 | Setting | What it does |
 |---------|--------------|
-| `MODULES_DISABLED` | Switches off whole domain modules. `.env.zelta.example` switches off Banking, Basket, Cgo, CrossChain, DeFi, FinancialInstitution, Governance, ISO20022, ISO8583, Interledger, Ledger, Lending, Microfinance, OpenBanking, PaymentRails, Stablecoin and Treasury. |
+| `MODULES_DISABLED` | Switches off whole domain modules. `.env.zelta.example` switches off Banking, Basket, Cgo, CrossChain, DeFi, FinancialInstitution, Governance, ISO20022, ISO8583, Interledger, Ledger, Lending, Microfinance, OpenBanking, PaymentRails, Stablecoin, Treasury and VirtualsAgent. |
 | `TRADING_ENABLED` | Turns the demo trading engine on or off, including order books and liquidity pools. It defaults to on only when `APP_ENV` is `local`, `testing` or `demo`. |
 | `SHOW_PROMO_PAGES` | Shows the feature and promotional pages. Production templates set it to `false`. |
 | `ADMIN_MODULES` | Limits which admin panel groups are visible. |
 | `CARD_PROVIDERS_ENABLED` | Lists the card providers that may be offered. Empty means cards are off. With `lepo`, only the users in `CARD_PROVIDER_LEPO_PILOT_USERS` get cards while `CARD_PROVIDER_LEPO_PILOT_ONLY=true`. |
 | `CARD_TOPUPS_ENABLED` | Turns on topping up a card from the wallet. It stays `false` until the card partner confirms how the money moves. |
+| `CARD_WITHDRAWALS_ENABLED` | Turns on sending card money back to the user's wallet. It stays `false` until `LEPO_WITHDRAWAL_CHAIN_CODES` comes from the read-only pilot probe. A network without a chain code is not offered. |
+| `AUTH_PASSWORD_LOGIN_ENABLED` | Allows sign-in with a password. It is off by default outside `local`, `testing` and `demo`, and a refused sign-in gets `403 ERR_AUTH_008`. The Zelta app signs in with Privy (`POST /api/v1/auth/privy-login`). |
+| `LEDGER_DIRECT_FUNDING_ENABLED` | Opens the demo endpoints that credit or debit a balance without a payment rail. It is off by default outside `local`, `testing` and `demo`, and `ops:verify-env` fails a production deploy while it is on. |
+| `BATCH_PROCESSING_ENABLED` | Turns on bulk transfers and payments. It is off by default outside `local`, `testing` and `demo`. |
 | `HYPERSWITCH_ENABLED` | Turns on the experimental HyperSwitch rail for card deposits. It is off by default, and Stripe stays the deposit rail. |
 | `WALLET_SEND_EVM_NETWORKS` | Lists the EVM networks for sponsored wallet sends. The default is `polygon,base,arbitrum`. |
 
-The [runbooks](../operations/) explain the settings for the ramp, deposits, subscriptions, wallet sponsorship and RAILGUN.
+The [runbooks](../operations/) explain the settings for the ramp, deposits, subscriptions, wallet sponsorship, RAILGUN, the balance ledger and the Lepo cards.
 
 ---
 
@@ -283,7 +287,7 @@ stopwaitsecs=3600
 
 ### Scheduler
 
-Many jobs run on the Laravel scheduler, which `routes/console.php` defines. Examples are the wallet send confirmation polls every minute, the card top-up pipeline every minute, the revenue outbox sweep every five minutes, the Solana sponsor balance check every hour and the reviewer account expiry sweep at 00:10 UTC. Run the scheduler every minute from cron, or use the `scheduler` image target.
+Many jobs run on the Laravel scheduler, which `routes/console.php` defines. Examples are the wallet send confirmation polls every minute, the card top-up pipeline every minute, the revenue outbox sweep every five minutes, the Solana sponsor balance check every hour and the reviewer account expiry sweep at 00:10 UTC. The money checks run at night: the backup at 01:30 UTC and the balance check `ledger:verify-balances` at 02:15 UTC. Run the scheduler every minute from cron, or use the `scheduler` image target.
 
 ```cron
 * * * * * cd /var/www/html && php artisan schedule:run >> /dev/null 2>&1
@@ -297,11 +301,13 @@ Many jobs run on the Laravel scheduler, which `routes/console.php` defines. Exam
 
 `php artisan ops:verify-env` checks the environment before a deploy. It covers peppers, bypass flags, webhook credentials, the Apple root certificate pin, the card provider keys and more. It exits with 1 when a check FAILs. FAIL results block only in production, unless you pass `--strict`. Add `--json` for machine-readable output.
 
-The GitHub deploy workflow (`.github/workflows/deploy.yml`) runs `ops:verify-env` while the site is still in maintenance mode, before it runs the migrations.
+The GitHub deploy workflow (`.github/workflows/deploy.yml`) runs `ops:verify-env` while the site is still in maintenance mode, before it runs the migrations. The Zelta production server is deployed by hand, so run `ops:verify-env` yourself before `migrate`.
 
 ### Steps for a release
 
-These are the upgrade steps from the v7.18.0 release notes. v7.18.1 adds no migrations and no new settings, so the same steps apply. The [changelog](../../CHANGELOG.md) lists the steps for each release in its "Upgrade" section.
+Upgrading to v7.19.0 or later from an earlier release needs a one-time balance alignment. Follow the deploy section of [the ledger runbook](../operations/ledger-balances.md) instead of the steps below. In short, check for open money workflows with `php artisan ledger:in-flight-workflows` and stop the workers and the scheduler. Then migrate and run `php artisan ledger:align-balances` as a dry run. Apply it with the owner's approval (`--apply`), and then run `php artisan ledger:verify-balances`.
+
+For later releases, these are the general upgrade steps. The [changelog](../../CHANGELOG.md) lists the steps for each release in its "Upgrade" section.
 
 ```bash
 php artisan down

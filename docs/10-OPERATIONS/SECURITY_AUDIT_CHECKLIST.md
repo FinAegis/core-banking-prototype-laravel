@@ -166,7 +166,7 @@ Some checks can be run from the command line. `php artisan security:audit` score
   - [ ] Concurrent debit handling tested
 
 - [ ] **Reconciliation**
-  - [ ] Daily balance reconciliation automated
+  - [ ] Daily balance reconciliation automated (`ledger:verify-balances` runs at 02:15 and compares every balance with its account stream)
   - [ ] Event-sourced totals match read models
   - [ ] Discrepancy alerts configured
   - [ ] Audit trail complete for all balance changes

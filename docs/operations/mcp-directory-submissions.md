@@ -12,7 +12,7 @@ This runbook is for operators. It explains how to publish the Zelta MCP server t
 | mcp.so | Community | ☐ TODO | `https://mcp.so/server/zelta` |
 | PulseMCP | Community | ☐ TODO | `https://www.pulsemcp.com/servers/zelta` |
 
-Update this file when a listing goes live.
+Status as of 2026-11-30: none of the listings has been submitted. Update this file when a listing goes live.
 
 ## 1. Official MCP Registry
 
@@ -92,7 +92,7 @@ All of these must be true before you submit. Many submissions are rejected, and 
 | Server name | Zelta |
 | Server URL | `https://mcp.zelta.app/mcp` |
 | Tagline | Connect your AI assistant to your Zelta account. |
-| Description (long) | The Zelta MCP server exposes 10 tools — account balances, wallet addresses and activity, payment status, transaction history and spending analysis, exchange quotes, on/off-ramp sessions, and payment-route discovery — gated by OAuth 2.1 scopes with a daily spending limit on ramp sessions that the user chooses when connecting, idempotent writes, and a full audit trail. Converting stablecoins to fiat, where available, will be provided by licensed third parties under their own terms. |
+| Description (long) | The Zelta MCP server exposes 10 tools — account balances, wallet addresses and activity, payment status, transaction history and spending analysis, exchange quotes, on-ramp sessions (bank transfer to USDC), and payment-route discovery — gated by OAuth 2.1 scopes with a daily spending limit on ramp sessions that the user chooses when connecting, idempotent writes, and a full audit trail. Converting stablecoins to fiat, where available, will be provided by licensed third parties under their own terms. |
 | Auth type | OAuth 2.1 (with DCR, RFC 7591) |
 | Transport | streamable-http |
 | Capabilities | tools, resources |

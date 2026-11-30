@@ -23,7 +23,7 @@ BRIDGE_API_BASE_URL=https://api.bridge.xyz # or https://api.sandbox.bridge.xyz w
 BRIDGE_DEFAULT_DEV_FEE_BPS=75              # Free tier; Pro is 0 (per ADR-0006)
 ```
 
-In `config/kyc.php`, `KYC_RAMP_PROVIDER` and `KYC_CARDS_PROVIDER` both default to `bridge`. `KYC_TRUSTCERT_PROVIDER` stays on `ondato`.
+In `config/kyc.php`, `KYC_RAMP_PROVIDER` and `KYC_CARDS_PROVIDER` both default to `bridge`. `KYC_TRUSTCERT_PROVIDER` stays on `ondato`. Lepo cards do not use `KYC_CARDS_PROVIDER`. Lepo runs its own identity check, as described in the [Lepo cards runbook](lepo-cards.md).
 
 ## Bridge dashboard configuration
 
@@ -164,4 +164,4 @@ php artisan bridge:inspect-user <some staging user>
 - `app/Console/Commands/BridgeInspectUserCommand.php` implements `bridge:inspect-user`.
 - `app/Console/Commands/BridgeSyncDevFeeCommand.php` implements `bridge:sync-dev-fee`.
 - `docs/adr/0005-bridge-xyz-over-stripe-crypto-onramp.md` and `docs/adr/0006-bridge-developer-fees-as-markup-mechanism.md` record the design decisions.
-- `docs/archive/BACKEND_HANDOVER_CARDS_KYC_RAMP.md` is the handover note for the mobile team.
+- `docs/archive/BACKEND_HANDOVER_CARDS_KYC_RAMP.md` is the archived April 2026 handover note for the mobile team. It is kept for history.
