@@ -18,7 +18,7 @@ return [
 
     'version' => 2,
 
-    // Subdomain prefix for protocol-specific routing (e.g. x402.api.zelta.app)
+    // Subdomain prefix for protocol-specific routing (e.g. x402.zelta.app)
     'subdomain' => env('X402_SUBDOMAIN', 'x402'),
 
     /*
