@@ -6,7 +6,7 @@
 
 Phase 3 implements the complete communication infrastructure for Agent-to-Agent (A2A) messaging protocol, including message delivery workflows, priority routing, acknowledgment handling, and retry mechanisms.
 
-**Status**: ✅ COMPLETED (September 23, 2025)
+**Status**: Historical phase report from September 2025, kept as a record. Phase 3 was merged in PR #253.
 **PR**: #253
 
 ## Architecture Components
@@ -262,12 +262,11 @@ Horizontal scaling ready:
 - Database sharding ready
 - Load-balanced webhook delivery
 
-## Security Compliance
+## Security design goals
 
-### OWASP Compliance
+### Request handling
 - Input validation on all endpoints
 - Rate limiting per agent
-- Webhook signature verification
 - Secure credential storage
 
 ### Data Protection

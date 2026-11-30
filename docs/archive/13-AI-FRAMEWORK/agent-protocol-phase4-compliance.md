@@ -41,7 +41,7 @@ The `AgentKycWorkflow` orchestrates the complete KYC process with compensation s
 1. **Initiate KYC** - Create aggregate with verification requirements
 2. **Validate Documents** - Check document validity and format
 3. **Verify Identity** - Perform identity verification
-4. **AML Screening** - Check sanctions, PEP, and adverse media
+4. **AML Screening** - A simulated sanctions, PEP and adverse-media check (no real list is consulted)
 5. **Calculate Risk Score** - Assess risk based on multiple factors
 6. **Set Transaction Limits** - Apply limits based on risk and verification level
 7. **Update Agent Status** - Mark agent as KYC verified
@@ -157,12 +157,7 @@ Behavioral Patterns: 5%
 
 ### 6. AML Screening
 
-The system performs comprehensive AML checks:
-
-1. **Sanctions Screening** - OFAC, EU, UN lists
-2. **PEP Database** - Politically Exposed Persons
-3. **Adverse Media** - Negative news screening
-4. **High-Risk Jurisdictions** - FATF grey/black lists
+`PerformAmlScreeningActivity` simulates the screening. It compares the name with a few built-in sample names. It compares the country with a short list (KP, IR, SY, CU) and a fixed list of high-risk jurisdictions. It looks for a few fixed words to simulate adverse media. It does not call any sanctions, PEP or adverse-media service. A production deployment needs a real screening provider.
 
 ### 7. Audit Trail
 
@@ -296,7 +291,7 @@ Add to `config/agent_protocol.php`:
 1. **Data Protection** - All PII is encrypted at rest and in transit
 2. **Audit Logging** - Comprehensive event sourcing for compliance
 3. **Access Control** - Role-based access to compliance data
-4. **Screening support** - checks modelled on FATF, OFAC and AML/CFT requirements
+4. **Screening placeholder** - simulated checks only; no real list is consulted
 5. **Document Security** - Secure storage and verification
 
 ## Integration Points

@@ -1,10 +1,10 @@
-# Agent Protocol Phase 2 (AP2) Implementation
+# Agent Protocol Phase 2: Payment Orchestration
 
 > This document is archived. It is kept for history and does not describe the current platform. The current documentation index is [docs/README.md](../../README.md).
 
 ## Overview
 
-The Agent Protocol Phase 2 (AP2) implementation provides a comprehensive payment orchestration system for AI agent-to-agent (A2A) commerce. This system enables secure, automated transactions between AI agents using Decentralized Identifiers (DIDs), with built-in support for escrow, fee management, payment splitting, and dispute resolution.
+The Agent Protocol Phase 2 implementation provides a comprehensive payment orchestration system for AI agent-to-agent (A2A) commerce. This system enables secure, automated transactions between AI agents using Decentralized Identifiers (DIDs), with built-in support for escrow, fee management, payment splitting, and dispute resolution.
 
 ## Architecture
 
@@ -546,15 +546,9 @@ CREATE INDEX idx_notifications_delivery ON agent_offline_notifications(delivery_
 ## Support & Resources
 
 ### Documentation
-- [Agent Protocol Specification](https://github.com/finaegis/agent-protocol)
 - [DID Specification](https://www.w3.org/TR/did-core/)
 - [Laravel Workflow Documentation](https://github.com/laravel-workflow/laravel-workflow)
 
-### Community
-- Discord: [FinAegis Community](https://discord.gg/finaegis)
-- GitHub Issues: [Report Issues](https://github.com/finaegis/core-banking/issues)
-
-### Contact
-- Technical Support: support@finaegis.com
-- Security Issues: security@finaegis.com
-- Partnership: partners@finaegis.com
+### Issues and security
+- Report issues at https://github.com/FinAegis/core-banking-prototype-laravel/issues.
+- Report security issues as described in [SECURITY.md](../../../SECURITY.md).

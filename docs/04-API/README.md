@@ -1,6 +1,6 @@
 # API Documentation
 
-This directory holds the REST API documentation for the FinAegis platform. It describes the API as of v7.18.1.
+This directory holds the REST API documentation for the FinAegis platform. It describes the API as of v7.19.2.
 
 ## Contents
 
@@ -10,7 +10,8 @@ This directory holds the REST API documentation for the FinAegis platform. It de
 - [BIAN_API_DOCUMENTATION.md](BIAN_API_DOCUMENTATION.md) describes the endpoints modelled on the BIAN service domains.
 - [CQRS_IMPLEMENTATION.md](CQRS_IMPLEMENTATION.md) explains the command and query buses behind the API.
 - [SERVICES_REFERENCE.md](SERVICES_REFERENCE.md) describes the service layer that the controllers call.
-- [OPENAPI_COVERAGE_100_PERCENT.md](../archive/OPENAPI_COVERAGE_v3.4.0.md) is a historical coverage assessment from v3.4.0.
+- [x402-protocol-reference.md](x402-protocol-reference.md) is a technical reference for the x402 payment protocol.
+- The OpenAPI coverage assessment from v3.4.0 is archived as [OPENAPI_COVERAGE_v3.4.0.md](../archive/OPENAPI_COVERAGE_v3.4.0.md). It is a historical record.
 
 ## Where to find the full list
 
@@ -28,9 +29,10 @@ FinAegis is an open-source reference platform, and Zelta is the hosted non-custo
 - The wallet endpoints under `/api/v1/wallet/...` return balances and activity and run the prepare and submit flow for non-custodial sends.
 - The bank ramp endpoints under `/api/v1/ramp/...` and `/api/v1/user/bridge-...` run bank transfers in through Bridge.
 - The subscription endpoints under `/api/v1/subscription/...` verify App Store and Google Play purchases.
-- The card endpoints under `/api/v1/cards/...` serve virtual cards through Lepo Finance. Cards are in a closed pilot, and only the users on the pilot list are offered a card. Card top-ups stay off while `CARD_TOPUPS_ENABLED=false`.
+- The card endpoints under `/api/v1/cards/...` serve virtual cards through Lepo Finance. Cards are in a closed pilot, and only the users on the pilot list are offered a card. Card top-ups stay off while `CARD_TOPUPS_ENABLED=false`. Card withdrawals stay off while `CARD_WITHDRAWALS_ENABLED=false`.
 - The privacy endpoints under `/api/v1/privacy/...` serve RAILGUN privacy. The feature is moving from a custodial design to one in which the device holds all keys, and the backend now registers the device's public address and serves the engine configuration.
-- Sign-in from the app uses `POST /api/v1/auth/privy-login`.
+- The mobile endpoints `/api/v1/mobile/features` and `/api/v1/mobile/ssl-pins` tell the app which features to show and which TLS pins to trust.
+- Sign-in from the app uses `POST /api/v1/auth/privy-login`. Password sign-in is off in production.
 
 Named third-party providers: Integration adapters for third-party APIs; no partnership or endorsement implied.
 

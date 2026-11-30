@@ -2,7 +2,7 @@
 
 ## Overview
 
-This guide describes the wallet features in FinAegis at v7.18.1. There are three separate wallet surfaces, and each one works differently.
+This guide describes the wallet features in FinAegis at v7.19.2. There are three separate wallet surfaces, and each one works differently.
 
 1. The **Zelta mobile wallet** is the hosted product. It is non-custodial, which means the person's device holds the keys.
 2. The **FinAegis web wallet** at `/wallet` is a demo of ledger accounts. Its balances live in the FinAegis database.
@@ -32,6 +32,8 @@ This guide describes the wallet features in FinAegis at v7.18.1. There are three
 The person's keys stay on their own device, and Privy manages them there. On EVM networks the wallet is a smart account that the person controls with a passkey. On Solana the wallet uses an ed25519 key bound to the device. The device signs every transaction, and the backend never sees private key material.
 
 The app signs in through `POST /api/v1/auth/privy-login`. That endpoint checks the Privy token and returns a FinAegis API token.
+
+Some features are shown only to some people. Identity verification and bank transfers are examples. The app asks `GET /api/v1/mobile/features` for each person's state of these features. A feature marked `live` or `preview` is shown, and a feature marked `hidden` is not.
 
 ### Supported networks and assets
 

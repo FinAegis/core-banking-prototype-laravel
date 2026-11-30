@@ -14,7 +14,7 @@ Integration adapters for third-party APIs; no partnership or endorsement implied
 
 ## Prerequisites
 
-- PHP 8.4+ (required by Zelta SDK v1.0.0)
+- PHP 8.4+ (required by the Zelta SDK, `finaegis/payment-sdk` 1.0.x)
 - Composer 2.x
 - Zelta API credentials (contact partnerships@zelta.app)
 - A signer for x402 payments that implements `Zelta\Contracts\SignerInterface`

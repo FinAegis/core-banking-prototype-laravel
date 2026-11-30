@@ -6,8 +6,7 @@
 
 Phase 4 of the Agent Protocol implementation focuses on establishing robust security mechanisms and trust systems for agent-to-agent transactions. This phase builds upon the foundation of Phases 1-3 to create a comprehensive security framework.
 
-**Status**: 🚧 IN PROGRESS (September 23, 2025)
-**Completion**: 60% Complete
+**Status**: Historical phase report from September 2025, kept as a record. The compliance part was finished later. See [agent-protocol-phase4-compliance.md](agent-protocol-phase4-compliance.md).
 
 ## Completed Components
 
@@ -137,10 +136,10 @@ Comprehensive security event tracking:
 - **Graph Analysis**: Detect suspicious transaction networks
 - **Real-time Scoring**: Sub-100ms fraud scoring
 
-#### Hardware Security Module (HSM) Integration
-- **Key Storage**: Store private keys in HSM
-- **Signing Operations**: Perform cryptographic operations in secure hardware
-- **FIPS Compliance**: Meet regulatory requirements
+#### Hardware Security Module (HSM) Integration (planned)
+- **Key Storage**: Store private keys in an HSM (planned).
+- **Signing Operations**: Perform cryptographic operations in secure hardware (planned).
+- No FIPS validation is held.
 
 ### 2. Compliance & Audit System 🔜
 
@@ -255,7 +254,7 @@ These are standards that an operator of a deployment may need to meet. FinAegis 
 
 ## Performance Metrics
 
-### Current Performance
+### Design targets (not measured)
 - **Signature Generation**: <50ms average
 - **Signature Verification**: <30ms average
 - **Encryption (AES-256-GCM)**: <20ms for 1MB

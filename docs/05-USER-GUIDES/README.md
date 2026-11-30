@@ -49,4 +49,4 @@ If you only want to try the order book, the Exchange Engine guide is enough.
 
 ---
 
-*Last updated: November 2026 (v7.18.1)*
+*Last updated: November 2026 (v7.19.2)*

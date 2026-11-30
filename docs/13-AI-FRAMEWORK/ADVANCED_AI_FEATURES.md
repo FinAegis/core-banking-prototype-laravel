@@ -361,7 +361,7 @@ Every decision is recorded with a timestamp and says whether the AI or a person 
 
 ### Data protection
 
-Operators should encrypt sensitive data at rest and keep personal data out of the logs. The `/api/ai/*` endpoints are rate limited.
+Operators should encrypt sensitive data at rest and keep personal data out of the logs. The `/api/ai/*` endpoints are rate limited. They answer 404 in production.
 
 ## Future Enhancements
 

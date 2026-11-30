@@ -1,7 +1,7 @@
 # FinAegis REST API Reference
 
-**Version:** v7.18.1
-**Last Updated:** 2026-11-24
+**Version:** v7.19.2
+**Last Updated:** 2026-11-30
 **Status:** Open-source reference platform
 
 This page lists the main REST endpoint groups of FinAegis and shows how to call them. It covers the core banking reference API, the demo modules and the Zelta wallet endpoints. The route list (`php artisan route:list`) is the source of truth for which endpoints exist. The OpenAPI document served at `/api/documentation` gives the request and response schemas for each operation.
@@ -12,6 +12,7 @@ This page lists the main REST endpoint groups of FinAegis and shows how to call 
 - [Which endpoints are switched on](#which-endpoints-are-switched-on)
 - [Authentication](#authentication)
 - [Zelta wallet endpoints](#zelta-wallet-endpoints)
+- [Privacy (RAILGUN)](#privacy-railgun)
 - [Hardware Wallet](#hardware-wallet)
 - [WebSocket Streaming](#websocket-streaming)
 - [Account Management](#account-management)
@@ -45,14 +46,17 @@ This page lists the main REST endpoint groups of FinAegis and shows how to call 
 
 ## Which endpoints are switched on
 
-Many groups on this page belong to demo modules. A deployment turns a module off with `MODULES_DISABLED`, and the routes of that module then answer `404`. Some groups are also behind a feature flag. A route that a feature flag switches off also answers `404`. `TRADING_ENABLED` and `LEDGER_DIRECT_FUNDING_ENABLED` are on by default when `APP_ENV` is `local`, `testing` or `demo`, and off by default everywhere else.
+Many groups on this page belong to demo modules. A deployment turns a module off with `MODULES_DISABLED`, and the routes of that module then answer `404`. Some groups are also behind a feature flag. A route that a feature flag switches off also answers `404`. `TRADING_ENABLED`, `LEDGER_DIRECT_FUNDING_ENABLED`, `AUTH_PASSWORD_LOGIN_ENABLED`, `REGISTRATION_PASSWORD_API_ENABLED` and `BATCH_PROCESSING_ENABLED` are on by default when `APP_ENV` is `local`, `testing` or `demo`, and off by default everywhere else.
 
 The production Zelta configuration in `.env.zelta.example` sets these values:
 
 ```env
-MODULES_DISABLED="Banking,Basket,Cgo,CrossChain,DeFi,FinancialInstitution,Governance,ISO20022,ISO8583,Interledger,Ledger,Lending,Microfinance,OpenBanking,PaymentRails,Stablecoin,Treasury"
+MODULES_DISABLED="Banking,Basket,Cgo,CrossChain,DeFi,FinancialInstitution,Governance,ISO20022,ISO8583,Interledger,Ledger,Lending,Microfinance,OpenBanking,PaymentRails,Stablecoin,Treasury,VirtualsAgent"
 TRADING_ENABLED=false
 LEDGER_DIRECT_FUNDING_ENABLED=false
+AUTH_PASSWORD_LOGIN_ENABLED=false
+REGISTRATION_PASSWORD_API_ENABLED=false
+BATCH_PROCESSING_ENABLED=false
 ```
 
 | Group on this page | Gate | Production Zelta |
@@ -67,10 +71,21 @@ LEDGER_DIRECT_FUNDING_ENABLED=false
 | Direct deposits, withdrawals, reversals, custodian transfers, `POST /api/exchange/convert` | `LEDGER_DIRECT_FUNDING_ENABLED` (`feature:ledger.direct_funding_enabled`) | Off |
 | Cards | `CARD_PROVIDERS_ENABLED` (empty means cards are not offered) | Closed pilot only |
 | Card top-ups ("Add to card") | `CARD_TOPUPS_ENABLED` | Off |
+| Card withdrawals ("Send to wallet") | `CARD_WITHDRAWALS_ENABLED` and at least one network in `LEPO_WITHDRAWAL_CHAIN_CODES` | Off |
+| Password sign-in (`POST /api/auth/login`, `/api/v2/auth/login`) | `AUTH_PASSWORD_LOGIN_ENABLED` | Off |
+| Password registration (`POST /api/auth/register`, `/api/v2/auth/register`) | `REGISTRATION_PASSWORD_API_ENABLED` | Off |
+| Batch transfers and payments of the Batch domain | `BATCH_PROCESSING_ENABLED` (`feature:ledger.batch_processing_enabled`) | Off |
+| Virtuals agent endpoints | `VirtualsAgent` module | Off |
 
 ## Authentication
 
 Most endpoints need a Laravel Sanctum bearer token. Send it in the `Authorization: Bearer {token}` header. A token carries the abilities `read`, `write` and `delete`. A `GET` request needs `read`, a `POST`, `PUT` or `PATCH` request needs `write`, and a `DELETE` request needs `delete`.
+
+Password sign-in and password registration are off by default in production. The switches are `AUTH_PASSWORD_LOGIN_ENABLED` and `REGISTRATION_PASSWORD_API_ENABLED`. A refused login gets `403 ERR_AUTH_008`. The Zelta app signs in with `POST /api/v1/auth/privy-login`, and the web uses the email code.
+
+### API keys
+
+An API key (prefix `fak_`) can also be sent as the bearer credential. An API key moves money only within limits. The source account must belong to the key's owner, or the request gets `403 API_KEY_ACCOUNT_NOT_ALLOWED`. One request may move at most the key's transfer limit, which defaults to 1,000. All requests of one UTC day may move at most the key's daily limit, which defaults to 5,000. A request over either limit gets `422 API_KEY_TRANSFER_LIMIT_EXCEEDED` or `422 API_KEY_DAILY_LIMIT_EXCEEDED`. No key can have a limit above 50,000. See [API-INTEGRATION-GUIDE.md](../09-DEVELOPER/API-INTEGRATION-GUIDE.md#api-key-money-limits).
 
 ### Login
 ```http
@@ -147,10 +162,37 @@ Prepare takes an `Idempotency-Key` HTTP header. Submit is matched to its send by
 | GET, POST | `/api/v1/cards/issued/{card}/topups` | List or start top-ups ("Add to card") |
 | GET | `/api/v1/cards/issued/{card}/topups/estimate` | Top-up estimate |
 | POST | `/api/v1/cards/issued/{card}/topups/{topup}/cancel` | Cancel a waiting top-up |
+| GET, POST | `/api/v1/cards/issued/{card}/withdrawals` | List or start withdrawals to the wallet ("Send to wallet") |
+| GET | `/api/v1/cards/issued/{card}/withdrawals/estimate` | Withdrawal estimate |
+| GET | `/api/v1/cards/issued/{card}/withdrawals/{withdrawal}` | One withdrawal |
+| POST | `/api/v1/cards/issued/{card}/withdrawals/{withdrawal}/confirm` | Confirm a withdrawal with the code sent by email |
+| POST | `/api/v1/cards/issued/{card}/withdrawals/{withdrawal}/resend-code` | Send the email code again |
 
-The ramp session, quote and supported-options endpoints need a completed identity check. Without one they answer `403 ERR_KYC_REQUIRED`. Virtual cards run through Lepo Finance in a closed pilot. Only the users on the pilot list (`CARD_PROVIDER_LEPO_PILOT_USERS`) are offered a card. Any card services will be provided by licensed third parties under their own terms. The 3-D Secure code is kept encrypted for at most ten minutes and is never stored in the database or in logs. Top-ups stay off while `CARD_TOPUPS_ENABLED=false`.
+The ramp session, quote and supported-options endpoints need a completed identity check. Without one they answer `403 ERR_KYC_REQUIRED`. Virtual cards run through Lepo Finance in a closed pilot. Only the users on the pilot list (`CARD_PROVIDER_LEPO_PILOT_USERS`) are offered a card. Any card services will be provided by licensed third parties under their own terms. The 3-D Secure code is kept encrypted for at most ten minutes and is never stored in the database or in logs. Top-ups stay off while `CARD_TOPUPS_ENABLED=false`. Withdrawals stay off while `CARD_WITHDRAWALS_ENABLED=false`. They are also offered only for a network that `LEPO_WITHDRAWAL_CHAIN_CODES` names. The destination is always the user's own wallet address, and the server chooses it. A request body with `destination_address`, `address` or `to` is refused with `422 ERR_CARDS_036`.
 
-For the full mobile contract, see [MOBILE_API_COMPATIBILITY.md](../MOBILE_API_COMPATIBILITY.md), [FINCARD_MOBILE_INTEGRATION.md](../FINCARD_MOBILE_INTEGRATION.md), [bridge-ramp.md](../operations/bridge-ramp.md), [iap-subscriptions.md](../operations/iap-subscriptions.md) and [RAILGUN_MOBILE_INTEGRATION.md](../RAILGUN_MOBILE_INTEGRATION.md).
+### Mobile app
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/api/v1/mobile/features` | The per-user state (`live`, `preview` or `hidden`) of identity verification and bank transfers. `FEATURE_IDENTITY_VERIFICATION`, `FEATURE_BANK_TRANSFERS` and `MOBILE_FEATURE_PREVIEW_USER_IDS` set it. |
+| GET | `/api/v1/mobile/ssl-pins` | The TLS pins the app trusts, as `{domain, pins, includeSubdomains, expiresAt}`. `MOBILE_SSL_PINS` and `MOBILE_SSL_PIN_DOMAIN` set them. This endpoint needs no token. |
+
+For the full mobile contract, see [MOBILE_API_COMPATIBILITY.md](../MOBILE_API_COMPATIBILITY.md), [FINCARD_MOBILE_INTEGRATION.md](../FINCARD_MOBILE_INTEGRATION.md) (FinCard, which is not live; the Lepo card endpoints are listed above), [bridge-ramp.md](../operations/bridge-ramp.md), [iap-subscriptions.md](../operations/iap-subscriptions.md) and [RAILGUN_MOBILE_INTEGRATION.md](../RAILGUN_MOBILE_INTEGRATION.md).
+
+## Privacy (RAILGUN)
+
+RAILGUN privacy is moving to a non-custodial design. The device will hold the keys and prove each transaction itself. The backend only offers support services for that engine. All routes are under `/api/v1/privacy/`.
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| POST | `/api/v1/privacy/wallet/register` | Register the device's public `0zk` address. The server stores no seed. |
+| GET | `/api/v1/privacy/engine-config` | Bootstrap settings for the on-device engine |
+| POST | `/api/v1/privacy/rpc/{network}` | Proxy for blockchain reads and `eth_sendRawTransaction` |
+| GET | `/api/v1/privacy/networks` | Supported networks |
+
+The RPC proxy does not use a Sanctum token. It is authorised by the signed URL that `engine-config` returns. When the signed URL expires, the app fetches `engine-config` again.
+
+The custodial routes `shield`, `transfer`, `unshield` and the `delegated-proof` routes are being retired. Do not build on them. In production the custodial routes answer `501 CUSTODIAL_PRIVACY_DISABLED`. See [RAILGUN_MOBILE_INTEGRATION.md](../RAILGUN_MOBILE_INTEGRATION.md) and [railgun-infra.md](../operations/railgun-infra.md).
 
 ## Hardware Wallet
 
@@ -1177,6 +1219,8 @@ The `bank_code` values must be keys of `UserBankPreference::AVAILABLE_BANKS`.
 
 Batch operations run system jobs such as interest, fee collection and reconciliation in one request. They belong to the `Banking` module and are for platform operators only.
 
+The batch transfers and payments of the Batch domain are a separate feature. They run from the `/batch-processing` web pages, the GraphQL `createBatchJob` mutation and scheduled batches. They also need `BATCH_PROCESSING_ENABLED`, which is off by default in production. While it is off, a queued batch item moves no money.
+
 | Method | Path | Purpose |
 |--------|------|---------|
 | POST | `/api/batch-operations/execute` | Start a batch |
@@ -1722,5 +1766,5 @@ The API uses URL prefixes. The original endpoints live under `/api/`, the public
 
 ---
 
-**Last Updated**: 2026-11-24
-**Platform Version**: v7.18.1
+**Last Updated**: 2026-11-30
+**Platform Version**: v7.19.2
