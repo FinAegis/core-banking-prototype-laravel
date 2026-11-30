@@ -3254,6 +3254,16 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.19.6 — Identity Check Status (December 2026)
+
+**Theme**: The app sees a sent identity check without waiting for the webhook.
+
+### Delivered Features
+- **Status read while waiting:** the kyc step reads the status from Lepo at most once every 30 seconds (#1327).
+- **Dependency updates:** front-end and HTTP client minor versions (#1323, #1324).
+
+---
+
 ## Version 7.19.5 — Card Identity Check (November 2026)
 
 **Theme**: The card identity check works on zelta.app while the SumSub domain allow list is pending.
@@ -3656,5 +3666,5 @@ Embeddable JS widget that renders Zelta's 402 payment flow inside the partner's 
 
 ---
 
-*Document Version: 7.19.5*
-*Updated: November 30, 2026 (v7.19.5 card identity check page switch)*
+*Document Version: 7.19.6*
+*Updated: December 1, 2026 (v7.19.6 identity check status read while the app waits)*
