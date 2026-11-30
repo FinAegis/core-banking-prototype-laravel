@@ -16,6 +16,7 @@ use App\Infrastructure\Lepo\LepoApiException;
 use App\Infrastructure\Lepo\LepoClient;
 use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\URL;
 
@@ -47,6 +48,9 @@ final class LepoCardOnboarding implements CardOnboardingProvider
         'base'     => 'base', '8453' => 'base',
         'ethereum' => 'ethereum', 'eth' => 'ethereum', '1' => 'ethereum',
     ];
+
+    /** How often the onboarding state may read the identity-check status from Lepo. */
+    public const KYC_REFRESH_SECONDS = 30;
 
     public function __construct(private readonly LepoClient $client)
     {
@@ -179,7 +183,46 @@ final class LepoCardOnboarding implements CardOnboardingProvider
             throw CardProviderException::providerUnavailable('lepo', 'NO_KYC_URL');
         }
 
+        // Marks that the user was sent to Lepo's page, so the onboarding state
+        // may ask Lepo for the status while the app waits.
+        $data = is_array($cardholder->verification_data) ? $cardholder->verification_data : [];
+        $data['kyc_started_at'] = now()->toIso8601String();
+        $cardholder->forceFill(['verification_data' => $data])->save();
+
         return new KycStart('hosted_url', null, $url, now()->addMinutes(55)->toIso8601String());
+    }
+
+    /**
+     * Lepo's hosted page cannot send the user back or tell us it was sent, and
+     * the webhook can take minutes. While the app waits on the kyc step, the
+     * status is read from Lepo, at most once every 30 seconds per cardholder.
+     * Only reads are made. A pending answer is not taken as a submission,
+     * because Lepo may report it before the user sends anything. If the read
+     * fails, nothing changes and the webhook still brings the status.
+     */
+    public function refreshWhileOnLepoPage(Cardholder $cardholder): void
+    {
+        if (self::kycMethod() !== 'hosted_url' || config('cardissuance.providers.lepo_kyc_page') !== 'lepo') {
+            return;
+        }
+
+        $data = is_array($cardholder->verification_data) ? $cardholder->verification_data : [];
+        if (empty($data['kyc_started_at'])) {
+            return;
+        }
+
+        if (! Cache::add('cards:lepo:kyc-refresh:' . $cardholder->id, true, self::KYC_REFRESH_SECONDS)) {
+            return;
+        }
+
+        try {
+            $this->refreshKycStatus($cardholder, submittedOnly: true);
+        } catch (CardProviderException $e) {
+            Log::warning('Lepo identity-check status could not be read while the app waits', [
+                'cardholder_id' => $cardholder->id,
+                'reason'        => $e->getMessage(),
+            ]);
+        }
     }
 
     /**
@@ -237,8 +280,14 @@ final class LepoCardOnboarding implements CardOnboardingProvider
         }
     }
 
-    public function refreshKycStatus(Cardholder $cardholder): Cardholder
+    /**
+     * With $submittedOnly a pending answer from Lepo is not read as "in
+     * review"; only an explicit submission or a decision moves the status.
+     */
+    public function refreshKycStatus(Cardholder $cardholder, bool $submittedOnly = false): Cardholder
     {
+        $reviewStates = $submittedOnly ? ['submitted', 'in_review', 'processing'] : ['pending', 'submitted', 'in_review', 'processing'];
+
         $detail = $this->call(fn (): array => $this->client->getKycDetailedStatus($this->lepoUserId($cardholder)));
         $issuer = is_array($detail['interlace'] ?? null) ? $detail['interlace'] : [];
         $issuerStatus = strtolower((string) ($issuer['status'] ?? ''));
@@ -249,10 +298,11 @@ final class LepoCardOnboarding implements CardOnboardingProvider
         if ($undecided && ($detail['cardIssuerKycApproved'] ?? false) !== true && ($detail['lepoFinanceKycApproved'] ?? false) !== true) {
             $lepoUser = $this->call(fn (): array => $this->client->getUser($this->lepoUserId($cardholder)));
             $issuerStatus = match (strtoupper((string) ($lepoUser['kycStatus'] ?? ''))) {
-                'REJECTED'             => 'rejected',
-                'RETRY'                => 'action_required',
-                'PENDING', 'SUBMITTED' => 'pending',
-                default                => $issuerStatus,
+                'REJECTED'  => 'rejected',
+                'RETRY'     => 'action_required',
+                'SUBMITTED' => 'submitted',
+                'PENDING'   => 'pending',
+                default     => $issuerStatus,
             };
         }
 
@@ -261,7 +311,7 @@ final class LepoCardOnboarding implements CardOnboardingProvider
             $issuerStatus === 'rejected'                                                                    => 'rejected',
             in_array($issuerStatus, ['action_required', 'retry', 'resubmission_required'], true)
                 || (is_string($issuer['requiredAction'] ?? null) && $issuer['requiredAction'] !== '') => 'action_required',
-            in_array($issuerStatus, ['pending', 'submitted', 'in_review', 'processing'], true)
+            in_array($issuerStatus, $reviewStates, true)
                 || ($detail['lepoFinanceKycApproved'] ?? false) === true => 'in_review',
             default                                                      => $cardholder->kyc_status,
         };
