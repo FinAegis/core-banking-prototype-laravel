@@ -11,9 +11,9 @@
 
 FinAegis is an open-source reference platform for core banking software. It is written in PHP with Laravel and uses event sourcing and domain-driven design. Developers can use it to study how accounts, payments, compliance tooling and wallets fit together, or as a starting point for their own system. It is not a bank and it is not a licensed financial service.
 
-The current release is v7.19.2. The [changelog](CHANGELOG.md) lists what each release changed.
+The current release is v7.19.3. The [changelog](CHANGELOG.md) lists what each release changed.
 
-FinAegis is this open-source platform. Zelta is the hosted non-custodial wallet product and mobile app built on top of it. That is why production and hosted surfaces, for example the MCP server at `mcp.zelta.app`, carry the Zelta brand.
+FinAegis is this open-source platform. Zelta is a non-custodial wallet app built on top of it, and the user's device holds the keys. That is why the production services, for example the MCP server at `mcp.zelta.app`, carry the Zelta brand.
 
 The **GCU demo** is a reference implementation of a basket-referenced unit built with FinAegis. It shows how the basket valuation and governance modules fit together.
 
@@ -61,7 +61,7 @@ These modules serve the Zelta mobile app.
 | **Mobile payments** | Payment intents, an activity feed and receipts for USDC and USDT. |
 | **Fiat ramp** | A Bridge.xyz API adapter for bank transfers in and USDC on Polygon out, with a hosted identity check and virtual accounts. Only the on-ramp is available. |
 | **Subscriptions** | Verification of Apple App Store and Google Play in-app purchases, with pseudonymised receipts and a revenue outbox. |
-| **Virtual cards (closed pilot)** | A provider-neutral card layer with Lepo Finance as the first provider. A person in the pilot passes an identity check, opens a card and sees its details on the card partner's secure page. 3-D Secure codes for online payments are shown in the app. Only users on the pilot list can open a card. Topping up a card from the wallet is built but stays switched off until a real top-up has been tested in the pilot. Sending money from the card back to the wallet is also built and also stays switched off. |
+| **Virtual cards (closed pilot)** | A provider-neutral card layer with Lepo Finance as the first provider. A person in the pilot passes an identity check, opens a card and sees its details on the card partner's secure page. 3-D Secure codes for online payments are shown in the app. Only users on the pilot list can open a card. Pilot users can top up a card from the wallet. Sending money from the card back to the wallet is built, and it is offered only once a blockchain network for it is configured. |
 | **Card issuance adapters** | Adapters for the Marqeta and FinCard card-issuing APIs and a demo issuer, with card lifecycle and just-in-time (JIT) funding. `CARD_ISSUER` selects one of them. A Rain adapter class exists but is not wired in. |
 | **Privacy** | Zero-knowledge KYC proofs, Merkle trees, proof of innocence and selective disclosure. RAILGUN privacy is moving to a non-custodial design in which the device holds every key. The backend part shipped in v7.16.0 and the on-device engine is still in progress. |
 | **Gas relayer** | ERC-4337 meta-transactions that let users pay fees in USDC. |
@@ -77,7 +77,7 @@ These modules serve the Zelta mobile app.
 | **AI framework** | An internal tool registry and agent workflows for banking tasks. |
 | **Agent protocol** | Agent-to-agent messaging, decentralised identifiers, escrow and a reputation system. |
 | **x402** | HTTP 402 micropayments in USDC for paid API calls. Base is the default network, and other EVM networks and Solana are configured too. |
-| **Machine payments** | The Machine Payments Protocol (MPP) with Stripe, Tempo, Lightning, card and x402 rails, and AP2 mandates. |
+| **Machine payments** | The Machine Payments Protocol (MPP) with four rails (Stripe, Tempo, Lightning and card), and AP2 mandates. x402 is a separate protocol. |
 | **Payment orchestration** | HyperSwitch routing for card deposits. It is experimental and off by default through `HYPERSWITCH_ENABLED`, so Stripe stays the default deposit rail. |
 | **SMS payments** | Paid SMS sending through the VertexSMS API, with an MCP tool for AI agents. |
 | **RegTech** | Report formats and data exchange modelled on MiFID II, MiCA and the Travel Rule, with four jurisdiction adapters (ESMA, FCA, FinCEN and MAS). They do not connect to any regulator and do not by themselves make a deployment compliant. |
