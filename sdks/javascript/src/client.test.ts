@@ -1,6 +1,7 @@
-import { AxiosError, AxiosInstance, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
+import axios, { AxiosError, AxiosInstance, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
 import { FinAegis } from './client';
 import { FinAegisError } from './errors';
+import { SDK_VERSION } from './version';
 
 type Outcome = { status: number; data?: unknown } | { networkError: string };
 
@@ -141,5 +142,43 @@ describe('FinAegis retries', () => {
     expect(keys[0]).toBe('deposit-key-0000000001');
     expect(keys[1]).toMatch(uuidPattern);
     expect(keys[2]).toBe('custom-key-00000000001');
+  });
+});
+
+describe('FinAegis base URLs', () => {
+  function baseURL(sdk: FinAegis): string | undefined {
+    return (sdk as unknown as { client: AxiosInstance }).client.defaults.baseURL;
+  }
+
+  it('points sandbox at the public FinAegis demo API', () => {
+    expect(baseURL(new FinAegis({ apiKey: 'test', environment: 'sandbox' }))).toBe('https://finaegis.org/api/v2');
+  });
+
+  it('keeps the v2 prefix when it joins a path to the base URL', async () => {
+    const sdk = new FinAegis({ apiKey: 'test', environment: 'sandbox', maxRetries: 0 });
+    const requests = scriptTransport(sdk, [{ status: 200, data: { data: [] } }]);
+
+    await sdk.gcu.getComposition();
+
+    const request = requests[0];
+    expect(axios.getUri(request)).toBe('https://finaegis.org/api/v2/gcu/composition');
+  });
+
+  it('sends the package version in the User-Agent', () => {
+    const sdk = new FinAegis({ apiKey: 'test' });
+    const headers = (sdk as unknown as { client: AxiosInstance }).client.defaults.headers;
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const pkg = require('../package.json');
+    expect(SDK_VERSION).toBe(pkg.version);
+    expect(headers['User-Agent']).toBe(`FinAegis-JS-SDK/${pkg.version}`);
+  });
+
+  it('sends an amount given as a decimal string unchanged', async () => {
+    const sdk = new FinAegis({ apiKey: 'test', maxRetries: 0 });
+    const requests = scriptTransport(sdk, [created]);
+
+    await sdk.transfers.create({ ...transfer, amount: '25.50' });
+
+    expect(JSON.parse(requests[0].data as string).amount).toBe('25.50');
   });
 });

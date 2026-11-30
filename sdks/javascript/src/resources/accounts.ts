@@ -5,7 +5,8 @@ import {
   ApiResponse, 
   PaginatedResponse,
   ListParams,
-  RequestOptions
+  RequestOptions,
+  Amount
 } from '../types';
 import { idempotencyConfig } from '../idempotency';
 
@@ -73,9 +74,17 @@ export class Accounts {
     account_uuid: string;
     balances: Array<{
       asset_code: string;
-      available_balance: string;
-      reserved_balance: string;
-      total_balance: string;
+      /** The balance in minor units of the asset, for example cents. */
+      balance: number;
+      /** The balance formatted in major units, for example "25.50". */
+      formatted: string;
+      asset: {
+        code: string;
+        name: string;
+        type: string;
+        symbol: string;
+        precision: number;
+      };
     }>;
     summary: {
       total_assets: number;
@@ -88,10 +97,10 @@ export class Accounts {
 
   /**
    * Deposit funds to an account. A retry carries the same Idempotency-Key.
-   * The amount is in major units of the asset, for example 100 for 100 US
-   * dollars, not cents.
+   * The amount is in major units of the asset, for example '100.00' for 100
+   * US dollars, not cents. A decimal string keeps every digit exact.
    */
-  async deposit(uuid: string, amount: number, assetCode: string = 'USD', options?: RequestOptions): Promise<ApiResponse<Transaction>> {
+  async deposit(uuid: string, amount: Amount, assetCode: string = 'USD', options?: RequestOptions): Promise<ApiResponse<Transaction>> {
     const response = await this.client.post(`/accounts/${uuid}/deposit`, {
       amount,
       asset_code: assetCode
@@ -101,10 +110,10 @@ export class Accounts {
 
   /**
    * Withdraw funds from an account. A retry carries the same Idempotency-Key.
-   * The amount is in major units of the asset, for example 50 for 50 US
-   * dollars, not cents.
+   * The amount is in major units of the asset, for example '50.00' for 50 US
+   * dollars, not cents. A decimal string keeps every digit exact.
    */
-  async withdraw(uuid: string, amount: number, assetCode: string = 'USD', options?: RequestOptions): Promise<ApiResponse<Transaction>> {
+  async withdraw(uuid: string, amount: Amount, assetCode: string = 'USD', options?: RequestOptions): Promise<ApiResponse<Transaction>> {
     const response = await this.client.post(`/accounts/${uuid}/withdraw`, {
       amount,
       asset_code: assetCode

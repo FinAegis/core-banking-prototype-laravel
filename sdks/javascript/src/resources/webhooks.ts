@@ -7,6 +7,7 @@ import {
   PaginatedResponse, 
   ListParams 
 } from '../types';
+import { verifyWebhookSignature } from '../webhook-signature';
 
 export class Webhooks {
   constructor(private client: AxiosInstance) {}
@@ -71,5 +72,13 @@ export class Webhooks {
   }>> {
     const response = await this.client.get('/webhooks/events');
     return response.data;
+  }
+
+  /**
+   * Checks the `X-Webhook-Signature` header of a webhook delivery against
+   * the raw request body and the webhook secret. See verifyWebhookSignature.
+   */
+  static verifySignature(payload: string | Buffer, signature: string | null | undefined, secret: string): boolean {
+    return verifyWebhookSignature(payload, signature, secret);
   }
 }

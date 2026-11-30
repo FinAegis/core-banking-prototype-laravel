@@ -1,7 +1,9 @@
-export { FinAegis } from './client';
+export { FinAegis, BASE_URLS } from './client';
 export * from './types';
 export * from './errors';
 export { IDEMPOTENCY_HEADER, generateIdempotencyKey } from './idempotency';
+export { WEBHOOK_SIGNATURE_HEADER, verifyWebhookSignature } from './webhook-signature';
+export { SDK_VERSION } from './version';
 
 // Resource exports
 export * from './resources/accounts';
