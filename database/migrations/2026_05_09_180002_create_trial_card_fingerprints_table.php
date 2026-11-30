@@ -12,7 +12,7 @@
  * recoverable via the user's Stripe Subscription, so rotation = re-hash all
  * rows in one transaction.
  *
- * @see docs/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md (Backend-Q5)
+ * @see docs/archive/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md (Backend-Q5)
  */
 
 declare(strict_types=1);

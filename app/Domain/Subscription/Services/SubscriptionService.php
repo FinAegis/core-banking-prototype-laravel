@@ -8,7 +8,7 @@
  * describing an error code from config/error_codes.php — the controller maps
  * those into ErrorResponse::make() responses.
  *
- * @see docs/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md (Backend-Q1, Q5, Q7, Q14, Q17)
+ * @see docs/archive/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md (Backend-Q1, Q5, Q7, Q14, Q17)
  */
 
 declare(strict_types=1);

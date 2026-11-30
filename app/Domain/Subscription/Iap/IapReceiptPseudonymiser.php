@@ -13,7 +13,7 @@
  * the manual ops resolution path on suspected compromise.
  *
  * @see docs/superpowers/specs/2026-05-10-slice-2-iap-design.md §5.9
- * @see docs/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md Q7 α
+ * @see docs/archive/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md Q7 α
  */
 
 declare(strict_types=1);

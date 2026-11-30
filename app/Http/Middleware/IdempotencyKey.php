@@ -30,8 +30,8 @@ use Throwable;
  * via `processed_webhook_events` instead — do not apply this middleware to
  * webhook routes.
  *
- * @see docs/BACKEND_HANDOVER_PLAN_B_COMMERCIAL.md §0.2
- * @see docs/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md Q1
+ * @see docs/archive/BACKEND_HANDOVER_PLAN_B_COMMERCIAL.md §0.2
+ * @see docs/archive/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md Q1
  */
 final class IdempotencyKey
 {

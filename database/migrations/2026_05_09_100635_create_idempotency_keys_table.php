@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\Schema;
  *
  * 24h TTL; daily purge runs via `idempotency:purge` (see routes/console.php).
  *
- * @see docs/BACKEND_HANDOVER_PLAN_B_COMMERCIAL.md §0.2 (Idempotency)
+ * @see docs/archive/BACKEND_HANDOVER_PLAN_B_COMMERCIAL.md §0.2 (Idempotency)
  */
 return new class () extends Migration {
     public function up(): void

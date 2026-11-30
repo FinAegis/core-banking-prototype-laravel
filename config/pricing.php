@@ -14,8 +14,8 @@
  * the query handler's backing store only.
  *
  * @see docs/adr/0003-pricing-bounded-context.md
- * @see docs/BACKEND_HANDOVER_PLAN_B_COMMERCIAL.md §2 (fee resolver)
- * @see docs/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md Backend-Q4
+ * @see docs/archive/BACKEND_HANDOVER_PLAN_B_COMMERCIAL.md §2 (fee resolver)
+ * @see docs/archive/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md Backend-Q4
  */
 
 declare(strict_types=1);

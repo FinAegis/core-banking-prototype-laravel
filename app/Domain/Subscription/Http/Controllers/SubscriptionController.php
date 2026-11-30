@@ -9,7 +9,7 @@
  * POST   /api/v1/subscription/cancel       — cancel-at-period-end
  * POST   /api/v1/subscription/reactivate   — clear cancel-at-period-end
  *
- * @see docs/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md
+ * @see docs/archive/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md
  */
 
 declare(strict_types=1);

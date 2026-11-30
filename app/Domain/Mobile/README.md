@@ -236,5 +236,5 @@ Jobs run on the `mobile` queue with tenant awareness:
 
 ## Related Documentation
 
-- [Mobile App Planning](../../docs/06-DEVELOPMENT/MOBILE_APP_PLANNING.md)
-- [Mobile Backend Implementation Plan](../../docs/plans/MOBILE_BACKEND_IMPLEMENTATION_PLAN.md)
+- [Mobile App Planning](../../../docs/archive/MOBILE_APP_PLANNING.md)
+- [Mobile Backend Implementation Plan](../../../docs/archive/MOBILE_BACKEND_IMPLEMENTATION_PLAN.md)
