@@ -209,32 +209,17 @@
     <section class="py-24 bg-white">
         <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="text-center mb-14 animate-on-scroll">
-                <h2 class="font-display text-3xl md:text-4xl font-bold text-slate-900 mb-4">Protect Your Account</h2>
-                <p class="text-lg text-slate-500">These habits keep your account safe.</p>
+                <h2 class="font-display text-3xl md:text-4xl font-bold text-slate-900 mb-4">Advice for your own deployment</h2>
+                <p class="text-lg text-slate-500">These steps help you run {{ config('brand.name') }} safely on your own servers.</p>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 animate-on-scroll stagger-1">
-                <div class="card-feature !p-6 border-l-4 !border-l-teal-500">
-                    <h3 class="font-display text-base font-bold text-slate-900 mb-4">Do's</h3>
-                    <ul class="space-y-2.5 text-sm text-slate-600">
-                        <li class="list-check">Turn on two-factor sign-in</li>
-                        <li class="list-check">Use a unique, strong password</li>
-                        <li class="list-check">Verify email sender addresses</li>
-                        <li class="list-check">Keep your devices updated</li>
-                        <li class="list-check">Review account activity regularly</li>
-                    </ul>
-                </div>
-
-                <div class="card-feature !p-6 border-l-4 !border-l-red-400">
-                    <h3 class="font-display text-base font-bold text-slate-900 mb-4">Don'ts</h3>
-                    <ul class="space-y-2.5 text-sm text-slate-600">
-                        <li class="flex items-start gap-3"><svg class="w-5 h-5 text-red-400 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg>Share your password or API keys</li>
-                        <li class="flex items-start gap-3"><svg class="w-5 h-5 text-red-400 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg>Click on suspicious links</li>
-                        <li class="flex items-start gap-3"><svg class="w-5 h-5 text-red-400 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg>Use public Wi-Fi for banking</li>
-                        <li class="flex items-start gap-3"><svg class="w-5 h-5 text-red-400 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg>Install unverified browser extensions</li>
-                        <li class="flex items-start gap-3"><svg class="w-5 h-5 text-red-400 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg>Ignore security warnings</li>
-                    </ul>
-                </div>
+            <div class="card-feature !p-6 border-l-4 !border-l-teal-500 animate-on-scroll stagger-1">
+                <ul class="space-y-2.5 text-sm text-slate-600">
+                    <li class="list-check">Turn on two-factor sign-in for administrator accounts.</li>
+                    <li class="list-check">Keep API keys in a secrets store, never in code.</li>
+                    <li class="list-check">Rotate keys when a team member leaves.</li>
+                    <li class="list-check">Run your own security review before you go live.</li>
+                </ul>
             </div>
         </div>
     </section>

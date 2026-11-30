@@ -32,7 +32,7 @@
                     <svg class="w-4 h-4 text-fa-teal" fill="currentColor" viewBox="0 0 20 20">
                         <path fill-rule="evenodd" d="M12.316 3.051a1 1 0 01.633 1.265l-4 12a1 1 0 11-1.898-.632l4-12a1 1 0 011.265-.633zM5.707 6.293a1 1 0 010 1.414L3.414 10l2.293 2.293a1 1 0 11-1.414 1.414l-3-3a1 1 0 010-1.414l3-3a1 1 0 011.414 0zm8.586 0a1 1 0 011.414 0l3 3a1 1 0 010 1.414l-3 3a1 1 0 11-1.414-1.414L16.586 10l-2.293-2.293a1 1 0 010-1.414z" clip-rule="evenodd"/>
                     </svg>
-                    Open Source &middot; Apache-2.0 Licensed &middot; 61 Domains
+                    {{ config('brand.name') }} is open-source software under the Apache 2.0 licence, with 61 domain modules.
                 </div>
 
                 <!-- MCP-compatible badge -->
@@ -43,8 +43,7 @@
 
                 <!-- Heading -->
                 <h1 class="font-display text-5xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight text-white leading-[1.08] mb-6 animate-fade-in-up">
-                    Open-Source Core Banking
-                    <span class="text-gradient block sm:inline"> for Developers</span>
+                    Open-source core banking software for <span class="text-gradient">developers</span>
                 </h1>
 
                 <!-- Subheading -->
@@ -105,7 +104,8 @@
                             'Adapters connect to cross-chain bridges and decentralised finance protocols.',
                             'Zero-knowledge proofs and verifiable credentials protect personal data.',
                             'Compliance tooling, a mobile wallet backend and banking-as-a-service APIs are included.',
-                            'A provider-neutral card layer supports virtual cards, built for a closed pilot.',
+                            'A provider-neutral card layer issues virtual cards. They run only in a closed pilot in the Zelta app.',
+                            'Every change to a custodial balance goes through one ledger service, so a retried payment is booked only once.',
                         ] as $item)
                             <div class="flex items-start gap-3">
                                 <div class="mt-1 w-5 h-5 rounded-full bg-emerald-100 flex items-center justify-center flex-shrink-0">
@@ -169,14 +169,14 @@
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                 @php
                     $features = [
-                        ['route' => 'gcu', 'slug' => null, 'title' => 'Global Currency Unit Demo', 'desc' => 'The Global Currency Unit demo shows a unit valued against a basket of currencies and gold. It is a software demonstration, and its basket votes are simulated.', 'icon' => null, 'symbol' => "\u{01A4}", 'color' => 'blue'],
+                        ['route' => 'gcu', 'slug' => null, 'title' => 'Global Currency Unit Demo', 'desc' => 'The Global Currency Unit demo shows a unit valued against a basket of currencies and gold. It is a software demonstration, and its basket votes are simulated.', 'icon' => null, 'symbol' => "\u{01E4}", 'color' => 'blue'],
                         ['route' => 'features.show', 'slug' => 'multi-asset', 'title' => 'Multi-Asset Accounts', 'desc' => 'One account can hold balances in several currencies, crypto assets and commodities. The module converts between them and tracks the portfolio.', 'icon' => 'M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z', 'color' => 'purple'],
                         ['route' => 'features.show', 'slug' => 'settlements', 'title' => 'Event-Sourced Ledger', 'desc' => 'Every transaction is stored as an event that cannot change. You can rebuild an account as it was at any point in time and replay its history.', 'icon' => 'M13 10V3L4 14h7v7l9-11h-7z', 'color' => 'emerald'],
                         ['route' => 'features.show', 'slug' => 'governance', 'title' => 'Governance Module', 'desc' => 'The governance module runs proposals and weighted votes. The Global Currency Unit demo uses it with simulated basket votes.', 'icon' => 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z', 'color' => 'amber'],
                         ['route' => 'features.show', 'slug' => 'bank-integration', 'title' => 'Banking API Patterns', 'desc' => 'The banking modules follow open banking API patterns. They include adapters for third-party services such as Ondato identity checks, Chainalysis sanctions screening and card issuers. These are integration adapters, with no partnership or endorsement implied.', 'icon' => 'M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4', 'color' => 'red'],
                         ['route' => 'features.show', 'slug' => 'api', 'title' => 'REST, GraphQL and OpenAPI', 'desc' => 'The REST API is described in OpenAPI. GraphQL covers 43 domains and supports live subscriptions. Webhooks report events to your own systems.', 'icon' => 'M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4', 'color' => 'sky'],
                         ['route' => 'ai-framework', 'slug' => null, 'title' => 'AI Agent Protocol', 'desc' => 'AI agents can find each other and trade through Google\'s Agent2Agent protocol. Escrow and spending limits keep each agent within its budget.', 'icon' => 'M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z', 'color' => 'violet'],
-                        ['route' => 'features.show', 'slug' => 'mcp', 'title' => 'Model Context Protocol Server', 'desc' => 'Claude Desktop, Cursor and other Model Context Protocol clients can connect to the server. It offers ' . count((array) config('mcp.tools')) . ' banking tools behind an OAuth sign-in. Each token has a spending limit, and a repeated write never runs twice.', 'icon' => 'M13 10V3L4 14h7v7l9-11h-7z', 'color' => 'emerald'],
+                        ['route' => 'features.show', 'slug' => 'mcp', 'title' => 'Model Context Protocol Server', 'desc' => 'Claude Desktop, Cursor and other Model Context Protocol clients can connect to the server. The catalog has ' . count((array) config('mcp.tools')) . ' tools. On the public server at mcp.zelta.app, the tools that move money inside the platform are switched off. Each sign-in token has a spending limit, and a repeated write never runs twice.', 'icon' => 'M13 10V3L4 14h7v7l9-11h-7z', 'color' => 'emerald'],
                         ['route' => 'features.show', 'slug' => 'crosschain-defi', 'title' => 'Cross-Chain and Decentralised Finance', 'desc' => 'Bridge adapters connect to Wormhole, LayerZero and Axelar. The module works with Ethereum-compatible networks and Solana, and it can route swaps across decentralised exchanges. These are integration adapters, with no partnership or endorsement implied.', 'icon' => 'M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1', 'color' => 'orange'],
                         ['route' => 'features.show', 'slug' => 'privacy-identity', 'title' => 'Privacy and Identity', 'desc' => 'Zero-knowledge proofs let a person prove an identity fact without showing documents. The module also issues verifiable credentials and splits keys with Shamir secret sharing. Private RAILGUN transfers are moving onto the device and are not live yet.', 'icon' => 'M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z', 'color' => 'teal'],
                         ['route' => 'features.show', 'slug' => 'mobile-payments', 'title' => 'Mobile Payments', 'desc' => 'The mobile backend signs people in with passkeys and sends push notifications. The wallet keeps keys on the device and sends stablecoins on Polygon, Base, Arbitrum and Solana. Network fees are sponsored, so people do not need to hold gas tokens.', 'icon' => 'M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z', 'color' => 'pink'],
@@ -235,7 +235,7 @@
                 <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
                     <div class="flex items-center gap-4">
                         <div class="w-14 h-14 rounded-xl bg-gradient-to-br from-blue-500/20 to-teal-500/20 border border-white/[0.08] flex items-center justify-center">
-                            <span class="text-3xl font-bold text-gradient">&#x01A4;</span>
+                            <span class="text-3xl font-bold text-gradient">&#x01E4;</span>
                         </div>
                         <div>
                             <h3 class="font-display text-2xl font-bold text-white">Global Currency Unit</h3>
@@ -249,7 +249,7 @@
                 </p>
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div class="text-center p-4 rounded-lg bg-white/[0.02] border border-white/[0.04]">
-                        <div class="text-4xl font-display font-bold text-gradient mb-1">&#x01A4;</div>
+                        <div class="text-4xl font-display font-bold text-gradient mb-1">&#x01E4;</div>
                         <p class="text-xs text-slate-500 uppercase tracking-wider">Demo Unit Symbol</p>
                     </div>
                     <div class="text-center p-4 rounded-lg bg-white/[0.02] border border-white/[0.04]">
@@ -303,7 +303,7 @@
 
             <div class="grid md:grid-cols-3 gap-6">
                 @foreach([
-                    ['title' => 'Governance Model', 'desc' => 'Basket votes in the demo are simulated and have no monetary effect. Voting weight exists only in the software.', 'items' => ['Monthly voting cycles', 'Transparent tallying', 'Event-sourced audit trail'], 'icon' => 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z', 'color' => 'blue'],
+                    ['title' => 'Governance Model', 'desc' => 'Basket votes in the demo are simulated and have no monetary effect. Voting weight exists only in the software.', 'items' => ['Simulated votes run in monthly cycles.', 'Anyone can check how the votes were counted.', 'Every vote is stored as an event.'], 'icon' => 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z', 'color' => 'blue'],
                     ['title' => 'Basket Model', 'desc' => 'The demo unit is valued against a weighted basket of six reference assets. No reserves are held.', 'items' => ['6 reference assets (demo)', 'Simulated rebalancing'], 'icon' => 'M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z', 'color' => 'emerald'],
                     ['title' => 'Audit Trail', 'desc' => 'Every governance decision is stored as an event that cannot change. The audit trail runs from the proposal to its result.', 'items' => ['Event sourcing', 'Full history of each decision'], 'icon' => 'M15 12a3 3 0 11-6 0 3 3 0 016 0z M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z', 'color' => 'amber'],
                 ] as $i => $concept)
@@ -343,7 +343,7 @@
             <div class="grid grid-cols-2 md:grid-cols-4 gap-8 animate-on-scroll">
                 @foreach([
                     ['value' => '61', 'label' => 'Domain Modules'],
-                    ['value' => '45', 'label' => 'GraphQL Schemas'],
+                    ['value' => '43', 'label' => 'Domains in GraphQL'],
                     ['value' => '1,000+', 'label' => 'API Routes'],
                     ['value' => 'Apache-2.0', 'label' => 'Licensed'],
                 ] as $stat)

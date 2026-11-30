@@ -324,10 +324,10 @@
             <div class="grid grid-cols-2 md:grid-cols-4 gap-6 animate-on-scroll stagger-1">
                 @php
                     $standards = [
-                        ['label' => 'OWASP', 'desc' => 'Open Web Application Security Project Guidelines'],
-                        ['label' => 'AES-256', 'desc' => 'Data Encryption'],
-                        ['label' => 'OAuth 2.0', 'desc' => 'API Security'],
-                        ['label' => 'bcrypt', 'desc' => 'Password Hashing'],
+                        ['label' => 'OWASP', 'desc' => 'The code follows the guidelines of the Open Web Application Security Project.'],
+                        ['label' => 'AES-256', 'desc' => 'Stored secrets are encrypted with AES-256, a standard encryption method.'],
+                        ['label' => 'OAuth 2.0', 'desc' => 'Access to the API uses OAuth 2.0, a standard for granting access.'],
+                        ['label' => 'bcrypt', 'desc' => 'Passwords are stored as bcrypt hashes, never as plain text.'],
                     ];
                 @endphp
                 @foreach($standards as $std)
@@ -338,22 +338,9 @@
                 @endforeach
             </div>
 
-            <div class="grid grid-cols-2 md:grid-cols-4 gap-6 mt-12 animate-on-scroll stagger-2">
-                @php
-                    $metrics = [
-                        ['label' => 'Real-time', 'desc' => 'Transaction Logging'],
-                        ['label' => 'Automated', 'desc' => 'Risk Scoring'],
-                        ['label' => 'Built-in', 'desc' => 'Audit Trail'],
-                        ['label' => 'Flexible', 'desc' => 'Identity Check Workflows'],
-                    ];
-                @endphp
-                @foreach($metrics as $m)
-                <div class="card-dark text-center !p-5">
-                    <div class="font-display text-lg font-bold text-white mb-1">{{ $m['label'] }}</div>
-                    <div class="text-xs text-slate-400">{{ $m['desc'] }}</div>
-                </div>
-                @endforeach
-            </div>
+            <p class="mt-12 max-w-3xl mx-auto text-center text-slate-400 animate-on-scroll stagger-2">
+                Every transaction is logged as it happens. Risk scores are calculated automatically. The audit trail is part of the platform. Each deployment sets its own identity check steps.
+            </p>
         </div>
     </section>
 

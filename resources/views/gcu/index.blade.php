@@ -80,13 +80,7 @@
                             <p class="text-slate-500 text-sm">Software demonstration</p>
                         </div>
                         <div class="bg-slate-50 rounded-xl p-4">
-                            <p class="text-xs text-slate-500 mb-1 text-center">Illustrative demo value (simulated)</p>
-                            @php
-                                $gcuValueUSD = 1.0975;
-                                $usdToEur = 0.92;
-                                $gcuValueEUR = $gcuValueUSD * $usdToEur;
-                            @endphp
-                            <p class="text-2xl font-bold text-indigo-600 text-center">1 Ǥ = €{{ number_format($gcuValueEUR, 4) }}</p>
+                            <p class="text-sm text-slate-600 text-center">The demo calculates a value for the unit from the basket weights. The value is simulated and is not a price.</p>
                             <p class="text-xs text-slate-400 mt-1 text-center">This demo unit has no monetary value.</p>
                         </div>
                     </div>
@@ -281,7 +275,7 @@
                 </a>
             </div>
             <div class="mt-10 text-sm text-slate-500">
-                If you have questions, write to us at <a href="mailto:{{ config('brand.support_email', 'info@zelta.app') }}" class="underline hover:text-slate-300 transition-colors">{{ config('brand.support_email', 'info@zelta.app') }}</a>
+                If you have questions, write to us at <a href="mailto:{{ config('brand.support_email') }}" class="underline hover:text-slate-300 transition-colors">{{ config('brand.support_email') }}</a>
             </div>
         </div>
     </section>

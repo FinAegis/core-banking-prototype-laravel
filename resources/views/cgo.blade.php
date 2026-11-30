@@ -82,7 +82,7 @@
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path>
                         </svg>
                     </div>
-                    <h3 class="font-display text-xl font-bold text-slate-900 mb-3">Democratic Participation</h3>
+                    <h3 class="font-display text-xl font-bold text-slate-900 mb-3">How supporters could have a say</h3>
                     <p class="text-slate-500">The model asks how supporters could have a say in development priorities. Their say would grow with how much they take part.</p>
                 </div>
 
@@ -104,7 +104,7 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="text-center mb-16">
                 <h2 class="font-display text-4xl font-bold text-slate-900 mb-4">Conceptual Participation Tiers</h2>
-                <p class="text-xl text-slate-500">This is how the model <em>might</em> organise community support. The tiers are theoretical.</p>
+                <p class="text-xl text-slate-500">The model imagines three levels of support, from small to large contributions. None of them exists.</p>
             </div>
 
             <div class="bg-amber-50 border-l-4 border-amber-400 p-4 mb-8 max-w-3xl mx-auto">
@@ -121,8 +121,7 @@
                     </div>
                     <div class="text-center mb-6">
                         <h3 class="font-display text-2xl font-bold text-slate-900 mb-2">Supporter</h3>
-                        <p class="text-4xl font-bold text-slate-400">Small</p>
-                        <p class="text-sm text-slate-400">Contributions</p>
+                        <p class="text-sm text-slate-400">The level for small contributions in the model.</p>
                     </div>
                     <ul class="space-y-3 mb-8 text-slate-400">
                         <li class="flex items-start">
@@ -150,8 +149,7 @@
                 <div class="card-feature animate-on-scroll stagger-2">
                     <div class="text-center mb-6">
                         <h3 class="font-display text-2xl font-bold text-slate-900 mb-2">Contributor</h3>
-                        <p class="text-4xl font-bold text-slate-400">Medium</p>
-                        <p class="text-sm text-slate-400">Contributions</p>
+                        <p class="text-sm text-slate-400">The level for medium contributions in the model.</p>
                     </div>
                     <ul class="space-y-3 mb-8 text-slate-400">
                         <li class="flex items-start">
@@ -179,8 +177,7 @@
                 <div class="card-feature animate-on-scroll stagger-3">
                     <div class="text-center mb-6">
                         <h3 class="font-display text-2xl font-bold text-slate-900 mb-2">Sponsor</h3>
-                        <p class="text-4xl font-bold text-slate-400">Large</p>
-                        <p class="text-sm text-slate-400">Contributions</p>
+                        <p class="text-sm text-slate-400">The level for large contributions in the model.</p>
                     </div>
                     <ul class="space-y-3 mb-8 text-slate-400">
                         <li class="flex items-start">

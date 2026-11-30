@@ -112,7 +112,7 @@
                                 
                                 <div class="text-gray-400 mb-2">$ git clone {{ config('brand.github_url') }}</div>
                                 <div class="text-white mb-2">Cloning into 'core-banking-prototype-laravel'...</div>
-                                <div class="text-green-400 mb-4">✓ Ready to build</div>
+                                <div class="text-green-400 mb-4">Cloning finished.</div>
                                 
                                 <div class="text-gray-400 mb-2">$ cd core-banking-prototype-laravel</div>
                                 <div class="text-gray-400 mb-2">$ composer install</div>
@@ -131,22 +131,9 @@
                     
                     <!-- Right side - Content -->
                     <div>
-                        <div class="mb-6">
-                            <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-green-500/20 text-green-400 border border-green-500/30">
-                                <svg class="w-4 h-4 mr-2" fill="currentColor" viewBox="0 0 20 20">
-                                    <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"></path>
-                                </svg>
-                                100% Open Source
-                            </span>
-                        </div>
-                        
                         <h1 class="text-5xl md:text-6xl font-bold mb-6">
                             <span class="bg-clip-text text-transparent bg-gradient-to-r from-green-400 via-blue-400 to-purple-400">
-                                Build on Open-Source
-                            </span>
-                            <br />
-                            <span class="text-3xl text-gray-300">
-                                Core Banking
+                                Run {{ config('brand.name') }} on your own servers
                             </span>
                         </h1>
                         
@@ -329,7 +316,7 @@
                         <p class="text-slate-500 mb-4">The repository includes about 1,300 test files written with Pest.</p>
                         <div class="code-font text-sm bg-gray-100 rounded p-3">
                             <span class="text-gray-500">$</span> <span class="text-green-400">./vendor/bin/pest</span><br>
-                            <span class="text-green-500">✓</span> All tests passed
+                            <span class="text-gray-500"># Run the test suite to check your install.</span>
                         </div>
                     </div>
                     
