@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Http\Middleware\DemoMode;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 /*
  * The watermark follows demo.ui.show_watermark (DEMO_SHOW_WATERMARK). The
@@ -12,7 +13,7 @@ use Illuminate\Http\Response;
  * exist, so the watermark never showed.
  */
 
-function demoModePage(): Response
+function demoModePage(): SymfonyResponse
 {
     $request = Request::create('/dashboard', 'GET');
 

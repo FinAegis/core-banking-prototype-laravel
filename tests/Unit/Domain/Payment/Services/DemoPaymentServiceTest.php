@@ -162,10 +162,13 @@ class DemoPaymentServiceTest extends TestCase
     public function test_deposit_moves_the_stream_and_row_once_per_reference(): void
     {
         $data = [
-            'account_uuid' => $this->account->uuid,
-            'amount'       => 10000,
-            'currency'     => 'USD',
-            'reference'    => 'DEP-RETRY-1',
+            'account_uuid'        => $this->account->uuid,
+            'amount'              => 10000,
+            'currency'            => 'USD',
+            'reference'           => 'DEP-RETRY-1',
+            'external_reference'  => 'pi_retry_1',
+            'payment_method'      => 'card',
+            'payment_method_type' => 'card',
         ];
 
         $this->service->processStripeDeposit($data);

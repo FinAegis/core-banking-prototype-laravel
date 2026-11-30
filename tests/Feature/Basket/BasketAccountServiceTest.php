@@ -336,7 +336,7 @@ class BasketAccountServiceTest extends ServiceTestCase
     }
 
     #[Test]
-    public function adding_basket_balance_posts_through_the_ledger_once_per_reference()
+    public function adding_basket_balance_posts_through_the_ledger_once_per_reference(): void
     {
         $first = $this->service->addBasketBalance($this->account, 'STABLE_BASKET', 2500, 'basket_deposit:op-1');
         $this->service->addBasketBalance($this->account, 'STABLE_BASKET', 2500, 'basket_deposit:op-1');
@@ -348,7 +348,7 @@ class BasketAccountServiceTest extends ServiceTestCase
     }
 
     #[Test]
-    public function subtracting_basket_balance_debits_the_stream_once_per_reference()
+    public function subtracting_basket_balance_debits_the_stream_once_per_reference(): void
     {
         LedgerBalances::seed($this->account->uuid, 'STABLE_BASKET', 10000);
 
@@ -361,7 +361,7 @@ class BasketAccountServiceTest extends ServiceTestCase
     }
 
     #[Test]
-    public function subtracting_more_than_the_stream_holds_fails_and_moves_nothing()
+    public function subtracting_more_than_the_stream_holds_fails_and_moves_nothing(): void
     {
         // The row says 10000, but the stream (the truth) holds nothing.
         AccountBalance::updateOrCreate(

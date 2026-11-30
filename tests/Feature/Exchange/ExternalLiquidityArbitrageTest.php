@@ -34,6 +34,10 @@ function arbitrageTicker(string $exchange, string $bid, string $ask): ExternalTi
     );
 }
 
+/**
+ * @param  array{bids: list<array{price: string, amount: string}>, asks: list<array{price: string, amount: string}>}  $orderBook
+ * @param  array<string, IExternalExchangeConnector>  $connectors
+ */
 function arbitrageService(array $orderBook, array $connectors): ExternalLiquidityService
 {
     $exchange = Mockery::mock(ExchangeService::class);
