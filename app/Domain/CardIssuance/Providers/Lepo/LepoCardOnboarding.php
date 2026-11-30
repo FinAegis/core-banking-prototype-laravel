@@ -129,6 +129,10 @@ final class LepoCardOnboarding implements CardOnboardingProvider
 
     public function startKyc(Cardholder $cardholder): KycStart
     {
+        if (self::kycMethod() === 'hosted_url' && config('cardissuance.providers.lepo_kyc_page') === 'lepo') {
+            return $this->lepoHostedKyc($cardholder);
+        }
+
         if (self::kycMethod() === 'hosted_url') {
             // The page asks Lepo for a token when it opens, so an unopened
             // link costs nothing and an expired token is never handed out.
@@ -149,6 +153,33 @@ final class LepoCardOnboarding implements CardOnboardingProvider
             ?? throw CardProviderException::providerUnavailable('lepo', 'KYC_ALREADY_APPROVED');
 
         return new KycStart('sumsub_sdk', $token, null, null);
+    }
+
+    /**
+     * Lepo's own hosted identity-check page. Its domain does not matter to
+     * SumSub (Lepo, answer 16), so it works while zelta.app is not on the
+     * allow list for the web SDK on our page. The link is valid for one hour;
+     * a repeat call returns a fresh link for the same applicant. The status
+     * arrives by webhook, because this page cannot tell us it was sent.
+     */
+    private function lepoHostedKyc(Cardholder $cardholder): KycStart
+    {
+        try {
+            $response = $this->client->createSumsubKycUrl($this->lepoUserId($cardholder), $this->questionnaireOf($cardholder));
+        } catch (LepoApiException $e) {
+            if ($e->lepoCode() === 'KYC_ALREADY_APPROVED') {
+                $this->syncAfterApproval($cardholder);
+            }
+
+            throw CardProviderException::providerUnavailable('lepo', $e->lepoCode());
+        }
+
+        $url = $response['accessToken'] ?? null;
+        if (! is_string($url) || ! str_starts_with($url, 'https://')) {
+            throw CardProviderException::providerUnavailable('lepo', 'NO_KYC_URL');
+        }
+
+        return new KycStart('hosted_url', null, $url, now()->addMinutes(55)->toIso8601String());
     }
 
     /**

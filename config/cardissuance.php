@@ -50,6 +50,10 @@ return [
         // SumSub web SDK, opened in the app's browser) or sumsub_sdk (a token
         // for the native SumSub SDK).
         'lepo_kyc_method' => env('CARD_LEPO_KYC_METHOD', 'hosted_url'),
+        // Which page hosted_url opens: ours (our page with the SumSub web SDK,
+        // needs zelta.app on Lepo's SumSub allow list) or lepo (Lepo's own
+        // hosted page from sumsub/kyc-url, any domain).
+        'lepo_kyc_page' => env('CARD_LEPO_KYC_PAGE', 'ours'),
         // Where the identity-check page sends the user when the check is sent.
         'kyc_return_url'   => env('CARD_KYC_RETURN_URL', 'zelta://cards/kyc-done'),
         'kyc_link_minutes' => (int) env('CARD_KYC_LINK_MINUTES', 30),
