@@ -33,7 +33,7 @@ The public server has two layers. The `app/Domain/AI/MCP/` framework is the inte
 
 The public catalog in `config/mcp.php` (the `tools` key) decides which registry tools the public server offers. It has 14 tools. The production server exposes 10 of them, because `account.create`, `payment.transfer`, `exchange.trade` and `sms.send` are off in production.
 
-The internal REST endpoints under `/api/ai/mcp/tools/*` are a separate surface. They are served by `MCPToolsController`, which returns fixed sample data for its own six demo tools. They do not call `ToolRegistry` and they are not part of the public server.
+The internal REST endpoints under `/api/ai/mcp/tools/*` are a separate surface. They are served by `MCPToolsController`, which returns fixed sample data for its own six demo tools. They do not call `ToolRegistry` and they are not part of the public server. They answer 404 in production.
 
 ## Code surface
 

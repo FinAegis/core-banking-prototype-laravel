@@ -1322,7 +1322,7 @@ GET    /api/v1/trustcert/verify/{token} # Verify presentation
 | `expo-local-authentication` | Biometric auth | Native |
 
 ### Documentation
-- [Mobile App Specification](MOBILE_APP_SPECIFICATION.md) - Complete technical spec (v1.2)
+- [Mobile App Specification](archive/MOBILE_APP_SPECIFICATION.md) - Archived v2.5.0 design record
 - [Backend Upgrade Plan](archive/BACKEND_UPGRADE_PLAN_v2.4.md) - API integration guide (archived — COMPLETED)
 
 ---
@@ -2250,6 +2250,8 @@ Professional architect audit of ALL 43 domains against what the features pages a
 Features page advertises "quantum-resistant encryption" under Bank-Grade Security,
 but zero quantum-related code exists. This is a credibility gap that must be fixed first.
 
+> **Outcome (reviewed for v7.19.2).** The plan below was not delivered as written. The shipped services in `app/Domain/Security/Services/PostQuantum/` are an experimental hybrid built on X25519 and Ed25519 with a hash-based layer. They are named ML-KEM-768 and ML-DSA-65, but they are not a standard ML-KEM or ML-DSA implementation and do not provide post-quantum security.
+
 | Task | Priority | Description |
 |------|----------|-------------|
 | Post-Quantum Key Encapsulation | CRITICAL | Implement ML-KEM (Kyber) for key exchange using phpseclib/libsodium |
@@ -2316,7 +2318,7 @@ Card Issuance domain is thin (55%) — no persistent models, only demo adapter.
 
 ### Success Criteria
 
-- [x] Post-quantum encryption implemented and tested (ML-KEM + ML-DSA)
+- [x] Hybrid encryption service shipped. The post-quantum layer is a hash-based placeholder, not ML-KEM or ML-DSA (see the `PostQuantum/` docblocks)
 - [x] Rain card issuing adapter with persistent models
 - [x] Banking syncBankAccounts fully implemented
 - [x] Tenant provisioning service with middleware

@@ -2,7 +2,7 @@
 
 ## Overview
 
-This document describes how FinAegis is tested. It covers the testing approach, the standards and the good practices that keep the platform reliable, secure and fast. The repository has about 1,300 `*Test.php` files. They run with Pest 3.8 on PHPUnit 11.
+This document describes how FinAegis is tested. It covers the testing approach, the standards and the good practices that keep the platform reliable, secure and fast. The repository has about 1,400 `*Test.php` files. They run with Pest 3.8 on PHPUnit 11.
 
 ## Testing Philosophy
 
@@ -35,8 +35,8 @@ Unit tests check single components in isolation. They live in `tests/Unit/`.
 // tests/Unit/Models/AccountTest.php
 test('account can calculate balance', function () {
     $account = Account::factory()->create();
-    $account->addBalance('USD', 10000);
-    
+    LedgerBalances::seed($account->uuid, 'USD', 10000);
+
     expect($account->getBalance('USD'))->toBe(10000);
 });
 ```
@@ -51,13 +51,14 @@ Feature tests check whole features and their integrations. They live in `tests/F
 ```php
 // tests/Feature/Api/TransferControllerTest.php
 test('can transfer between accounts', function () {
-    $from = Account::factory()->withBalance(10000)->create();
+    $from = Account::factory()->create();
     $to = Account::factory()->create();
-    
+    LedgerBalances::seed($from->uuid, 'USD', 10000);
+
     $response = $this->postJson('/api/transfers', [
         'from_account' => $from->uuid,
         'to_account' => $to->uuid,
-        'amount' => 50.00,
+        'amount' => '50.00',
         'asset_code' => 'USD'
     ]);
     
@@ -140,8 +141,8 @@ test('transfer workflow handles compensation', function () {
 ```php
 test('handles cross-currency transfers', function () {
     $account = Account::factory()->create();
-    $account->addBalance('USD', 10000);
-    $account->addBalance('EUR', 5000);
+    LedgerBalances::seed($account->uuid, 'USD', 10000);
+    LedgerBalances::seed($account->uuid, 'EUR', 5000);
     
     // Test currency conversion
     $service = app(ExchangeService::class);
@@ -156,14 +157,14 @@ test('handles cross-currency transfers', function () {
 
 ### Factories
 
-Most models have factories:
+Most models have factories. A balance that a test spends must be seeded with `Tests\Support\LedgerBalances::seed()`, because the ledger refuses debits from a balance that only `withBalance()` wrote.
 
 ```php
-// Create test account with balance
+// Create test account with spendable balance
 $account = Account::factory()
-    ->withBalance(10000)
     ->forUser($user)
     ->create();
+LedgerBalances::seed($account->uuid, 'USD', 10000);
 
 // Create test transaction
 $transaction = Transaction::factory()
@@ -176,7 +177,7 @@ $transaction = Transaction::factory()
 
 ```php
 // Database seeding for test scenarios
-$this->seed(TestDataSeeder::class);
+$this->seed(TestSeeder::class);
 $this->seed(DemoDataSeeder::class);
 ```
 
@@ -383,9 +384,10 @@ trait CreatesTestAccounts
 {
     protected function createAccountWithBalance(int $balance): Account
     {
-        return Account::factory()
-            ->withBalance($balance)
-            ->create();
+        $account = Account::factory()->create();
+        LedgerBalances::seed($account->uuid, 'USD', $balance);
+
+        return $account;
     }
 }
 ```

@@ -1,7 +1,7 @@
 # FinAegis Troubleshooting Guide
 
-**Last Updated:** 2026-11-24  
-**Platform version:** v7.18.1
+**Last Updated:** 2026-11-30  
+**Platform version:** v7.19.2
 
 This guide helps you fix common problems when you develop or run FinAegis. The stack is PHP 8.4, Laravel 12, MySQL 8 or MariaDB, and Redis.
 
@@ -328,6 +328,8 @@ php artisan event-sourcing:replay "App\Domain\Account\Projectors\AccountProjecto
 ```
 
 Make sure the queue workers are running, because many projectors are queued.
+
+A replay is safe for balances since v7.19.0, because it moves no money. See [Replays](../operations/ledger-balances.md#replays) in the ledger runbook. If `ledger:verify-balances` reports a balance that differs from its stream, follow that runbook. Do not edit `account_balances` by hand.
 
 ### Snapshot Issues
 

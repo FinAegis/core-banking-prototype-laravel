@@ -10,8 +10,8 @@
  *
  * Use App\Support\ErrorResponse::make($code) to emit.
  *
- * @see docs/BACKEND_HANDOVER_PLAN_B_COMMERCIAL.md §0.2 (Errors)
- * @see docs/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md Q15.3
+ * @see docs/archive/BACKEND_HANDOVER_PLAN_B_COMMERCIAL.md §0.2 (Errors)
+ * @see docs/archive/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md Q15.3
  *
  * @return array<string, array{http: int, description: string}>
  */

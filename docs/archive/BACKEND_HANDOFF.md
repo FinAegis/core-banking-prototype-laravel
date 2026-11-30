@@ -1,5 +1,7 @@
 # Backend Developer Handoff — Mobile API Contract Gaps
 
+> This document is archived. It is kept for history and does not describe the current platform. The current documentation index is [docs/README.md](../README.md).
+
 > Generated from a comprehensive audit comparing all mobile service calls against the Laravel backend (core-banking-prototype-laravel). Mobile PR #202 added normalizers to handle most mismatches on the frontend side. Items below require **backend changes** to fully resolve.
 
 ## Priority Legend

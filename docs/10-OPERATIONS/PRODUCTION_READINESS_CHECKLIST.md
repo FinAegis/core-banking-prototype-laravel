@@ -1,12 +1,13 @@
-# Production Readiness Checklist — Zelta v7.18.1
+# Production Readiness Checklist — Zelta v7.19.2
 
 > **Supersedes the September 2024 version** of this file (the Jumio/Santander-era,
 > CTO-sign-off checklist). That document predated the non-custodial mobile-wallet
 > pivot, Plan B subscriptions, Bridge.xyz ramp, the public MCP server, and the
 > `ops:verify-env` deploy gate. This is the current go-live checklist for a Zelta
 > mobile-wallet production deployment. It was rewritten for v7.15 and updated for
-> v7.18.0 (virtual card pilot, card top-ups, registration settings) and v7.18.1
-> (saved MCP spending limit).
+> v7.18.0 (virtual card pilot, card top-ups, registration settings), v7.18.1
+> (saved MCP spending limit) and v7.19.2 (balance ledger, card withdrawals,
+> mobile switches).
 >
 > **Status legend**: `[x] done` · `[ ] open` (action required before go-live) ·
 > `[blocked]` (depends on external work, tracked). Mark each item honestly — a
@@ -19,7 +20,8 @@
   php artisan ops:verify-env --json    # wire into the deploy pipeline as a hard gate
   ```
 - [ ] CI/CD actually invokes `ops:verify-env` as a blocking step (verify the pipeline, not just the command's existence).
-- [ ] v7.18.0 upgrade steps done in this order (v7.18.1 adds no migrations or settings): `composer install --no-dev`, `npm ci && npm run build`, `php artisan migrate --force` (eight migrations), `php artisan tenants:migrate` on a multi-database tenancy setup (two tenant migrations), then restart the workers (`php artisan horizon:terminate`, or `supervisorctl restart all` under Supervisor) and run `php artisan ops:verify-env`.
+- [ ] v7.19.0 balance alignment done once, as described in `docs/operations/ledger-balances.md`. Afterwards `php artisan ledger:verify-balances` prints "All account balances match their streams."
+- [ ] v7.18.0 upgrade steps done in this order: `composer install --no-dev`, `npm ci && npm run build`, `php artisan migrate --force` (eight migrations), `php artisan tenants:migrate` on a multi-database tenancy setup (two tenant migrations), then restart the workers (`php artisan horizon:terminate`, or `supervisorctl restart all` under Supervisor) and run `php artisan ops:verify-env`.
 
 ## 1. Core app config
 
@@ -45,10 +47,11 @@ All FAILed by `ops:verify-env` when wrong:
 - [ ] `demo.mode=false`, `SANDBOX_MODE=false`, all `DEMO_*` feature toggles false.
 - [ ] `KEY_MANAGEMENT_DEMO_MODE=false`, `REGTECH_DEMO_MODE=false`, `AI_DEMO_MODE=false` (these default to true — must be set false explicitly).
 - [ ] `SHOW_PROMO_PAGES=false` (production shows the app landing page only).
-- [ ] `MODULES_DISABLED` scoped for Zelta production (PR #1135) — `.env.zelta.example` curates 17 demo/showcase domains (Banking, Basket, Cgo, CrossChain, DeFi, FinancialInstitution, Governance, ISO20022, ISO8583, Interledger, Ledger, Lending, Microfinance, OpenBanking, PaymentRails, Stablecoin, Treasury). Exchange stays enabled (serves mobile `/exchange-rates`, `/convert`). Verify ~218 demo routes are removed and zero mobile/MCP/webhook routes are affected.
+- [ ] `MODULES_DISABLED` scoped for Zelta production (PR #1135) — `.env.zelta.example` curates 18 demo/showcase domains (Banking, Basket, Cgo, CrossChain, DeFi, FinancialInstitution, Governance, ISO20022, ISO8583, Interledger, Ledger, Lending, Microfinance, OpenBanking, PaymentRails, Stablecoin, Treasury, VirtualsAgent). Exchange stays enabled (serves mobile `/exchange-rates`, `/convert`). Verify ~218 demo routes are removed and zero mobile/MCP/webhook routes are affected.
 - [ ] `ADMIN_MODULES` pinned to the mobile-wallet scope on Zelta deployments.
+- [ ] `LEDGER_DIRECT_FUNDING_ENABLED=false`. The demo endpoints that credit or debit a balance without a payment rail stay closed, and `ops:verify-env` checks it. `BATCH_PROCESSING_ENABLED` stays off as well.
 - [ ] `TRADING_ENABLED=false`. The exchange trading engine and the liquidity endpoints (`feature:trading.enabled`) stay off in production. The liquidity add, remove and rebalance flow was removed in v7.18.0.
-- [ ] `ZK_PROVIDER=demo` and `MERKLE_PROVIDER=demo`. `ops:verify-env` FAILs `ZK_PROVIDER=railgun` in production, because it turns on the custodial RAILGUN path. It also FAILs when the two values differ. Both env templates still set `MERKLE_PROVIDER=railgun`, so change it before deploying. See `docs/operations/railgun-infra.md`.
+- [ ] `ZK_PROVIDER=demo` and `MERKLE_PROVIDER=demo`. `ops:verify-env` FAILs `ZK_PROVIDER=railgun` in production, because it turns on the custodial RAILGUN path. It also FAILs when the two values differ. Both env templates set `ZK_PROVIDER=demo` and `MERKLE_PROVIDER=demo`. See `docs/operations/railgun-infra.md`.
 
 ## 4. Payment rails
 
@@ -102,8 +105,10 @@ Runbook: `docs/operations/wallet-sponsorship.md`.
 - [blocked] **Device attestation is OFF and intentionally so.** `MOBILE_ATTESTATION_ENABLED=false` in both prod templates. `config/mobile.php` documents: "DO NOT FLIP TO TRUE WITHOUT FIRST WIRING THE MOBILE-SUPPLIED CHALLENGE" — `BiometricJWTService::verifyDeviceAttestation()` passes an empty challenge to `AppleAttestationVerifier`, so iOS always fails until controllers plumb `device_challenge` through. **Blocked on mobile challenge plumbing** — coordinate with the mobile team; do not enable in isolation. (`ops:verify-env` FAILs if enabled without the Apple/Google attestation keys.)
 - [ ] Reviewer/demo accounts provisioned for app-store review per `docs/operations/reviewer-accounts.md` (operator-only; expiry sweep at 00:10 UTC).
 - [ ] Push notifications (FCM) configured for Helius/Alchemy webhook delivery.
+- [ ] `MOBILE_SSL_PINS` and `MOBILE_SSL_PIN_DOMAIN` match the pins the current app builds bundle (`GET /api/v1/mobile/ssl-pins`). Check them before any certificate change. See the mobile switches section of `OPERATIONAL_RUNBOOK.md`.
+- [ ] `FEATURE_IDENTITY_VERIFICATION`, `FEATURE_BANK_TRANSFERS` and `MOBILE_FEATURE_PREVIEW_USER_IDS` decided (`GET /api/v1/mobile/features`).
 
-## 11. Virtual cards (v7.18.0)
+## 11. Virtual cards (v7.18.0 and later)
 
 Cards run through the provider layer in `app/Domain/CardIssuance/Providers/`. Lepo Finance is the first provider. Named third-party providers: Integration adapters for third-party APIs; no partnership or endorsement implied. Any card services will be provided by licensed third parties under their own terms.
 
@@ -111,6 +116,7 @@ Cards run through the provider layer in `app/Domain/CardIssuance/Providers/`. Le
 - [ ] Pilot settings: `LEPO_API_KEY` and `LEPO_WEBHOOK_SECRET` set (`ops:verify-env` FAILs when Lepo is in use and either is empty); `LEPO_CARD_TYPE_ID_VIRTUAL` set (WARN when empty); `CARD_PROVIDER_LEPO_PILOT_ONLY=true` with `CARD_PROVIDER_LEPO_PILOT_USERS` listing the pilot users (WARN when empty, because nobody can get a card).
 - [ ] Lepo webhook endpoint `POST /api/v1/webhooks/lepo` registered in the Lepo partner portal.
 - [ ] `CARD_TOPUPS_ENABLED=false` until Lepo Finance answers the open questions about how the money moves. The `AdvanceLepoTopUps` job is scheduled every minute and does nothing while the flag is off. Operators use `cards:inspect-user` and `cards:resolve-topup` for a top-up that stopped with an unclear result.
+- [ ] `CARD_WITHDRAWALS_ENABLED=false` until `LEPO_WITHDRAWAL_CHAIN_CODES` comes from the read-only pilot probe. Operators use `cards:inspect-withdrawal` and `cards:resolve-withdrawal`. The [Lepo cards runbook](../operations/lepo-cards.md) explains both.
 - [ ] A shared cache store (Redis) is configured. 3-D Secure approval codes are kept encrypted in the cache for at most ten minutes and are never written to the database or the logs.
 - [ ] `CARD_ISSUER=demo` for the older issuer adapter layer. Do not set `CARD_ISSUER=lepo`, because that switch has no Lepo binding. With `CARD_ISSUER=fincard`, `fincard:reconcile-balances` runs hourly, `fincard:inspect-user` is the support command and the webhook is `POST /api/v1/webhooks/fincard`.
 
@@ -118,11 +124,11 @@ Cards run through the provider layer in `app/Domain/CardIssuance/Providers/`. Le
 
 - [ ] `./vendor/bin/pest --parallel` green (note: CI skips a portion of the suite; run the MultiConnection job against real MySQL).
 - [ ] `XDEBUG_MODE=off vendor/bin/phpstan analyse --memory-limit=2G` clean (Level 8).
-- [ ] `php-cs-fixer` + PHPCS (v4.0.1) clean.
+- [ ] `php-cs-fixer` + PHPCS (v4.0.4) clean.
 - [ ] Smoke tests against the deployed environment (deposit, IAP verify, wallet send, Bridge webhook) pass.
 
 ---
 
-**Last Updated**: November 24, 2026 (v7.18.1 update of the June 2026 v7.15 rewrite, which superseded the Sept 2024 version)
+**Last Updated**: November 30, 2026 (v7.19.2 update of the June 2026 v7.15 rewrite, which superseded the Sept 2024 version)
 **Owner**: Platform / Ops
 **Companion docs**: `docs/operations/*` runbooks, `CLAUDE.md`, `docs/10-OPERATIONS/OPERATIONAL_RUNBOOK.md`

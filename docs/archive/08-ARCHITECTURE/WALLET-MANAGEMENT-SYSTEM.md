@@ -1,5 +1,7 @@
 # Wallet Management System Architecture
 
+> This document is archived. It is kept for history and does not describe the current platform. The current documentation index is [docs/README.md](../../README.md).
+
 ## Overview
 
 The Finaegis Wallet Management System provides a unified interface for managing both traditional banking wallets and blockchain-based crypto wallets. This system bridges the gap between traditional finance and decentralized finance (DeFi) by offering seamless integration with multiple blockchain networks while maintaining the security and compliance requirements of a banking platform.

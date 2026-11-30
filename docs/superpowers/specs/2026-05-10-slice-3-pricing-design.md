@@ -2,7 +2,7 @@
 
 **Date:** 2026-05-10
 **Author:** Backend Architect
-**Status:** Spec — implementation not started
+**Status:** Implemented in v7.13.0 (`app/Domain/Pricing`, `POST /api/v1/pricing/quote`).
 **Slice predecessors:**
   - Slice 1 (Cashier Stripe subscription path) — merged to `main` as commit `957ea3d8` via PR #1037
   - Slice 2 (Apple/Google IAP path) — spec open at PR #1038 (implementation pending)
@@ -91,7 +91,7 @@ This boundary is explicit per ADR-0002. The `price_quotes.user_op_hash` column i
 
 These files are the canonical source of truth. Read them in this order; the later files override the earlier ones on any point of conflict.
 
-1. **`docs/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md`** — the master architectural baseline. Key sections for slice 3:
+1. **`docs/archive/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md`** — the master architectural baseline. Key sections for slice 3:
    - `### Q2 — Quote contract architecture` (line ~1527): the three concrete patches — Q2.1 entity-key dedup, Q2.2 userOp server-side storage + hash verification, Q2.3 quote refresh with `superseded_by` and `terms_changed`. Read in full before touching any code.
    - `### Q3 — Currency model (kind-dependent quote response)` (line ~1569): Q3.1 per-kind response shape (updated per Backend-Q9 to use Money VO triples), Q3.2 `terms_changed` decision rules on refresh, Q3.3 Pro savings stored at transaction time.
    - `### Pricing bounded context (Backend grilling, Q4)` (line ~538): the `Domain/Pricing` rename rationale, naming table, `PriceQuoteIssuer` orchestration flow, `config/pricing.php` shape.
@@ -99,7 +99,7 @@ These files are the canonical source of truth. Read them in this order; the late
    - `### Backend-Q9` (line ~1286): the money format decision (β) — smallest-unit strings, explicit `decimals`, `currency`-or-`asset` everywhere. All Money fields in the quote response use this shape.
    - Search for "pricing/quote", "price_quotes", "ERR_QUOTE", "ERR_FEE", "entity_key", "user_op_hash", "terms_changed", "PRICING_QUOTE_PEPPER" throughout.
 
-2. **`docs/BACKEND_HANDOVER_PLAN_B_COMMERCIAL.md` §3** — original `Domain/Quote` spec (now renamed per ADR-0003 to `Domain/Pricing`). Read §3.1 (request/response shape), §3.2 (replay protection schema), §3.3 (submission contract), §3.4 (rate limiting), §3.5 (authorisation gating). Note: the schema in §3.2 is the base; the deltas Q2 additions (`entity_key`, `user_op_hash`, `user_op_payload`, `superseded_by`, `terms_changed`) supplement it. Also read §2 (tier-aware fee resolver — the `ResolveFeeTier` query handler that slice 3 wraps) and §6 (card waitlist deposit — slice 5 will require a `quoteId` from this endpoint).
+2. **`docs/archive/BACKEND_HANDOVER_PLAN_B_COMMERCIAL.md` §3** — original `Domain/Quote` spec (now renamed per ADR-0003 to `Domain/Pricing`). Read §3.1 (request/response shape), §3.2 (replay protection schema), §3.3 (submission contract), §3.4 (rate limiting), §3.5 (authorisation gating). Note: the schema in §3.2 is the base; the deltas Q2 additions (`entity_key`, `user_op_hash`, `user_op_payload`, `superseded_by`, `terms_changed`) supplement it. Also read §2 (tier-aware fee resolver — the `ResolveFeeTier` query handler that slice 3 wraps) and §6 (card waitlist deposit — slice 5 will require a `quoteId` from this endpoint).
 
 3. **`docs/adr/0003-pricing-bounded-context.md`** — applies in full. Wire-vs-internal naming asymmetry MUST be honoured: `quoteId` on the wire, `price_quote_id` internal column. The `price_quotes` schema in the Implementation Notes section is the authoritative DDL starting point. Read the Form Request and API Resource translation examples before writing any controller code.
 
@@ -1304,8 +1304,8 @@ Once this spec merges and OD-1 / OD-3 / OD-5 are answered by the controller, the
 ---
 
 *Document traceability:*
-- `docs/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md` — Backend-Q2 (quote contract, entity-key, userOpHash, Q2.1-Q2.3), Backend-Q3 (kind-dependent shapes Q3.1-Q3.3), Backend-Q4 (Domain/Pricing naming), Backend-Q9 (Money format)
-- `docs/BACKEND_HANDOVER_PLAN_B_COMMERCIAL.md` §2 (fee resolver), §3 (quote endpoint), §6 (card waitlist — slice 5 downstream)
+- `docs/archive/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md` — Backend-Q2 (quote contract, entity-key, userOpHash, Q2.1-Q2.3), Backend-Q3 (kind-dependent shapes Q3.1-Q3.3), Backend-Q4 (Domain/Pricing naming), Backend-Q9 (Money format)
+- `docs/archive/BACKEND_HANDOVER_PLAN_B_COMMERCIAL.md` §2 (fee resolver), §3 (quote endpoint), §6 (card waitlist — slice 5 downstream)
 - `docs/adr/0002-revenue-projection-dual-upstream.md` — `price_quotes.user_op_hash` is the ingestor join key; slice 3 does NOT write revenue events
 - `docs/adr/0003-pricing-bounded-context.md` — wire-vs-internal naming (`quoteId`/`price_quote_id`), `price_quotes` schema, `PriceQuoteIssuer` orchestration pattern
 - `docs/adr/0004-money-on-the-wire.md` — every Money field is a triple; no decimal strings; `ERR_VALIDATION_002` rejects malformed inputs

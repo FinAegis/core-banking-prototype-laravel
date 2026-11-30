@@ -4,7 +4,7 @@ Security design for `account_flags`, the table that scopes reviewer / demo accou
 
 ## Purpose and threat model
 
-External reviewers (Apple App Review, Google Play review, partner demo users, internal QA personas) cannot complete live KYC, device attestation, or sanctions screening, because the verification providers (Ondato, Apple App Attest, Google Play Integrity, ComplyAdvantage) treat their devices and identities as anomalous. Without a scoped bypass, reviewers cannot exercise the app past the first onboarding step and the review is rejected.
+External reviewers (Apple App Review, Google Play review, partner demo users, internal QA personas) cannot complete live KYC, device attestation, or sanctions screening, because the verification providers (Ondato, Apple App Attest, Google Play Integrity) and the sanctions screening step treat their devices and identities as anomalous. Without a scoped bypass, reviewers cannot exercise the app past the first onboarding step and the review is rejected.
 
 `account_flags` opens **narrow, explicit, per-account, reversible** bypasses at five enforcement points. It is **not** a role (no RBAC is replaced), **not** an admin impersonation tool (the operator never assumes the reviewer's session), and **not** a per-request impersonation mechanism (flags are durable state bound to a single user row).
 
@@ -27,7 +27,7 @@ One row per `account_flags` column.
 | `is_review_account` | Master tag (no enforcement effect by itself). | `AccountFlag::isActive()` returns false without it, so no bypass works on an account that is not a review account; audit query key. |
 | `bypass_device_attestation` | Apple App Attest / Google Play Integrity verification on login. | `BiometricJWTService::verifyDeviceAttestationForUser()` |
 | `bypass_rate_limit` | Per-user API rate limiting (default 60 req/min). | `ApiRateLimitMiddleware`, `GraphQLRateLimitMiddleware` |
-| `bypass_sanctions_screening` | ComplyAdvantage OFAC / PEP / sanctions list match during KYC workflow. | `PerformAmlScreeningActivity::execute()` |
+| `bypass_sanctions_screening` | The simulated AML screening step of the agent KYC workflow (`AgentKycWorkflow`). It matches hard-coded sample lists. No sanctions screening provider is integrated. | `PerformAmlScreeningActivity::execute()` |
 | `bypass_sms_otp` | **Reserved** — no consumer; kept so a future SMS OTP path can plug in without a migration. | *(none — this codebase has no dedicated SMS OTP flow; phone verification is via Ondato KYC, covered by `kyc_override_level`)* |
 | `suppress_notifications` | Outbound email / SMS / FCM push on system events. | `SuppressNotificationsListener` on the `NotificationSending` event |
 | `kyc_override_level` | Real KYC level resolution; returns the override (0–3) instead. `null` = use real KYC. | `User::effectiveKycLevel()` |

@@ -1,6 +1,6 @@
 # Features Documentation
 
-This directory describes the features of the FinAegis platform at v7.18.1.
+This directory describes the features of the FinAegis platform at v7.19.2.
 
 > FinAegis is open-source software. Using it does not make a deployment compliant. Licensing and regulatory compliance are the responsibility of the operator of each deployment. Nothing here is legal advice.
 >
@@ -34,27 +34,18 @@ The exchange, the liquidity pools and the exchange connectors run only when `TRA
 - **[TREASURY-MANAGEMENT.md](TREASURY-MANAGEMENT.md)** describes the treasury module.
 - **[VIRTUALS-AGENT-INTEGRATION.md](VIRTUALS-AGENT-INTEGRATION.md)** describes the Virtuals agent adapter.
 
-## Current Status (v7.18.1)
+## Current Status (v7.19.2)
 
 FinAegis is an open-source reference platform, not a production bank. Zelta is the hosted non-custodial wallet product built on it.
 
-The latest release is v7.18.1 (2026-11-24). It fixes the card pilot and several ledger operations that booked wrong amounts:
-- The identity check in the virtual card pilot can now start. It gets its SumSub SDK token from Lepo Finance.
-- Asset transfers, wallet currency conversions and GCU demo buy and sell now book the right amounts.
-- The daily spending limit that a person sets when connecting an AI assistant is now saved.
-- The admin Settings and Bank Allocations pages open again. The admin Bank Operations and Audit Log pages never worked and are removed.
+The latest releases are v7.19.0 to v7.19.2 (2026-11-29):
+- Every custodial balance change goes through `LedgerPostingService`. The account event stream is the truth, and `ledger:verify-balances` checks every balance against it each day.
+- `GET /api/v1/mobile/features` tells the app per user whether identity verification and bank transfers are `live`, `preview` or `hidden`.
+- `GET /api/v1/mobile/ssl-pins` serves the TLS pins in the shape the app reads.
+- Card withdrawals to the wallet ("Send to wallet") are offered only when a network is configured, and they stay off through `CARD_WITHDRAWALS_ENABLED=false`.
+- Card top-ups follow the pilot list and stay off through `CARD_TOPUPS_ENABLED=false`.
 
-The release before it, v7.18.0 (2026-11-23), added these features:
-- Virtual cards through Lepo Finance for a closed pilot. Only listed pilot users can get a card.
-- Card top-ups from the wallet ("Add to card"). They stay off through `CARD_TOPUPS_ENABLED=false`.
-- 3-D Secure codes for online card payments. A code is kept encrypted for at most ten minutes and is never stored in the database or the logs.
-- Safer wallet send outcomes. A send that the network may have accepted stays submitted, and a second concurrent submit returns `409 SUBMIT_IN_PROGRESS`.
-- The last sign-in time in `users.last_login_at`.
-
-v7.18.0 also removed three things:
-- The exchange's add, remove and rebalance liquidity flow, which never worked.
-- Saved bank accounts on the bank withdrawal page, which never worked.
-- The unused contact ticket service.
+[CHANGELOG.md](../../CHANGELOG.md) has the notes for v7.18.1 and every older release.
 
 Many modules run only in demo mode. The production site disables the banking standards modules (ISO 20022, ISO 8583, Open Banking, payment rails, Interledger, Ledger and Microfinance) and the Banking, Basket, Cgo, CrossChain, DeFi, FinancialInstitution, Governance, Lending, Stablecoin and Treasury modules. It also turns off the exchange through `TRADING_ENABLED=false`. See [FEATURES.md](FEATURES.md#where-each-feature-runs) for the full table.
 

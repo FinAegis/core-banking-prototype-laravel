@@ -52,7 +52,7 @@ php artisan ops:verify-env --json    # exit 1 = blocked; FAILs only block in pro
 - **GraphQL**: Lighthouse PHP, 45 `#import`s in `graphql/schema.graphql` (43 domain schemas + `directives` + `subscriptions`)
 - **Multi-Tenancy**: Team-based isolation (`UsesTenantConnection` trait)
 - **Event Streaming**: Redis Streams publisher/consumer with DLQ + backpressure
-- **Post-Quantum Crypto**: ML-KEM-768, ML-DSA-65, hybrid encryption
+- **Hybrid encryption (experimental)**: `app/Domain/Security/Services/PostQuantum/`. `MlKemService` and `MlDsaService` are built on X25519 and Ed25519 with an extra hash-based layer. They are not standard ML-KEM-768 or ML-DSA-65 implementations and do not provide post-quantum security. Never describe them as post-quantum or quantum-safe
 - **Stack**: PHP 8.4 / Laravel 12 / MySQL 8 + MariaDB 11.4 (CI) / Redis / Pest / PHPStan Level 8 (phpstan 2.3.7, larastan 3.15)
 
 ## Code Conventions

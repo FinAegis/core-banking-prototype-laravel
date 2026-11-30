@@ -60,7 +60,7 @@ Tally per-user ramp volume per month, invoice Free users via subscription mechan
 
 Quote the user a markup amount; require them to wire it separately to a Zelta-controlled bank account before the ramp proceeds.
 
-**Rejected because:** atrocious UX (two transfers per ramp); compliance burden (we'd be receiving funds without Bridge's regulated wrapper covering us — we'd need to be a money-services business ourselves, defeating one of the main reasons to use Bridge); reconciliation nightmare matching deposits to ramp sessions; doesn't cover the user who wires the wrong amount.
+**Rejected because:** atrocious UX (two transfers per ramp); compliance burden (we would receive funds outside Bridge's flow and would need our own money-transmission analysis, which defeats one of the main reasons to use Bridge); reconciliation nightmare matching deposits to ramp sessions; doesn't cover the user who wires the wrong amount.
 
 ### (δ) Skip the markup entirely for v1 — rejected
 

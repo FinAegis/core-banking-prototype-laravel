@@ -72,7 +72,7 @@ pending ──(payment_succeeded claim)──▶ processing ──▶ completed
 `payment_succeeded` is processed in two phases on purpose. The multi-connection rule in `CLAUDE.md` forbids one transaction that spans the default and tenant connections, because it would deadlock.
 
 1. **The claim runs in a transaction on the default connection.** `processed_webhook_events` runs `firstOrCreate(provider='hyperswitch', event_id)`, so a replayed `event_id` does nothing. When HyperSwitch leaves out `event_id`, the key falls back to `hs_succeeded_<payment_id>` or `hs_failed_<payment_id>`. The intent row is read with `lockForUpdate` and must be `pending`. The transaction changes it to `processing`, which stops concurrent webhooks for the same payment. Two *different* event ids for one payment still credit exactly once, because the second waits for the row lock, then reads a status that is no longer pending and stops.
-2. **The credit and audit run on the tenant connection after the claim is committed.** `AccountCreditService::credit` runs a row-locked transaction on the balance's own connection in integer minor units. The amount comes **from the stored intent, never from the webhook payload**, so a payload with a changed amount has no effect. Then the `PaymentDepositAggregate::completeDeposit` event is persisted, and the intent becomes `completed`. The credit runs first on purpose. If the persist fails, the result is a gap in the audit trail that can be reconciled, never lost money.
+2. **The credit and audit run on the tenant connection after the claim is committed.** `AccountCreditService::credit` books one `LedgerPostingService` posting in integer minor units, with the reference `credit:hyperswitch:{payment_id}`. The posting writes the account stream, the balance row, a history row and a `ledger_postings` row in one transaction on the tenant connection. A second posting with the same reference books nothing. The amount comes **from the stored intent, never from the webhook payload**, so a payload with a changed amount has no effect. Then the `PaymentDepositAggregate::completeDeposit` event is persisted, and the intent becomes `completed`. The credit runs first on purpose. If the persist fails, the result is a gap in the audit trail that can be reconciled, never lost money.
 
 If step 2 throws, the intent becomes `completion_failed` and the log gets `Log::error('HyperSwitch: deposit completion failed after claim — intent marked completion_failed', …)`. The endpoint still returns 200. The dedupe row is already committed, so a HyperSwitch retry would do nothing, and recovery is the operator's job, not the provider's.
 
@@ -87,21 +87,24 @@ SELECT * FROM hyperswitch_deposit_intents WHERE status = 'completion_failed';
 Then work through each intent.
 
 1. **Read the error.** Search the logs for `deposit completion failed after claim` with the `payment_id`. The exception message tells you which step threw.
-2. **Decide whether the credit landed.** The credit runs before the aggregate persist.
-   - If the exception points at the credit, for example an `account_balances` insert or a foreign key violation with SQLSTATE 1452, the **credit did not land**. Run both steps again.
-   - If the exception points at the event store persist or the projectors, the **credit did land**. Only complete the aggregate. Do **not** credit again, because that would credit twice.
+2. **Decide whether the credit landed.** Look for the posting by its reference:
+   ```sql
+   SELECT * FROM ledger_postings WHERE reference = 'credit:hyperswitch:<payment_id>';
+   ```
+   A row means the credit landed. No row means it did not. Run this query on the tenant connection, where the balances live.
 3. **Confirm the dedupe row.** `processed_webhook_events` should have a row with `provider='hyperswitch'` for the event. That row is the reason a webhook retry will not fix this for you.
 4. **Credit and complete by hand** from tinker:
    ```php
    php artisan tinker
    >>> $i = \App\Domain\Payment\Models\HyperSwitchDepositIntent::where('hyperswitch_payment_id', '<payment_id>')->first();
-   >>> // ONLY if the credit did not land (step 2):
-   >>> app(\App\Domain\Account\Services\AccountCreditService::class)->credit($i->account_uuid, $i->amount_cents, $i->currency);
+   >>> // Credit with the same reference the webhook uses:
+   >>> app(\App\Domain\Account\Services\AccountCreditService::class)->credit($i->account_uuid, $i->amount_cents, $i->currency, "credit:hyperswitch:{$i->hyperswitch_payment_id}");
    >>> // Always: complete the deposit aggregate
    >>> \App\Domain\Payment\Aggregates\PaymentDepositAggregate::retrieve($i->deposit_uuid)->completeDeposit('hs_' . $i->hyperswitch_payment_id)->persist();
    >>> $i->update(['status' => \App\Domain\Payment\Models\HyperSwitchDepositIntent::STATUS_COMPLETED]);
    ```
-5. **Verify the result.** The user's `account_balances` row for the intent's currency should show the amount, and the intent should read `completed`.
+   Always pass the reference. With the same reference, a credit that already landed books nothing, so the line is safe to run again. Without a reference the service books a new credit under a random reference, and the user would be credited twice. Never change `account_balances` by hand. See the [ledger runbook](ledger-balances.md).
+5. **Verify the result.** The user's `account_balances` row for the intent's currency should show the amount, and the intent should read `completed`. Then run `php artisan ledger:verify-balances`. It must report that every balance matches its stream.
 
 The admin panel lists the intents under Payments, filtered to `completion_failed` by default. Its "Mark reconciled" action sets the status to `reconciled` and records a note, the operator and the time. The action does not move money. Use it only after you have checked the balance and the deposit aggregate by hand, for example when you settled the case with a refund instead of a credit.
 
@@ -130,7 +133,8 @@ Routing intelligence, analytics, a connector management screen and refund and di
 - `app/Domain/Payment/Services/HyperSwitch/HyperSwitchPaymentService.php` orchestrates the rail with `startDeposit`, `getPaymentStatus` and `refund`.
 - `app/Domain/Payment/Services/HyperSwitch/HyperSwitchClient.php` wraps the REST API.
 - `app/Domain/Payment/Models/HyperSwitchDepositIntent.php` holds the intent and its statuses.
-- `app/Domain/Account/Services/AccountCreditService.php` credits the balance on the tenant connection.
+- `app/Domain/Account/Services/AccountCreditService.php` credits the balance through `LedgerPostingService` on the tenant connection.
+- `docs/operations/ledger-balances.md` explains the balance ledger and the daily balance check.
 - `app/Http/Controllers/DepositController.php` contains the opt-in routing branch.
 - `app/Http/Controllers/Api/Webhook/HyperSwitchWebhookController.php` claims the webhook and credits the account.
 - `config/hyperswitch.php` holds the configuration.

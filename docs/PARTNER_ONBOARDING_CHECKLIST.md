@@ -9,7 +9,7 @@ For technical details, see [Partner Integration Guide](PARTNER_INTEGRATION_GUIDE
 ## Phase 1: Technical Setup (Day 1-3)
 
 - [ ] Partner receives API credentials for testing and for production (API keys start with `fak_`)
-- [ ] Partner installs Zelta SDK v1.0.0 (`composer require finaegis/payment-sdk`)
+- [ ] Partner installs the Zelta SDK 1.0.x (`composer require finaegis/payment-sdk`)
 - [ ] Partner configures `PaymentConfig` with the test base URL and test API key
 - [ ] Partner completes a first test transaction (GET request with 402 auto-pay)
 - [ ] If an administrator set up a webhook for the partner: HMAC-SHA256 signature verification of `X-Webhook-Signature` confirmed working

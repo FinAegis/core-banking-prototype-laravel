@@ -75,7 +75,7 @@ The seeder creates three simulated polls on the demo basket composition. There i
 Each demo user has different simulated bank allocation preferences. This shows how the multi-bank distribution settings work in the demo. No real bank accounts are involved.
 
 ### 4. Transaction History
-The demo seeder does not create transaction history. It writes the starting balances directly. Use the API or `php artisan demo:deposit` to create transactions.
+The demo seeder does not create transaction history. It writes the starting balances straight into `account_balances`. Since v7.19.0 the account event stream decides whether money can be spent, so these balances cannot be spent yet. After `php artisan demo:populate`, run `php artisan ledger:align-balances --apply` to align the streams to them. Use the API or `php artisan demo:deposit` to create transactions.
 
 ## API Testing
 

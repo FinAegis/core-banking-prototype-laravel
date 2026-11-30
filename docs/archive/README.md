@@ -14,9 +14,24 @@ This directory contains documentation that has been superseded or is preserved f
 | `PLATFORM_ANALYSIS_SUMMARY.md` | Platform architecture snapshot | Historical architecture |
 | `IMPLEMENTATION_STATUS_2025.md` | v2.0.0 implementation status | Version history |
 | `STRATEGIC_PLAN_2025.md` | 2025 development roadmap | Strategic history |
+| `IMPLEMENTATION_PLAN.md`, `RELEASE_PLAN_v1.1.0.md`, `V1.3.0_IMPLEMENTATION_PLAN.md`, `V1.4.0_IMPLEMENTATION_PLAN.md`, `BACKEND_UPGRADE_PLAN_v2.4.md` | Release plans from v1.1.0 to v2.4.0 | Version history |
+| `V2.0.0_MULTI_TENANCY_ARCHITECTURE.md` | The v2.0.0 multi-tenancy plan | Design history |
+| `MOBILE_APP_PLANNING.md`, `MOBILE_APP_SPECIFICATION.md`, `MOBILE_BACKEND_IMPLEMENTATION_PLAN.md` | Mobile app plans and the v2.5.0 mobile specification | Mobile design history |
+| `BACKEND_HANDOFF.md`, `BACKEND_HANDOVER.md`, `BACKEND_HANDOVER_V5.7.md`, `BACKEND_HANDOVER_V5.8.md`, `MOBILE_HANDOVER_RESPONSE_V5.7.md`, `MOBILE_LAUNCH_HANDOVER.md`, `MOBILE_MACHINEPAY_HANDOVER.md`, `MOBILE_FEEDBACK_STRIPE_BRIDGE.md`, `RAILGUN_MOBILE_HANDOVER.md` | Handovers between the backend and mobile teams | Integration history |
+| `BACKEND_PRODUCTION_HANDOVER.md` | The March 2026 launch checklist | Launch history |
+| `BACKEND_HANDOVER_CARDS_KYC_RAMP.md` | The April 2026 request for cards, paid identity checks and the ramp | Integration history |
+| `BACKEND_HANDOVER_PLAN_B_COMMERCIAL.md`, `BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md` | The Plan B commercial specification and its review record. Only part of it was built | Design history |
+| `DEMO-MODE-REFACTORING.md` | The plan that moved demo mode to `APP_ENV=demo` | Design history |
+| `OPENAPI_COVERAGE_v3.4.0.md` | OpenAPI coverage assessment from v3.4.0 | Documentation history |
+| `INDEX.md` | The 2024 documentation index. Most of its links no longer resolve | Documentation history |
 | `litas_specification.pdf` | Litas product specification (concept document; not an offer — see [REGULATORY-CLAIMS.md](../REGULATORY-CLAIMS.md)) | Reference document |
-| `08-ARCHITECTURE/` | Old architecture docs | Superseded by `02-ARCHITECTURE/` |
+| `07-IMPLEMENTATION/` | Implementation phase reports from 2024 | Version history |
+| `08-ARCHITECTURE/` | Old architecture docs, including the 2024 exchange and multi-asset designs | Superseded by `02-ARCHITECTURE/` |
 | `08-OPERATIONS/` | Old operations docs | Superseded by `10-OPERATIONS/` |
+| `13-AI-FRAMEWORK/` | Agent protocol phase reports from September 2025 | Design history |
+| `16-CGO/` | The September 2024 CGO analysis and plan | Design history |
+| `x402/` | The v5.2.0 x402 implementation plan and the mobile handover | Design history |
+| `mobile-mockups/` | Exported screen mock-ups of the mobile app under its old working name | Design history |
 | `deployment/` | Historical deployment guides | Server setup reference |
 
 ### Deleted (January 2026 Cleanup)

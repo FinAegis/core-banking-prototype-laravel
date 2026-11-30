@@ -1,5 +1,7 @@
 # FinAegis Prototype Development Plan - 2025
 
+> This document is archived. It is kept for history and does not describe the current platform. The current documentation index is [docs/README.md](../README.md).
+
 ## Executive Summary
 
 This document outlines potential development paths for the FinAegis prototype, demonstrating how a banking platform could evolve from prototype to production. This serves as an educational example of strategic planning for financial technology projects.

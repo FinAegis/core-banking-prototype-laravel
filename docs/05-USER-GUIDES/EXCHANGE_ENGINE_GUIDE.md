@@ -63,7 +63,7 @@ A limit order that does not match at once waits in the order book until another 
 ### Your Orders and Trades
 
 - `/exchange/orders` lists your orders. You can cancel an open order there.
-- `/exchange/trades` lists your completed trades. The page shows CSV and PDF export buttons, but the export does not work at v7.18.1 because its controller method is missing.
+- `/exchange/trades` lists your completed trades. **Export as CSV** downloads them (`/exchange/export-trades`).
 
 ### Reading the Order Book
 
@@ -108,13 +108,13 @@ Lower fees apply when an account's trading volume over the last 30 days passes a
 
 The engine has fixed minimum order amounts for the base asset. They are 0.0001 BTC, 0.001 ETH and 10 EUR, USD or GCU. Any other base asset needs at least 1 unit. There is no maximum order size.
 
-`config/trading.php` also lists minimum and maximum order sizes and has the `TRADING_MAKER_FEE` and `TRADING_TAKER_FEE` settings. At v7.18.1 the order flow does not read these values, so changing them has no effect.
+`config/trading.php` also lists minimum and maximum order sizes and has the `TRADING_MAKER_FEE` and `TRADING_TAKER_FEE` settings. At v7.19.2 the order flow does not read these values, so changing them has no effect.
 
 ## Market Making
 
 The engine can place buy and sell orders on both sides of a market to keep the order book filled. When trading is on, the scheduler runs `liquidity:update-market-making --cancel-existing` every five minutes. The command reads each active liquidity pool, cancels the pool's previous market-making orders and places new ones around the pool price.
 
-`config/trading.php` also has a `market_making` block with `TRADING_MARKET_MAKING_ENABLED`, a spread, an order size and a maximum exposure. At v7.18.1 the scheduled command does not read that block.
+`config/trading.php` also has a `market_making` block with `TRADING_MARKET_MAKING_ENABLED`, a spread, an order size and a maximum exposure. At v7.19.2 the scheduled command does not read that block.
 
 Adding, removing and rebalancing pool liquidity was removed in v7.18.0. The pool lists, swaps, positions, rewards and impermanent-loss protection stay. See [Liquidity Pools](../03-FEATURES/LIQUIDITY-POOLS.md).
 
@@ -128,7 +128,7 @@ The connectors read public prices and order books. They do not hold any funds.
 
 ### External Exchange Pages
 
-The page at `/exchange/external` lists the connectors and has a form for API credentials. The form accepts Binance, Kraken and Coinbase, but only the Binance and Kraken connectors exist. At v7.18.1 the credentials are only checked for presence, and the connection is logged. The credentials are not stored.
+The page at `/exchange/external` lists the connectors and has a form for API credentials. The form accepts Binance, Kraken and Coinbase, but only the Binance and Kraken connectors exist. At v7.19.2 the credentials are only checked for presence, and the connection is logged. The credentials are not stored.
 
 The arbitrage and price alignment pages were removed. They read tables that no migration creates, and executing an arbitrage trade would move funds.
 
@@ -194,7 +194,7 @@ curl -X DELETE https://<your-deployment>/api/exchange/orders/{orderId} \
 
 ### Rate Limits
 
-Order placement is limited per user. At v7.18.1 it uses the transfer limit of 15 orders per hour. Read requests have their own per-minute limits.
+Order placement is limited per user. At v7.19.2 it uses the transfer limit of 15 orders per hour. Read requests have their own per-minute limits.
 
 ## Troubleshooting
 

@@ -13,7 +13,7 @@ use Illuminate\Database\Seeder;
  *
  * Required by mobile app v1.2.0+ (PR #265).
  *
- * @see docs/BACKEND_PRODUCTION_HANDOVER.md (finaegis-mobile)
+ * @see docs/archive/BACKEND_PRODUCTION_HANDOVER.md (finaegis-mobile)
  */
 class RewardsSeeder extends Seeder
 {

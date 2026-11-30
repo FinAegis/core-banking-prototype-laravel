@@ -1,6 +1,6 @@
 # RAILGUN Non-Custodial Redesign — Design & Mobile Contract
 
-- **Status:** DRAFT — for approval before implementation
+- **Status:** Approved. Backend phases 0 and 1 shipped in v7.16.0. The on-device engine in the mobile app is not built yet.
 - **Date:** 2026-06-20
 - **Decision owner:** (pending) — backend + mobile
 - **Supersedes (for the non-custodial path):** the custodial server-side bridge integration shipped v5.6.0

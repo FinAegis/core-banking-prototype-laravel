@@ -4,6 +4,8 @@
 
 The endpoints live under `/api/ai` on the application host. The routes are defined in `app/Domain/AI/Routes/api.php`.
 
+These endpoints answer 404 in production. The `not.production` middleware closes them since v7.18.6. They work only in the local, testing and demo environments.
+
 Several endpoints are still demo implementations. The conversation list, the feedback endpoint and all `/api/ai/mcp/*` endpoints return sample data or do not store anything. Each section below says so where it applies.
 
 ## Authentication
@@ -22,7 +24,7 @@ Authorization: Bearer {token}
 POST /api/ai/chat
 ```
 
-The router sends the message to the matching agents and combines their answers. In demo mode (`AI_DEMO_MODE=true`) the agents answer from templates without a language model.
+The router sends the message to the matching agents and combines their answers. In demo mode (`AI_DEMO_MODE=true`, the default outside production) the agents answer from templates without a language model.
 
 #### Request Body
 
@@ -225,6 +227,21 @@ POST /api/ai/mcp/tools/{tool}/execute
 ```
 
 The balance figures are fixed sample values. An unknown tool returns `404` with `{"success": false, "error": "Tool not found"}`.
+
+## Query Endpoints
+
+These two endpoints answer a question about the user's own transactions. Both take an optional plain-language `query` of at most 500 characters. They also take optional filters such as `account_uuid`, `date_from`, `date_to`, `category` and `asset_code`.
+
+```http
+POST /api/ai/query/transactions
+POST /api/ai/query/spending-analysis
+```
+
+The transaction query also accepts `amount_min`, `amount_max` and `limit` (at most 100).
+
+## Demo Chat Endpoint
+
+`POST /api/demo/ai-chat` is a public chat endpoint for demo deployments. It needs no token, takes a `message` of at most 500 characters and allows 60 requests a minute. It also answers 404 in production.
 
 ## Error Responses
 

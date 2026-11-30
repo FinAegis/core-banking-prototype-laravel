@@ -1,6 +1,6 @@
 # [ARCHIVED] Litas Platform Integration Analysis with FinAegis
 
-> **Note**: This document is archived. The Litas platform features have been integrated into FinAegis as sub-products: FinAegis Exchange, FinAegis Lending, and FinAegis Stablecoins. See [SUB_PRODUCTS_OVERVIEW.md](../01-VISION/SUB_PRODUCTS_OVERVIEW.md) for current implementation.
+> **Note**: This document is archived. The Litas platform features have been integrated into FinAegis as sub-products: FinAegis Exchange, FinAegis Lending, and FinAegis Stablecoins. The sub-products overview it pointed to was withdrawn and deleted; see [REGULATORY-CLAIMS.md](../REGULATORY-CLAIMS.md).
 
 ## Executive Summary
 

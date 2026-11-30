@@ -63,7 +63,7 @@ if ($this->app->environment('demo')) {
 
 **Location**: `app/Http/Middleware/DemoMode.php`
 
-The middleware adds the demo banner and watermark to the web pages and passes the demo configuration to the views. It also blocks sensitive operations, such as incoming webhooks. `bootstrap/app.php` adds it to the web group when `APP_ENV` is `demo`.
+The middleware adds the demo banner and watermark to the web pages and passes the demo configuration to the views. It also blocks sensitive operations, such as incoming webhooks. `DemoServiceProvider::boot()` adds it and `InjectDemoBanner` to the web group when `APP_ENV` is `demo`.
 
 ### 3. Environment Detection
 
@@ -175,8 +175,12 @@ SANDBOX_MODE=false
 
 ### Configuration File (config/demo.php)
 
+This is an excerpt. The real file has more keys, for example the `sandbox` block that `SANDBOX_MODE` turns on.
+
 ```php
 return [
+    'mode' => (bool) env('DEMO_MODE', env('APP_ENV') === 'demo'),
+
     'features' => [
         'instant_deposits'     => env('DEMO_INSTANT_DEPOSITS', true),
         'skip_kyc'             => env('DEMO_SKIP_KYC', true),
@@ -245,7 +249,7 @@ php artisan config:cache
 APP_ENV=demo
 ```
 
-There is no `DEMO_MODE` variable. See [DEMO-MODE-REFACTORING.md](DEMO-MODE-REFACTORING.md).
+`DEMO_MODE` overrides the `demo.mode` setting in `config/demo.php`. It defaults to true only when `APP_ENV` is `demo`. Never set it in production, because `ops:verify-env` fails the deploy when it is on. The archived [DEMO-MODE-REFACTORING.md](../archive/DEMO-MODE-REFACTORING.md) records how demo mode moved to `APP_ENV=demo`.
 
 3. **Programmatic Check**:
 ```php
@@ -415,12 +419,6 @@ The demo system has several safeguards:
 ## Performance Impact
 
 Demo mode is faster than normal operation. It makes no external API calls, so there is no network latency and no rate limiting by the providers. The demo services also use simpler processing logic and answer at once.
-
-Typical improvements:
-- Payment processing: 2000ms → 50ms
-- Order matching: 500ms → 10ms
-- Bank transfers: 5000ms → 100ms
-- Blockchain transactions: 30s → instant
 
 ## Future Enhancements
 

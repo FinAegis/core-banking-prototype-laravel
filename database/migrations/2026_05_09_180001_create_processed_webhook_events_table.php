@@ -7,7 +7,7 @@
  * side-effects. Redelivery of the same provider event_id is a no-op. Keeps
  * the (provider, event_id) tuple unique so we can dedup across all upstreams.
  *
- * @see docs/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md (Q7.3)
+ * @see docs/archive/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md (Q7.3)
  */
 
 declare(strict_types=1);

@@ -1,5 +1,7 @@
 # Backend API Requirements - FinAegis Mobile v2
 
+> This document is archived. It is kept for history and does not describe the current platform. The current documentation index is [docs/README.md](../README.md).
+
 > Handover document for the backend AI developer.
 > Prepared: 2026-02-07
 > Updated: 2026-02-07 (decisions locked)
@@ -521,9 +523,9 @@ All errors should follow this format:
 
 ## 10. Design Reference
 
-The backend developer has access to the `docs/designs/` folder which contains:
+The backend developer has access to the `docs/archive/mobile-mockups/designs/` folder which contains:
 - 20 screen designs (screenshot + HTML code per screen)
-- `docs/designs/specsheet.md` - specification document
+- `docs/archive/mobile-mockups/designs/specsheet.md` - specification document
 
 Key designs relevant to the backend:
 - `payment/` - Payment keypad (shows merchant info, shield toggle, amount)

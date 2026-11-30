@@ -44,7 +44,7 @@ The demo bank connector is never registered in production.
 
 | Service | Class | What it simulates |
 |---------|-------|-------------------|
-| Payments | `App\Domain\Payment\Services\DemoPaymentService` | Card deposits, bank withdrawals and Open Banking deposits, recorded through the transaction aggregate without calling a provider |
+| Payments | `App\Domain\Payment\Services\DemoPaymentService` | Card deposits, bank withdrawals and Open Banking deposits without calling a provider. It writes a `transaction_projections` row and changes `accounts.balance` directly, without the account event stream or `LedgerPostingService`. It runs only in the demo environment |
 | Payment gateway | `App\Domain\Payment\Services\DemoPaymentGatewayService` | The web wallet's deposit and withdrawal gateway |
 | Paysera deposits | `App\Domain\Payment\Services\DemoPayseraDepositService` | The Paysera deposit flow |
 | Exchange | `App\Domain\Exchange\Services\DemoExchangeService` | Order placement, cancellation, order book and market data |
@@ -126,6 +126,9 @@ CUSTODIAN_MOCK_ENABLED=true
 `config/demo.php` defines these settings.
 
 ```env
+# Demo mode switch (defaults to true under APP_ENV=demo; never set it in production)
+DEMO_MODE=true
+
 # Demo features
 DEMO_INSTANT_DEPOSITS=true
 DEMO_SKIP_KYC=true
@@ -151,8 +154,10 @@ SANDBOX_MODE=false
 The code reads only some of them.
 `DEMO_MOCK_EXTERNAL_APIS` decides whether the demo bank replaces the named custodians.
 `DEMO_AUTO_APPROVE` and `DEMO_INSTANT_DEPOSITS` are read by the demo exchange, lending and blockchain services.
-`DEMO_SHOW_BANNER` and `DEMO_BANNER_TEXT` control the banner, `DEMO_CLEANUP_RETENTION_DAYS` sets the scheduled cleanup, and `SANDBOX_MODE` turns on sandbox mode.
-No code reads `DEMO_SKIP_KYC`, `DEMO_FIXED_EXCHANGE_RATES`, `DEMO_SHOW_WATERMARK`, `DEMO_USER_PASSWORD`, `DEMO_DATA_RETENTION_DAYS` or `DEMO_CLEANUP_ENABLED` at present.
+`DEMO_SHOW_BANNER` and `DEMO_BANNER_TEXT` control the banner, and `SANDBOX_MODE` turns on sandbox mode.
+`DEMO_CLEANUP_ENABLED` turns the daily cleanup on or off, and `DEMO_CLEANUP_RETENTION_DAYS` sets how many days of demo data it keeps.
+`DEMO_MODE` turns the demo middleware on. It defaults to true under `APP_ENV=demo`, and `ops:verify-env` fails production when it is true.
+No code reads `DEMO_SKIP_KYC`, `DEMO_FIXED_EXCHANGE_RATES`, `DEMO_SHOW_WATERMARK`, `DEMO_USER_PASSWORD` or `DEMO_DATA_RETENTION_DAYS` at present. The middleware reads a watermark key that does not match the key `DEMO_SHOW_WATERMARK` sets.
 
 The same file holds fixed demo exchange rates, lending and stablecoin defaults, the demo user list and demo limits.
 The demo limits, such as `max_transaction_amount` and `max_daily_transactions`, are not enforced by any code at present.
@@ -168,7 +173,7 @@ It only renders when the environment is `demo`.
 `App\Http\Middleware\DemoMode` is added to the `web` group when `APP_ENV=demo`. It is also available under the `demo` alias.
 It is written to block a short list of routes, such as external webhook processing, with HTTP 403.
 It is also written to add the `X-Demo-Mode: true` and `X-Demo-Features` headers to other responses.
-At present it only acts when `SANDBOX_MODE=true`. It checks a `demo.mode` setting that `config/demo.php` does not define, so under a plain `APP_ENV=demo` it passes every request through unchanged.
+It acts when `demo.mode` is on (`DEMO_MODE`, which defaults to true under `APP_ENV=demo`) or when `SANDBOX_MODE=true`.
 
 ## Production safeguards
 

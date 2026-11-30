@@ -1,5 +1,7 @@
 # Backend Handover v5.8.0 — Go-Live Status
 
+> This document is archived. It is kept for history and does not describe the current platform. The current documentation index is [docs/README.md](../README.md).
+
 **Date**: 2026-03-01
 **Status**: All code blockers resolved. Ready for production deployment.
 **PRs**: #670-#676

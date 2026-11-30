@@ -868,6 +868,8 @@ class TransferFundsActivity extends Activity
 }
 ```
 
+Activities that move custodial money do not need their own idempotency table. They book through `LedgerPostingService` with the workflow id in the reference, for example `wallet_transfer:{workflowId}:{index}`. A retry with the same reference finds the existing posting and books nothing.
+
 ### 2. Deterministic Workflows
 A workflow is replayed from its history, so it must make the same decisions every time it runs:
 
@@ -907,6 +909,8 @@ class LoanApplicationWorkflowV2 extends Workflow
     }
 }
 ```
+
+Money workflows need extra care at deploy time. A running workflow replays its history by position under the new code, so a changed money workflow can pick up an unrelated result. Before a deploy that changes a money workflow, `php artisan ledger:in-flight-workflows` must list nothing. The [ledger runbook](../operations/ledger-balances.md) explains the check.
 
 ## Conclusion
 

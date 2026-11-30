@@ -77,8 +77,9 @@ $aggregatedBook = $registry->getAggregatedOrderBook('BTC', 'EUR', 20);
 
 `ExternalLiquidityService::findArbitrageOpportunities()` compares the internal best bid and ask with outside prices.
 It reports every outside price that crosses the internal spread, with the profit as a percentage.
-It does not apply `TRADING_ARB_MIN_SPREAD` at v7.18.1.
-It calls `getAllBids()` and `getAllAsks()` on the registry, which the registry does not define, so it fails whenever the internal order book has both bids and asks.
+It does not apply `TRADING_ARB_MIN_SPREAD` at v7.19.2.
+It reads the keys `buy_orders` and `sell_orders`, but `ExchangeService::getOrderBook()` returns `bids` and `asks`, so the method always returns an empty list.
+It would then call `getAllBids()` and `getAllAsks()` on the registry, which the registry does not define.
 The scheduled arbitrage job only logs what it finds. It does not trade.
 `ExternalLiquidityService::executeArbitrage()` returns "External exchange trading not yet implemented".
 
@@ -86,7 +87,7 @@ The scheduled arbitrage job only logs what it finds. It does not trade.
 
 `ExternalLiquidityService` also has `provideLiquidity()` and `alignPrices()`.
 They place internal orders priced from the outside markets.
-At v7.18.1 no route or scheduled job calls them.
+At v7.19.2 no route or scheduled job calls them.
 The price alignment web page was removed, because it read tables that no migration creates.
 Moving funds between exchanges is not implemented.
 
@@ -192,7 +193,7 @@ TRADING_ARBITRAGE_ENABLED=false
 TRADING_ARB_CHECK_INTERVAL=60
 ```
 
-These three are the only connector settings the code reads at v7.18.1.
+These three are the only connector settings the code reads at v7.19.2.
 `config/trading.php` also defines `TRADING_ARB_MIN_SPREAD`, `TRADING_ARB_MAX_ORDER`, the market-making settings (`TRADING_MARKET_MAKING_ENABLED`, `TRADING_SYSTEM_ACCOUNT_ID` and `TRADING_MM_*`), order limits, fees, trading pairs and rate limits.
 The code does not read those values, so changing them has no effect.
 
@@ -208,7 +209,7 @@ It logs each opportunity it finds. It does not place trades.
 `ExternalExchangeServiceProvider` schedules the job only when `TRADING_ARBITRAGE_ENABLED=true`.
 The interval is `TRADING_ARB_CHECK_INTERVAL`, which defaults to 60 seconds.
 The job does not overlap with itself and runs on one server only.
-At v7.18.1 the provider calls `everyMinutes()`, which the Laravel 12 scheduler does not have, so turning arbitrage scheduling on fails when the application boots.
+`ExternalExchangeServiceProvider` schedules the job as a cron entry every `max(1, TRADING_ARB_CHECK_INTERVAL / 60)` minutes. It runs at least once a minute and at most every 59 minutes.
 
 ## Security Considerations
 

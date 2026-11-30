@@ -16,8 +16,8 @@ An Architecture Decision Record (ADR) is a document that captures an important a
 
 | ADR | Title | Status | Date |
 |-----|-------|--------|------|
-| [0001](0001-fee-collector-wallets.md) | Fee Collector Wallets | Accepted | 2026-05 |
-| [0002](0002-revenue-projection-dual-upstream.md) | Revenue Projection — Dual Upstream | Accepted | 2026-05 |
+| [0001](0001-fee-collector-wallets.md) | Fee Collector Wallets | Accepted (not built) | 2026-05 |
+| [0002](0002-revenue-projection-dual-upstream.md) | Revenue Projection — Dual Upstream | Accepted (off-chain part built) | 2026-05 |
 | [0003](0003-pricing-bounded-context.md) | Pricing Bounded Context | Accepted | 2026-05 |
 | [0004](0004-money-on-the-wire.md) | Money on the Wire | Accepted | 2026-05 |
 | [0005](0005-bridge-xyz-over-stripe-crypto-onramp.md) | Bridge.xyz over Stripe Crypto Onramp | Accepted | 2026-05 |
@@ -28,7 +28,7 @@ An Architecture Decision Record (ADR) is a document that captures an important a
 | [0010](0010-gcu-basket-design.md) | GCU Basket Currency Design | Accepted | 2024-03 |
 | [0011](0011-demo-mode-architecture.md) | Demo Mode Architecture | Accepted | 2024-06 |
 
-Most ADRs carry an implementation status note from the v7.18.1 review. The note records where the built code differs from the plan in the ADR. The decision and its reasoning stay unchanged.
+Most ADRs carry an implementation status note from the v7.18.1 review. ADR 0007 also has a note for the v7.19.0 balance ledger. The note records where the built code differs from the plan in the ADR. The decision and its reasoning stay unchanged.
 
 ## ADR Template
 

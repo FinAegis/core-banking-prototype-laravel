@@ -16,7 +16,7 @@ use Illuminate\Database\Seeder;
  * - Sample SMS messages in various delivery statuses
  *
  * @see app/Domain/SMS/ — VertexSMS integration
- * @see docs/BACKEND_PRODUCTION_HANDOVER.md (vertexsms-partnership)
+ * @see docs/archive/BACKEND_PRODUCTION_HANDOVER.md (vertexsms-partnership)
  */
 class SmsDemoSeeder extends Seeder
 {

@@ -1,5 +1,7 @@
 # FinAegis Core Banking Platform - Production Readiness Report
 
+> This document is archived. It is kept for history and does not describe the current platform. The current documentation index is [docs/README.md](../README.md).
+
 ## Executive Summary
 
 This report provides a comprehensive analysis of the FinAegis core banking platform's demo mode implementation and outlines the requirements for production deployment. The platform demonstrates strong architectural foundations with event sourcing, DDD principles, and comprehensive workflow management. The demo mode is well-implemented with proper isolation between demo, sandbox, and production environments.

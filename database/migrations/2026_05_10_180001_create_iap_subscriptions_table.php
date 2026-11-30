@@ -16,7 +16,7 @@
  * use foreignId() not foreignUuid() for user_id FKs").
  *
  * @see docs/superpowers/specs/2026-05-10-slice-2-iap-design.md §5.2
- * @see docs/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md Q1 / Q6
+ * @see docs/archive/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md Q1 / Q6
  */
 
 declare(strict_types=1);

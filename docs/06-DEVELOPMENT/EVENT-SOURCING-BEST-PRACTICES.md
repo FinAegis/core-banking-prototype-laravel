@@ -2,7 +2,7 @@
 
 ## Overview
 
-This guide collects good practices for event sourcing in FinAegis. Event sourcing stores every change to application state as an immutable event in a sequence. FinAegis uses `spatie/laravel-event-sourcing` 7.15, with domain-specific event tables and an `event_class_map` in `config/event-sourcing.php` that must list every stored event. Most code samples below show patterns; some class names are illustrative.
+This guide collects good practices for event sourcing in FinAegis. Event sourcing stores every change to application state as an immutable event in a sequence. FinAegis uses `spatie/laravel-event-sourcing` 7.15, with domain-specific event tables and an `event_class_map` in `config/event-sourcing.php` that must list every stored event. Most code samples below show patterns; some class names are illustrative. [EVENT_SOURCING_BEST_PRACTICES.md](../12-PATTERNS/EVENT_SOURCING_BEST_PRACTICES.md) in 12-PATTERNS covers the same topic with references to real classes. Custodial balances follow the rules in [Balances](#balances).
 
 ## Table of Contents
 
@@ -246,7 +246,7 @@ class LiquidityPoolAggregate extends AggregateRoot
 
 ### Idempotent Projectors
 
-Ensure projectors can be replayed safely:
+Ensure projectors can be replayed safely. The example below uses a generic read model. FinAegis custodial balances are not projected this way; see [Balances](#balances).
 
 ```php
 class AccountProjector extends Projector
@@ -638,50 +638,23 @@ class AsyncOrderProjector extends QueuedProjector
 
 ## FinAegis Patterns
 
-### Multi-Asset Events
+### Balances
 
-Handle multi-asset transactions:
+The account stream is the truth for every custodial balance. It is `App\Domain\Account\Aggregates\AssetTransactionAggregate`, stored in the tenant `transactions` table. The `account_balances` table is its projection.
+
+Only `LedgerPostingService::post(PostingRequest)` writes that projection. It writes the stream events, the balance row, the history rows and a `ledger_postings` row with a unique reference in one database transaction. A retry with the same reference books nothing.
+
+Projectors never change a balance. `AssetTransferProjector` and `AssetTransactionProjector` in `app/Domain/Asset/Projectors/` only log, so replaying events moves no money. The daily `ledger:verify-balances` check reports any balance row that differs from its stream. The runbook is [ledger-balances.md](../operations/ledger-balances.md).
 
 ```php
-class AssetTransferred extends ShouldBeStored
-{
-    public function __construct(
-        public readonly AccountUuid $from,
-        public readonly AccountUuid $to,
-        public readonly string $assetCode,
-        public readonly BigDecimal $amount,
-        public readonly ExchangeRate $rate,
-        public readonly Hash $hash
-    ) {}
-}
-
-class MultiAssetProjector extends Projector
-{
-    public function onAssetTransferred(AssetTransferred $event): void
-    {
-        DB::transaction(function () use ($event) {
-            // Update sender balance
-            AccountBalance::where('account_uuid', $event->from)
-                ->where('asset_code', $event->assetCode)
-                ->decrement('balance', $event->amount->toScale(0));
-
-            // Update receiver balance
-            AccountBalance::where('account_uuid', $event->to)
-                ->where('asset_code', $event->assetCode)
-                ->increment('balance', $event->amount->toScale(0));
-
-            // Record transaction
-            AssetTransaction::create([
-                'from_account' => $event->from,
-                'to_account' => $event->to,
-                'asset_code' => $event->assetCode,
-                'amount' => $event->amount->toScale(0),
-                'exchange_rate' => $event->rate->value,
-                'hash' => $event->hash->value,
-            ]);
-        });
-    }
-}
+app(LedgerPostingService::class)->post(new PostingRequest(
+    reference: "asset_transfer:{$transferId}",
+    kind: 'transfer',
+    legs: [
+        new PostingLeg(accountUuid: $from, assetCode: 'USD', delta: -10000, historyType: 'transfer_out', description: 'Transfer out', relatedAccountUuid: $to),
+        new PostingLeg(accountUuid: $to, assetCode: 'USD', delta: 10000, historyType: 'transfer_in', description: 'Transfer in', relatedAccountUuid: $from),
+    ],
+));
 ```
 
 ### Liquidity Pool Events

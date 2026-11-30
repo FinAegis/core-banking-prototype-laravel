@@ -6,7 +6,7 @@
  * added in later PRs must satisfy these assertions.
  *
  * @see config/error_codes.php
- * @see docs/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md Q15.3
+ * @see docs/archive/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md Q15.3
  */
 
 declare(strict_types=1);

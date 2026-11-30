@@ -30,6 +30,7 @@ The device reads chain state and syncs the Merkle tree through these RPC endpoin
 
 **The preferred option is the built-in RPC proxy (`RAILGUN_RPC_UPSTREAM_*`).** Set the real provider URL, including its key, as the upstream. `engine-config` then returns a short-lived **signed proxy URL** for `POST /api/v1/privacy/rpc/{network}`. The proxy adds the key on the server and allows only whitelisted methods, so the **key never reaches the device**. This option needs no separate proxy service and no search for keyless endpoints.
 - `RAILGUN_RPC_PROXY_TTL` sets how long a signed URL is valid. The default is 300 seconds, and the value is always kept between 60 and 900 seconds. When a URL has expired or its signature is invalid, the proxy answers `403`, and the app fetches `engine-config` again.
+- `RAILGUN_RPC_PROXY_PER_MINUTE` caps the proxied RPC calls per user per minute. The default is 120. The proxy enforces it with the `railgun-rpc` rate limiter, keyed on the user in the signed URL.
 
 **The fallback is a client RPC URL (`RAILGUN_RPC_*`).** It is used only when a chain has no upstream. The URL is sent to the client exactly as configured.
 > 🔒 **It MUST be safe to share.** Never put a provider API key here. `engine-config` drops a URL that looks like it contains a credential (`rpcUrlIsUnsafe`), but use a keyless or proxy URL anyway.

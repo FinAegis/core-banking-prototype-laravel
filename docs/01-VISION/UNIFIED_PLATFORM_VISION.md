@@ -15,7 +15,7 @@ FinAegis is an open-source reference platform. It shows how several financial pr
 
 All demonstrations use the same core platform, so they show how code can be reused across products.
 
-These modules run in demo mode. The production site disables the Banking, Basket, Governance, Lending, Stablecoin and Treasury modules through `MODULES_DISABLED`, and it turns off the exchange through `TRADING_ENABLED=false`.
+These modules run in demo mode. The production site disables the demo modules through `MODULES_DISABLED` (see [FEATURES.md](../03-FEATURES/FEATURES.md#where-each-feature-runs)). It turns off the exchange through `TRADING_ENABLED=false`.
 
 > The Global Currency Unit (GCU) is a software demonstration — a reference implementation built with FinAegis.
 > It is not issued, offered or sold to anyone and has no monetary value. Any GCU balances, conversions or
@@ -185,7 +185,7 @@ return [
             'fiat_pairs'      => env('EXCHANGE_FIAT_ENABLED', true),
             'advanced_orders' => env('EXCHANGE_ADVANCED_ORDERS_ENABLED', true),
         ],
-        'licenses' => ['vasp', 'mica'],
+        'licenses_required' => ['vasp', 'mica'], // none held
     ],
     'lending' => [
         'enabled'  => env('SUB_PRODUCT_LENDING_ENABLED', false),
@@ -193,7 +193,7 @@ return [
             'sme_loans'         => env('LENDING_SME_ENABLED', true),
             'invoice_financing' => env('LENDING_INVOICE_ENABLED', true),
         ],
-        'licenses' => ['lending_license', 'credit_intermediary'],
+        'licenses_required' => ['lending_license', 'credit_intermediary'], // none held
     ],
     'stablecoins' => [
         'enabled'  => env('SUB_PRODUCT_STABLECOINS_ENABLED', true),
@@ -201,7 +201,7 @@ return [
             'eur_stablecoin'    => env('STABLECOIN_EUR_ENABLED', true),
             'basket_stablecoin' => env('STABLECOIN_BASKET_ENABLED', false),
         ],
-        'licenses' => ['emi_license', 'e_money_issuer'],
+        'licenses_required' => ['emi_license', 'e_money_issuer'], // none held
     ],
     'treasury' => [
         'enabled'  => env('SUB_PRODUCT_TREASURY_ENABLED', true),
@@ -209,7 +209,7 @@ return [
             'multi_bank'      => env('TREASURY_MULTI_BANK_ENABLED', true),
             'fx_optimization' => env('TREASURY_FX_OPTIMIZATION_ENABLED', true),
         ],
-        'licenses' => ['payment_services', 'investment_services'],
+        'licenses_required' => ['payment_services', 'investment_services'], // none held
     ],
 ];
 ```

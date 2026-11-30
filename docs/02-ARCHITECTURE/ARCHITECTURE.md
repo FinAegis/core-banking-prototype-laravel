@@ -1,7 +1,7 @@
 # FinAegis Platform Architecture
 
-**Version:** v7.18.1
-**Last Updated:** 2026-11-24
+**Version:** v7.19.2
+**Last Updated:** 2026-11-30
 **Status:** Open-source reference platform
 
 This document describes the architecture of FinAegis and the design patterns it uses. FinAegis is an open-source reference platform, not a production bank. Zelta is the hosted non-custodial wallet product built on it.
@@ -235,6 +235,8 @@ class AssetTransferred extends ShouldBeStored implements HasHash
 
 ### Aggregate Implementation
 
+> This sketch shows the design before v7.19.0. Since v7.19.0 the account event stream (`Account\Aggregates\AssetTransactionAggregate`) is the truth for every custodial balance, and `account_balances` is its projection. Only `LedgerPostingService` changes a balance. See [Balances](#balances) below and the [ledger runbook](../operations/ledger-balances.md).
+
 ```php
 class LedgerAggregate extends AggregateRoot
 {
@@ -276,13 +278,21 @@ class LedgerAggregate extends AggregateRoot
 }
 ```
 
+### Balances
+
+Since v7.19.0 a custodial balance has one source. Each account has an event stream, the `AssetTransactionAggregate` stored in the tenant `transactions` table. The `account_balances` table is the projection of that stream.
+
+Every balance change goes through `App\Domain\Account\Ledger\LedgerPostingService::post()`. One posting writes the stream events, the `account_balances` row, one history row in `transaction_projections` per account and a `ledger_postings` row in one database transaction. The `ledger_postings` row has a unique reference, so a retried operation books once.
+
+The balance projectors only log. Replaying events therefore moves no money. The scheduler runs `ledger:verify-balances` every day and reports any row that differs from its stream. The [ledger runbook](../operations/ledger-balances.md) covers the checks and the one-time alignment at deploy.
+
 ---
 
 ## CQRS Implementation
 
 ### Infrastructure Components
 
-The platform has command, query and domain event buses with Laravel implementations. No command or query handler is registered in v7.18.1, so controllers still call services, aggregates and workflows directly. See [CQRS_IMPLEMENTATION.md](../04-API/CQRS_IMPLEMENTATION.md).
+The platform has command, query and domain event buses with Laravel implementations. No command or query handler is registered in v7.19.2, so controllers still call services, aggregates and workflows directly. See [CQRS_IMPLEMENTATION.md](../04-API/CQRS_IMPLEMENTATION.md).
 
 #### Command Bus (`app/Infrastructure/CQRS/LaravelCommandBus.php`)
 - It runs a command synchronously or puts it on a queue.
@@ -325,7 +335,7 @@ class CreateAccountHandler
     }
 }
 
-// Registration (illustration; DomainServiceProvider registers no handlers in v7.18.1)
+// Registration (illustration; DomainServiceProvider registers no handlers in v7.19.2)
 $commandBus->register(
     CreateAccountCommand::class,
     CreateAccountHandler::class
@@ -410,6 +420,8 @@ class Asset extends Model
 
 ### Multi-Asset Balance System
 
+> The model sketch below is simplified. `account_balances` is a projection of the account stream, and only `LedgerPostingService` changes a row (see [Balances](#balances)). The account model has no method that writes a balance.
+
 ```php
 class AccountBalance extends Model
 {
@@ -443,16 +455,6 @@ class Account extends Model
         return $this->balances()
             ->where('asset_code', $assetCode)
             ->value('balance') ?? 0;
-    }
-    
-    public function addBalance(string $assetCode, int $amount): void
-    {
-        $balance = $this->balances()->firstOrCreate(
-            ['asset_code' => $assetCode],
-            ['balance' => 0]
-        );
-        
-        $balance->increment('balance', $amount);
     }
 }
 ```
@@ -867,7 +869,7 @@ CREATE TABLE stored_events (
     aggregate_uuid CHAR(36) NOT NULL,
     aggregate_version INT UNSIGNED NOT NULL,
     event_class VARCHAR(255) NOT NULL,
-    event_data JSON NOT NULL,
+    event_properties JSON NOT NULL,
     meta_data JSON NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     
@@ -877,6 +879,8 @@ CREATE TABLE stored_events (
     INDEX idx_created_at (created_at)
 );
 ```
+
+Account streams are not stored in `stored_events`. They are stored in the domain table `transactions` on the tenant connection.
 
 ---
 
@@ -1106,7 +1110,7 @@ interface StablecoinManager {
 ### Configuration-Driven Architecture
 
 ```php
-// config/platform.php
+// Illustration only; this is not the content of config/platform.php.
 return [
     'features' => [
         'gcu' => [
@@ -1151,6 +1155,6 @@ FinAegis is a software project and does not hold any banking, e-money, payment-i
 
 ---
 
-**Architecture Version**: v7.18.1
+**Architecture Version**: v7.19.2
 **Implementation Status**: 61 domain folders, 43 GraphQL domain schemas
-**Last Updated**: 2026-11-24
+**Last Updated**: 2026-11-30

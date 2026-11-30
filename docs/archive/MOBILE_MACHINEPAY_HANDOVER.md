@@ -1,5 +1,7 @@
 # Mobile Developer Handover — Machine Payments Protocol & AP2
 
+> This document is archived. It is kept for history and does not describe the current platform. The current documentation index is [docs/README.md](../README.md).
+
 ## Summary
 
 Backend v6.4.0 adds two new payment protocols alongside x402:

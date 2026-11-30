@@ -1,5 +1,7 @@
 # Subscriber Management System
 
+> This document is archived. It is kept for history and does not describe the current platform. The current documentation index is [docs/README.md](../README.md).
+
 ## Overview
 
 The FinAegis platform includes a comprehensive subscriber management system that handles email subscriptions, newsletter delivery, and marketing communications. The system is integrated with Amazon SES for reliable email delivery and includes features for segmentation, bulk sending, and compliance with email regulations.

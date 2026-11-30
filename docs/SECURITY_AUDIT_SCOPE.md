@@ -1,9 +1,10 @@
-# Security Audit Scope — FinAegis/Zelta v7.18.1
+# Security Audit Scope — FinAegis/Zelta v7.19.2
 
 **Prepared**: 2026-03-29
 **Updated**: 2026-06-11 (v7.15.0 — added post-v7.10 surfaces: public MCP server, non-custodial wallet send, IAP verify, Bridge.xyz ramp)
 **Updated**: 2026-11-23 (v7.18.0 — added the non-custodial RAILGUN support endpoints, the card provider layer with Lepo Finance, card top-ups and 3-D Secure codes, and the wallet send outcome handling)
 **Updated**: 2026-11-24 (v7.18.1 — added the MCP consent spending limit and the asset transfer and conversion money path)
+**Updated**: 2026-11-30 (v7.19.2 — added card withdrawals, the single balance ledger, the mobile feature and SSL pin endpoints and the HyperSwitch deposit webhook, and corrected the description of the hybrid encryption service)
 **Platform**: PHP 8.4 / Laravel 12 / MySQL 8 / Redis
 **PHPStan Level**: 8 (strict)
 **Domain Modules**: 61 bounded contexts (DDD)
@@ -14,9 +15,9 @@
 
 ## Target Overview
 
-FinAegis is an open-source reference platform for core banking software. It has 61 domain modules. They cover payment processing (x402, MPP and AP2), card issuance, cross-chain and DeFi bridging, zero-knowledge proofs, post-quantum cryptography and multi-tenant team isolation. The code also models stablecoin reserves, inter-bank transfers, lending, compliance and anti-money-laundering (AML) screening, and fraud detection.
+FinAegis is an open-source reference platform for core banking software. It has 61 domain modules. They cover payment processing (x402, MPP and AP2), card issuance, cross-chain and DeFi bridging, zero-knowledge proofs, an experimental hybrid encryption service and multi-tenant team isolation. The code also models stablecoin reserves, inter-bank transfers, lending, compliance and anti-money-laundering (AML) screening, and fraud detection.
 
-Zelta is the hosted non-custodial wallet built on FinAegis. Its production site switches most of the reference modules off. `.env.zelta.example` sets `MODULES_DISABLED="Banking,Basket,Cgo,CrossChain,DeFi,FinancialInstitution,Governance,ISO20022,ISO8583,Interledger,Ledger,Lending,Microfinance,OpenBanking,PaymentRails,Stablecoin,Treasury"`, `TRADING_ENABLED=false`, `SHOW_PROMO_PAGES=false` and `SMS_ENABLED=false`, and MPP stays off by default. The standards modules work at the message layer and in demo mode, and they are not connected to any bank, card scheme or regulator. An audit of the production deployment should therefore weight the Zelta surfaces (wallet, MCP server, subscriptions, ramp, cards and privacy support) above the reference modules. The reference modules stay in scope because anyone can deploy them.
+Zelta is the hosted non-custodial wallet built on FinAegis. Its production site switches most of the reference modules off. `.env.zelta.example` sets `MODULES_DISABLED="Banking,Basket,Cgo,CrossChain,DeFi,FinancialInstitution,Governance,ISO20022,ISO8583,Interledger,Ledger,Lending,Microfinance,OpenBanking,PaymentRails,Stablecoin,Treasury,VirtualsAgent"`, `TRADING_ENABLED=false`, `SHOW_PROMO_PAGES=false` and `SMS_ENABLED=false`, and MPP stays off by default. The standards modules work at the message layer and in demo mode, and they are not connected to any bank, card scheme or regulator. An audit of the production deployment should therefore weight the Zelta surfaces (wallet, MCP server, subscriptions, ramp, cards and privacy support) above the reference modules. The reference modules stay in scope because anyone can deploy them.
 
 ---
 
@@ -43,7 +44,7 @@ Zelta is the hosted non-custodial wallet built on FinAegis. Its production site 
 - **JIT funding** for card authorization (2000ms latency budget) — balance check + hold creation
 - **Spend limit enforcement** per card token
 - **Payment intent service** for mobile payments
-- **Webhook signature verification** (HMAC-SHA256/SHA512) for Stripe, Coinbase, Paysera, Santander, Open Banking, Marqeta
+- **Webhook signature verification** for Stripe, Coinbase, Paysera, Santander, Open Banking and Marqeta (HMAC-SHA256/SHA512), and for the newer providers listed in their own sections (Bridge, Lepo, FinCard, Apple, Google Play, HyperSwitch, Helius and Alchemy)
 - **Protocol subdomains**: `x402.api.*` / `mpp.api.*` auto-apply payment middleware
 - **WebSocket paid channels**: `ws.payment` middleware for subscription-based channel access
 - **Idempotency middleware** with cache-based deduplication and atomic locking
@@ -82,13 +83,18 @@ Zelta is the hosted non-custodial wallet built on FinAegis. Its production site 
 - **Card top-ups** (v7.18.0+, off through `CARD_TOPUPS_ENABLED=false`): "Add to card" moves USDC from the user's wallet to the card. A pipeline finds the deposit, converts it to US dollars and loads the card. Lepo's conversion and load calls cannot be repeated safely, so the code never repeats them, and an unclear result stops for an operator (`cards:resolve-topup`). Risk surface: double conversion or double load under retries or concurrent workers, crediting a top-up from a deposit that belongs to another user or another top-up, operator command misuse.
 - **FinCard** (`app/Infrastructure/FinCard/`): `POST /api/v1/webhooks/fincard` verifies an RSA-SHA256 signature over the raw body. `fincard:reconcile-balances` reconciles balances on a schedule.
 - **MCP consent spending limit** (v7.18.1+): The consent screen's daily spending limit is saved by `CaptureMcpConsentLimit` when Passport accepts the approval. The limit belongs to the user's approval of the client, not to one access token, so a refreshed token shares the same allowance. A token without a user still fails closed with `NO_POLICY`. Only the offered values are accepted, and an unknown value gets the configured default. Risk surface: setting a limit that was not offered on the screen, resetting the spent amount by approving again or refreshing a token, a limit saved for the wrong client.
-- **Asset transfers and conversions** (v7.18.1+): Asset transfers, wallet currency conversions and GCU buy and sell now move balances. The debit, the credit and both history rows are written in one transaction with row locks, amounts are rescaled by each asset's precision with bcmath, and a retried conversion returns the booked result. Risk surface: rounding or precision errors between assets, double booking under retries, overdrawing through concurrent requests.
+- **Asset transfers and conversions** (v7.18.1+, ledger since v7.19.0): Asset transfers, wallet currency conversions and GCU buy and sell move balances. Every custodial balance change is one `LedgerPostingService` posting with a unique reference. The account event stream decides the balance, and `account_balances` is its projection. Amounts are rescaled by each asset's precision with bcmath, and a retried conversion returns the booked result. `ledger:verify-balances` logs CRITICAL when a balance drifts from its stream. Risk surface: rounding or precision errors between assets, double booking under retries, overdrawing through concurrent requests.
 - **Wallet send outcome handling** (v7.18.0+): A send whose outcome is unclear after a timeout or a server error stays `submitted` until the chain settles it. A second submit for the same intent while the first is running gets `409 SUBMIT_IN_PROGRESS` through a cache lock. Risk surface: a send marked failed while it still lands, lock expiry allowing a double broadcast, settlement logic that fails a send which later confirms.
 
+### Surfaces Added in v7.18.2 to v7.19.2
+- **Card withdrawals, "Send to wallet"** (`app/Domain/CardIssuance/Providers/Lepo/LepoWithdrawals.php`, `LepoWithdrawalPipeline.php`, v7.18.5+): The routes are `/api/v1/cards/issued/{card}/withdrawals`, `/estimate`, `/{withdrawal}`, `/{withdrawal}/confirm` and `/{withdrawal}/resend-code`. The feature is off until `CARD_WITHDRAWALS_ENABLED=true` and `LEPO_WITHDRAWAL_CHAIN_CODES` names a network. The server picks the destination. It is the user's newest Privy smart-account address on the network in `blockchain_addresses`, and it is copied onto the withdrawal row. A request body with `destination_address`, `address` or `to` is refused with `ERR_CARDS_036`. An address registered less than 24 hours ago is refused with `ERR_CARDS_045`. Lepo emails the user an 8-character code, which passes through the confirm call only and is never stored or logged. Each money step saves its idempotency key before the call and is never repeated after an unclear answer. Such a withdrawal stops in `needs_attention` for an operator (`cards:inspect-withdrawal`, `cards:resolve-withdrawal`). Risk surface: destination substitution, code interception or replay, a double unload under retries, a withdrawal running at the same time as a top-up.
+- **Single balance ledger** (`app/Domain/Account/Ledger/`, v7.19.0+): `LedgerPostingService` is the only writer of custodial balances. One posting writes the stream events, the `account_balances` row, the history rows and a `ledger_postings` row with a unique reference in one transaction. `LEDGER_DIRECT_FUNDING_ENABLED` keeps the admin and API direct deposits closed outside local, testing and demo. `ledger:verify-balances` runs every day, and `ledger:align-balances` aligns old balances once at deploy. Risk surface: a retry that books twice, a reused reference with different amounts, any code path that still writes `account_balances` directly.
+- **Mobile feature states and SSL pins** (v7.19.1+): `GET /api/v1/mobile/features` tells the app per user whether identity verification and bank transfers are `live`, `preview` or `hidden` (`FEATURE_IDENTITY_VERIFICATION`, `FEATURE_BANK_TRANSFERS`, `MOBILE_FEATURE_PREVIEW_USER_IDS`). `GET /api/v1/mobile/ssl-pins` serves the TLS pins as `{domain, pins, includeSubdomains, expiresAt}` from `MOBILE_SSL_PINS` and `MOBILE_SSL_PIN_DOMAIN`. Risk surface: a preview feature shown to the wrong user, pins that lock installed apps out after a certificate change.
+- **HyperSwitch deposit webhook** (opt-in through `HYPERSWITCH_ENABLED`, off by default): `POST /api/webhooks/hyperswitch` credits a card deposit through `AccountCreditService` with the reference `credit:hyperswitch:{payment_id}`, so a repeated event books once. Risk surface: forged or replayed webhooks, a credit for an amount other than the stored intent.
+
 ### Cryptography
-- **Post-quantum encryption**: ML-KEM-768 (key encapsulation), ML-DSA-65 (digital signatures)
-- **Hybrid encryption**: PQ + classical combined scheme with AAD
-- **Quantum-safe key rotation**: Re-encryption service for key lifecycle
+- **Hybrid encryption (experimental)**: The code combines an X25519 and Ed25519 classical layer with an unreviewed hash-based layer, and names them ML-KEM-768 and ML-DSA-65. It is not a FIPS 203 or FIPS 204 implementation and gives no post-quantum security today. The hash-based layer is built from values the public key or the X25519 secret already reveal, so security reduces to X25519 and Ed25519. Review `app/Domain/Security/Services/PostQuantum/` as custom cryptography.
+- **Key rotation**: `QuantumSafeKeyRotationService` re-encrypts data when a hybrid key is rotated.
 - **Zero-knowledge proofs**: Groth16/BN254 via snarkjs CLI, Circom circuits, trusted setup
 - **ZK services**: Proof of Innocence, selective disclosure, ZK-KYC, delegated proofs
 - **Merkle trees**: Railgun-compatible, Poseidon hashing
@@ -144,7 +150,7 @@ Zelta is the hosted non-custodial wallet built on FinAegis. Its production site 
 
 ## Known Security Controls
 
-### Middleware Stack (55 middleware classes in `app/Http/Middleware/`)
+### Middleware Stack (59 middleware classes in `app/Http/Middleware/`)
 | Control | Implementation |
 |---------|---------------|
 | Security headers | `SecurityHeaders` — CSP, HSTS (preload), X-Frame-Options DENY, X-Content-Type-Options, Permissions-Policy |
@@ -173,7 +179,7 @@ Zelta is the hosted non-custodial wallet built on FinAegis. Its production site 
 - `sodium_memzero()` for sensitive key material
 - Encrypted model casts for sensitive fields (`encrypted:array`)
 - Timestamp tolerance on webhook signatures (5-minute window)
-- Post-quantum hybrid encryption with AAD
+- Experimental hybrid encryption with AAD (classical security only)
 
 ### Application Security
 - No `dd()` or `dump()` calls in production code
@@ -198,7 +204,7 @@ Zelta is the hosted non-custodial wallet built on FinAegis. Its production site 
 
 ## Automated Scan Results
 
-These results were recorded when the scope was prepared. They were not run again for v7.18.0 or v7.18.1, so the auditor should repeat them.
+These results were recorded when the scope was prepared. They were not run again for v7.18.0 to v7.19.2, so the auditor should repeat them.
 
 ### Dependency Vulnerabilities
 ```
@@ -267,11 +273,12 @@ Models without $fillable or $guarded: 31 files
 1. **Cross-tenant data leakage**: Verify `InitializeTenancyByTeam` membership checks cannot be bypassed. Test switching teams via API manipulation. Verify tenant-scoped queries in all 61 domain modules.
 2. **Payment amount manipulation**: Test x402/MPP payment flows for amount tampering between quote and settlement. Verify JIT funding balance check + hold creation atomicity.
 3. **JIT funding race conditions**: Test concurrent authorization requests for the same card/balance. Verify balance check and hold creation are atomic. `JitFundingService` now takes a `lockForUpdate()` row lock on the funding account for live issuers, so test that the lock covers every path.
-4. **Webhook replay attacks**: Verify timestamp tolerance enforcement across all 6 webhook providers. Test replay with valid signatures but expired timestamps.
+4. **Webhook replay attacks**: Verify timestamp tolerance enforcement across all inbound webhook providers (Stripe, Coinbase, Paysera, Santander, Open Banking, Marqeta, Bridge, Lepo, FinCard, Apple, Google Play, HyperSwitch, Helius and Alchemy). Test replay with valid signatures but expired timestamps.
 
 ### P1 — High
 5. **GraphQL injection/DoS**: Test nested query attacks against cost estimator bypass. Verify batch query limits. Test introspection access in production.
-6. **Post-quantum key material exposure**: Verify `sodium_memzero()` is called on all key material paths. Test key rotation re-encryption for data leakage.
+6. **Hybrid encryption key material exposure**: Verify `sodium_memzero()` is called on all key material paths. Test key rotation re-encryption for data leakage.
+6a. **Custom cryptography in `PostQuantum/`**: Confirm that `MlKemService`, `MlDsaService` and `HybridEncryptionService` add nothing beyond X25519 and Ed25519, and that no caller relies on them for post-quantum protection.
 7. **ZK proof forgery**: Test proof verification with malformed inputs. Verify circuit constraint enforcement. Test delegated proof service authorization.
 8. **Cross-chain bridge manipulation**: Test bridge quote manipulation between quote and execution. Verify transaction tracking for double-spend scenarios.
 9. **Agent DID spoofing**: Test DID authentication bypass. Verify agent capability enforcement across all agent protocol endpoints.
@@ -331,9 +338,16 @@ Models without $fillable or $guarded: 31 files
 43. **MCP consent spending limit**: Post a limit that the consent screen does not offer, approve the same client again and refresh the token. Verify an unknown value falls back to the configured default and the spent amount in the current window does not reset.
 44. **Asset transfer and conversion amounts**: Convert between assets with different precisions, retry a conversion and send concurrent transfers from one balance. Verify the amounts are rescaled correctly, nothing is booked twice and no balance goes below zero.
 
-*Document Version: 7.18.1*
+### P0 — Critical (v7.18.2 to v7.19.2 Surfaces)
+45. **Card withdrawal destination substitution and code replay**: Try to name a destination in the start request, register a new address and withdraw at once, and replay or reuse the emailed code. Verify the money only ever goes to the address copied onto the row at the start.
+
+### P1 — High (v7.18.2 to v7.19.2 Surfaces)
+46. **Ledger posting under retry**: Retry money jobs and send concurrent requests. Verify a reference books once, a reused reference with different amounts is refused, and no path writes `account_balances` outside `LedgerPostingService`.
+
+*Document Version: 7.19.2*
 *Created: January 11, 2026*
 *Updated: April 4, 2026 (v7.9.0 Solana Balances, Helius Webhooks & SEO Overhaul)*
 *Updated: June 11, 2026 (v7.15.0 — post-v7.10 surfaces: MCP server, non-custodial wallet send, IAP verify, Bridge ramp)*
 *Updated: November 23, 2026 (v7.18.0 — RAILGUN support endpoints, Lepo card layer, card top-ups, 3-D Secure codes, wallet send outcome handling)*
 *Updated: November 24, 2026 (v7.18.1 — MCP consent spending limit, asset transfer and conversion money path)*
+*Updated: November 30, 2026 (v7.19.2 — card withdrawals, single balance ledger, mobile feature and SSL pin endpoints, HyperSwitch webhook, hybrid encryption wording)*

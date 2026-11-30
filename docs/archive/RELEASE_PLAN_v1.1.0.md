@@ -1,5 +1,7 @@
 # Release Plan v1.1.0 - Quality & Completeness Release
 
+> This document is archived. It is kept for history and does not describe the current platform. The current documentation index is [docs/README.md](../README.md).
+
 **Target Release Date**: Q1 2025 (Minor Release)
 **Codename**: "Foundation Hardening"
 **Focus**: Code Quality, Test Coverage, and Feature Completion

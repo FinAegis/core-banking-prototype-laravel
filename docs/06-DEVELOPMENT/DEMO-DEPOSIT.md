@@ -52,7 +52,7 @@ This deposits 1000 GCU with a custom description.
 2. It finds the user by email address.
 3. If the user has no account, it creates one.
 4. It checks that the asset exists and is active.
-5. It records the deposit through the event sourcing system. It calls `credit()` on the `AssetTransactionAggregate` and then processes the `events` and `ledger` queues so that the balance updates. With `--instant` in the `demo` environment, it uses `DemoPaymentService` instead.
+5. It books the deposit with `AssetTransactionBooking::deposit()`, which posts it through `LedgerPostingService`. Then it processes the `events` and `ledger` queues. With `--instant` in the `demo` environment, it uses `DemoPaymentService` instead.
 6. It prints the transaction ID and the new balance.
 
 ## Security

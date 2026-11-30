@@ -2,7 +2,7 @@
 
 This runbook describes how to operate a FinAegis deployment, such as the Zelta production server. It covers daily operations, incident response, maintenance, rollback and disaster recovery.
 
-The commands below exist in the codebase at v7.18.1 unless a line says it is a manual step. Queue workers run either under Horizon (`config/horizon.php`) or under Supervisor with `etc/supervisor.conf`. The Zelta production server uses Supervisor. The Kubernetes examples assume the Helm chart in `helm/finaegis` installed as release `finaegis`, which creates the deployments `finaegis-web`, `finaegis-horizon` and `finaegis-scheduler`.
+The commands below exist in the codebase at v7.19.2 unless a line says it is a manual step. Queue workers run either under Horizon (`config/horizon.php`) or under Supervisor with `etc/supervisor.conf`. The examples use the `finaegis-workers` group from that file. The Zelta production server uses Supervisor with its own program names, `zelta-worker:*` and `zelta-scheduler`, as the [ledger runbook](../operations/ledger-balances.md) shows. The Kubernetes examples assume the Helm chart in `helm/finaegis` installed as release `finaegis`, which creates the deployments `finaegis-web`, `finaegis-horizon` and `finaegis-scheduler`.
 
 ## Table of Contents
 
@@ -11,9 +11,10 @@ The commands below exist in the codebase at v7.18.1 unless a line says it is a m
 3. [Incident Response](#incident-response)
 4. [Common Scenarios](#common-scenarios)
 5. [Maintenance Procedures](#maintenance-procedures)
-6. [Rollback Procedures](#rollback-procedures)
-7. [Disaster Recovery](#disaster-recovery)
-8. [Runbook Templates](#runbook-templates)
+6. [Mobile App Switches](#mobile-app-switches)
+7. [Rollback Procedures](#rollback-procedures)
+8. [Disaster Recovery](#disaster-recovery)
+9. [Runbook Templates](#runbook-templates)
 
 ---
 
@@ -139,7 +140,14 @@ php artisan reconciliation:daily
 
 # Verify projector / event-sourcing health (real command)
 php artisan projector:health
+
+# Every account_balances row must equal its account stream (real command).
+# The scheduler runs it at 02:15 and logs CRITICAL on a mismatch to
+# storage/logs/ledger-verify-balances.log. Read the ledger runbook before you change anything.
+php artisan ledger:verify-balances
 ```
+
+The [ledger runbook](../operations/ledger-balances.md) explains what to do when the balance check reports a mismatch.
 
 #### 3. Compliance Checks
 
@@ -425,7 +433,11 @@ php artisan cards:inspect-user user@example.com
 php artisan bridge:inspect-user user@example.com
 ```
 
+A card top-up or withdrawal that stopped in `needs_attention` is closed with `cards:resolve-topup` or `cards:resolve-withdrawal`. The [Lepo cards runbook](../operations/lepo-cards.md) explains when to use each outcome.
+
 ### Scenario 5: Certificate Expiration
+
+A new certificate chain can break the mobile apps, because they pin certificates. Read the SSL pins part of [Mobile App Switches](#mobile-app-switches) before you renew or change the chain.
 
 **Symptoms:**
 - SSL/TLS errors
@@ -585,6 +597,28 @@ logrotate /etc/logrotate.d/laravel
 
 ---
 
+## Mobile App Switches
+
+Two groups of settings change what the installed mobile apps do. Check them before you change them.
+
+### SSL pins
+
+`GET /api/v1/mobile/ssl-pins` serves the certificate pins from `MOBILE_SSL_PINS` for the domain in `MOBILE_SSL_PIN_DOMAIN`. The domain defaults to the host of `APP_URL`. The app enforces the pins that are bundled in its own build. It uses this list only to report drift. A certificate chain that matches none of the bundled pins breaks every call from the installed apps.
+
+Change pins in this order.
+1. Ship an app build that bundles the new pin next to the old one.
+2. Add the new pin to `MOBILE_SSL_PINS`, so the list matches what the builds bundle.
+3. Change the certificate only after that build is in use.
+4. Remove the old pin only when no build in use bundles it.
+
+Pin the stable intermediate and root certificates, never the leaf certificate, because the leaf changes on every renewal. Tell the mobile team before any certificate change.
+
+### Feature states
+
+`GET /api/v1/mobile/features` tells the app, per user, whether identity verification and bank transfers are `live`, `preview` or `hidden`. A feature is `live` only when `FEATURE_IDENTITY_VERIFICATION` or `FEATURE_BANK_TRANSFERS` is set to `live`. A user whose id is in `MOBILE_FEATURE_PREVIEW_USER_IDS` sees `preview`, unless the user is an app review account. Everyone else sees `hidden`.
+
+---
+
 ## Rollback Procedures
 
 ### Application Rollback
@@ -630,7 +664,10 @@ gunzip < backup_pre_migration.sql.gz | mysql -h $DB_HOST -u $DB_USER -p$DB_PASS 
 mysql -e "SELECT id, event_class, created_at FROM stored_events WHERE aggregate_uuid='<uuid>' ORDER BY id;"
 
 # 2. Create compensating events — manual: record them through the domain's
-#    aggregate (for example a reversal), never by editing stored_events
+#    aggregate (for example a reversal), never by editing stored_events.
+#    For account balances, never write events or account_balances rows by hand.
+#    Book the correction through LedgerPostingService as described in
+#    docs/operations/ledger-balances.md, then run php artisan ledger:verify-balances
 
 # 3. Rebuild projections
 php artisan event-sourcing:replay --from=<event-number> --force
@@ -655,9 +692,8 @@ php artisan event:rebuild <AggregateClass> --uuid=<uuid>
 #### Step 1: Infrastructure
 
 ```bash
-# Deploy infrastructure from IaC
-terraform init
-terraform apply -auto-approve
+# Recreate the servers or the cluster with your own provisioning (manual).
+# The repository ships no Terraform; it ships only the Helm chart in helm/finaegis.
 
 # Verify infrastructure
 kubectl get nodes
@@ -678,6 +714,7 @@ mysql -h $NEW_DB_HOST -u root -p <database> < database.sql
 
 # Verify data integrity — verify the transaction hash chain (real command)
 php artisan app:verify-transaction-hashes
+php artisan ledger:verify-balances   # balances must equal their streams
 ```
 
 #### Step 3: Application Deployment
@@ -705,6 +742,7 @@ curl -s https://finaegis.example.com/api/monitoring/health
 
 # Verify financial integrity — run the daily reconciliation (real command; --force re-runs even if done today)
 php artisan reconciliation:daily --force
+php artisan ledger:verify-balances   # balances must equal their streams
 ```
 
 ### Backup Verification
@@ -845,5 +883,5 @@ If any of these occur, immediately rollback:
 - [SECURITY_AUDIT_CHECKLIST.md](SECURITY_AUDIT_CHECKLIST.md) is the security review checklist.
 - [PRODUCTION_READINESS_CHECKLIST.md](PRODUCTION_READINESS_CHECKLIST.md) is the launch checklist.
 - [MONITORING/monitoring.md](MONITORING/monitoring.md) describes the monitoring setup.
-- `docs/operations/` has the runbooks for Bridge, wallet sponsorship, IAP subscriptions, HyperSwitch and reviewer accounts.
+- `docs/operations/` has the runbooks for Bridge, wallet sponsorship, IAP subscriptions, HyperSwitch, reviewer accounts, the balance ledger, Lepo cards, RAILGUN infrastructure and the MCP directory submissions.
 - [CLAUDE.md](../../CLAUDE.md) lists the development commands.

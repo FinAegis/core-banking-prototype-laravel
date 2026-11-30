@@ -1,5 +1,7 @@
 # Backend Handover v5.7.0 — Items Requiring Backend Work
 
+> This document is archived. It is kept for history and does not describe the current platform. The current documentation index is [docs/README.md](../README.md).
+
 **Date**: 2026-02-28
 **From**: Mobile team
 **To**: Backend dev

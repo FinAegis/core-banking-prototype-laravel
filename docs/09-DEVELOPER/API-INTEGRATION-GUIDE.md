@@ -53,6 +53,16 @@ Authorization: Bearer your_token_or_api_key
 
 Write endpoints need the `write` ability and delete endpoints need the `delete` ability. Read endpoints need `read`.
 
+### API Key Money Limits
+
+An API key moves money only within limits. These limits apply to every v2 route that moves money, and only when the request is signed with an API key. Sanctum tokens and web sessions are not affected.
+
+- The source account must belong to the key's owner. When the key is limited to chosen accounts, it must be one of them. Otherwise the request gets `403 API_KEY_ACCOUNT_NOT_ALLOWED`.
+- One request may move at most the key's transfer limit. A larger amount gets `422 API_KEY_TRANSFER_LIMIT_EXCEEDED`.
+- All requests of one UTC day may move at most the key's daily limit. A request over it gets `422 API_KEY_DAILY_LIMIT_EXCEEDED`.
+
+A key without its own limits uses the defaults. The default transfer limit is 1,000 (`API_KEY_TRANSFER_LIMIT_DEFAULT`). The default daily limit is 5,000 (`API_KEY_DAILY_LIMIT_DEFAULT`). No key can go above 50,000 (`API_KEY_LIMIT_MAX`). The amounts are in major units of the asset, and the rate-limiting switch does not turn these limits off.
+
 ### Request Signing
 
 The API does not verify signed requests. Use HTTPS and keep your tokens and API keys on the server side.
@@ -359,6 +369,8 @@ Validation errors use the standard Laravel shape with an `errors` object per fie
 | (validation) | 422 | Request validation failed |
 | (unauthenticated) | 401 | Missing or invalid token or API key |
 | `UNAUTHORIZED_TRANSFER` | 403 | The source account belongs to someone else |
+| `API_KEY_ACCOUNT_NOT_ALLOWED` | 403 | The API key may not move money from this account |
+| `API_KEY_TRANSFER_LIMIT_EXCEEDED` / `API_KEY_DAILY_LIMIT_EXCEEDED` | 422 | The amount is above the API key's transfer or daily limit |
 | (not found) | 404 | Resource not found |
 | `INSUFFICIENT_FUNDS` | 422 | Not enough balance |
 | `SOURCE_ACCOUNT_FROZEN` / `DESTINATION_ACCOUNT_FROZEN` | 422 | One of the accounts is frozen |

@@ -2,7 +2,7 @@
 
 This document maps the dependencies between the main FinAegis domains. The map helps decide which domains could later become separate packages.
 
-> **Note:** The tiers, dependency counts, file counts and import counts below come from an analysis made when the platform had 29 domains. In v7.18.1 there are 61 domain folders under `app/Domain/`, and the counts are no longer current. The structure of the core and the demo domains has stayed the same.
+> **Note:** The tiers, dependency counts, file counts and import counts below come from an analysis made when the platform had 29 domains. In v7.19.2 there are 61 domain folders under `app/Domain/`, and the counts are no longer current. The structure of the core and the demo domains has stayed the same.
 
 ## Domain Hierarchy
 

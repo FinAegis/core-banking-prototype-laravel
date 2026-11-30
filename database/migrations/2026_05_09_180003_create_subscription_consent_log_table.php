@@ -8,7 +8,7 @@
  * consent_version — a dispute lookup retrieves the exact text shown at consent
  * time, not whatever's current.
  *
- * @see docs/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md (Q14.2)
+ * @see docs/archive/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md (Q14.2)
  */
 
 declare(strict_types=1);

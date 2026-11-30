@@ -104,7 +104,7 @@ Implement full compliance with Agent Payments Protocol (AP2) and Agent-to-Agent 
   - `database/migrations/2025_09_22_073219_create_agent_offline_notifications_table.php`
 
 - **Documentation:**
-  - `docs/agent-protocol-phase2.md` - Complete implementation guide
+  - `docs/archive/13-AI-FRAMEWORK/agent-protocol-phase2.md` - Complete implementation guide
 
 - **Tests:**
   - `tests/Feature/AgentProtocol/PaymentOrchestrationWorkflowTest.php`
@@ -231,7 +231,7 @@ Implement full compliance with Agent Payments Protocol (AP2) and Agent-to-Agent 
   - `tests/Unit/AgentProtocol/Services/TransactionVerificationServiceTest.php`
 
 - **Documentation:**
-  - `docs/agent-protocol-phase4.md` - Comprehensive Phase 4 implementation guide
+  - `docs/archive/13-AI-FRAMEWORK/agent-protocol-phase4.md` - Comprehensive Phase 4 implementation guide
 
 #### Compliance & Audit ✅ COMPLETED (September 24, 2025)
 - [x] **Agent Compliance** ✅

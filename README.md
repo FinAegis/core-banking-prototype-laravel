@@ -11,7 +11,7 @@
 
 FinAegis is an open-source reference platform for core banking software. It is written in PHP with Laravel and uses event sourcing and domain-driven design. Developers can use it to study how accounts, payments, compliance tooling and wallets fit together, or as a starting point for their own system. It is not a bank and it is not a licensed financial service.
 
-The current release is v7.18.1. The [changelog](CHANGELOG.md) lists what each release changed.
+The current release is v7.19.2. The [changelog](CHANGELOG.md) lists what each release changed.
 
 FinAegis is this open-source platform. Zelta is the hosted non-custodial wallet product and mobile app built on top of it. That is why production and hosted surfaces, for example the MCP server at `mcp.zelta.app`, carry the Zelta brand.
 
@@ -31,7 +31,7 @@ Many modules implement financial standards. These standards modules (ISO 20022, 
 
 | Module | What it does |
 |--------|-------------|
-| **Account** | Multi-asset accounts with deposits, withdrawals and statements. |
+| **Account** | Multi-asset accounts with deposits, withdrawals and statements. Every change to a custodial balance goes through one posting service, `LedgerPostingService`, on the account's event stream. A daily check compares each balance with its stream. |
 | **Banking** | Models SEPA and SWIFT transfers, routing across several banks and reconciliation. Bank connections are adapters and demo implementations. |
 | **Compliance** | Know Your Customer (KYC) checks in three tiers, anti-money-laundering (AML) screening and suspicious activity and currency transaction reports. |
 | **Treasury** | Portfolio management and cash-allocation modelling. |
@@ -61,7 +61,7 @@ These modules serve the Zelta mobile app.
 | **Mobile payments** | Payment intents, an activity feed and receipts for USDC and USDT. |
 | **Fiat ramp** | A Bridge.xyz API adapter for bank transfers in and USDC on Polygon out, with a hosted identity check and virtual accounts. Only the on-ramp is available. |
 | **Subscriptions** | Verification of Apple App Store and Google Play in-app purchases, with pseudonymised receipts and a revenue outbox. |
-| **Virtual cards (closed pilot)** | A provider-neutral card layer with Lepo Finance as the first provider. A person in the pilot passes an identity check, opens a card and sees its details on the card partner's secure page. 3-D Secure codes for online payments are shown in the app. Only users on the pilot list can open a card. Topping up a card from the wallet is built but stays switched off until a real top-up has been tested in the pilot. |
+| **Virtual cards (closed pilot)** | A provider-neutral card layer with Lepo Finance as the first provider. A person in the pilot passes an identity check, opens a card and sees its details on the card partner's secure page. 3-D Secure codes for online payments are shown in the app. Only users on the pilot list can open a card. Topping up a card from the wallet is built but stays switched off until a real top-up has been tested in the pilot. Sending money from the card back to the wallet is also built and also stays switched off. |
 | **Card issuance adapters** | Adapters for the Marqeta and FinCard card-issuing APIs and a demo issuer, with card lifecycle and just-in-time (JIT) funding. `CARD_ISSUER` selects one of them. A Rain adapter class exists but is not wired in. |
 | **Privacy** | Zero-knowledge KYC proofs, Merkle trees, proof of innocence and selective disclosure. RAILGUN privacy is moving to a non-custodial design in which the device holds every key. The backend part shipped in v7.16.0 and the on-device engine is still in progress. |
 | **Gas relayer** | ERC-4337 meta-transactions that let users pay fees in USDC. |
@@ -81,7 +81,7 @@ These modules serve the Zelta mobile app.
 | **Payment orchestration** | HyperSwitch routing for card deposits. It is experimental and off by default through `HYPERSWITCH_ENABLED`, so Stripe stays the default deposit rail. |
 | **SMS payments** | Paid SMS sending through the VertexSMS API, with an MCP tool for AI agents. |
 | **RegTech** | Report formats and data exchange modelled on MiFID II, MiCA and the Travel Rule, with four jurisdiction adapters (ESMA, FCA, FinCEN and MAS). They do not connect to any regulator and do not by themselves make a deployment compliant. |
-| **Post-quantum cryptography** | ML-KEM-768, ML-DSA-65 and hybrid encryption with key rotation. |
+| **Hybrid encryption (experimental)** | A hybrid encryption and signing service with key rotation. It is built on X25519 and Ed25519 with an extra hash-based layer. The classes are named after ML-KEM-768 and ML-DSA-65, but they are not standard implementations of those schemes. The service does not provide post-quantum security. |
 | **Monitoring** | OpenTelemetry tracing, a Prometheus exporter, health checks and event store tooling for archiving and migration. |
 | **Developer ecosystem** | A plugin manager with a sandbox and a security scanner, a developer portal, a command-line tool and SDKs for JavaScript, PHP and Python. |
 

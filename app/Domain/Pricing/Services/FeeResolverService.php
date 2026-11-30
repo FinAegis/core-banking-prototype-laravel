@@ -28,7 +28,7 @@ use Throwable;
  * in a future slice — currently the TTL drift is acceptable for v1.3.0).
  *
  * @see docs/superpowers/specs/2026-05-10-slice-3-pricing-design.md §5.6
- * @see docs/BACKEND_HANDOVER_PLAN_B_COMMERCIAL.md §2 (fee resolver)
+ * @see docs/archive/BACKEND_HANDOVER_PLAN_B_COMMERCIAL.md §2 (fee resolver)
  */
 final class FeeResolverService
 {

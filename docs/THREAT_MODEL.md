@@ -1,11 +1,12 @@
-# Threat Model — FinAegis/Zelta v7.18.1
+# Threat Model — FinAegis/Zelta v7.19.2
 
 **Methodology**: STRIDE (Spoofing, Tampering, Repudiation, Information Disclosure, Denial of Service, Elevation of Privilege)
 **Prepared**: 2026-03-28
 **Updated**: 2026-06-11 (v7.15.0 — added flows 6–9: public MCP server, non-custodial wallet send, IAP verify, Bridge.xyz ramp)
 **Updated**: 2026-11-23 (v7.18.0 — marked the fixed findings in flows 1–5, updated flows 4 and 7, added flow 10 for virtual cards)
 **Updated**: 2026-11-24 (v7.18.1 — updated flow 6 for the spending limit that the MCP consent screen now saves)
-**Scope**: Top 10 critical data flows (flows 1–5 original; 6–9 added for the post-v7.10 surfaces; 10 added for the v7.18.0 card pilot)
+**Updated**: 2026-11-30 (v7.19.2 — added flow 11 for card withdrawals and a note on the single balance ledger)
+**Scope**: Top 10 critical data flows (flows 1–5 original; 6–9 added for the post-v7.10 surfaces; 10 added for the v7.18.0 card pilot; 11 added for card withdrawals)
 
 This is a working threat model, not a certification or an audit opinion. Each **Gap** line records what the analysis found when the flow was written. All 15 findings in flows 1 to 5 were fixed by v7.8.0 (2026-03-31), and a **Status** line under each of those gaps says how. The fix table is in `docs/VERSION_ROADMAP.md` under "Version 7.6.0 — Security Hardening". The gaps in flows 6 to 10 are open items to verify.
 
@@ -398,7 +399,7 @@ Flows 1 and 3 cover modules that the Zelta production site does not run, and so 
 
 **Flow**: A user in the closed pilot opens a card through `POST /api/v1/cards/issued` -> the provider-neutral card layer (`app/Domain/CardIssuance/Providers/`) calls Lepo Finance -> card details are shown only on the card partner's secure page through a short-lived signed link. "Add to card": `POST /api/v1/cards/issued/{card}/topups` -> the wallet sends USDC -> a pipeline finds the deposit, converts it to US dollars and loads the card. Lepo sends card, transaction and 3-D Secure events to `POST /api/v1/webhooks/lepo`.
 
-**Entry points**: `/api/v1/cards/issued/*` (Sanctum), `/api/v1/webhooks/lepo` (public, signed). Cards stay off until `CARD_PROVIDERS_ENABLED=lepo` is set, and only pilot users get them (`CARD_PROVIDER_LEPO_PILOT_ONLY=true`, `CARD_PROVIDER_LEPO_PILOT_USERS`). Top-ups stay off through `CARD_TOPUPS_ENABLED=false`.
+**Entry points**: `/api/v1/cards/issued/*` (Sanctum), `/api/v1/webhooks/lepo` (public, signed). Cards stay off until `CARD_PROVIDERS_ENABLED=lepo` is set, and only pilot users get them (`CARD_PROVIDER_LEPO_PILOT_ONLY=true`, `CARD_PROVIDER_LEPO_PILOT_USERS`). Top-ups stay off through `CARD_TOPUPS_ENABLED=false`. When switched on, top-ups and withdrawals are offered only to pilot users while the pilot is on (v7.19.1).
 
 ### Spoofing
 - **Risk**: A forged webhook that changes card state, records a fake transaction or plants a 3-D Secure code.
@@ -432,9 +433,49 @@ Flows 1 and 3 cover modules that the Zelta production site does not run, and so 
 
 ---
 
+## 11. Card Withdrawals to the Wallet (v7.18.5+)
+
+**Flow**: A pilot user asks to send money from the Lepo card back to the wallet with `POST /api/v1/cards/issued/{card}/withdrawals`. The pipeline unloads the card, exchanges the US dollars to USDC and creates a withdrawal request at Lepo. Lepo emails the user an 8-character code. The user enters it in the app, and `POST /api/v1/cards/issued/{card}/withdrawals/{withdrawal}/confirm` passes it on. Delivery is seen by our EVM mirror or reported by Lepo. `AdvanceLepoWithdrawals` moves each withdrawal one step at a time.
+
+**Entry points**: `/api/v1/cards/issued/{card}/withdrawals*` (Sanctum, `idempotency.required` and `api.rate_limit:mutation` on the POST routes) and `POST /api/v1/webhooks/lepo` for the `card.unload` and `wallet.withdrawal` events. The feature is off until `CARD_WITHDRAWALS_ENABLED=true` and `LEPO_WITHDRAWAL_CHAIN_CODES` names at least one network. While the pilot is on, only pilot users see it.
+
+**Balance note (v7.19.0)**: Custodial balances change only through `LedgerPostingService`. Card withdrawals do not touch custodial balances, because the money leaves the card at Lepo and arrives in the user's own non-custodial wallet.
+
+### Spoofing
+- **Risk**: An attacker with a stolen session sends the card money to an address the attacker controls.
+- **Mitigation**: The server picks the destination. It is the user's newest active Privy smart-account address on the network in `blockchain_addresses`, and it is copied onto the withdrawal row at the start. A request body with `destination_address`, `address` or `to` is refused with `ERR_CARDS_036`. An address registered less than 24 hours ago is refused with `ERR_CARDS_045`. The emailed code is a second factor that a stolen session alone does not have.
+- **Gap**: Verify that no later step reads the address from anywhere but the row.
+
+### Tampering
+- **Risk**: A retried or concurrent step unloads the card twice or sends the money twice.
+- **Mitigation**: The unload, the exchange, the withdrawal request and the confirm each save a UUID idempotency key before the call. A call with an unclear answer is never repeated. Reads decide its outcome within 15 minutes, and otherwise the withdrawal stops in `needs_attention`. An operator closes or continues it with `cards:resolve-withdrawal`. A user has one money flow at a time under the lock `cards:lepo:money:{user_id}`, so a top-up and a withdrawal never run together.
+- **Gap**: Verify that a `resume` by an operator repeats a timed-out request only once and with the same key.
+
+### Repudiation
+- **Risk**: A user says a withdrawal never arrived, or an operator decision cannot be traced.
+- **Mitigation**: Every state change is written to the append-only `card_withdrawal_events` table. `cards:resolve-withdrawal` requires `--note` and `--operator-email`. `cards:inspect-withdrawal` shows the row, its audit trail and the live reads at Lepo.
+- **Gap**: Verify that the delivery evidence (transaction hash or Lepo record) is stored on the row before it shows completed.
+
+### Information Disclosure
+- **Risk**: The emailed code leaks and is replayed by someone else.
+- **Mitigation**: The code passes through the confirm call only. It is never stored, logged, queued or put into an event. Telescope ignores the confirm path. Confirm attempts are limited to 5 in 10 minutes, and a new code can be asked for at most 5 times, once a minute.
+- **Gap**: Verify that error responses from Lepo on confirm are redacted before they are logged.
+
+### Denial of Service
+- **Risk**: A stuck withdrawal blocks the user's other money flows.
+- **Mitigation**: A withdrawal that has not reached the unload is cancelled (`withdrawals_disabled`) while the switch is off. Rows past the unload keep moving, so the money is not left between steps.
+- **Gap**: Verify that a withdrawal in `needs_attention` is visible to support and does not hold the money lock forever.
+
+### Elevation of Privilege
+- **Risk**: A user withdraws from another user's card or outside the pilot.
+- **Mitigation**: Every route looks the card up by the authenticated user. The feature is offered only when the switch is on, a network is usable and the user passes the pilot check.
+- **Gap**: Verify the pilot check runs on start, confirm and resend, and not only when the app asks whether to show the button.
+
+---
+
 ## Summary of Critical Findings
 
-Findings 1 to 15 were fixed by v7.8.0, as the Status lines in flows 1 to 5 describe. Findings 16 to 27 are open items to verify.
+Findings 1 to 15 were fixed by v7.8.0, as the Status lines in flows 1 to 5 describe. Findings 16 to 30 are open items to verify.
 
 | # | Finding | Severity | Flow |
 |---|---------|----------|------|
@@ -465,10 +506,14 @@ Findings 1 to 15 were fixed by v7.8.0, as the Status lines in flows 1 to 5 descr
 | 25 | 3-D Secure code or card data reaching logs, queued payloads or another user | **High** | Virtual Cards |
 | 26 | Lepo webhook signature has no timestamp — replay protection rests on event-id deduplication | **Medium** | Virtual Cards |
 | 27 | Pilot gating checked only at card creation | **Medium** | Virtual Cards |
+| 28 | Card withdrawal destination substituted by a stolen session or a request field | **High** | Card Withdrawals |
+| 29 | Emailed withdrawal code intercepted or replayed | **High** | Card Withdrawals |
+| 30 | Card unloaded twice under retries or concurrent workers | **High** | Card Withdrawals |
 
 ---
 
-*Document Version: 7.18.1*
+*Document Version: 7.19.2*
 *Updated: June 11, 2026 (v7.15.0 — flows 6–9 added: public MCP server, non-custodial wallet send, IAP verify, Bridge.xyz ramp)*
 *Updated: November 23, 2026 (v7.18.0 — fixed findings marked, flows 4 and 7 updated, flow 10 added for virtual cards)*
 *Updated: November 24, 2026 (v7.18.1 — flow 6 updated for the saved MCP consent spending limit)*
+*Updated: November 30, 2026 (v7.19.2 — flow 11 added for card withdrawals)*

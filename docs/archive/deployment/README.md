@@ -1,5 +1,7 @@
 # Deployment Guide
 
+> This document is archived. It is kept for history and does not describe the current platform. The current documentation index is [docs/README.md](../../README.md).
+
 This guide explains how to deploy the Finaegis Core Banking platform.
 
 ## Deployment Methods

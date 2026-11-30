@@ -4,9 +4,9 @@
 
 CQRS means that writes go through commands and reads go through queries, and each has its own handler. FinAegis has the building blocks for this pattern. They are a command bus, a query bus and the interfaces that commands and queries implement. This document describes those building blocks and shows how a domain would use them.
 
-## Status in v7.18.1
+## Status in v7.19.2
 
-The buses are in place, but no domain uses them yet. No command or query handler is registered in v7.18.1, and no API endpoint dispatches through the command bus. Controllers call domain services, aggregates and workflows directly.
+The buses are in place, but no domain uses them yet. No command or query handler is registered in v7.19.2, and no API endpoint dispatches through the command bus. Controllers call domain services, aggregates and workflows directly.
 
 The command and query classes in the examples below show the intended pattern. They are not classes in the codebase. The same is true for the handler registrations, the middleware and the endpoints shown later in this document.
 
@@ -14,7 +14,7 @@ The command and query classes in the examples below show the intended pattern. T
 
 ### Core Components
 
-These files exist in v7.18.1:
+These files exist in v7.19.2:
 
 ```
 app/
@@ -398,7 +398,7 @@ class GetOrderBookQuery implements Query
 
 ### Registration in Service Provider
 
-The example below shows how handlers would be registered. In v7.18.1 the real `DomainServiceProvider` binds `App\Domain\Shared\CQRS\CommandBus` to `LaravelCommandBus` and `QueryBus` to `LaravelQueryBus`, and it registers no handlers.
+The example below shows how handlers would be registered. In v7.19.2 the real `DomainServiceProvider` binds `App\Domain\Shared\CQRS\CommandBus` to `LaravelCommandBus` and `QueryBus` to `LaravelQueryBus`, and it registers no handlers.
 
 ```php
 <?php
@@ -483,7 +483,7 @@ class DomainServiceProvider extends ServiceProvider
 
 ## Middleware Support
 
-`LaravelCommandBus` has no middleware pipeline in v7.18.1. The classes below are examples of middleware that could be added.
+`LaravelCommandBus` has no middleware pipeline in v7.19.2. The classes below are examples of middleware that could be added.
 
 ### Transaction Middleware
 
@@ -566,7 +566,7 @@ class ValidationMiddleware
 
 ## API Endpoints with CQRS
 
-No API endpoint goes through the command or query bus in v7.18.1. The account endpoints are described in [REST_API_REFERENCE.md](REST_API_REFERENCE.md#account-management). The Treasury demo module serves its portfolio endpoints under `/api/treasury/portfolios/...` and calls its services directly. Production Zelta disables the Treasury module.
+No API endpoint goes through the command or query bus in v7.19.2. The account endpoints are described in [REST_API_REFERENCE.md](REST_API_REFERENCE.md#account-management). The Treasury demo module serves its portfolio endpoints under `/api/treasury/portfolios/...` and calls its services directly. Production Zelta disables the Treasury module.
 
 ## Testing CQRS Implementation
 
@@ -739,7 +739,7 @@ class MetricsMiddleware
 
 ## Conclusion
 
-The CQRS building blocks in FinAegis are a command bus, a query bus and their interfaces. They are ready for use, but no domain uses them in v7.18.1. When a domain adopts them, it separates writes from reads. That lets each side be tested, cached and scaled on its own, and it fits the event-sourced aggregates the platform already uses.
+The CQRS building blocks in FinAegis are a command bus, a query bus and their interfaces. They are ready for use, but no domain uses them in v7.19.2. When a domain adopts them, it separates writes from reads. That lets each side be tested, cached and scaled on its own, and it fits the event-sourced aggregates the platform already uses.
 
 For more information, see:
 - [Event Sourcing Best Practices](../12-PATTERNS/EVENT_SOURCING_BEST_PRACTICES.md)

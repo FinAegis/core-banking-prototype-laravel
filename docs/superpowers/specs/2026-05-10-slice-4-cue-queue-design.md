@@ -2,7 +2,7 @@
 
 **Date:** 2026-05-10
 **Author:** Backend Architect
-**Status:** Spec — implementation not started
+**Status:** Implemented in v7.13.0 (`/api/v1/me/pending-cues`).
 **Slice predecessor:** Slice 1 (Cashier Stripe subscription path) — merged to `main` as commit `957ea3d8` via PR #1037
 **Estimated implementation effort:** 5–7 engineer-days (+ 1 operational cutover day for `revenue_outbox_events` migration)
 **Mobile target:** Zelta v1.3.0
@@ -90,7 +90,7 @@ The `cues` table is global (no tenant connection — cues are per-user not per-w
 
 These files are the canonical source of truth. Read them in this order.
 
-1. **`docs/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md`** — the authoritative architecture for slice 4. Key sections (search for these headings):
+1. **`docs/archive/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md`** — the authoritative architecture for slice 4. Key sections (search for these headings):
    - `### Q5 — Cue queue (modal/reminder system)` — full `cues` table DDL, Q5.1–Q5.5, all 11 cue kinds
    - `## Cue dispatch architecture (Backend grilling, Q8)` — the (γ) hybrid decision; time-from-event job pattern; aggregate-condition cron pattern; cancel-on-state-change self-cancel; database queue driver locked for v1.3.0; observability metrics table; idempotency under retry
    - `### Q8 — Lock screen + cue + reconciler interaction` (mobile-side only; no backend changes in this section)
@@ -98,7 +98,7 @@ These files are the canonical source of truth. Read them in this order.
    - `### Q13.6 — Cue export_ready` — when and how `export_ready` cue is created (not in slice 4 scope; see §6)
    - `### Cashier event → cue event bridge` (in the Backend-Q1 section) — the table of which Cashier-handled Stripe events trigger which cues
 
-2. **`docs/BACKEND_HANDOVER_PLAN_B_COMMERCIAL.md`** — original subscription surface area. §1.4 onboarding flow (source event for `pro_trial_reminder_d1`); §1.5 multi-store conflict (source of `family_sharing_unsupported` cue — but that cue's dispatch belongs to slice 2 IAP, not slice 4; see §6). **Cue endpoint contracts** (`GET /pending-cues`, `POST /cues/{id}/dismissed`) are defined in the deltas at Q5.1 — not commercial §1.2 (which covers subscription endpoints).
+2. **`docs/archive/BACKEND_HANDOVER_PLAN_B_COMMERCIAL.md`** — original subscription surface area. §1.4 onboarding flow (source event for `pro_trial_reminder_d1`); §1.5 multi-store conflict (source of `family_sharing_unsupported` cue — but that cue's dispatch belongs to slice 2 IAP, not slice 4; see §6). **Cue endpoint contracts** (`GET /pending-cues`, `POST /cues/{id}/dismissed`) are defined in the deltas at Q5.1 — not commercial §1.2 (which covers subscription endpoints).
 
 3. **`docs/adr/0002-revenue-projection-dual-upstream.md`** — ADR-0002's "saga rule" governs why the `ProjectRevenueOutbox` worker (slice 1) is NOT wrapped in a new slice-4 cue layer. The outbox is a separate concern (off-chain revenue projection); the cue queue is for user-facing modal triggers. They share the global DB connection but are architecturally orthogonal.
 
@@ -871,7 +871,7 @@ Coordinate with the slice 2 implementation agent: slice 4 should merge before sl
 
 ## Appendix A — Backend-Q8 architecture summary
 
-For quick reference, the decided architecture (γ) per `docs/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md § Cue dispatch architecture (Backend grilling, Q8)`:
+For quick reference, the decided architecture (γ) per `docs/archive/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md § Cue dispatch architecture (Backend grilling, Q8)`:
 
 | Pattern | Cue kinds | Why |
 |---|---|---|

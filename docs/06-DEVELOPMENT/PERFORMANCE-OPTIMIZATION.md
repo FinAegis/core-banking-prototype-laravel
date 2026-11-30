@@ -2,7 +2,7 @@
 
 ## Overview
 
-This guide describes ways to keep FinAegis fast, from memory settings and tests to the database, queues, caching and the web server. Some sections describe what the project already does. Others are general Laravel practices shown with example code, and the guide says which is which.
+This guide describes ways to keep FinAegis fast, from memory settings and tests to the database, queues, caching and the web server. Some sections describe what the project already does. Others are general Laravel practices shown with example code, and the guide says which is which. The server-side tuning for production is in [the operations performance guide](../10-OPERATIONS/PERFORMANCE-OPTIMIZATION.md).
 
 ## Memory Management
 
@@ -434,7 +434,7 @@ k6 run tests/k6/load-test.js
 
 ## Resources
 
-- [Laravel Performance Best Practices](https://laravel.com/docs/performance)
+- [Laravel deployment optimization](https://laravel.com/docs/12.x/deployment#optimization)
 - [MySQL Performance Tuning](https://dev.mysql.com/doc/refman/8.0/en/optimization.html)
 - [Redis Optimization](https://redis.io/docs/management/optimization/)
 - [PHP Performance Tips](https://www.php.net/manual/en/features.performance.php)

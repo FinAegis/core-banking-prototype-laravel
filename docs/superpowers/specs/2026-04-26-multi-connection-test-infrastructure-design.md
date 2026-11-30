@@ -1,6 +1,6 @@
 # Multi-Connection Test Infrastructure — Design
 
-**Status:** approved (pending implementation)
+**Status:** Implemented. The tests are in `tests/MultiConnection/`, and they run as a required check on pull requests.
 **Author:** Marijus Planciunas
 **Date:** 2026-04-26
 **Related:** PR #960 (the production bug this prevents recurring)

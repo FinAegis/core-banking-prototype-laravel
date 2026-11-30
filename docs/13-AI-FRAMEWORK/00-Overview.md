@@ -85,7 +85,7 @@ Multi-step operations run on Laravel Workflow:
 
 ```bash
 # .env configuration
-AI_DEMO_MODE=false        # default true: agents answer from templates, no LLM call
+AI_DEMO_MODE=false        # default: true outside production, false in production
 AI_LLM_PROVIDER=openai    # or claude
 OPENAI_API_KEY=your-key-here
 CLAUDE_API_KEY=your-key-here
@@ -136,12 +136,15 @@ The tool's `getName()`, `getCategory()`, `getInputSchema()` and `getOutputSchema
 
 ## API endpoints
 
+The `/api/ai/*` endpoints answer 404 in production. They are available in the local, testing and demo environments only.
+
 ### AI chat
 - `POST /api/ai/chat` sends a message to the agents.
 - `GET /api/ai/conversations` lists the user's conversations.
 - `GET /api/ai/conversations/{id}` returns one conversation.
 - `DELETE /api/ai/conversations/{id}` deletes a conversation.
 - `POST /api/ai/feedback` accepts a rating for an answer. The rating is not stored yet.
+- `POST /api/ai/query/transactions` and `POST /api/ai/query/spending-analysis` answer questions about the user's own transactions.
 
 ### MCP tools (demo)
 - `GET /api/ai/mcp/tools` lists tools.
@@ -164,7 +167,7 @@ These three endpoints are a demo. They list six sample tools and return fixed sa
 
 ## Security considerations
 
-1. **Authentication.** The `/api/ai/*` endpoints need a Sanctum token.
+1. **Authentication.** The `/api/ai/*` endpoints need a Sanctum token. They answer 404 in production.
 2. **Authorization.** Each tool checks whether the user may run it.
 3. **Audit trail.** Agent decisions are stored as events.
 4. **Data privacy.** Conversations are kept per user.

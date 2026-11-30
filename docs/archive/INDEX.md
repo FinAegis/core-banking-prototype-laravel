@@ -1,5 +1,7 @@
 # FinAegis Documentation Index
 
+> This index is a snapshot from 2024. It was moved into the archive without updating its links, so most of them no longer resolve. The current index is [docs/README.md](../README.md).
+
 **Last Updated:** 2024-09-14  
 **Platform Version:** 8.0
 

@@ -13,7 +13,7 @@
  *
  * @see docs/superpowers/specs/2026-05-10-slice-2-iap-design.md §5.2
  * @see docs/adr/0004-money-on-the-wire.md
- * @see docs/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md Q7 (erasure α)
+ * @see docs/archive/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md Q7 (erasure α)
  */
 
 declare(strict_types=1);

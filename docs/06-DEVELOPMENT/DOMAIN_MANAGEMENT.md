@@ -22,7 +22,7 @@ All 61 domains ship in the codebase. Their migrations live in `database/migratio
 Turning a domain off is done with `MODULES_DISABLED`. It takes a comma-separated list of domain folder names, for example `MODULES_DISABLED="Lending,Treasury"`. The match ignores case and also accepts full manifest names such as `finaegis/lending`. A disabled domain keeps its tables, but `ModuleRouteLoader` does not load its `Routes/api.php`. The demo-domain jobs in `routes/console.php` check the same flag, so they are not scheduled either. The production Zelta deployment disables the standards and demo domains this way:
 
 ```env
-MODULES_DISABLED="Banking,Basket,Cgo,CrossChain,DeFi,FinancialInstitution,Governance,ISO20022,ISO8583,Interledger,Ledger,Lending,Microfinance,OpenBanking,PaymentRails,Stablecoin,Treasury"
+MODULES_DISABLED="Banking,Basket,Cgo,CrossChain,DeFi,FinancialInstitution,Governance,ISO20022,ISO8583,Interledger,Ledger,Lending,Microfinance,OpenBanking,PaymentRails,Stablecoin,Treasury,VirtualsAgent"
 ```
 
 ## Available Commands

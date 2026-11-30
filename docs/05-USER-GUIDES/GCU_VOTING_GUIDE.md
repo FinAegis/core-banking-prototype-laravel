@@ -133,7 +133,7 @@ The allocations must add up to 100. You can vote only once in each basket poll, 
 ### Basket Polls
 - The new weight of each component is the average of the votes, weighted by each voter's voting power.
 - An administrator completes the poll in the admin panel or through GraphQL.
-- At v7.18.1, completing a poll does not change the demo basket. The poll names `UpdateBasketCompositionWorkflow`, but the completion step does not start that workflow, so an operator has to start it by hand. The [basket tutorial](../tutorials/BUILDING_BASKET_CURRENCIES.md) shows how.
+- At v7.19.2, completing a poll does not change the demo basket. The poll names `UpdateBasketCompositionWorkflow`, but the completion step does not start that workflow, so an operator has to start it by hand. The [basket tutorial](../tutorials/BUILDING_BASKET_CURRENCIES.md) shows how.
 
 ## Frequently Asked Questions
 
@@ -164,4 +164,4 @@ If you find a problem with voting, note the proposal or poll ID and the time. Th
 The governance demo shows how basket-weight proposals and weighted polls can be implemented with FinAegis.
 
 ---
-*Last updated: November 2026 (v7.18.1)*
+*Last updated: November 2026 (v7.19.2)*

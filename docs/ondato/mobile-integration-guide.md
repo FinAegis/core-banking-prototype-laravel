@@ -9,6 +9,8 @@ FinAegis includes an integration adapter for the Ondato identity-verification AP
 4. Ondato processes the verification and notifies the backend through webhooks.
 5. The backend updates the user's Know Your Customer (KYC) status, which the app reads by polling.
 
+Show identity verification only when `GET /api/v1/mobile/features` returns `live` or `preview` for `identity_verification`. It returns `hidden` unless the server sets `FEATURE_IDENTITY_VERIFICATION=live` or the user is on the `MOBILE_FEATURE_PREVIEW_USER_IDS` list.
+
 This is the Ondato KYC stored in `users.kyc_status`. The Bridge.xyz bank transfer KYC is a separate check, and its state lives in `bridge_customers.kyc_status`.
 
 ---
@@ -51,6 +53,7 @@ Content-Type: application/json
 - `401` — Unauthenticated
 - `422` — Validation error (missing `application_id` or `target_level`)
 - `500` — `{ "error": "Failed to start Ondato verification" }`
+- `503` — `{ "error": "Identity verification is not available yet.", "code": "KYC_PROVIDER_NOT_CONFIGURED" }` (Ondato is not set up on this server)
 
 ### 2. Check Verification Status
 
@@ -199,6 +202,7 @@ pending → expired                  (session timed out)
 | User already KYC approved | `POST /start` returns 400 | Show "Already verified" message |
 | No open TrustCert application | `POST /start` returns 400 | Start a TrustCert application first |
 | Ondato API unavailable | `POST /start` returns 500 | Show retry button |
+| Ondato not configured | `POST /start` returns 503 with `KYC_PROVIDER_NOT_CONFIGURED` | Hide identity verification and do not retry |
 | SDK cancelled by user | SDK throws cancellation error | Return to KYC prompt |
 | Verification rejected | Status becomes `failed` with `failure_reason` | Show reason, offer retry |
 | Verification expired | Status becomes `expired` | Offer to start new session |

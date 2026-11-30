@@ -1,5 +1,7 @@
 # P2P Lending Platform Architecture
 
+> This document is archived. It is kept for history and does not describe the current platform. The current documentation index is [docs/README.md](../../README.md).
+
 ## Overview
 
 The FinAegis P2P Lending Platform connects borrowers with lenders directly, enabling efficient capital allocation with lower costs than traditional lending. The platform uses event sourcing for audit trails, workflows for complex loan lifecycles, and smart risk assessment algorithms.

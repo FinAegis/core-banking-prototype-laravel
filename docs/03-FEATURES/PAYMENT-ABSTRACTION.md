@@ -93,7 +93,7 @@ It is meant for testing against the providers' own test environments.
 ### 3. DemoPaymentService
 
 `DemoPaymentService` does not call any provider.
-It writes the deposit or withdrawal straight to the transaction aggregate and returns a demo reference.
+It writes a `transaction_projections` row and changes `accounts.balance` directly, without the account event stream or `LedgerPostingService`, and returns a demo reference.
 The references start with `demo_pi_`, `demo_wd_` or `demo_ob_`.
 A demo withdrawal always reports the status `completed`.
 Its constructor throws a `RuntimeException` in production.

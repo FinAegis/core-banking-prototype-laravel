@@ -3,7 +3,7 @@
 **Status:** Accepted
 **Date:** 2026-05-09
 **Decision-maker:** Backend engineer
-**Related:** Backend-Q4 in `docs/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md`; original handover §3 (Universal quote endpoint); ADR-0001 (fee collectors); ADR-0002 (revenue projection); ADR-0004 (Money on the wire)
+**Related:** Backend-Q4 in `docs/archive/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md`; original handover §3 (Universal quote endpoint); ADR-0001 (fee collectors); ADR-0002 (revenue projection); ADR-0004 (Money on the wire)
 
 > **Implementation status (reviewed for v7.18.1).** The `App\Domain\Pricing` context is built. It has the `PriceQuote` model on the `price_quotes` table, the `FeeTier` and `Money` value objects, and the `QuoteService`, `PriceQuoteIssuer`, `QuoteSigner` and `FeeResolverService` services. The routes are `POST /api/v1/pricing/quote` and `GET /api/v1/pricing/quote/{quoteId}`, and the `ERR_QUOTE_001` and `ERR_QUOTE_002` codes are in use. Some names in the naming table below were not built: there is no `PriceQuoteAggregate`, no `PriceTier` model, no `price_quote_events` table and no quote events. On the wallet send endpoints, `quote_id` in snake_case is now the canonical request field, and the camelCase `quoteId` is still accepted. The ramp quote endpoint is served at `GET /api/v1/ramp/quotes`.
 
@@ -219,8 +219,8 @@ The existing endpoint stays for v1.3.0. v1.3.1 adds an alias `GET /api/v1/pricin
 
 ## References
 
-- `docs/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md` — Backend-Q4 section, source material
-- `docs/BACKEND_HANDOVER_PLAN_B_COMMERCIAL.md` §3 (Universal quote endpoint), §10.2 (fee tier config)
+- `docs/archive/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md` — Backend-Q4 section, source material
+- `docs/archive/BACKEND_HANDOVER_PLAN_B_COMMERCIAL.md` §3 (Universal quote endpoint), §10.2 (fee tier config)
 - `docs/adr/0001-fee-collector-wallets.md` — fee-collector address is referenced in the userOp's calldata at quote-issuance time
 - `docs/adr/0002-revenue-projection-dual-upstream.md` — `quotes.user_op_hash` is the join key for chain-event-sourced ingestion
 - `docs/adr/0004-money-on-the-wire.md` — `PriceQuote` serializes Money fields in the smallest-unit-with-decimals shape

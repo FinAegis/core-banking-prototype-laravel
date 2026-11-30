@@ -7,7 +7,7 @@
  * Bumping the user-facing copy requires `consent_version + 1` so dispute lookups
  * retrieve the exact wording the user accepted.
  *
- * @see docs/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md (Q14)
+ * @see docs/archive/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md (Q14)
  */
 
 declare(strict_types=1);

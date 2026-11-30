@@ -108,6 +108,8 @@ POSTMARK_TOKEN=your-server-token
 ```
 
 #### Mailgun
+Mailgun is not installed. It needs `composer require symfony/mailgun-mailer symfony/http-client` and a `mailgun` entry in `config/services.php` and `config/mail.php`.
+
 ```env
 MAIL_MAILER=mailgun
 MAILGUN_DOMAIN=mg.yourdomain.com

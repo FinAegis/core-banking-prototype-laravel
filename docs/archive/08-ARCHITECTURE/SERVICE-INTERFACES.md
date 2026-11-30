@@ -1,5 +1,7 @@
 # Service Interfaces Architecture
 
+> This document is archived. It is kept for history and does not describe the current platform. The current documentation index is [docs/README.md](../../README.md).
+
 This document describes the service interface architecture implemented in Phase 8 to improve testability, flexibility, and adherence to SOLID principles.
 
 ## Overview

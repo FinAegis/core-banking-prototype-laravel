@@ -2,7 +2,7 @@
 
 **Date:** 2026-05-10
 **Author:** Backend Architect
-**Status:** Spec — implementation not started
+**Status:** Implemented in v7.13.0 (`/api/v1/cards/waitlist/deposit`).
 **Slice predecessors:**
   - Slice 1 (Cashier Stripe subscription path) — merged to `main` via PR #1037
   - Slice 2 (Apple/Google IAP path) — spec at PR #1038
@@ -67,11 +67,11 @@ Slice 5 is the **deposit payment layer** on top of the existing free waitlist jo
 
 ## 3. Read these BEFORE writing code (in order)
 
-1. **`docs/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md` — Q9 section** ("Card waitlist deposit refund mechanics"): Q9.1 (`POST /deposit/cancel` endpoint + state machine), Q9.2 (updated `GET /deposit/status` shape with frozen `refundEligibleAfter`), Q9.3 (CHECK-constrained UPDATE for race avoidance between cancel and ship), Q9.4 (account closure: never block on Stripe API failure), Q9.5 (refund copy "5–10 business days"). Also search for "closed_account_refunds" — Backend-Q7 extends that table with a `source` ENUM covering `stripe_card_deposit` that slice 5 must acknowledge.
+1. **`docs/archive/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md` — Q9 section** ("Card waitlist deposit refund mechanics"): Q9.1 (`POST /deposit/cancel` endpoint + state machine), Q9.2 (updated `GET /deposit/status` shape with frozen `refundEligibleAfter`), Q9.3 (CHECK-constrained UPDATE for race avoidance between cancel and ship), Q9.4 (account closure: never block on Stripe API failure), Q9.5 (refund copy "5–10 business days"). Also search for "closed_account_refunds" — Backend-Q7 extends that table with a `source` ENUM covering `stripe_card_deposit` that slice 5 must acknowledge.
 
-2. **`docs/BACKEND_HANDOVER_PLAN_B_COMMERCIAL.md` §6** ("Card waitlist deposit"): primary source for the deposit business logic. §6.1 (endpoints + request shapes), §6.2 (schema additions to `card_waitlist`), §6.3 (position drift handling via `ROW_NUMBER() OVER (ORDER BY deposit_paid DESC, joined_at ASC)`), §6.4 (four refund triggers and their windows). Note: §6's schema uses `ALTER TABLE card_waitlist ADD COLUMN deposit_*` — slice 5 diverges from this design by using a separate `card_waitlist_deposits` table (see §5.2 for rationale). Also read §3 (Pricing) for the quote integration contract, and Appendix B (error codes registered so far).
+2. **`docs/archive/BACKEND_HANDOVER_PLAN_B_COMMERCIAL.md` §6** ("Card waitlist deposit"): primary source for the deposit business logic. §6.1 (endpoints + request shapes), §6.2 (schema additions to `card_waitlist`), §6.3 (position drift handling via `ROW_NUMBER() OVER (ORDER BY deposit_paid DESC, joined_at ASC)`), §6.4 (four refund triggers and their windows). Note: §6's schema uses `ALTER TABLE card_waitlist ADD COLUMN deposit_*` — slice 5 diverges from this design by using a separate `card_waitlist_deposits` table (see §5.2 for rationale). Also read §3 (Pricing) for the quote integration contract, and Appendix B (error codes registered so far).
 
-3. **`docs/BACKEND_HANDOVER_PLAN_B_COMMERCIAL.md` §0.2** — conventions (money, idempotency, errors, schema, multi-tenancy, security). All apply.
+3. **`docs/archive/BACKEND_HANDOVER_PLAN_B_COMMERCIAL.md` §0.2** — conventions (money, idempotency, errors, schema, multi-tenancy, security). All apply.
 
 4. **`docs/adr/0002-revenue-projection-dual-upstream.md`** — the outbox saga. Card deposit revenue goes through the off-chain path (β): Stripe Checkout completion webhook → `revenue_outbox_events` → `ProjectRevenueOutbox` worker → `revenue_events`. This ADR establishes that PSP-webhook-triggered outbox writes must be in the same `DB::transaction()` as the `processed_webhook_events` dedup row.
 

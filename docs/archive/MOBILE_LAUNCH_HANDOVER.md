@@ -1,5 +1,7 @@
 # Mobile Developer Handover — Launch Readiness
 
+> This document is archived. It is kept for history and does not describe the current platform. The current documentation index is [docs/README.md](../README.md).
+
 ## Rewards API (Ready Now)
 
 All endpoints require `Authorization: Bearer {sanctum_token}`.

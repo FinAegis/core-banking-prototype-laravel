@@ -17,9 +17,7 @@ These numbers are targets to tune a deployment against. They are not measured re
 - **Cache Operations**: < 1ms
 
 ### Throughput Goals
-- **Transactions per Second**: 10,000+ TPS
-- **Concurrent Users**: 100,000+
-- **Daily Transactions**: 1 billion+
+Set throughput goals from your own `php artisan test:load --benchmark` results. The project has no published throughput benchmark.
 
 ## Running Performance Tests
 
@@ -243,6 +241,9 @@ class SnapshotOptimizer
 ```
 
 #### Event Store Partitioning
+
+MySQL requires the partition column in every unique key. `stored_events` has a unique key on `aggregate_uuid` and `aggregate_version`, so this example needs a schema change first. Test it on a copy of the database.
+
 ```sql
 -- Partition stored_events by month
 ALTER TABLE stored_events PARTITION BY RANGE (YEAR(created_at) * 100 + MONTH(created_at)) (

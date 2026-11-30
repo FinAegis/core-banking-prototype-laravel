@@ -89,7 +89,7 @@ Every write tool needs an `idempotency_key`. Use a UUID; the server accepts at m
 
 ## Internal REST endpoints
 
-The older endpoints under `/api/ai/mcp/tools/*` need a Sanctum token. They are a demo. `MCPToolsController` lists six sample tools of its own and returns fixed sample data, so these endpoints do not reach the tool registry or real accounts. Build new integrations on the public MCP server, which uses JSON-RPC, OAuth, scopes and idempotency keys.
+The older endpoints under `/api/ai/mcp/tools/*` need a Sanctum token. They are a demo, and they answer 404 in production. `MCPToolsController` lists six sample tools of its own and returns fixed sample data, so these endpoints do not reach the tool registry or real accounts. Build new integrations on the public MCP server, which uses JSON-RPC, OAuth, scopes and idempotency keys.
 
 ## Where next
 

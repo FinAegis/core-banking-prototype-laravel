@@ -4,7 +4,7 @@
 
 The AI agent framework is a set of agents, workflows and tools in `app/Domain/AI/`. It answers questions in plain language and calls platform tools on the user's behalf. Every agent decision can be recorded as an event, so the history of what an agent did and why stays available for review.
 
-The framework is reference code in an open-source platform. It is not a production banking service. In demo mode (`AI_DEMO_MODE=true`, the default) agents answer from templates and no language model is called. Today the agents answer from templates even with demo mode off. The orchestrator reads the API keys from `config/ai.php`, but no code registers a language model provider yet, so connecting one needs code changes.
+The framework is reference code in an open-source platform. It is not a production banking service. In demo mode (`AI_DEMO_MODE=true`, the default outside production) agents answer from templates and no language model is called. Today the agents answer from templates even with demo mode off. The orchestrator reads the API keys from `config/ai.php`, but no code registers a language model provider yet, so connecting one needs code changes.
 
 This framework is separate from the public MCP server at `https://mcp.zelta.app/mcp`. The public server lives in `app/Domain/MCP/` and exposes a fixed catalog of tools over OAuth. [MCP_INTEGRATION.md](MCP_INTEGRATION.md) describes it.
 
@@ -89,7 +89,7 @@ class AIApprovalWorkflow
 The framework ships with the application. No extra package or migration is needed. Set the provider keys in `.env`:
 
 ```bash
-AI_DEMO_MODE=false            # true (default) answers from templates without an LLM
+AI_DEMO_MODE=false            # default: true outside production, false in production
 AI_LLM_PROVIDER=openai        # or claude
 OPENAI_API_KEY=your-key-here
 CLAUDE_API_KEY=your-key-here
@@ -131,7 +131,14 @@ $response = $service->chat("What is my balance?", (string) Str::uuid(), auth()->
 - [00-Overview.md](00-Overview.md) gives an overview of the framework.
 - [MCP_INTEGRATION.md](MCP_INTEGRATION.md) describes the public MCP server.
 - [02-Agent-Creation.md](02-Agent-Creation.md) shows how to create an agent.
-- [05-API-Reference.md](05-API-Reference.md) lists the `/api/ai/*` endpoints.
+- [05-API-Reference.md](05-API-Reference.md) lists the `/api/ai/*` endpoints. They answer 404 in production.
+- [02-MCP-Server-Architecture.md](02-MCP-Server-Architecture.md) explains how the public MCP server is built.
+- [03-MCP-Quickstart.md](03-MCP-Quickstart.md) shows how to connect a client to the MCP server.
+- [04-MCP-OAuth-Reference.md](04-MCP-OAuth-Reference.md) describes the OAuth flow and the spending limit.
+- [05-MCP-Tool-Reference.md](05-MCP-Tool-Reference.md) lists the MCP tools and resources.
+- [03-Workflows.md](03-Workflows.md) and [AI_AGENT_WORKFLOWS.md](AI_AGENT_WORKFLOWS.md) describe the agent workflows.
+- [04-Event-Sourcing.md](04-Event-Sourcing.md) shows how agent decisions are recorded as events.
+- The agent protocol phase reports from September 2025 are archived in [archive/13-AI-FRAMEWORK/](../archive/13-AI-FRAMEWORK/).
 - [ADVANCED_AI_FEATURES.md](ADVANCED_AI_FEATURES.md) covers trading, multi-agent coordination and human approval.
 
 ## Security and compliance

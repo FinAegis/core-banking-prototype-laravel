@@ -2,11 +2,11 @@
 
 **Audited**: 2026-03-28
 **Backend version at audit**: v7.0.0 (commit `91505783`)
-**Routes re-checked**: 2026-11-23 against v7.18.0 (v7.18.1 changes no routes)
+**Routes re-checked**: 2026-11-30 against v7.19.2
 **Mobile app**: `finaegis-mobile` (Expo/React Native)
 **Base URL**: `https://zelta.app` (configurable via `EXPO_PUBLIC_API_URL`)
 
-This report compares the endpoints that the Zelta mobile app calls with the routes that the backend registers. The first audit ran on 2026-03-28 against backend v7.0.0. The backend routes were checked again on 2026-11-23 against v7.18.0. The tables below still show the March audit, and the status column marks every endpoint that has changed since then. The mobile source code was not audited again, so the mobile service names are the ones found in March.
+This report compares the endpoints that the Zelta mobile app calls with the routes that the backend registers. The first audit ran on 2026-03-28 against backend v7.0.0. The backend routes were checked again on 2026-11-23 against v7.18.0, and the newer endpoints on 2026-11-30 against v7.19.2. The tables below still show the March audit, and the status column marks every endpoint that has changed since then. The mobile source code was not audited again, so the mobile service names are the ones found in March.
 
 ---
 
@@ -57,8 +57,12 @@ The app uses these endpoints, which were added after the audit. They are listed 
 | `/api/v1/privacy/wallet/register` | POST | Registers the public RAILGUN address that the device holds. |
 | `/api/v1/privacy/engine-config` | GET | Returns the settings the on-device RAILGUN engine starts with. |
 | `/api/v1/cards/issued` and the routes under it | GET, POST | Virtual cards from v7.18.0. In production only users on the pilot list get a card. |
+| `/api/v1/cards/issued/{card}/withdrawals` and the routes under it | GET, POST | Sends card money back to the user's wallet. This is off by default (`CARD_WITHDRAWALS_ENABLED=false`). |
+| `/api/v1/mobile/features` | GET | Gives the per-user state (`live`, `preview` or `hidden`) of identity verification and bank transfers. Added in v7.19.2. |
+| `/api/v1/subscription/me`, `/checkout`, `/cancel`, `/change-plan`, `/reactivate` | GET, POST | Subscription state and changes. |
+| `/api/v1/me/pending-cues`, `/api/v1/me/cues/{cueId}/dismissed` | GET, POST | In-app reminders. |
 
-The privacy endpoints are described in [RAILGUN_MOBILE_INTEGRATION.md](RAILGUN_MOBILE_INTEGRATION.md). The card, identity check and bank transfer endpoints are described in [BACKEND_HANDOVER_CARDS_KYC_RAMP.md](BACKEND_HANDOVER_CARDS_KYC_RAMP.md) and [FINCARD_MOBILE_INTEGRATION.md](FINCARD_MOBILE_INTEGRATION.md).
+The privacy endpoints are described in [RAILGUN_MOBILE_INTEGRATION.md](RAILGUN_MOBILE_INTEGRATION.md). The Lepo card endpoints are described in the OpenAPI documentation at `/api/documentation`, under the Cards tag. The FinCard endpoints are in [FINCARD_MOBILE_INTEGRATION.md](FINCARD_MOBILE_INTEGRATION.md). Bank transfers are described in [bridge-ramp.md](operations/bridge-ramp.md).
 
 ---
 
@@ -315,6 +319,8 @@ The privacy endpoints are described in [RAILGUN_MOBILE_INTEGRATION.md](RAILGUN_M
 |----------|--------|----------------|--------|
 | `/api/v1/mobile/ssl-pins` | GET | `sslPinsService.getPins` | OK |
 
+The response shape changed in v7.19.1. `data.pins` now holds one entry per domain, as `{domain, pins, includeSubdomains, expiresAt}`. An empty pin configuration gives an empty list.
+
 ### x402 Protocol (10)
 
 | Endpoint | Method | Mobile Service | Status |
@@ -408,9 +414,9 @@ The mobile WebSocket service connects through Pusher or Soketi. It authorises pr
 
 The March audit marked every channel as compatible, but it only checked the channel names. A check of the event names at v7.18.0 found that several events the app listens for are not broadcast by the backend under those names. The table shows the event names the app used in March next to the names the backend broadcasts now.
 
-| Channel Pattern | Events the app listened for in March | Events the backend broadcasts (v7.18.0) | Status |
+| Channel Pattern | Events the app listened for in March | Events the backend broadcasts (v7.19.2) | Status |
 |----------------|--------------------------------------|------------------------------------------|--------|
-| `private-user.{userId}` | `transaction.confirmed`, `transaction.failed`, `notification.count_updated` | `notification.count.updated`, `quest.completed`, `bridge.kyc.completed`, `bridge.kyc.rejected`, `bridge.virtual_account.ready`, `card.state_changed`, `card.topup.updated`, `cards.3ds.code`, `cards.onboarding.updated`, `fincard.account.funded`, `fincard.kyc.status_changed` | Mismatch. The count event uses dots (`notification.count.updated`). No `transaction.confirmed` or `transaction.failed` event is broadcast on this channel; `transaction.failed` exists only as a push notification type. |
+| `private-user.{userId}` | `transaction.confirmed`, `transaction.failed`, `notification.count_updated` | `notification.count.updated`, `quest.completed`, `bridge.kyc.completed`, `bridge.kyc.rejected`, `bridge.virtual_account.ready`, `card.state_changed`, `card.topup.updated`, `card.withdrawal.updated`, `cards.3ds.code`, `cards.onboarding.updated`, `fincard.account.funded`, `fincard.kyc.status_changed` | Mismatch. The count event uses dots (`notification.count.updated`). No `transaction.confirmed` or `transaction.failed` event is broadcast on this channel; `transaction.failed` exists only as a push notification type. |
 | `private-privacy.{userId}` | `privacy.operation.completed`, `privacy.balance_updated` | `privacy.operation.completed`, `privacy.balance_updated` | OK |
 | `private-privacy.proof.{userId}` | `proof.ready`, `proof.failed` | `proof.requested`, `proof.progress`, `proof.completed`, `proof.failed` | Mismatch. The success event is `proof.completed`, not `proof.ready`. These events belong to the custodial delegated proof flow, which is switched off in production. |
 | `private-wallet.{userId}` | `wallet.balance_updated`, `wallet.state_changed` | `wallet.balance_updated`, `wallet.state_changed` | OK |
@@ -433,4 +439,4 @@ The five critical items from March are resolved on the backend, as the table abo
 
 In March, every API endpoint URL was taken from the mobile `src/services/api/*.ts` files. Only real implementations were included, and mocks were left out. Each endpoint was compared with the backend route files `routes/api.php`, `routes/api-v2.php` and every `app/Domain/*/Routes/api.php`. The audit checked that the HTTP method matched. It also looked for route constraints such as `whereUuid` and middleware that could cause a 404 without a clear error. The WebSocket channel subscriptions were compared with the Laravel broadcasting configuration.
 
-In November, the same endpoint list was compared again with the output of `php artisan route:list` at v7.18.0. v7.18.1 changes no routes.
+In November, the same endpoint list was compared again with the output of `php artisan route:list` at v7.18.0. The newer endpoints were checked again at v7.19.2.

@@ -85,7 +85,7 @@ The KYC report shows customer verification status, the risk rating distribution,
 All endpoints need `auth:sanctum` and the compliance staff role.
 
 ### Report Generation and Files
-These routes are defined in `app/Domain/Banking/Routes/api.php`. They load only when the Banking module is enabled, and Banking is disabled on the production site.
+These routes are defined in `app/Domain/Banking/Routes/api.php`. They load only when the Banking module is enabled, and Banking is disabled on the production site. The download route `GET /api/regulatory/reports/{id}/download` is in `routes/api/regulatory.php` and is always loaded, because the scheduler generates reports in every environment.
 ```http
 POST   /api/regulatory/reports/ctr                   # Generate CTR
 POST   /api/regulatory/reports/sar-candidates        # Generate SAR candidates
