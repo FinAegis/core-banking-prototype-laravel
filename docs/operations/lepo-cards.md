@@ -16,7 +16,7 @@ The settings are in `config/cardissuance.php`.
 | `CARD_TOPUPS_ENABLED` | `false` | Turns on "Add to card". Keep it off until Lepo has confirmed the money path. |
 | `CARD_WITHDRAWALS_ENABLED` | `false` | Turns on "Send to wallet". It also needs `LEPO_WITHDRAWAL_CHAIN_CODES`. |
 | `LEPO_WITHDRAWAL_CHAIN_CODES` | empty | The networks that can carry a withdrawal. The values come from the read-only pilot probe. A network without a code is not offered. |
-| `CARD_LEPO_KYC_PAGE` | `ours` | Which identity-check page the app opens. `ours` is our page with the SumSub web SDK. It needs zelta.app on Lepo's SumSub allow list. `lepo` is Lepo's own hosted page, which works on any domain. The status then arrives by webhook. Change it with `config:cache`; no deploy is needed. |
+| `CARD_LEPO_KYC_PAGE` | `ours` | Which identity-check page the app opens. `ours` is our page with the SumSub web SDK. It needs zelta.app on Lepo's SumSub allow list. `lepo` is Lepo's own hosted page, which works on any domain. The status then arrives by webhook. While the app waits on the kyc step, the onboarding state also reads the status from Lepo, at most once every 30 seconds per cardholder. A pending answer from Lepo is not taken as a submission. Change it with `config:cache`; no deploy is needed. |
 | `LEPO_API_KEY`, `LEPO_WEBHOOK_SECRET` | empty | The credentials. They belong in the server's environment only. |
 
 While the pilot is on, top-ups and withdrawals are offered only to pilot users. Do not set `CARD_ISSUER=lepo`. That switch belongs to the older card issuers.

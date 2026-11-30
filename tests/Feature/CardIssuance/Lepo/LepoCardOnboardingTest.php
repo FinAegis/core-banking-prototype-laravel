@@ -293,7 +293,8 @@ it('hands out Lepo\'s own hosted identity-check link when the page switch says l
     expect($start['method'])->toBe('hosted_url')
         ->and($start['url'])->toBe('https://in.sumsub.com/websdk/p/sbx_abc123')
         ->and($start)->toHaveKey('expires_at')
-        ->and(LepoCardOnboarding::kycMethod())->toBe('hosted_url');
+        ->and(LepoCardOnboarding::kycMethod())->toBe('hosted_url')
+        ->and($cardholder->fresh()?->verification_data['kyc_started_at'] ?? null)->toBeString();
     Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/users/12345/sumsub/kyc-url')
         && $request['occupation'] === 'engineer' && $request['documentIssueDate'] === '2020-05-01');
 });

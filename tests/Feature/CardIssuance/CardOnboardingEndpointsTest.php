@@ -387,3 +387,92 @@ it('includes the card fees key when cards are not available', function (): void 
     expect(array_key_exists('card_fees', (array) $response->json('data')))->toBeTrue()
         ->and($response->json('data.card_fees'))->toBeNull();
 });
+
+/**
+ * A cardholder waiting on Lepo's hosted identity-check page: the link was
+ * handed out, the answer has not come.
+ */
+function waitingOnLepoPage(User $user): Cardholder
+{
+    config(['cardissuance.providers.lepo_kyc_page' => 'lepo', 'cache.default' => 'array']);
+    $cardholder = endpointCardholder($user, 'pending');
+    $cardholder->forceFill(['verification_data' => [...($cardholder->verification_data ?? []), 'kyc_started_at' => now()->toIso8601String()]])->save();
+
+    return $cardholder;
+}
+
+it('reads the identity-check status from Lepo while the app waits on Lepo\'s page', function (): void {
+    $user = pilotUser();
+    waitingOnLepoPage($user);
+    Http::fake([
+        'lepo.test/api/v2/users/12345/kyc/detailed-status' => Http::response(['lepoFinanceKycApproved' => false, 'cardIssuerKycApproved' => false, 'interlace' => ['status' => 'submitted']]),
+    ]);
+
+    $this->getJson('/api/v1/cards/onboarding')->assertOk()->assertJsonPath('data.step', 'kyc_review');
+});
+
+it('reads the status from Lepo at most once every 30 seconds', function (): void {
+    $user = pilotUser();
+    waitingOnLepoPage($user);
+    Http::fake([
+        'lepo.test/api/v2/users/12345/kyc/detailed-status' => Http::response(['lepoFinanceKycApproved' => false, 'cardIssuerKycApproved' => false, 'interlace' => ['status' => 'not_started']]),
+        'lepo.test/api/v2/users/12345'                     => Http::response(['id' => 12345, 'kycStatus' => 'INITIATED']),
+    ]);
+
+    $this->getJson('/api/v1/cards/onboarding')->assertJsonPath('data.step', 'kyc');
+    $this->getJson('/api/v1/cards/onboarding')->assertJsonPath('data.step', 'kyc');
+    Http::assertSentCount(2);
+
+    $this->travel(31)->seconds();
+    $this->getJson('/api/v1/cards/onboarding')->assertJsonPath('data.step', 'kyc');
+    Http::assertSentCount(4);
+});
+
+it('does not take a pending answer from Lepo as a submitted check', function (): void {
+    $user = pilotUser();
+    waitingOnLepoPage($user);
+    Http::fake([
+        'lepo.test/api/v2/users/12345/kyc/detailed-status' => Http::response(['lepoFinanceKycApproved' => false, 'cardIssuerKycApproved' => false, 'interlace' => ['status' => 'pending']]),
+        'lepo.test/api/v2/users/12345'                     => Http::response(['id' => 12345, 'kycStatus' => 'PENDING']),
+    ]);
+
+    $this->getJson('/api/v1/cards/onboarding')->assertJsonPath('data.step', 'kyc');
+});
+
+it('shows the decision Lepo already made while the app waits', function (): void {
+    $user = pilotUser();
+    waitingOnLepoPage($user);
+    Http::fake([
+        'lepo.test/api/v2/users/12345/kyc/detailed-status' => Http::response(['lepoFinanceKycApproved' => true, 'cardIssuerKycApproved' => false, 'interlace' => ['status' => 'action_required', 'requiredAction' => 'RESUBMIT_DOCUMENTS']]),
+    ]);
+
+    $this->getJson('/api/v1/cards/onboarding')->assertJsonPath('data.step', 'kyc_action_required');
+});
+
+it('keeps the step when Lepo cannot be read', function (): void {
+    $user = pilotUser();
+    waitingOnLepoPage($user);
+    Http::fake(['lepo.test/*' => Http::response(['success' => false, 'errorCode' => 'INTERNAL_ERROR'], 500)]);
+
+    $this->getJson('/api/v1/cards/onboarding')->assertOk()->assertJsonPath('data.step', 'kyc');
+});
+
+it('does not read Lepo before the identity-check link was handed out', function (): void {
+    $user = pilotUser();
+    config(['cardissuance.providers.lepo_kyc_page' => 'lepo', 'cache.default' => 'array']);
+    endpointCardholder($user, 'pending');
+    Http::fake();
+
+    $this->getJson('/api/v1/cards/onboarding')->assertJsonPath('data.step', 'kyc');
+    Http::assertNothingSent();
+});
+
+it('does not read Lepo while our own identity-check page is used', function (): void {
+    $user = pilotUser();
+    waitingOnLepoPage($user);
+    config(['cardissuance.providers.lepo_kyc_page' => 'ours']);
+    Http::fake();
+
+    $this->getJson('/api/v1/cards/onboarding')->assertJsonPath('data.step', 'kyc');
+    Http::assertNothingSent();
+});
