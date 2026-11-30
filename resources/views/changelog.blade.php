@@ -5,7 +5,7 @@
 @section('seo')
     @include('partials.seo', [
         'title' => 'Changelog | ' . config('brand.name', 'Zelta'),
-        'description' => 'Release history for the ' . config('brand.name') . ' open-source core banking platform. Each entry lists what was added, changed and fixed from v7.0 to v7.19.2.',
+        'description' => 'Release history for the ' . config('brand.name') . ' open-source core banking platform. Each entry lists what was added, changed and fixed from v7.0 to v7.19.3.',
         'keywords' => 'changelog, release notes, updates, ' . config('brand.name', 'Zelta') . ', version history, core banking',
     ])
 
@@ -43,6 +43,19 @@
 
             @php
                 $releases = [
+                    [
+                        'version' => 'v7.19.3',
+                        'date' => 'November 30, 2026',
+                        'label' => 'Accurate Content',
+                        'label_color' => 'slate',
+                        'badge_color' => 'bg-slate-100 text-slate-700 border-slate-200',
+                        'dot_color' => 'bg-slate-500',
+                        'items' => [
+                            'The website and the documentation now match what the software does today.',
+                            'Every remaining balance change goes through the single ledger, including baskets, demo payments and custodian syncs.',
+                            'The old server-side privacy bridge, which held users\' keys, is removed.',
+                        ],
+                    ],
                     [
                         'version' => 'v7.19.2',
                         'date' => 'November 29, 2026',

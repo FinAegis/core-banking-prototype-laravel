@@ -3254,6 +3254,18 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.19.3 — Accurate Content (November 2026)
+
+**Theme**: The documentation and the demo site match the code, and the last direct balance writes move onto the ledger.
+
+### Delivered Features
+- **Ledger everywhere:** basket, demo and custodian balance changes book through `LedgerPostingService` (#1311).
+- **Site and docs audit:** finaegis.org and `docs/` corrected against the code (#1308, #1309).
+- **Custodial bridge removed:** `infrastructure/railgun-bridge` is gone (#1310).
+- **Dependencies:** safe Composer updates and an npm override (#1307).
+
+---
+
 ## Version 7.19.2 — Clearer Availability (November 2026)
 
 **Theme**: Features answer as available only when they can work.
@@ -3622,5 +3634,5 @@ Embeddable JS widget that renders Zelta's 402 payment flow inside the partner's 
 
 ---
 
-*Document Version: 7.19.2*
-*Updated: November 29, 2026 (v7.19.2 withdrawals need a usable network, Ondato answers 503 without credentials)*
+*Document Version: 7.19.3*
+*Updated: November 30, 2026 (v7.19.3 accurate docs and site, last balance writes on the ledger)*

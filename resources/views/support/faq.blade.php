@@ -14,7 +14,7 @@
     $faqText = [
         'status' => [
             'question' => 'What is the current status of ' . $faqBrand . '?',
-            'intro' => $faqBrand . ' is an open-source reference platform for core banking software. The current version is v7.19.2. You can try it for free in the sandbox.',
+            'intro' => $faqBrand . ' is an open-source reference platform for core banking software. The current version is v7.19.3. You can try it for free in the sandbox.',
             'items' => [
                 'The platform has 61 domain modules. They include decentralised finance, cross-chain transfers, privacy, rewards and a Model Context Protocol server for AI agents.',
                 'It offers more than 1,000 API routes and a GraphQL API that covers 43 domains.',
@@ -349,11 +349,12 @@
                     </button>
                     <div class="faq-answer px-6 py-4 bg-white rounded-b-lg">
                         <p class="text-slate-500">
-                            Version 7.19.2 is the latest release.
+                            Version 7.19.3 is the latest release.
                         </p>
                         <ul class="list-disc list-inside mt-2 text-slate-500 space-y-1">
                             <li>Version 7.19.0 moved every change to a custodial balance onto one ledger service. A retried payment is now booked only once.</li>
                             <li>Version 7.19.2 shows a feature in the app only when it can work.</li>
+                            <li>Version 7.19.3 brings the last balance changes onto the ledger and updates the website and documentation.</li>
                             <li>Version 7.18.0 added virtual cards. They run as a closed pilot in the Zelta app and are switched off in this sandbox.</li>
                             <li>Version 7.18.0 also removed two features that never worked. These are the liquidity pool add, remove and rebalance flow and saved bank accounts on the withdrawal page.</li>
                             <li>Versions 7.17.0 and 7.17.1 were security releases.</li>

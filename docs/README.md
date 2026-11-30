@@ -4,7 +4,7 @@
 >
 > Some documents in this repository describe concepts, plans or demo features; none of them describe a licensed service.
 
-This is the documentation for FinAegis, an open-source reference platform for core banking software. It covers the 61 domain modules, the APIs and how to run the platform. The current release is v7.19.2.
+This is the documentation for FinAegis, an open-source reference platform for core banking software. It covers the 61 domain modules, the APIs and how to run the platform. The current release is v7.19.3.
 
 ## Start here
 
@@ -131,9 +131,10 @@ These runbooks are for operators of the hosted Zelta deployment.
 
 ## Platform status
 
-FinAegis is an open-source reference platform. The current release is v7.19.2, from 29 November 2026.
+FinAegis is an open-source reference platform. The current release is v7.19.3, from 30 November 2026.
 
 ### Recent releases
+- **v7.19.3** updated the documentation and the demo site, moved the last direct balance writes onto the ledger and removed the custodial RAILGUN Node bridge.
 - **v7.19.0 to v7.19.2** moved every custodial balance change onto one posting service on the account's event stream. A daily check compares each balance with its stream. The app also gets per-user feature states from `GET /api/v1/mobile/features`, and the SSL pins endpoint now serves the shape the app reads.
 - **v7.18.2 to v7.18.9** added card withdrawals to the user's wallet, which stay switched off. Password sign-in is off in production. API keys move money only within limits their owner sets, batch transfers are off in production, and nightly backups are encrypted and stored outside the server.
 - **v7.18.1** fixed the card pilot after the card partner answered our questions. The identity check now gets the right SDK token and can start. Asset transfers, currency conversions and GCU demo trades now book the right amounts. The daily spending limit chosen when connecting an AI assistant is now saved. The admin Settings and Bank Allocations pages were repaired, and the Bank Operations and Audit Log pages, which could never work, were removed.
