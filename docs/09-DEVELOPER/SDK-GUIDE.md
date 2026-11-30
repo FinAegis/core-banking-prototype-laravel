@@ -256,7 +256,9 @@ function verifyWebhookSignature(payload, signature, secret) {
 
 The PHP packages are published from read-only mirror repositories under the `FinAegis` GitHub organisation. Issues and pull requests belong in the monorepo.
 
-The JavaScript, Python and PHP SDKs choose a base URL from `environment`. The `production` value points to `https://api.zelta.app/v2`, `sandbox` points to `https://api-sandbox.zelta.app/v2` and `local` points to `http://localhost:8000/api/v2`. For a deployment you run yourself, pass its base URL instead.
+The JavaScript, Python and PHP SDKs choose a base URL from `environment`. The `production` value points to the Zelta API at `https://api.zelta.app/v2`. The `sandbox` value points to the public FinAegis demo at `https://finaegis.org/api/v2`, where the GCU and basket endpoints are available. The `local` value points to `http://localhost:8000/api/v2`. For a deployment you run yourself, pass its base URL instead.
+
+Each SDK also verifies webhook signatures: `verifyWebhookSignature()` in JavaScript (from 1.0.6), `verify_webhook_signature()` in Python (from 1.0.3) and `Webhooks::verifySignature()` in PHP (fixed in 1.0.3). Each one accepts the `X-Webhook-Signature: sha256=<hex>` header the platform sends.
 
 #### Node.js/TypeScript
 ```bash
