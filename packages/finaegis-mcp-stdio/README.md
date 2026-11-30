@@ -49,3 +49,7 @@ FINAEGIS_MCP_TOKEN_STORE=keychain npx -y @finaegis/mcp --login
 - **Browser does not open** — set `MCP_OAUTH_NO_BROWSER=1` and follow the URL printed to stderr.
 - **Token expired** — log out and re-auth: `npx @finaegis/mcp --logout`.
 - **`libsecret-1.so.0: cannot open shared object file`** — only happens if you opted into `FINAEGIS_MCP_TOKEN_STORE=keychain` on a Linux system without `libsecret`. Unset the variable (the default file store needs no native deps) or install `libsecret-1-dev` + a keyring daemon.
+
+## License
+
+This package is licensed under the Apache License 2.0. The full text is in the [LICENSE](LICENSE) file.

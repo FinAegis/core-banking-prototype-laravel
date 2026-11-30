@@ -522,4 +522,4 @@ composer phpcbf
 
 ## License
 
-MIT
+This SDK is licensed under the Apache License 2.0. The full text is in the [LICENSE](LICENSE) file.

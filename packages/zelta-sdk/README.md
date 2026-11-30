@@ -42,4 +42,4 @@ Full documentation is available at [finaegis.org/developers](https://finaegis.or
 
 ## License
 
-Apache-2.0 -- see [LICENSE](LICENSE) for details.
+This SDK is licensed under the Apache License 2.0. The full text is in the [LICENSE](LICENSE) file.

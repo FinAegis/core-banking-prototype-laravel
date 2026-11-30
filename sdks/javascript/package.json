@@ -21,7 +21,7 @@
     "typescript"
   ],
   "author": "FinAegis",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/FinAegis/core-banking-prototype-laravel.git",

@@ -4,7 +4,7 @@
     "type": "library",
     "keywords": ["finaegis", "api", "sdk", "banking", "finance", "gcu"],
     "homepage": "https://finaegis.org",
-    "license": "MIT",
+    "license": "Apache-2.0",
     "authors": [
         {
             "name": "FinAegis",

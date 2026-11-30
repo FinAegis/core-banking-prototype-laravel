@@ -185,7 +185,7 @@ jobs:
           BINEOF
           chmod +x npm-package/bin/zelta
           cp README.md npm-package/README.md
-          cp ../../LICENSE npm-package/LICENSE
+          cp LICENSE npm-package/LICENSE
 
       - name: Publish to npm (with provenance)
         working-directory: packages/zelta-cli/npm-package
