@@ -41,7 +41,7 @@ class BasketAccountServiceTest extends ServiceTestCase
         Asset::firstOrCreate(['code' => 'USD'], ['name' => 'US Dollar', 'type' => 'fiat', 'precision' => 2, 'is_active' => true]);
         Asset::firstOrCreate(['code' => 'EUR'], ['name' => 'Euro', 'type' => 'fiat', 'precision' => 2, 'is_active' => true]);
         Asset::firstOrCreate(['code' => 'GBP'], ['name' => 'British Pound', 'type' => 'fiat', 'precision' => 2, 'is_active' => true]);
-        Asset::firstOrCreate(['code' => 'STABLE_BASKET'], ['name' => 'Stable Basket', 'type' => 'custom', 'precision' => 4, 'is_active' => true]);
+        Asset::firstOrCreate(['code' => 'STBL_BSKT'], ['name' => 'Stable Basket', 'type' => 'custom', 'precision' => 4, 'is_active' => true]);
 
         // Create exchange rates
         ExchangeRate::factory()->create([
@@ -60,7 +60,7 @@ class BasketAccountServiceTest extends ServiceTestCase
 
         // Create test basket
         $this->basket = BasketAsset::create([
-            'code'                => 'STABLE_BASKET',
+            'code'                => 'STBL_BSKT',
             'name'                => 'Stable Currency Basket',
             'type'                => 'fixed',
             'rebalance_frequency' => 'never',
@@ -84,19 +84,19 @@ class BasketAccountServiceTest extends ServiceTestCase
         AccountBalance::updateOrCreate(
             [
                 'account_uuid' => $this->account->uuid,
-                'asset_code'   => 'STABLE_BASKET',
+                'asset_code'   => 'STBL_BSKT',
             ],
             ['balance' => 10000]
         ); // 100.00 basket units
 
-        $result = $this->service->decomposeBasket($this->account, 'STABLE_BASKET', 5000); // 50.00 units
+        $result = $this->service->decomposeBasket($this->account, 'STBL_BSKT', 5000); // 50.00 units
 
         $this->assertArrayHasKey('basket_code', $result);
         $this->assertArrayHasKey('basket_amount', $result);
         $this->assertArrayHasKey('components', $result);
         $this->assertArrayHasKey('decomposed_at', $result);
 
-        $this->assertEquals('STABLE_BASKET', $result['basket_code']);
+        $this->assertEquals('STBL_BSKT', $result['basket_code']);
         $this->assertEquals(5000, $result['basket_amount']);
 
         // Check component amounts (50% of basket)
@@ -114,7 +114,7 @@ class BasketAccountServiceTest extends ServiceTestCase
         AccountBalance::updateOrCreate(
             [
                 'account_uuid' => $this->account->uuid,
-                'asset_code'   => 'STABLE_BASKET',
+                'asset_code'   => 'STBL_BSKT',
             ],
             ['balance' => 1000]
         ); // 10.00 basket units
@@ -122,7 +122,7 @@ class BasketAccountServiceTest extends ServiceTestCase
         $this->expectException(Exception::class);
         $this->expectExceptionMessage('Insufficient basket balance');
 
-        $this->service->decomposeBasket($this->account, 'STABLE_BASKET', 2000); // 20.00 units
+        $this->service->decomposeBasket($this->account, 'STBL_BSKT', 2000); // 20.00 units
     }
 
     #[Test]
@@ -151,14 +151,14 @@ class BasketAccountServiceTest extends ServiceTestCase
             ['balance' => 2500]
         );  // 25.00 GBP
 
-        $result = $this->service->composeBasket($this->account, 'STABLE_BASKET', 5000); // 50.00 units
+        $result = $this->service->composeBasket($this->account, 'STBL_BSKT', 5000); // 50.00 units
 
         $this->assertArrayHasKey('basket_code', $result);
         $this->assertArrayHasKey('basket_amount', $result);
         $this->assertArrayHasKey('components_used', $result);
         $this->assertArrayHasKey('composed_at', $result);
 
-        $this->assertEquals('STABLE_BASKET', $result['basket_code']);
+        $this->assertEquals('STBL_BSKT', $result['basket_code']);
         $this->assertEquals(5000, $result['basket_amount']);
 
         // Check components used
@@ -199,7 +199,7 @@ class BasketAccountServiceTest extends ServiceTestCase
         $this->expectException(Exception::class);
         $this->expectExceptionMessage('Insufficient USD balance');
 
-        $this->service->composeBasket($this->account, 'STABLE_BASKET', 5000);
+        $this->service->composeBasket($this->account, 'STBL_BSKT', 5000);
     }
 
     #[Test]
@@ -209,7 +209,7 @@ class BasketAccountServiceTest extends ServiceTestCase
         AccountBalance::updateOrCreate(
             [
                 'account_uuid' => $this->account->uuid,
-                'asset_code'   => 'STABLE_BASKET',
+                'asset_code'   => 'STBL_BSKT',
             ],
             ['balance' => 10000]
         ); // 100.00 units
@@ -252,7 +252,7 @@ class BasketAccountServiceTest extends ServiceTestCase
         $this->assertCount(2, $holdings['basket_holdings']);
 
         // Check individual basket holdings
-        $stableHolding = collect($holdings['basket_holdings'])->firstWhere('basket_code', 'STABLE_BASKET');
+        $stableHolding = collect($holdings['basket_holdings'])->firstWhere('basket_code', 'STBL_BSKT');
         $this->assertEquals(10000, $stableHolding['balance']);
         $this->assertGreaterThan(0, $stableHolding['unit_value']);
         $this->assertGreaterThan(0, $stableHolding['total_value']);
@@ -267,12 +267,12 @@ class BasketAccountServiceTest extends ServiceTestCase
         AccountBalance::updateOrCreate(
             [
                 'account_uuid' => $this->account->uuid,
-                'asset_code'   => 'STABLE_BASKET',
+                'asset_code'   => 'STBL_BSKT',
             ],
             ['balance' => 10000]
         );
 
-        $result = $this->service->decomposeBasket($this->account, 'STABLE_BASKET', 5000);
+        $result = $this->service->decomposeBasket($this->account, 'STBL_BSKT', 5000);
 
         // EUR should not be in components
         $this->assertArrayNotHasKey('EUR', $result['components']);
@@ -298,9 +298,9 @@ class BasketAccountServiceTest extends ServiceTestCase
         $this->basket->update(['is_active' => false]);
 
         $this->expectException(Exception::class);
-        $this->expectExceptionMessage('Basket STABLE_BASKET is not active');
+        $this->expectExceptionMessage('Basket STBL_BSKT is not active');
 
-        $this->service->decomposeBasket($this->account, 'STABLE_BASKET', 1000);
+        $this->service->decomposeBasket($this->account, 'STBL_BSKT', 1000);
     }
 
     #[Test]
@@ -309,7 +309,7 @@ class BasketAccountServiceTest extends ServiceTestCase
         $this->expectException(Exception::class);
         $this->expectExceptionMessage('Amount must be positive');
 
-        $this->service->decomposeBasket($this->account, 'STABLE_BASKET', -1000);
+        $this->service->decomposeBasket($this->account, 'STBL_BSKT', -1000);
     }
 
     #[Test]
@@ -324,7 +324,7 @@ class BasketAccountServiceTest extends ServiceTestCase
     #[Test]
     public function it_calculates_required_components()
     {
-        $required = $this->service->calculateRequiredComponents('STABLE_BASKET', 10000);
+        $required = $this->service->calculateRequiredComponents('STBL_BSKT', 10000);
 
         $this->assertArrayHasKey('USD', $required);
         $this->assertArrayHasKey('EUR', $required);
@@ -338,26 +338,26 @@ class BasketAccountServiceTest extends ServiceTestCase
     #[Test]
     public function adding_basket_balance_posts_through_the_ledger_once_per_reference(): void
     {
-        $first = $this->service->addBasketBalance($this->account, 'STABLE_BASKET', 2500, 'basket_deposit:op-1');
-        $this->service->addBasketBalance($this->account, 'STABLE_BASKET', 2500, 'basket_deposit:op-1');
+        $first = $this->service->addBasketBalance($this->account, 'STBL_BSKT', 2500, 'basket_deposit:op-1');
+        $this->service->addBasketBalance($this->account, 'STBL_BSKT', 2500, 'basket_deposit:op-1');
 
         $this->assertSame(2500, (int) $first->balance);
         $this->assertSame(2500, $this->basketRow());
-        $this->assertSame(2500, AssetTransactionAggregate::retrieve($this->account->uuid)->getBalance('STABLE_BASKET'));
+        $this->assertSame(2500, AssetTransactionAggregate::retrieve($this->account->uuid)->getBalance('STBL_BSKT'));
         $this->assertSame(1, TransactionProjection::query()->where('account_uuid', $this->account->uuid)->where('reference', 'basket_deposit:op-1')->count());
     }
 
     #[Test]
     public function subtracting_basket_balance_debits_the_stream_once_per_reference(): void
     {
-        LedgerBalances::seed($this->account->uuid, 'STABLE_BASKET', 10000);
+        LedgerBalances::seed($this->account->uuid, 'STBL_BSKT', 10000);
 
-        $balance = $this->service->subtractBasketBalance($this->account, 'STABLE_BASKET', 4000, 'basket_withdrawal:op-2');
-        $this->service->subtractBasketBalance($this->account, 'STABLE_BASKET', 4000, 'basket_withdrawal:op-2');
+        $balance = $this->service->subtractBasketBalance($this->account, 'STBL_BSKT', 4000, 'basket_withdrawal:op-2');
+        $this->service->subtractBasketBalance($this->account, 'STBL_BSKT', 4000, 'basket_withdrawal:op-2');
 
         $this->assertSame(6000, (int) $balance->balance);
         $this->assertSame(6000, $this->basketRow());
-        $this->assertSame(6000, AssetTransactionAggregate::retrieve($this->account->uuid)->getBalance('STABLE_BASKET'));
+        $this->assertSame(6000, AssetTransactionAggregate::retrieve($this->account->uuid)->getBalance('STBL_BSKT'));
     }
 
     #[Test]
@@ -365,26 +365,26 @@ class BasketAccountServiceTest extends ServiceTestCase
     {
         // The row says 10000, but the stream (the truth) holds nothing.
         AccountBalance::updateOrCreate(
-            ['account_uuid' => $this->account->uuid, 'asset_code' => 'STABLE_BASKET'],
+            ['account_uuid' => $this->account->uuid, 'asset_code' => 'STBL_BSKT'],
             ['balance' => 10000]
         );
 
         try {
-            $this->service->subtractBasketBalance($this->account, 'STABLE_BASKET', 4000, 'basket_withdrawal:op-3');
+            $this->service->subtractBasketBalance($this->account, 'STBL_BSKT', 4000, 'basket_withdrawal:op-3');
             $this->fail('A debit beyond the stream must be refused.');
         } catch (Exception $e) {
             $this->assertStringContainsString('Insufficient basket balance. Available: 0, Requested: 4000', $e->getMessage());
         }
 
         $this->assertSame(10000, $this->basketRow());
-        $this->assertSame(0, AssetTransactionAggregate::retrieve($this->account->uuid)->getBalance('STABLE_BASKET'));
+        $this->assertSame(0, AssetTransactionAggregate::retrieve($this->account->uuid)->getBalance('STBL_BSKT'));
     }
 
     private function basketRow(): int
     {
         return (int) AccountBalance::query()
             ->where('account_uuid', $this->account->uuid)
-            ->where('asset_code', 'STABLE_BASKET')
+            ->where('asset_code', 'STBL_BSKT')
             ->value('balance');
     }
 }
