@@ -107,7 +107,8 @@ class PartnerUsageMeteringService
         Carbon $endDate,
     ): array {
         $records = PartnerUsageRecord::where('partner_id', $partner->id)
-            ->whereBetween('usage_date', [$startDate->toDateString(), $endDate->toDateString()])
+            ->whereDate('usage_date', '>=', $startDate->toDateString())
+            ->whereDate('usage_date', '<=', $endDate->toDateString())
             ->get();
 
         $tier = $this->tierService->getPartnerTier($partner);
