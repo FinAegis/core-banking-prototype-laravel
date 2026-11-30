@@ -152,31 +152,7 @@ Authorization: Bearer {token}
 }
 ```
 
-#### Get Positions
-```http
-GET /api/liquidity/positions
-Authorization: Bearer {token}
-```
-
-#### Claim Rewards
-```http
-POST /api/liquidity/claim-rewards
-Authorization: Bearer {token}
-
-{
-  "pool_id": "uuid"
-}
-```
-
-#### Impermanent-Loss Protection
-```http
-GET  /api/liquidity/il-protection/{positionId}
-POST /api/liquidity/il-protection/enable
-POST /api/liquidity/il-protection/process-claims
-GET  /api/liquidity/il-protection/fund-requirements/{poolId}
-```
-
-The enable request takes `pool_id` and the optional `protection_threshold`, `max_coverage`, `min_holding_hours` and `fund_size`.
+The positions, rewards and impermanent-loss protection endpoints were removed in v7.19.4. Since v7.18.0 nobody can add liquidity, so no position can exist for them to serve.
 
 #### Pool Analytics
 ```http
