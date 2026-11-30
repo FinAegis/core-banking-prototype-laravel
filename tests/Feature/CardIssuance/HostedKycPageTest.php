@@ -170,3 +170,38 @@ it('tells the page to stop renewing the token once the check is already approved
 
     expect($cardholder->fresh()?->kyc_status)->toBe('in_review');
 });
+
+it('marks the return link as submitted only after the check was sent', function (): void {
+    Http::fake(['lepo.test/api/v2/users/12345/kyc/sumsub-access-token' => Http::response(['success' => true, 'token' => 'web-token-123', 'status' => 'init'])]);
+    $cardholder = hostedCardholder();
+
+    $html = (string) $this->get(hostedLink($cardholder))->assertOk()->getContent();
+
+    // The script returns with ?status=submitted after a submission.
+    expect($html)->toContain('var submittedReturnUrl = "zelta:\/\/cards\/kyc-done?status=submitted";')
+        // The error section's button returns without it.
+        ->and($html)->toMatch('#<section id="failed" hidden>.*?href="zelta://cards/kyc-done">Back to the app</a>#s')
+        // The sent section's button carries it.
+        ->and($html)->toMatch('#<section id="sent" hidden>.*?href="zelta://cards/kyc-done\?status=submitted">Back to the app</a>#s');
+});
+
+it('appends the submitted status with & when the return link already has a query', function (): void {
+    config(['cardissuance.providers.kyc_return_url' => 'https://zelta.app/cards/kyc-done?from=web']);
+    Http::fake(['lepo.test/api/v2/users/12345/kyc/sumsub-access-token' => Http::response(['success' => true, 'token' => 'web-token-123', 'status' => 'init'])]);
+
+    $this->get(hostedLink(hostedCardholder()))
+        ->assertOk()
+        ->assertSee('href="https://zelta.app/cards/kyc-done?from=web&amp;status=submitted"', false)
+        ->assertSee('"https:\/\/zelta.app\/cards\/kyc-done?from=web\u0026status=submitted"', false);
+});
+
+it('returns without a status from the already-submitted and expired pages', function (): void {
+    $cardholder = hostedCardholder('submitted');
+
+    $this->get(hostedLink($cardholder))->assertOk()
+        ->assertSee('href="zelta://cards/kyc-done"', false)
+        ->assertDontSee('status=submitted');
+    $this->get(hostedLink($cardholder, -1))->assertForbidden()
+        ->assertSee('href="zelta://cards/kyc-done"', false)
+        ->assertDontSee('status=submitted');
+});
