@@ -3254,6 +3254,17 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.19.5 — Card Identity Check (November 2026)
+
+**Theme**: The card identity check works on zelta.app while the SumSub domain allow list is pending.
+
+### Delivered Features
+- **Identity-check page switch:** our page or Lepo's hosted page (#1321).
+- **Honest return link:** `?status=submitted` only after a submission (#1320).
+- **Audit leftovers:** price checks, demo deposit maths, reward schedule (#1319).
+
+---
+
 ## Version 7.19.4 — Clean Up (November 2026)
 
 **Theme**: Remove what cannot work, and make every licence exact.
@@ -3645,5 +3656,5 @@ Embeddable JS widget that renders Zelta's 402 payment flow inside the partner's 
 
 ---
 
-*Document Version: 7.19.4*
-*Updated: November 30, 2026 (v7.19.4 dead liquidity endpoints removed, exact Apache 2.0 licence)*
+*Document Version: 7.19.5*
+*Updated: November 30, 2026 (v7.19.5 card identity check page switch)*
