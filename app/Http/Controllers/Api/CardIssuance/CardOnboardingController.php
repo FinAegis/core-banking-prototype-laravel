@@ -176,7 +176,7 @@ final class CardOnboardingController extends Controller
         operationId: 'v1CardsKycSession',
         tags: ['Cards'],
         summary: 'Start the identity check',
-        description: 'Returns how the app starts the identity check. method hosted_url: open `url` (a signed page, valid until `expires_at`) in the in-app browser; it returns to zelta://cards/kyc-done when the check is sent, then read GET /api/v1/cards/onboarding again. method sumsub_sdk: `token` for the native SumSub SDK.',
+        description: 'Returns how the app starts the identity check. method hosted_url: open `url` (our signed page, or the hosted page from Lepo when CARD_LEPO_KYC_PAGE=lepo; valid until `expires_at`) in the in-app browser. Our page returns to zelta://cards/kyc-done?status=submitted when the check is sent and to the plain link otherwise; The Lepo page does not return by itself. Then read GET /api/v1/cards/onboarding again. method sumsub_sdk: `token` for the native SumSub SDK.',
         security: [['sanctum' => []]],
     )]
     #[OA\Response(response: 200, description: 'Identity-check session')]

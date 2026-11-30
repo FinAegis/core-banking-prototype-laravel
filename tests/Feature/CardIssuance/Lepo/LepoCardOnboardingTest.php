@@ -280,3 +280,50 @@ it('reports a decision taken at the identity-check stage', function (string $use
 
     expect($refreshed->kyc_status)->toBe($expected);
 })->with([['REJECTED', 'rejected'], ['RETRY', 'action_required']]);
+
+it('hands out Lepo\'s own hosted identity-check link when the page switch says lepo', function (): void {
+    config(['cardissuance.providers.lepo_kyc_page' => 'lepo']);
+    Http::fake(['lepo.test/api/v2/users/12345/sumsub/kyc-url' => Http::response([
+        'success' => true, 'accessToken' => 'https://in.sumsub.com/websdk/p/sbx_abc123', 'applicantId' => 'a1', 'status' => 'init',
+    ])]);
+    $cardholder = lepoCardholderFor(User::factory()->create());
+
+    $start = app(LepoCardOnboarding::class)->startKyc($cardholder)->toArray();
+
+    expect($start['method'])->toBe('hosted_url')
+        ->and($start['url'])->toBe('https://in.sumsub.com/websdk/p/sbx_abc123')
+        ->and($start)->toHaveKey('expires_at')
+        ->and(LepoCardOnboarding::kycMethod())->toBe('hosted_url');
+    Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/users/12345/sumsub/kyc-url')
+        && $request['occupation'] === 'engineer' && $request['documentIssueDate'] === '2020-05-01');
+});
+
+it('refuses a Lepo hosted link that is not an https address', function (): void {
+    config(['cardissuance.providers.lepo_kyc_page' => 'lepo']);
+    Http::fake(['lepo.test/api/v2/users/12345/sumsub/kyc-url' => Http::response(['success' => true, 'accessToken' => 'not-a-link'])]);
+    $cardholder = lepoCardholderFor(User::factory()->create());
+
+    expect(fn () => app(LepoCardOnboarding::class)->startKyc($cardholder))->toThrow(CardProviderException::class);
+});
+
+it('syncs the status when Lepo says the check behind the hosted link is already approved', function (): void {
+    config(['cardissuance.providers.lepo_kyc_page' => 'lepo']);
+    Http::fake([
+        'lepo.test/api/v2/users/12345/sumsub/kyc-url'      => Http::response(['success' => false, 'errorCode' => 'KYC_ALREADY_APPROVED'], 400),
+        'lepo.test/api/v2/users/12345/kyc/detailed-status' => Http::response(['lepoFinanceKycApproved' => true, 'cardIssuerKycApproved' => true, 'interlace' => ['status' => 'approved', 'approved' => true]]),
+    ]);
+    $cardholder = lepoCardholderFor(User::factory()->create());
+
+    expect(fn () => app(LepoCardOnboarding::class)->startKyc($cardholder))->toThrow(CardProviderException::class);
+    expect($cardholder->fresh()?->kyc_status)->toBe('verified');
+});
+
+it('keeps our own identity-check page unless the switch says lepo', function (): void {
+    Http::fake();
+    $cardholder = lepoCardholderFor(User::factory()->create());
+
+    $start = app(LepoCardOnboarding::class)->startKyc($cardholder)->toArray();
+
+    expect((string) $start['url'])->toContain('/cards/kyc/');
+    Http::assertNothingSent();
+});
