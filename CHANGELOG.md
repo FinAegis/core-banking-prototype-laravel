@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >
 > Entries below describe software changes. Named third-party providers are integration adapters for third-party APIs; no partnership or endorsement implied. Mentions of the Global Currency Unit (GCU) refer to a software demonstration that is not issued, offered or sold to anyone and has no monetary value.
 
+## [7.19.6] - 2026-12-01
+
+**Card identity check.** The app moves on soon after a check is sent on Lepo's page, without waiting for the webhook.
+
+### Added
+- While the identity check runs on Lepo's hosted page, `GET /api/v1/cards/onboarding` at the kyc step reads the status from Lepo, at most once every 30 seconds per cardholder. Only read calls are made. A pending answer is not taken as a submission (#1327).
+
+### Changed
+- Dependency updates: chart.js 4.6.2, postcss, vite, nyholm/psr7 1.8.3 and symfony/http-client (#1323, #1324).
+
 ## [7.19.5] - 2026-11-30
 
 **Card identity check.** The check can open Lepo's hosted page, and the app is told about a submission only when one happened.
