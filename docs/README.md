@@ -4,7 +4,7 @@
 >
 > Some documents in this repository describe concepts, plans or demo features; none of them describe a licensed service.
 
-This is the documentation for FinAegis, an open-source reference platform for core banking software. It covers the 61 domain modules, the APIs and how to run the platform. The current release is v7.19.3.
+This is the documentation for FinAegis, an open-source reference platform for core banking software. It covers the 61 domain modules, the APIs and how to run the platform. The current release is v7.19.4.
 
 ## Start here
 
@@ -131,9 +131,10 @@ These runbooks are for operators of the hosted Zelta deployment.
 
 ## Platform status
 
-FinAegis is an open-source reference platform. The current release is v7.19.3, from 30 November 2026.
+FinAegis is an open-source reference platform. The current release is v7.19.4, from 30 November 2026.
 
 ### Recent releases
+- **v7.19.4** removed the liquidity endpoints that need a position, restored the verbatim Apache 2.0 licence and licensed every SDK and tool under it.
 - **v7.19.3** updated the documentation and the demo site, moved the last direct balance writes onto the ledger and removed the custodial RAILGUN Node bridge.
 - **v7.19.0 to v7.19.2** moved every custodial balance change onto one posting service on the account's event stream. A daily check compares each balance with its stream. The app also gets per-user feature states from `GET /api/v1/mobile/features`, and the SSL pins endpoint now serves the shape the app reads.
 - **v7.18.2 to v7.18.9** added card withdrawals to the user's wallet, which stay switched off. Password sign-in is off in production. API keys move money only within limits their owner sets, batch transfers are off in production, and nightly backups are encrypted and stored outside the server.

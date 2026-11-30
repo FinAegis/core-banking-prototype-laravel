@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >
 > Entries below describe software changes. Named third-party providers are integration adapters for third-party APIs; no partnership or endorsement implied. Mentions of the Global Currency Unit (GCU) refer to a software demonstration that is not issued, offered or sold to anyone and has no monetary value.
 
+## [7.19.4] - 2026-11-30
+
+**Clean up.** Liquidity endpoints that could not work are gone, the licence text is exact again, and every distribution package uses Apache 2.0.
+
+### Removed
+- `GET /api/liquidity/positions`, `POST /api/liquidity/claim-rewards` and the four impermanent-loss protection endpoints. Since v7.18.0 nobody can add liquidity, so no position exists for them to serve. Pools, swaps and analytics stay (#1314).
+
+### Fixed
+- `LICENSE` is the verbatim Apache 2.0 text again, so GitHub detects the licence. The README facts are refreshed (#1315).
+- Distribution packages (#1316):
+  - Every package is now licensed Apache-2.0.
+  - The SDKs verify the platform's real `X-Webhook-Signature: sha256=<hex>` header.
+  - The sandbox points to the demo at finaegis.org.
+  - The PHP and Python SDKs keep the `/v2` base path.
+  - npm releases use trusted publishing.
+  - Released so far: PHP SDK 1.0.3 and Python SDK 1.0.3.
+- The reviewer provisioning test prints the command output when it fails (#1313).
+
 ## [7.19.3] - 2026-11-30
 
 **Accurate content and the last balance writes on the ledger.** The documentation and the demo site now match the code. Basket, demo and custodian balance changes go through the single ledger. The custodial RAILGUN Node bridge is removed.
