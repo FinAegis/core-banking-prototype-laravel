@@ -1,4 +1,6 @@
-<x-guest-layout>
+<x-guest-layout
+    :title="'Cookie Policy - ' . config('brand.name')"
+    :description="'This cookie policy explains which cookies the ' . config('brand.name') . ' website uses. It also explains how you can control them.'">
     <div class="bg-white">
         <!-- Header -->
         <div class="bg-gray-50 border-b">

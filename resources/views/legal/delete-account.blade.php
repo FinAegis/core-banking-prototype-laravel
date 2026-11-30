@@ -1,6 +1,6 @@
-<x-guest-layout>
-    @section('title', 'Delete Your Zelta Account')
-    @section('description', 'This page explains how to delete your Zelta account. It also says what we delete and which records we may keep where applicable law requires it.')
+<x-guest-layout
+    :title="'Delete Your Zelta Account - ' . config('brand.name')"
+    description="This page explains how to delete your Zelta account. It also says what we delete and which records we may keep where applicable law requires it.">
 
     @php
         $isFinAegisSite = app()->environment('demo') || config('brand.show_promo_pages');

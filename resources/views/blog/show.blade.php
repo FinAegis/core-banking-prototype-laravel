@@ -1,4 +1,6 @@
-<x-guest-layout>
+<x-guest-layout
+    :title="$post->title . ' - ' . config('brand.name')"
+    :description="$post->excerpt">
     <div class="bg-white">
         <!-- Header -->
         <div class="bg-gradient-to-r from-{{ $post->gradient_from }} to-{{ $post->gradient_to }}">

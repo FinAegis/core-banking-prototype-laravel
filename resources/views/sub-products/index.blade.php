@@ -1,29 +1,17 @@
-<!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
-    <head>
-        <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <meta name="description" content="{{ config('brand.name', 'Zelta') }} has four optional demo modules for exchange, lending, stablecoins and treasury. Each one is a reference implementation in the open-source software.">
-        <meta name="keywords" content="{{ config('brand.name', 'Zelta') }} sub-products, exchange module, lending module, stablecoin module, treasury module, open-source modules">
-        
-        <!-- Open Graph -->
-        <meta property="og:title" content="{{ config('brand.name', 'Zelta') }} Sub-Products - Optional Software Modules">
-        <meta property="og:description" content="Four optional open-source modules for exchange, lending, stablecoins and treasury. Each one is a reference implementation.">
-        <meta property="og:type" content="website">
-        <meta property="og:url" content="{{ url('/sub-products') }}">
+@extends('layouts.public')
 
-        <title>Sub-Products - Optional Modules | {{ config('brand.name', 'Zelta') }}</title>
+@section('title', 'Sub-Products - Optional Modules | ' . config('brand.name'))
 
-        @include('partials.favicon')
+@section('seo')
+    @include('partials.seo', [
+        'title' => 'Sub-Products - Optional Modules | ' . config('brand.name'),
+        'description' => config('brand.name') . ' has four optional demo modules for exchange, lending, stablecoins and treasury. Each one is a reference implementation in the open-source software.',
+        'keywords' => config('brand.name') . ' sub-products, exchange module, lending module, stablecoin module, treasury module, open-source modules',
+        'canonical' => url('/sub-products'),
+    ])
+@endsection
 
-        <!-- Fonts -->
-        <link rel="preconnect" href="https://fonts.bunny.net">
-        <link href="https://fonts.bunny.net/css?family=figtree:400,500,600,700,800&display=swap" rel="stylesheet" />
-
-        <!-- Scripts -->
-        @vite(['resources/css/app.css', 'resources/js/app.js'])
-        
-        <!-- Custom Styles -->
+@push('styles')
         <style>
             .product-card {
                 transition: all 0.3s ease;
@@ -65,13 +53,11 @@
                 transform: scale(1.1);
             }
         </style>
-    </head>
-    <body class="antialiased">
-        <x-platform-banners />
-        <x-main-navigation />
+@endpush
 
+@section('content')
         <!-- Hero Section -->
-        <section class="pt-16 bg-fa-navy text-white">
+        <section class="bg-fa-navy text-white">
             <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-24">
                 <div class="text-center">
                     <h1 class="text-5xl md:text-6xl font-bold mb-6">
@@ -299,6 +285,8 @@
             </div>
         </section>
 
+        <p class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pb-12 text-xs text-slate-400 text-center">The modules include integration adapters for third-party APIs. No partnership or endorsement is implied.</p>
+
         <!-- CTA Section -->
         <section class="bg-fa-navy relative overflow-hidden">
             <div class="absolute inset-0 bg-dot-pattern"></div>
@@ -317,54 +305,4 @@
                 </div>
             </div>
         </section>
-
-        <!-- Footer -->
-        <footer class="bg-gray-900 text-gray-400 py-12">
-            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                <div class="grid md:grid-cols-4 gap-8">
-                    <div>
-                        <h4 class="text-white font-semibold mb-4">Sub-Products</h4>
-                        <ul class="space-y-2">
-                            <li><a href="/subproducts/exchange" class="hover:text-white transition">Exchange</a></li>
-                            <li><a href="/subproducts/lending" class="hover:text-white transition">Lending</a></li>
-                            <li><a href="/subproducts/stablecoins" class="hover:text-white transition">Stablecoins</a></li>
-                            <li><a href="/subproducts/treasury" class="hover:text-white transition">Treasury</a></li>
-                        </ul>
-                    </div>
-                    <div>
-                        <h4 class="text-white font-semibold mb-4">Platform</h4>
-                        <ul class="space-y-2">
-                            <li><a href="/platform" class="hover:text-white transition">Overview</a></li>
-                            <li><a href="/gcu" class="hover:text-white transition">GCU demo</a></li>
-                            <li><a href="/features" class="hover:text-white transition">Features</a></li>
-                            <li><a href="/pricing" class="hover:text-white transition">Pricing</a></li>
-                        </ul>
-                    </div>
-                    <div>
-                        <h4 class="text-white font-semibold mb-4">Resources</h4>
-                        <ul class="space-y-2">
-                            <li><a href="/developers" class="hover:text-white transition">Developers</a></li>
-                            <li><a href="/support" class="hover:text-white transition">Support</a></li>
-                            <li><a href="/blog" class="hover:text-white transition">Blog</a></li>
-                            <li><a href="/status" class="hover:text-white transition">Status</a></li>
-                        </ul>
-                    </div>
-                    <div>
-                        <h4 class="text-white font-semibold mb-4">Company</h4>
-                        <ul class="space-y-2">
-                            <li><a href="/about" class="hover:text-white transition">About</a></li>
-                            <li><a href="/partners" class="hover:text-white transition">Bank Connectors</a></li>
-                            <li><a href="/legal/terms" class="hover:text-white transition">Terms</a></li>
-                            <li><a href="/legal/privacy" class="hover:text-white transition">Privacy</a></li>
-                        </ul>
-                    </div>
-                </div>
-                <div class="mt-8 pt-8 border-t border-gray-800 text-center">
-                    <p class="text-xs text-gray-500 max-w-3xl mx-auto mb-3">FinAegis is open-source software. Using it does not make a deployment compliant. Licensing and regulatory compliance are the responsibility of the operator of each deployment. Nothing here is legal advice.</p>
-                    <p class="text-xs text-gray-500 max-w-3xl mx-auto mb-4">The Global Currency Unit (GCU) is a software demonstration — a reference implementation built with FinAegis. It is not issued, offered or sold to anyone and has no monetary value. Any GCU balances, conversions or basket "votes" shown in the demo are simulated. Offering to the public in the EU a token that references a basket of currencies and/or commodities would require authorisation as an asset-referenced token issuer under MiCA (Title III); no such authorisation is held.</p>
-                    <p>&copy; {{ date('Y') }} {{ config('brand.name', 'Zelta') }}. All rights reserved.</p>
-                </div>
-            </div>
-        </footer>
-    </body>
-</html>
+@endsection

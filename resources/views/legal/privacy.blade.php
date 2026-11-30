@@ -1,4 +1,6 @@
-<x-guest-layout>
+<x-guest-layout
+    :title="'Privacy Policy - ' . config('brand.name')"
+    :description="'This privacy policy explains which personal data ' . config('brand.name') . ' collects and why. It also explains how long the data is kept and what your rights are.'">
     <div class="bg-white">
         <!-- Header -->
         <div class="bg-gray-50 border-b">
