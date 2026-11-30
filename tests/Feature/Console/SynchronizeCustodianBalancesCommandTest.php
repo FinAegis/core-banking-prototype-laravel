@@ -130,6 +130,9 @@ it('needsSynchronization scope returns never-synced and stale accounts only', fu
  * the difference is taken from the stream, and a sync that finds nothing new
  * books nothing.
  */
+/**
+ * @param  array<string, int>  $balances  read on every getAccountInfo() call
+ */
 function custodianSyncService(string $externalId, array &$balances): BalanceSynchronizationService
 {
     $connector = Mockery::mock(ICustodianConnector::class);
@@ -145,6 +148,9 @@ function custodianSyncService(string $externalId, array &$balances): BalanceSync
     return new BalanceSynchronizationService($registry, app(LedgerPostingService::class));
 }
 
+/**
+ * @return array{0: Account, 1: CustodianAccount}
+ */
 function custodianSyncFixture(): array
 {
     Asset::query()->firstOrCreate(['code' => 'USD'], ['name' => 'US Dollar', 'type' => 'fiat', 'precision' => 2, 'is_active' => true]);
@@ -180,7 +186,7 @@ it('a custodian sync raises the balance to the custodian figure once', function 
         ->and($synced)->toBeTrue();
 
     $custodian->update(['last_synced_at' => now()->subMinutes(10)]);
-    expect($service->synchronizeAccountBalance($custodian->fresh()))->toBeTrue();
+    expect($service->synchronizeAccountBalance($custodian->refresh()))->toBeTrue();
 
     $history = TransactionProjection::query()->where('account_uuid', $account->uuid)->get();
 
@@ -218,7 +224,7 @@ it('a custodian sync follows a later change of the custodian figure', function (
 
     $balances = ['USD' => 3_500];
     $custodian->update(['last_synced_at' => now()->subMinutes(10)]);
-    expect($service->synchronizeAccountBalance($custodian->fresh()))->toBeTrue();
+    expect($service->synchronizeAccountBalance($custodian->refresh()))->toBeTrue();
 
     expect(custodianSyncRow($account))->toBe(3_500)
         ->and(custodianSyncStream($account))->toBe(3_500)

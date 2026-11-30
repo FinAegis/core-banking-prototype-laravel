@@ -231,7 +231,7 @@ class BalanceSynchronizationService
             event(new AccountBalanceUpdated(
                 custodianAccount: $custodianAccount,
                 balances: $changed,
-                timestamp: now()->toISOString(),
+                timestamp: now()->toIso8601String(),
             ));
         }
 
