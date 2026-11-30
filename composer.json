@@ -32,7 +32,7 @@
         "ext-pdo": "*",
         "aws/aws-sdk-php": "^3.369.35",
         "barryvdh/laravel-dompdf": "^3.1",
-        "darkaonline/l5-swagger": "^11.0",
+        "darkaonline/l5-swagger": "^12.0",
         "durable-workflow/waterline": "^1.0",
         "durable-workflow/workflow": "^1.0",
         "endroid/qr-code": "^6.0",
