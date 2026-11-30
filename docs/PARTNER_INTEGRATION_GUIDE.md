@@ -2,7 +2,7 @@
 
 ## Overview
 
-The Zelta SDK is a client for paid APIs. When a server answers with HTTP 402 Payment Required, the SDK pays and retries the request. It supports x402, which settles in USDC on-chain, and the Machine Payments Protocol (MPP), which supports several payment rails. Settlement design is under discussion; see [VERTEXSMS_X402_INTEGRATION §6](partners/VERTEXSMS_X402_INTEGRATION.md#6-money-flow). A partner integrates the SDK once and can then use every supported rail without handling the protocols directly.
+The Zelta SDK is a client for paid APIs. When a server answers with HTTP 402 Payment Required, the SDK pays and retries the request. It supports x402, which settles in USDC on-chain, and the Machine Payments Protocol (MPP), which supports several payment rails. Settlement design is under discussion. A partner integrates the SDK once and can then use every supported rail without handling the protocols directly.
 
 The SDK gives partners these things:
 
