@@ -40,7 +40,7 @@ class SitemapTest extends TestCase
             config('app.url') . '/security',
             config('app.url') . '/support',
             config('app.url') . '/developers',
-            config('app.url') . '/blog',
+            config('app.url') . '/demo/ai-agent',
         ];
 
         foreach ($essentialUrls as $url) {
@@ -129,5 +129,44 @@ class SitemapTest extends TestCase
         foreach ($privateUrls as $url) {
             $response->assertDontSee('<loc>' . config('app.url') . $url . '</loc>', false);
         }
+    }
+
+/**
+ * Withdrawn, empty or wrong-brand pages stay out of the demo sitemap.
+ */ #[Test]
+    public function test_demo_sitemap_leaves_out_withdrawn_and_empty_pages(): void
+    {
+        $response = $this->get('/sitemap.xml');
+
+        $response->assertStatus(200);
+        $response->assertDontSee('<loc>' . config('app.url') . '/cgo/terms</loc>', false);
+        $response->assertDontSee('<loc>' . config('app.url') . '/legal/delete-account</loc>', false);
+        // The blog has no published posts in a fresh test database.
+        $response->assertDontSee('<loc>' . config('app.url') . '/blog</loc>', false);
+    }
+
+/**
+ * The Zelta sitemap (promo pages off) still lists the account deletion page.
+ */ #[Test]
+    public function test_production_sitemap_lists_the_account_deletion_page(): void
+    {
+        config(['brand.show_promo_pages' => false]);
+
+        $response = $this->get('/sitemap.xml');
+
+        $response->assertStatus(200);
+        $response->assertSee('<loc>' . config('app.url') . '/legal/delete-account</loc>', false);
+        $response->assertDontSee('<loc>' . config('app.url') . '/about</loc>', false);
+    }
+
+/**
+ * lastmod comes from the page's view file, not from the request time.
+ */ #[Test]
+    public function test_lastmod_follows_the_view_file_not_the_request_time(): void
+    {
+        $xml = $this->get('/sitemap.xml')->getContent();
+
+        $expected = \Carbon\Carbon::createFromTimestamp((int) filemtime(resource_path('views/about.blade.php')))->toW3cString();
+        $this->assertStringContainsString('<loc>' . config('app.url') . '/about</loc><lastmod>' . $expected . '</lastmod>', (string) $xml);
     }
 }
