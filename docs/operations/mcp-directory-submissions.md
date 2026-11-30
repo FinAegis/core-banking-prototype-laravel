@@ -6,13 +6,13 @@ This runbook is for operators. It explains how to publish the Zelta MCP server t
 
 | Directory | Type | Status | Listing URL when live |
 |---|---|---|---|
-| Official MCP Registry | Protocol-level | ☐ TODO | `https://registry.modelcontextprotocol.io/v0/servers?search=zelta` |
+| Official MCP Registry | Protocol-level | ✅ Live since 2026-11-30 (0.1.7) | `https://registry.modelcontextprotocol.io/v0/servers?search=zelta` |
 | Anthropic Claude Connectors Directory | Official Claude.ai | ☐ TODO | Listed in-product under Connectors |
 | Smithery | Community | ☐ TODO | `https://smithery.ai/server/app.zelta/mcp` |
 | mcp.so | Community | ☐ TODO | `https://mcp.so/server/zelta` |
 | PulseMCP | Community | ☐ TODO | `https://www.pulsemcp.com/servers/zelta` |
 
-Status as of 2026-11-30: none of the listings has been submitted. Update this file when a listing goes live.
+Status as of 2026-11-30: the official MCP Registry lists `app.zelta/mcp` 0.1.7. The other listings have not been submitted. Update this file when a listing goes live.
 
 ## 1. Official MCP Registry
 
@@ -24,32 +24,34 @@ The namespace `app.zelta/mcp` is `zelta.app` written in reverse-DNS form. It nee
 
 ### One-time setup to verify the DNS namespace
 
-1. Install the publisher CLI:
+The registry proves that we own `zelta.app` with a signing key and a DNS record. This was done on 2026-11-30.
+
+1. Download the publisher CLI from the registry's GitHub releases. It is not an npm package.
    ```bash
-   npm i -g @modelcontextprotocol/publisher
+   gh release download -R modelcontextprotocol/registry -p 'mcp-publisher_linux_amd64.tar.gz'
+   tar xzf mcp-publisher_linux_amd64.tar.gz
    ```
 
-2. Initiate the DNS challenge:
+2. Use the Ed25519 signing key that is kept outside the repo (in the operator's private store, never committed). To make a new one:
    ```bash
-   mcp-publisher login dns --domain zelta.app
-   ```
-   The CLI prints a TXT record value, e.g. `mcp-verify=<random-token>`.
-
-3. Add the TXT record at the `_mcp-verify.zelta.app` host in Cloudflare. Wait for it to propagate, which usually takes less than five minutes. `dig TXT _mcp-verify.zelta.app +short` should then return the value.
-
-4. Confirm the challenge:
-   ```bash
-   mcp-publisher login dns --confirm
+   openssl genpkey -algorithm ed25519 -out key.pem
+   openssl pkey -in key.pem -noout -text | sed -n '/priv:/,/pub:/p' | grep -v 'priv:\|pub:' | tr -d ' :\n' > private.hex
+   echo "v=MCPv1; k=ed25519; p=$(openssl pkey -in key.pem -pubout -outform DER | tail -c 32 | base64)"
    ```
 
-5. After the verification succeeds, you can remove the TXT record, because the registry remembers the verification.
+3. Add the printed value as a TXT record on the apex `zelta.app` in Cloudflare. Keep the record. The registry checks it each time you log in.
+
+4. Log in. The login token is short-lived, so log in again before each publish.
+   ```bash
+   ./mcp-publisher login dns --domain zelta.app --private-key-file private.hex
+   ```
 
 ### Publishing a version
 
 Run from the repo root:
 
 ```bash
-mcp-publisher publish packages/finaegis-mcp-stdio/server.json
+./mcp-publisher publish packages/finaegis-mcp-stdio/server.json
 ```
 
 The CLI validates the JSON against `https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json`, confirms that we own the npm package `@finaegis/mcp` and pushes the entry. A new version replaces the old one. The `version` field in `server.json` MUST match the npm package version, or the ownership check fails.
@@ -61,7 +63,7 @@ The registry checks npm ownership by reading the `mcpName` field from the publis
 1. Bump `version` in `packages/finaegis-mcp-stdio/package.json`, in `server.json`, and inside the `packages[0]` entry of `server.json`, all to the same value. Keep `"mcpName": "app.zelta/mcp"` in `package.json`.
 2. Cut the npm release as usual. An `mcp-v*` tag starts the `mcp-release.yml` workflow, which publishes `@finaegis/mcp@<v>` through npm trusted publishing.
 3. Check that the published package carries the field with `npm view @finaegis/mcp@<v> mcpName`. It must print `app.zelta/mcp`.
-4. Re-run `mcp-publisher publish packages/finaegis-mcp-stdio/server.json`.
+4. Log in again (step 4 above) and run `./mcp-publisher publish packages/finaegis-mcp-stdio/server.json`.
 
 ## 2. Anthropic Claude Connectors Directory
 

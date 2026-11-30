@@ -13,8 +13,8 @@ use Symfony\Component\HttpFoundation\Response;
  * applies the corresponding payment gate middleware.
  *
  * Supports subdomains like:
- * - x402.api.zelta.app  → applies X402PaymentGateMiddleware
- * - mpp.api.zelta.app   → applies MppPaymentGateMiddleware
+ * - x402.zelta.app      → applies X402PaymentGateMiddleware
+ * - mpp.zelta.app       → applies MppPaymentGateMiddleware
  * - x402.zelta.app      → same (api. prefix optional)
  * - mpp.zelta.app       → same
  */
