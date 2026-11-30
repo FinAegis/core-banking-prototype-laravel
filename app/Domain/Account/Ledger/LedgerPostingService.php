@@ -127,6 +127,63 @@ final class LedgerPostingService
         return $posting;
     }
 
+    /**
+     * Bring one account and asset to a balance an outside source of truth
+     * reports (a custodian sync). Like alignToRecordedBalance(), the stream is
+     * read inside the posting transaction and the reference carries its
+     * version, so the difference is never taken from a stale stream and two
+     * syncs that saw the same stream book once. Unlike an align, this moves
+     * the balance row and writes a history row: a deposit when the target is
+     * higher, a withdrawal when it is lower. Returns null when the stream
+     * already holds the target.
+     *
+     * @param  string  $referencePrefix  for example "custodian_sync"; the
+     *                                   reference is "{prefix}:{account}:{asset}:{streamVersion}"
+     * @param  array<string, mixed>  $metadata
+     */
+    public function adjustToBalance(
+        string $accountUuid,
+        string $assetCode,
+        int $target,
+        string $referencePrefix,
+        string $description,
+        array $metadata = [],
+    ): ?Posting {
+        $connection = (new AccountBalance())->getConnection();
+        $this->assertOneConnection($connection);
+
+        /** @var array{0: Posting, 1: list<StoredEvent>}|null $booked */
+        $booked = $this->transact($connection, function () use ($connection, $accountUuid, $assetCode, $target, $referencePrefix, $description, $metadata): ?array {
+            $aggregate = AssetTransactionAggregate::retrieve($accountUuid);
+            $stream = $aggregate->getBalance($assetCode);
+
+            $delta = $target - $stream;
+            if ($delta === 0) {
+                return null;
+            }
+
+            $deposit = $delta > 0;
+            $request = new PostingRequest(
+                reference: "{$referencePrefix}:{$accountUuid}:{$assetCode}:{$aggregate->streamVersion()}",
+                kind: $deposit ? 'deposit' : 'withdrawal',
+                legs: [new PostingLeg($accountUuid, $assetCode, $delta, $deposit ? 'deposit' : 'withdrawal', $description)],
+                metadata: $metadata + ['stream_before' => $stream, 'target' => $target],
+            );
+            $this->assertWellFormed($request);
+
+            return $this->book($connection, $request, $request->fingerprint());
+        });
+
+        if ($booked === null) {
+            return null;
+        }
+
+        [$posting, $storedEvents] = $booked;
+        $this->runHandlers($posting, $storedEvents);
+
+        return $posting;
+    }
+
     public function find(string $reference): ?Posting
     {
         /** @var LedgerPosting|null $posting */

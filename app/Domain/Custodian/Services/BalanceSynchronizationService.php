@@ -4,29 +4,28 @@ declare(strict_types=1);
 
 namespace App\Domain\Custodian\Services;
 
-use App\Domain\Account\DataObjects\AccountUuid;
+use App\Domain\Account\Aggregates\AssetTransactionAggregate;
+use App\Domain\Account\Ledger\LedgerPostingService;
 use App\Domain\Account\Models\Account;
 use App\Domain\Custodian\Events\AccountBalanceUpdated;
 use App\Domain\Custodian\Models\CustodianAccount;
 use App\Domain\Custodian\ValueObjects\AccountInfo;
-use App\Domain\Wallet\Services\WalletService;
 use Exception;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class BalanceSynchronizationService
 {
     private CustodianRegistry $custodianRegistry;
 
-    private WalletService $walletService;
+    private LedgerPostingService $ledger;
 
     private array $syncResults = [];
 
-    public function __construct(CustodianRegistry $custodianRegistry, WalletService $walletService)
+    public function __construct(CustodianRegistry $custodianRegistry, LedgerPostingService $ledger)
     {
         $this->custodianRegistry = $custodianRegistry;
-        $this->walletService = $walletService;
+        $this->ledger = $ledger;
     }
 
     /**
@@ -175,71 +174,79 @@ class BalanceSynchronizationService
     }
 
     /**
-     * Update account balances from custodian data.
+     * Bring the internal account to the custodian's balances.
+     *
+     * Each asset is a LedgerPostingService adjustment: the difference to the
+     * custodian figure is taken from the account stream inside the posting,
+     * and the stream, balance row and history row move together. The
+     * reference carries the stream version, so a sync that finds nothing new
+     * books nothing. Not wrapped in DB::transaction(): the postings run on the
+     * balances' (tenant) connection.
      */
     private function updateAccountBalances(CustodianAccount $custodianAccount, AccountInfo $accountInfo): void
     {
-        DB::transaction(
-            function () use ($custodianAccount, $accountInfo) {
-                // account_uuid is the accounts.uuid column, not the (bigint) PK,
-                // so look it up by uuid rather than Account::findOrFail().
-                $account = Account::where('uuid', $custodianAccount->account_uuid)->firstOrFail();
+        // account_uuid is the accounts.uuid column, not the (bigint) PK,
+        // so look it up by uuid rather than Account::findOrFail().
+        $account = Account::where('uuid', $custodianAccount->account_uuid)->firstOrFail();
+        $accountUuid = (string) $account->uuid;
 
-                foreach ($accountInfo->balances as $assetCode => $amountInCents) {
-                    $currentBalance = $account->getBalance($assetCode);
+        $changed = [];
+        foreach ($accountInfo->balances as $assetCode => $amountInCents) {
+            $assetCode = (string) $assetCode;
+            $target = (int) $amountInCents;
+            $previous = AssetTransactionAggregate::retrieve($accountUuid)->getBalance($assetCode);
 
-                    if ($currentBalance !== $amountInCents) {
-                        // Calculate the difference
-                        $difference = $amountInCents - $currentBalance;
+            $posting = $this->ledger->adjustToBalance(
+                accountUuid: $accountUuid,
+                assetCode: $assetCode,
+                target: $target,
+                referencePrefix: 'custodian_sync',
+                description: "Custodian balance sync ({$custodianAccount->custodian_name})",
+                metadata: [
+                    'custodian'            => $custodianAccount->custodian_name,
+                    'custodian_account_id' => $custodianAccount->custodian_account_id,
+                ],
+            );
 
-                        // Update the balance using WalletService
-                        $accountUuid = AccountUuid::fromString($account->uuid);
-                        if ($difference > 0) {
-                            $this->walletService->deposit($accountUuid, $assetCode, $difference);
-                        } else {
-                            $this->walletService->withdraw($accountUuid, $assetCode, abs($difference));
-                        }
-
-                        // Fire balance updated event
-                        event(
-                            new AccountBalanceUpdated(
-                                accountUuid: $account->uuid,
-                                custodianId: $custodianAccount->custodian_name,
-                                assetCode: $assetCode,
-                                previousBalance: $currentBalance,
-                                newBalance: $amountInCents,
-                                source: 'synchronization'
-                            )
-                        );
-
-                        Log::info(
-                            'Account balance updated',
-                            [
-                                'account_uuid'     => $account->uuid,
-                                'custodian_id'     => $custodianAccount->custodian_name,
-                                'asset_code'       => $assetCode,
-                                'previous_balance' => $currentBalance,
-                                'new_balance'      => $amountInCents,
-                                'difference'       => $difference,
-                            ]
-                        );
-                    }
-                }
-
-                // Update custodian account metadata
-                $custodianAccount->update(
-                    [
-                        'metadata' => array_merge(
-                            $custodianAccount->metadata ?? [],
-                            [
-                                'last_known_balances' => $accountInfo->balances,
-                                'account_status'      => $accountInfo->status,
-                                'synchronized_at'     => now()->toISOString(),
-                            ]
-                        ),
-                    ]
-                );
+            if ($posting === null || $posting->alreadyPosted) {
+                continue;
             }
+
+            $changed[$assetCode] = $target;
+
+            Log::info(
+                'Account balance updated',
+                [
+                    'account_uuid'     => $accountUuid,
+                    'custodian_id'     => $custodianAccount->custodian_name,
+                    'asset_code'       => $assetCode,
+                    'previous_balance' => $previous,
+                    'new_balance'      => $target,
+                    'reference'        => $posting->reference,
+                ]
+            );
+        }
+
+        if ($changed !== []) {
+            event(new AccountBalanceUpdated(
+                custodianAccount: $custodianAccount,
+                balances: $changed,
+                timestamp: now()->toISOString(),
+            ));
+        }
+
+        // Update custodian account metadata
+        $custodianAccount->update(
+            [
+                'metadata' => array_merge(
+                    $custodianAccount->metadata ?? [],
+                    [
+                        'last_known_balances' => $accountInfo->balances,
+                        'account_status'      => $accountInfo->status,
+                        'synchronized_at'     => now()->toISOString(),
+                    ]
+                ),
+            ]
         );
     }
 
@@ -248,7 +255,9 @@ class BalanceSynchronizationService
      */
     private function recordSyncResult(CustodianAccount $custodianAccount, string $status, string $message): void
     {
-        $this->syncResults[$status]++;
+        // synchronizeAccountBalance() is also called on its own (per internal
+        // account), without synchronizeAllBalances() setting up the counters.
+        $this->syncResults[$status] = ($this->syncResults[$status] ?? 0) + 1;
         $this->syncResults['details'][] = [
             'custodian_account_id' => $custodianAccount->id,
             'account_uuid'         => $custodianAccount->account_uuid,
