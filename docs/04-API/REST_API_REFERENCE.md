@@ -1596,7 +1596,7 @@ Idempotency-Key: {unique-key}
 
 The analytics endpoint returns the pool metrics. Its `price_history` field is placeholder data that repeats the current spot price.
 
-Two scheduled commands also act on pools. `liquidity:distribute-rewards` distributes rewards and `liquidity:update-market-making` refreshes market-making orders. They are scheduled only while `TRADING_ENABLED` is on.
+One scheduled command also acts on pools. `liquidity:update-market-making` refreshes market-making orders. It is scheduled only while `TRADING_ENABLED` is on.
 
 ## P2P Lending
 

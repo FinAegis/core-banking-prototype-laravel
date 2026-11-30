@@ -923,7 +923,7 @@ Liquidity pools are part of the demo exchange and run only when `TRADING_ENABLED
 - **Pool creation** for an asset pair with a configurable fee
 - **Swaps** priced with the constant product formula (`x * y = k`)
 - **Positions** with shares and pending rewards
-- **Rewards** distributed every hour by `liquidity:distribute-rewards`
+- **Rewards** are no longer distributed: since v7.18.0 nobody can add liquidity, so no position exists to reward
 - **Impermanent-loss tracking and protection**
 - **Pool analytics**
 - **Market-making orders** placed every five minutes by `liquidity:update-market-making`

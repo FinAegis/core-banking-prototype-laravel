@@ -77,7 +77,7 @@ The positions endpoint lists the pools a person has shares in, with the shares a
 
 ### Rewards
 
-The `liquidity:distribute-rewards` command calculates rewards for providers and runs every hour when trading is enabled. A provider can claim rewards with the claim endpoint.
+The `liquidity:distribute-rewards` command still exists, but it is no longer scheduled. Since v7.18.0 nobody can add liquidity, so no position exists to reward.
 
 ### Impermanent-loss protection
 
@@ -100,11 +100,10 @@ The `liquidity:update-market-making` command places automated market-making orde
 
 ### Scheduled commands
 
-Both commands are scheduled in `routes/console.php` only when the Exchange module is enabled and `trading.enabled` is true.
+This command is scheduled in `routes/console.php` only when the Exchange module is enabled and `trading.enabled` is true.
 
 | Command | Schedule |
 |---------|----------|
-| `liquidity:distribute-rewards` | Hourly |
 | `liquidity:update-market-making --cancel-existing` | Every five minutes |
 
 ## API Endpoints
