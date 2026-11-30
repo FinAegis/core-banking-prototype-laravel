@@ -9,6 +9,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >
 > Entries below describe software changes. Named third-party providers are integration adapters for third-party APIs; no partnership or endorsement implied. Mentions of the Global Currency Unit (GCU) refer to a software demonstration that is not issued, offered or sold to anyone and has no monetary value.
 
+## [7.19.3] - 2026-11-30
+
+**Accurate content and the last balance writes on the ledger.** The documentation and the demo site now match the code. Basket, demo and custodian balance changes go through the single ledger. The custodial RAILGUN Node bridge is removed.
+
+### Fixed
+- Basket deposits and withdrawals, demo payments, demo seeding and custodian balance syncs now book through `LedgerPostingService`. Before, they wrote balances directly. The custodian sync uses the new `LedgerPostingService::adjustToBalance()`, which keys its reference on the stream version so two syncs book once (#1311).
+- The demo watermark switch is read from the right config key, and the arbitrage scan reads the real order book keys (#1311).
+- Partner usage on the last day of a billing period is billed in that period (#1307).
+- finaegis.org content (#1308):
+  - The CGO terms page is withdrawn, and the GCU page shows no euro value.
+  - The partner application is now an integration interest form, and the forms link to the privacy policy.
+  - The demo names FinAegis on its legal pages and contacts.
+  - Stale versions, wrong code samples, counts and SEO tags are corrected.
+- The documentation matches v7.19.2 (#1309):
+  - The hybrid encryption service is no longer called post-quantum.
+  - Ledger-era balance rules and the recent API changes are documented.
+  - Obsolete documents move to `docs/archive`.
+  - A Lepo cards operator runbook is added.
+
+### Removed
+- `infrastructure/railgun-bridge`, the custodial Node sidecar that held users' RAILGUN keys. It did not run on any server and carried 75 unfixable dependency alerts (#1310).
+- The VertexSMS partner design notes are no longer in the public repo (#1309).
+
+### Dependencies
+- Composer: Passport 13.12, Socialite 5.33, AWS SDK 3.409, OpenTelemetry API 1.13 and SDK 1.18, laravel-permission 8.5.1, CommonMark 2.10.10 and Laravel 12.74. npm: `postcss-selector-parser` override to ^6.1.5 (#1307).
+
 ## [7.19.2] - 2026-11-29
 
 **Features show as available only when they can work.** "Send to wallet" appears once a network can carry the money. The identity check answers clearly when it is not set up. The app can ask which unfinished features to show.
