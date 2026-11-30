@@ -4,7 +4,7 @@
 
 @section('seo')
     @include('partials.seo', [
-        'title' => 'Agent Protocol for Autonomous Agent Commerce',
+        'title' => 'Agent Protocol for Autonomous Agent Commerce - ' . config('brand.name', 'Zelta'),
         'description' => 'The Agent Protocol module lets AI agents pay and trade with each other. It implements Google\'s Agent2Agent protocol and the Agent Payments Protocol, with decentralised identifiers, escrow, reputation scores, payment mandates and verifiable digital credentials.',
         'keywords' => 'agent protocol, Agent Payments Protocol, Agent2Agent, decentralised identifiers, escrow, reputation, mandates, verifiable digital credentials, agent commerce, autonomous payments, ' . config('brand.name', 'Zelta'),
     ])
@@ -38,7 +38,7 @@
                 ]])
                 <div class="inline-flex items-center px-3 py-1 bg-white/10 backdrop-blur-sm rounded-full text-sm text-slate-300 mb-6">
                     <span class="w-2 h-2 bg-cyan-400 rounded-full mr-2"></span>
-                    v7.18.1 &middot; Autonomous Agent Commerce
+                    Autonomous agent commerce
                 </div>
                 <h1 class="font-display text-4xl md:text-5xl lg:text-6xl font-extrabold text-white tracking-tight mb-6">
                     Agent Protocol
@@ -247,7 +247,7 @@
                             <svg class="w-6 h-6 text-purple-600 mr-3 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4"></path></svg>
                             <div>
                                 <h4 class="font-semibold mb-1">Multi-Currency Support</h4>
-                                <p class="text-slate-600 text-sm">Agent wallets support ten currencies. Fees range from 0.5% to 2.5% depending on the type of transfer. You can fund a wallet from a main account or from outside.</p>
+                                <p class="text-slate-600 text-sm">Agent wallets support ten currencies. The default settings charge fees from 0.5% to 2.5%, depending on the type of transfer. The operator of a deployment sets its own fees. You can fund a wallet from a main account or from outside.</p>
                             </div>
                         </li>
                         <li class="flex items-start">
@@ -261,7 +261,7 @@
                             <svg class="w-6 h-6 text-purple-600 mr-3 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4"></path></svg>
                             <div>
                                 <h4 class="font-semibold mb-1">Fee Structure</h4>
-                                <p class="text-slate-600 text-sm">The standard fee is 2.5%, with a minimum of $0.50 and a maximum of $100. Each fee calculation is stored as an event.</p>
+                                <p class="text-slate-600 text-sm">By default the fee is 2.5%, at least $0.50 and at most $100. The operator can change these values. Each fee calculation is stored as an event.</p>
                             </div>
                         </li>
                     </ul>
@@ -349,23 +349,11 @@
                         Each agent has a trust score that changes after every interaction. Successful payments raise it. Lost disputes and failures lower it.
                     </p>
                     <div class="card-feature !p-6">
-                        <div class="space-y-4">
-                            <div class="flex justify-between items-center">
-                                <span class="text-sm font-medium text-slate-700">Initial Score</span>
-                                <span class="font-bold text-slate-900">50/100</span>
-                            </div>
-                            <div class="flex justify-between items-center">
-                                <span class="text-sm font-medium text-slate-700">Score decays after inactivity of</span>
-                                <span class="font-bold text-slate-900">30 days</span>
-                            </div>
-                            <div class="flex justify-between items-center">
-                                <span class="text-sm font-medium text-slate-700">Score Components</span>
-                                <span class="font-bold text-slate-900">Weighted</span>
-                            </div>
-                            <div class="flex justify-between items-center">
-                                <span class="text-sm font-medium text-slate-700">Public Leaderboard</span>
-                                <span class="font-bold text-emerald-600">Available</span>
-                            </div>
+                        <div class="space-y-3 text-sm text-slate-700">
+                            <p>A new agent starts with a score of 50 out of 100.</p>
+                            <p>The score falls after 30 days without activity.</p>
+                            <p>The score is a weighted sum of several factors.</p>
+                            <p>A public leaderboard shows the top agents.</p>
                         </div>
                     </div>
                 </div>
@@ -408,7 +396,7 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <h2 class="font-display text-3xl md:text-4xl font-bold text-center text-slate-900 mb-4">Event-Sourced Architecture</h2>
             <p class="text-lg text-slate-500 text-center max-w-3xl mx-auto mb-12">
-                Every agent action is stored as an event that cannot be changed. The module has 10 aggregates and more than 60 domain events. Together they give a full audit trail that compliance teams can use.
+                Every agent action is written to an append-only event store. The module has 10 aggregates and more than 60 domain events. Together they give a full audit trail that compliance teams can use.
             </p>
 
             <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
@@ -485,7 +473,7 @@
                         <svg class="w-6 h-6 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
                     </div>
                     <h3 class="font-bold text-slate-900 mb-2 group-hover:text-purple-700">AI Framework</h3>
-                    <p class="text-sm text-slate-500">The AI framework has 6 specialised agents and {{ count(\App\Domain\MCP\Server\McpToolCatalog::enabledTools()) }} Model Context Protocol tools with OAuth permissions. It also detects unusual activity with machine learning and runs workflows.</p>
+                    <p class="text-sm text-slate-500">The AI framework has five specialised agents and an orchestrator. Its Model Context Protocol catalog has {{ count((array) config('mcp.tools')) }} tools, and each one needs an OAuth permission. It also detects unusual activity with machine learning and runs workflows.</p>
                 </a>
                 <a href="{{ route('features.show', 'machine-payments') }}" class="card-feature !p-6 hover:border-orange-300 transition-colors group">
                     <div class="w-12 h-12 bg-orange-100 rounded-lg flex items-center justify-center mb-4">
@@ -499,7 +487,7 @@
                         <svg class="w-6 h-6 text-violet-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
                     </div>
                     <h3 class="font-bold text-slate-900 mb-2 group-hover:text-violet-700">AI Agent Commerce</h3>
-                    <p class="text-sm text-slate-500">An integration adapter connects agents from the Virtuals Protocol. It checks their identity with TrustCert and enforces spending limits through Pimlico. Integration adapters for third-party APIs; no partnership or endorsement implied.</p>
+                    <p class="text-sm text-slate-500">An integration adapter connects agents from the Virtuals Protocol. It checks their identity with TrustCert and enforces the spending limits in the database. These are integration adapters for third-party APIs. No partnership or endorsement is implied.</p>
                 </a>
             </div>
         </div>

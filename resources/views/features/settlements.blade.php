@@ -4,7 +4,7 @@
 
 @section('seo')
     @include('partials.seo', [
-        'title' => 'Instant Settlements',
+        'title' => 'Instant Settlements - ' . config('brand.name', 'Zelta'),
         'description' => 'The settlement engine records a transfer between two ledger accounts as soon as it passes its checks. It is a reference implementation and does not connect to live payment schemes.',
         'keywords' => 'instant settlements, ledger settlement, event sourcing, internal transfers, payment processing, ' . config('brand.name', 'Zelta'),
     ])
@@ -117,23 +117,10 @@
                 
                 <div class="bg-gray-50 rounded-2xl p-8">
                     <h4 class="text-xl font-bold mb-6">How the Ledger Keeps Records</h4>
-                    <div class="grid grid-cols-2 gap-6">
-                        <div class="text-center">
-                            <div class="text-4xl font-bold text-indigo-600 mb-2">Events</div>
-                            <p class="text-slate-500">Every posting is stored as an event</p>
-                        </div>
-                        <div class="text-center">
-                            <div class="text-4xl font-bold text-purple-600 mb-2">Hashes</div>
-                            <p class="text-slate-500">Each transfer carries a hash</p>
-                        </div>
-                        <div class="text-center">
-                            <div class="text-4xl font-bold text-green-600 mb-2">Replay</div>
-                            <p class="text-slate-500">History can be rebuilt from events</p>
-                        </div>
-                        <div class="text-center">
-                            <div class="text-4xl font-bold text-pink-600 mb-2">24/7</div>
-                            <p class="text-slate-500">The internal ledger runs at any hour</p>
-                        </div>
+                    <div class="space-y-3 text-slate-600">
+                        <p>Every posting is stored as an event, and each transfer carries a hash.</p>
+                        <p>The history can be rebuilt from the events.</p>
+                        <p>The internal ledger runs at any hour.</p>
                     </div>
                 </div>
             </div>
@@ -246,7 +233,7 @@
                         </li>
                         <li class="flex items-start">
                             <span class="text-green-500 mr-2">•</span>
-                            Transaction history cannot be changed, and each transfer carries a hash
+                            Transaction history is written to an append-only audit log, and each transfer carries a hash
                         </li>
                         <li class="flex items-start">
                             <span class="text-green-500 mr-2">•</span>

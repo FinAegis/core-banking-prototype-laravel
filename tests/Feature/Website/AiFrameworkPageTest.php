@@ -37,11 +37,10 @@ describe('AI Framework Feature Page', function (): void {
         $response = get('/features/ai-framework');
 
         $response->assertOk();
-        $response->assertSee('Statistical Analysis');
-        $response->assertSee('Behavioral Profiling');
-        $response->assertSee('Velocity Checks');
-        $response->assertSee('Geo-Based Detection');
-        $response->assertSee('Ensemble Scoring');
+        $response->assertSee('Five detection models run together.');
+        $response->assertSee('One counts how often payments happen.');
+        $response->assertSee('One spots travel that is physically impossible.');
+        $response->assertSee('The last one combines their scores into one result.');
     });
 
     it('links to agent protocol page', function (): void {

@@ -4,7 +4,7 @@
 
 @section('seo')
     @include('partials.seo', [
-        'title' => 'x402 Protocol for HTTP Micropayments',
+        'title' => 'x402 Protocol for HTTP Micropayments - ' . config('brand.name', 'Zelta'),
         'description' => 'The x402 module lets an API charge for each request with an HTTP 402 response. Clients and AI agents pay in USDC, mainly on Base, and spending limits keep agent budgets under control.',
         'keywords' => 'x402, HTTP 402, micropayments, USDC, Base, API monetization, AI agent payments, spending limits',
     ])
@@ -34,19 +34,15 @@
                         </svg>
                     </div>
                 </div>
-                <div class="inline-flex items-center px-3 py-1 bg-white/10 backdrop-blur-sm rounded-full text-sm text-slate-300 mb-6">
-                    <span class="w-2 h-2 bg-emerald-400 rounded-full mr-2"></span>
-                    v7.18.1
-                </div>
                 <h1 class="font-display text-5xl lg:text-6xl font-extrabold text-white tracking-tight mb-6">x402 Protocol</h1>
                 <p class="text-lg text-slate-400 max-w-3xl mx-auto mb-8">
-                    x402 lets an API charge a small amount for each request. The server answers with HTTP status 402 and the price. The client pays in USDC and sends the request again. You do not need subscriptions or separate billing.
+                    x402 lets an API charge a small amount for each request. The server answers with HTTP status 402 and the price. The client pays in USD Coin (USDC), a dollar stablecoin, and sends the request again. You do not need subscriptions or separate billing.
                 </p>
                 <div class="flex flex-wrap gap-4 justify-center">
                     <a href="{{ route('developers.show', 'api-docs') }}#x402" class="bg-white text-emerald-700 px-8 py-4 rounded-lg text-lg font-semibold hover:bg-emerald-50 transition">
                         API Reference
                     </a>
-                    <a href="/api/documentation#/X402" target="_blank" class="border-2 border-white text-white px-8 py-4 rounded-lg text-lg font-semibold hover:bg-white hover:text-emerald-700 transition">
+                    <a href="/api/documentation#/X402%20Protocol" target="_blank" class="border-2 border-white text-white px-8 py-4 rounded-lg text-lg font-semibold hover:bg-white hover:text-emerald-700 transition">
                         Swagger UI
                     </a>
                 </div>

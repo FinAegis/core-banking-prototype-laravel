@@ -4,7 +4,7 @@
 
 @section('seo')
     @include('partials.seo', [
-        'title' => 'Bank Integration',
+        'title' => 'Bank Integration - ' . config('brand.name', 'Zelta'),
         'description' => 'The bank connector adapters are reference implementations that show how to integrate with banks. They do not hold live bank connections. Integration adapters for third-party APIs; no partnership or endorsement implied.',
         'keywords' => 'bank integration, bank connector adapters, reference implementation, ' . config('brand.name', 'Zelta'),
     ])

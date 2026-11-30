@@ -4,7 +4,7 @@
 
 @section('seo')
     @include('partials.seo', [
-        'title' => 'Double-Entry Ledger Engine',
+        'title' => 'Double-Entry Ledger Engine - ' . config('brand.name', 'Zelta'),
         'description' => 'A reference double-entry ledger with a database driver and an optional TigerBeetle driver. It has a chart of accounts, journal entries, a trial balance, automatic postings from domain events and reconciliation. It runs in demo mode.',
         'keywords' => 'double-entry ledger, accounting engine, chart of accounts, journal entries, trial balance, TigerBeetle, general ledger posting, reconciliation, financial accounting, ledger software, reference implementation',
     ])
@@ -55,6 +55,19 @@
             </div>
         </div>
         <div class="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-gray-500/20 to-transparent"></div>
+    </section>
+
+    <!-- One Balance Ledger (v7.19.0) -->
+    <section id="balance-ledger" class="py-20 bg-gray-50">
+        <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+            <h2 class="font-display text-3xl md:text-4xl font-bold text-center text-slate-900 mb-6">One Balance Ledger</h2>
+            <div class="space-y-4 text-lg text-slate-600 leading-relaxed">
+                <p>Version 7.19.0 added one balance ledger for the money that the platform holds for its users. Every change to a custodial balance goes through one posting service.</p>
+                <p>The account's own event stream decides whether the money is there. The balance table shows the same numbers as the event stream.</p>
+                <p>Each operation carries a stable reference, so a retried payment is booked only once. A daily check compares the balance table with the event stream and reports any balance that drifts.</p>
+                <p>This ledger is separate from the double-entry accounting engine described below. It is part of every deployment and is not limited to demo mode.</p>
+            </div>
+        </div>
     </section>
 
     <!-- Core Engine -->
@@ -202,12 +215,12 @@
                             </div>
                             <div>
                                 <h3 class="text-xl font-bold">TigerBeetleDriver</h3>
-                                <span class="text-xs text-gray-400">Optional, for high volume</span>
+                                <span class="text-xs text-gray-400">Optional</span>
                             </div>
                         </div>
                         <span class="bg-purple-100 text-purple-800 text-xs font-medium px-2 py-1 rounded">Optional</span>
                     </div>
-                    <p class="text-slate-500 mb-4">This driver sends postings to a TigerBeetle cluster through an HTTP gateway. TigerBeetle is a database built for financial transfers at high volume.</p>
+                    <p class="text-slate-500 mb-4">This driver sends postings to a TigerBeetle cluster through an HTTP gateway. An optional driver stores entries in TigerBeetle, a database built for financial transfers.</p>
                     <ul class="space-y-2 text-sm text-gray-500">
                         <li class="flex items-start"><svg class="w-5 h-5 text-green-500 mr-2 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>Optional, switched on with a setting</li>
                         <li class="flex items-start"><svg class="w-5 h-5 text-green-500 mr-2 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>Debit and credit lines become TigerBeetle transfers</li>

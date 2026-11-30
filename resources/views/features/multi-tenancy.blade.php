@@ -4,8 +4,8 @@
 
 @section('seo')
     @include('partials.seo', [
-        'title' => 'Multi-Tenancy',
-        'description' => 'Multi-tenancy keeps each team\'s data apart in its own tenant database. It is built on stancl/tenancy v3.9 and adds settings, data migration and export for each tenant.',
+        'title' => 'Multi-Tenancy - ' . config('brand.name', 'Zelta'),
+        'description' => 'Multi-tenancy keeps each team\'s data apart in its own tenant database. It is built on stancl/tenancy version 3 and adds settings, data migration and export for each tenant.',
         'keywords' => 'multi-tenancy, tenant isolation, database scoping, data migration, tenant configuration, stancl tenancy, ' . config('brand.name', 'Zelta'),
     ])
 
@@ -28,7 +28,7 @@
             <div class="text-center">
                 <h1 class="font-display text-5xl lg:text-6xl font-extrabold text-white tracking-tight mb-6">Multi-Tenancy</h1>
                 <p class="text-lg text-slate-400 max-w-3xl mx-auto">
-                    Multi-tenancy is built on stancl/tenancy v3.9. Each team is a tenant with its own database connection and its own settings. This keeps one tenant's data out of another tenant's queries.
+                    Multi-tenancy is built on stancl/tenancy version 3. Each team is a tenant with its own database connection and its own settings. This keeps one tenant's data out of another tenant's queries.
                 </p>
             </div>
         </div>
@@ -116,23 +116,11 @@
 
                 <div class="card-feature !p-8 rounded-2xl">
                     <h3 class="text-2xl font-bold mb-6 text-slate-900">Tenant Operations</h3>
-                    <div class="space-y-4">
-                        <div class="flex justify-between items-center p-4 bg-gray-50 rounded-lg">
-                            <span class="text-slate-500">Tenant Provisioning</span>
-                            <span class="text-lg font-bold text-indigo-600">Automated</span>
-                        </div>
-                        <div class="flex justify-between items-center p-4 bg-gray-50 rounded-lg">
-                            <span class="text-slate-500">Schema Migrations</span>
-                            <span class="text-lg font-bold text-purple-600">Per-Tenant</span>
-                        </div>
-                        <div class="flex justify-between items-center p-4 bg-gray-50 rounded-lg">
-                            <span class="text-slate-500">Data Export</span>
-                            <span class="text-lg font-bold text-green-600">JSON, CSV or SQL</span>
-                        </div>
-                        <div class="flex justify-between items-center p-4 bg-gray-50 rounded-lg">
-                            <span class="text-slate-500">Configuration Scope</span>
-                            <span class="text-lg font-bold text-pink-600">Runtime</span>
-                        </div>
+                    <div class="space-y-3 text-slate-600">
+                        <p>New tenants are set up automatically.</p>
+                        <p>Database migrations run for each tenant.</p>
+                        <p>Exports come as JSON, CSV or SQL.</p>
+                        <p>Settings can be changed while the platform runs.</p>
                     </div>
                 </div>
             </div>

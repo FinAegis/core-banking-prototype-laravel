@@ -40,7 +40,7 @@ describe('Agent Protocol Feature Page', function (): void {
 
         $response->assertOk();
         $response->assertSee('Reputation');
-        $response->assertSee('50/100');
+        $response->assertSee('A new agent starts with a score of 50 out of 100.', false);
     });
 
     it('displays payment mandate types', function (): void {

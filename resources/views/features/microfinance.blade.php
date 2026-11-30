@@ -4,7 +4,7 @@
 
 @section('seo')
     @include('partials.seo', [
-        'title' => 'Microfinance Suite',
+        'title' => 'Microfinance Suite - ' . config('brand.name', 'Zelta'),
         'description' => 'A reference microfinance module with group lending, loan-loss provisions set by days overdue, cooperative share accounts, teller cash, field officer collection sheets and savings interest. It runs in demo mode.',
         'keywords' => 'microfinance, group lending, joint liability, loan loss provisioning, cooperative shares, teller operations, field officer, savings products, financial inclusion, microfinance software, reference implementation',
     ])

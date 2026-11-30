@@ -17,7 +17,7 @@ describe('Features Index Page', function (): void {
 
         $response->assertOk();
         $response->assertSee('AI Framework');
-        $response->assertSee(count((array) config('mcp.tools')) . ' Tools');
+        $response->assertSee(count((array) config('mcp.tools')) . ' tools in the catalog');
     });
 
     it('lists Agent Protocol feature card', function (): void {

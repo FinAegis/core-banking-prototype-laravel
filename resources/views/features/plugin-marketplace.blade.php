@@ -4,7 +4,7 @@
 
 @section('seo')
     @include('partials.seo', [
-        'title' => 'Plugin Marketplace',
+        'title' => 'Plugin Marketplace - ' . config('brand.name', 'Zelta'),
         'description' => 'Plugins add features to ' . config('brand.name', 'Zelta') . ' without changing its core code. They run in a sandbox with declared permissions, are scanned for unsafe code and connect through 17 hooks. Administrators manage them in the admin panel or through the API.',
         'keywords' => 'plugin marketplace, extensibility, sandbox execution, security scanner, plugin hooks, ' . config('brand.name', 'Zelta'),
     ])
@@ -248,7 +248,7 @@
     <!-- CTA -->
     <section class="py-16 bg-fa-navy">
         <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-            <h2 class="font-display text-3xl font-bold text-white mb-4">Extend the platform your way</h2>
+            <h2 class="font-display text-3xl font-bold text-white mb-4">Add features with plugins</h2>
             <p class="text-slate-400 mb-8 max-w-xl mx-auto">The plugin system has 17 hooks, a sandbox and a security scanner. Together they keep plugins apart from the core platform.</p>
             <div class="flex flex-wrap justify-center gap-4">
                 <a href="{{ url('/developers') }}" class="btn-primary px-8 py-4 text-lg">Developer Docs</a>
