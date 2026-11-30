@@ -54,35 +54,39 @@ class Baskets extends BaseResource
     }
 
     /**
-     * Compose basket tokens.
+     * Compose basket units from the account's underlying assets (demo).
      *
      * @param  string  $accountId  Account UUID
      * @param  string  $basketCode  Basket code
-     * @param  float  $amount  Amount of basket tokens to compose
+     * @param  int  $amount  Number of basket units to compose, in the basket's minor units
+     * @param  string|null  $idempotencyKey  Optional Idempotency-Key. The client makes one
+     *                                         when it is left out and repeats it on retries.
      */
-    public function compose(string $accountId, string $basketCode, float $amount): array
+    public function compose(string $accountId, string $basketCode, int $amount, ?string $idempotencyKey = null): array
     {
-        $response = $this->httpPost("/baskets/{$basketCode}/compose", [
-            'account_id' => $accountId,
+        $response = $this->httpPost("/accounts/{$accountId}/baskets/compose", [
+            'basket_code' => $basketCode,
             'amount' => $amount,
-        ]);
+        ], $idempotencyKey);
 
         return $response['data'];
     }
 
     /**
-     * Decompose basket tokens.
+     * Decompose basket units back into the underlying assets (demo).
      *
      * @param  string  $accountId  Account UUID
      * @param  string  $basketCode  Basket code
-     * @param  float  $amount  Amount of basket tokens to decompose
+     * @param  int  $amount  Number of basket units to decompose, in the basket's minor units
+     * @param  string|null  $idempotencyKey  Optional Idempotency-Key. The client makes one
+     *                                         when it is left out and repeats it on retries.
      */
-    public function decompose(string $accountId, string $basketCode, float $amount): array
+    public function decompose(string $accountId, string $basketCode, int $amount, ?string $idempotencyKey = null): array
     {
-        $response = $this->httpPost("/baskets/{$basketCode}/decompose", [
-            'account_id' => $accountId,
+        $response = $this->httpPost("/accounts/{$accountId}/baskets/decompose", [
+            'basket_code' => $basketCode,
             'amount' => $amount,
-        ]);
+        ], $idempotencyKey);
 
         return $response['data'];
     }

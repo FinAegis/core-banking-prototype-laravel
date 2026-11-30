@@ -75,4 +75,4 @@ zelta pay:stats --json --period day | jq -e '.failed == 0'
 
 ## License
 
-Apache-2.0
+The Zelta CLI is licensed under the Apache License 2.0. The full text is in the [LICENSE](LICENSE) file.

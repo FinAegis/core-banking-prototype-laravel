@@ -10,6 +10,7 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use ZeltaCli\Concerns\HasJsonOutput;
+use ZeltaCli\Services\HomeDirectory;
 use ZeltaCli\Services\OutputFormatter;
 
 /**
@@ -36,7 +37,7 @@ class ConfigCommand extends Command
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $formatter = new OutputFormatter($output);
-        $configPath = ($_SERVER['HOME'] ?? '') . '/.zelta/config.json';
+        $configPath = HomeDirectory::zeltaFile('config.json');
 
         $config = [];
         if (file_exists($configPath)) {

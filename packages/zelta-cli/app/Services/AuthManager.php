@@ -18,7 +18,7 @@ class AuthManager
 
     public function __construct(?string $credentialsPath = null)
     {
-        $this->credentialsPath = $credentialsPath ?? ($_SERVER['HOME'] . '/.zelta/credentials.json');
+        $this->credentialsPath = $credentialsPath ?? HomeDirectory::zeltaFile('credentials.json');
     }
 
     /**

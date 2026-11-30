@@ -1,5 +1,5 @@
 import { AxiosInstance } from 'axios';
-import { ExchangeRate, ApiResponse, PaginatedResponse, ListParams } from '../types';
+import { ExchangeRate, ApiResponse, PaginatedResponse, ListParams, Amount } from '../types';
 
 export class ExchangeRates {
   constructor(private client: AxiosInstance) {}
@@ -23,7 +23,7 @@ export class ExchangeRates {
   /**
    * Convert amount between two assets
    */
-  async convert(from: string, to: string, amount: number): Promise<ApiResponse<{
+  async convert(from: string, to: string, amount: Amount): Promise<ApiResponse<{
     from_asset: string;
     to_asset: string;
     from_amount: number;

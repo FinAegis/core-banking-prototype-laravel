@@ -1,0 +1,6 @@
+/vendor/
+/composer.lock
+/builds/
+/npm-package/
+/.phpunit.cache/
+/.phpunit.result.cache

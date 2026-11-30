@@ -3,7 +3,8 @@ url: "https://mcp.zelta.app/mcp"
 description: |
   Zelta MCP server. Exposes 10 tools (account balances, wallet addresses and
   activity, payment status, transaction history and spending analysis,
-  exchange quotes, on/offramp sessions, payment-route discovery) gated by
+  exchange quotes, on-ramp sessions (bank transfer to USDC), payment-route
+  discovery) gated by
   OAuth 2.1, with per-token spending limits on ramp sessions and idempotency
   on every write.
 homepage: "https://finaegis.org/features/mcp"

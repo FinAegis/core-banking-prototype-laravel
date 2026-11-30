@@ -16,7 +16,8 @@ class Transfers extends BaseResource
      *
      * @param  string  $fromAccount  Source account UUID
      * @param  string  $toAccount  Destination account UUID
-     * @param  float  $amount  Amount in major units of the asset, for example 25.50 for 25.50 US dollars
+     * @param  string|int|float  $amount  Amount in major units of the asset, for example '25.50' for
+     *                                     25.50 US dollars. A decimal string keeps every digit exact.
      * @param  string  $assetCode  Asset code
      * @param  string|null  $reference  Optional reference
      * @param  string|null  $idempotencyKey  Optional Idempotency-Key
@@ -24,7 +25,7 @@ class Transfers extends BaseResource
     public function create(
         string $fromAccount,
         string $toAccount,
-        float $amount,
+        string|int|float $amount,
         string $assetCode,
         ?string $reference = null,
         ?string $idempotencyKey = null
@@ -32,7 +33,7 @@ class Transfers extends BaseResource
         $data = [
             'from_account' => $fromAccount,
             'to_account' => $toAccount,
-            'amount' => $amount,
+            'amount' => self::amount($amount),
             'asset_code' => $assetCode,
         ];
 
@@ -62,6 +63,10 @@ class Transfers extends BaseResource
      *
      * @param  int  $page  Page number
      * @param  int  $perPage  Items per page
+     *
+     * @deprecated The server has no such route, so this method always fails. Use
+     *             $client->accounts->getTransfers($accountId) instead. This method will be
+     *             removed in the next major version.
      */
     public function list(int $page = 1, int $perPage = 20): PaginatedResponse
     {

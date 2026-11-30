@@ -2,9 +2,9 @@
 Transfers resource for the FinAegis SDK
 """
 
-from typing import Optional, Union
+from typing import Optional
 from ..types import Transfer
-from .base import BaseResource
+from .base import Amount, BaseResource, _amount
 
 
 class TransfersResource(BaseResource):
@@ -14,7 +14,7 @@ class TransfersResource(BaseResource):
         self,
         from_account: str,
         to_account: str,
-        amount: Union[int, float, str],
+        amount: Amount,
         asset_code: str = 'USD',
         reference: Optional[str] = None,
         workflow_enabled: bool = True,
@@ -31,7 +31,7 @@ class TransfersResource(BaseResource):
             from_account: Source account UUID
             to_account: Destination account UUID
             amount: Amount in major units of the asset, for example '25.50'
-                for 25.50 US dollars. A string keeps every decimal exact.
+                for 25.50 US dollars. A string or a Decimal keeps every digit exact.
             asset_code: Asset code (default: USD)
             reference: Optional reference for the transfer
             workflow_enabled: Whether to enable workflow processing
@@ -43,7 +43,7 @@ class TransfersResource(BaseResource):
         data = {
             'from_account': from_account,
             'to_account': to_account,
-            'amount': amount,
+            'amount': _amount(amount),
             'asset_code': asset_code,
             'workflow_enabled': workflow_enabled
         }

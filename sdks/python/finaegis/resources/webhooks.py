@@ -2,9 +2,10 @@
 Webhooks resource for the FinAegis SDK
 """
 
-from typing import List, Optional, Dict, Any
+from typing import List, Optional, Dict, Any, Union
 from ..types import Webhook, PaginatedResponse
 from .base import BaseResource
+from ..signature import verify_webhook_signature
 
 
 class WebhooksResource(BaseResource):
@@ -148,3 +149,11 @@ class WebhooksResource(BaseResource):
         """
         response = self._get('/webhooks/events')
         return response['data']
+
+    @staticmethod
+    def verify_signature(payload: Union[str, bytes], signature: Optional[str], secret: str) -> bool:
+        """
+        Check the X-Webhook-Signature header of a webhook delivery against the
+        raw request body and the webhook secret. See verify_webhook_signature().
+        """
+        return verify_webhook_signature(payload, signature, secret)

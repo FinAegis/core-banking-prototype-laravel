@@ -29,11 +29,12 @@ $client = new ZeltaClient(
     payment: new X402PaymentHandler($signer),
 );
 
-// Requests that return 402 are automatically paid and retried
+// Requests that return 402 are automatically paid and retried.
+// The path is an example; use a route of the API you call.
 $result = $client->get('/v1/premium/data');
 
-echo $result->statusCode; // 200
-echo $result->paid;       // true
+echo $result->statusCode;  // 200
+var_dump($result->paid);   // bool(true)
 ```
 
 ## Documentation
@@ -42,4 +43,4 @@ Full documentation is available at [finaegis.org/developers](https://finaegis.or
 
 ## License
 
-Apache-2.0 -- see [LICENSE](LICENSE) for details.
+This SDK is licensed under the Apache License 2.0. The full text is in the [LICENSE](LICENSE) file.

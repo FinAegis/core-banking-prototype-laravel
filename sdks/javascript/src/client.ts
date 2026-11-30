@@ -15,6 +15,17 @@ import { Baskets } from './resources/baskets';
 import { Webhooks } from './resources/webhooks';
 import { ExchangeRates } from './resources/exchange-rates';
 import { GCU } from './resources/gcu';
+import { SDK_VERSION } from './version';
+
+/**
+ * API base URL per environment. `sandbox` is the public FinAegis demo, where
+ * the GCU and basket endpoints are available; production runs Zelta.
+ */
+export const BASE_URLS: Record<FinAegisEnvironment, string> = {
+  'production': 'https://api.zelta.app/v2',
+  'sandbox': 'https://finaegis.org/api/v2',
+  'local': 'http://localhost:8000/api/v2'
+};
 
 export class FinAegis {
   private readonly client: AxiosInstance;
@@ -42,7 +53,7 @@ export class FinAegis {
         'Authorization': `Bearer ${config.apiKey}`,
         'Content-Type': 'application/json',
         'Accept': 'application/json',
-        'User-Agent': `FinAegis-JS-SDK/${this.getVersion()}`
+        'User-Agent': `FinAegis-JS-SDK/${SDK_VERSION}`
       },
       timeout: config.timeout ?? 30000,
     });
@@ -112,22 +123,9 @@ export class FinAegis {
   }
 
   private getBaseURL(environment: FinAegisEnvironment): string {
-    const urls: Record<FinAegisEnvironment, string> = {
-      'production': 'https://api.zelta.app/v2',
-      'sandbox': 'https://api-sandbox.zelta.app/v2',
-      'local': 'http://localhost:8000/api/v2'
-    };
-    
-    return urls[environment] || urls.production;
+    return BASE_URLS[environment] || BASE_URLS.production;
   }
 
-  private getVersion(): string {
-    try {
-      return require('../package.json').version;
-    } catch {
-      return '1.0.0';
-    }
-  }
 
   /**
    * Make a custom API request

@@ -65,9 +65,11 @@ class FinAegis:
         >>> accounts = client.accounts.list()
     """
     
+    #: API base URL per environment. ``sandbox`` is the public FinAegis demo,
+    #: where the GCU and basket endpoints are available; production runs Zelta.
     ENVIRONMENTS = {
         'production': 'https://api.zelta.app/v2',
-        'sandbox': 'https://api-sandbox.zelta.app/v2',
+        'sandbox': 'https://finaegis.org/api/v2',
         'local': 'http://localhost:8000/api/v2',
     }
     
@@ -164,7 +166,9 @@ class FinAegis:
         Raises:
             FinAegisError: If the request fails
         """
-        url = urljoin(self.base_url, path.lstrip('/'))
+        # urljoin drops the last path segment of a base URL without a trailing
+        # slash, so make sure it has one; otherwise /v2 would be lost.
+        url = urljoin(self.base_url.rstrip('/') + '/', path.lstrip('/'))
         method = method.upper()
         headers = dict(kwargs.pop('headers', None) or {})
         

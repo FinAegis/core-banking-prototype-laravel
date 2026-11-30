@@ -15,8 +15,21 @@ use Psr\Log\NullLogger;
 
 class Client
 {
+    /** The SDK version. It is sent in the User-Agent header. */
+    public const VERSION = '1.0.3';
+
     /** The HTTP header the API reads to recognise a repeated request. */
     public const IDEMPOTENCY_HEADER = 'Idempotency-Key';
+
+    /**
+     * API base URL per environment. `sandbox` is the public FinAegis demo,
+     * where the GCU and basket endpoints are available; production runs Zelta.
+     */
+    public const BASE_URLS = [
+        'production' => 'https://api.zelta.app/v2',
+        'sandbox' => 'https://finaegis.org/api/v2',
+        'local' => 'http://localhost:8000/api/v2',
+    ];
 
     private HttpClient $httpClient;
 
@@ -90,24 +103,30 @@ class Client
 
     /**
      * Get base URL for the given environment.
+     *
+     * The URL ends with a slash and request paths are sent without a leading
+     * one. Guzzle resolves paths like a browser does, so a path starting with
+     * a slash would replace the /v2 prefix of the base URL.
      */
     private function getBaseUrl(string $environment, ?string $customUrl): string
     {
         if ($customUrl) {
-            return rtrim($customUrl, '/');
+            return rtrim($customUrl, '/').'/';
         }
 
-        $urls = [
-            'production' => 'https://api.zelta.app/v2',
-            'sandbox' => 'https://api-sandbox.zelta.app/v2',
-            'local' => 'http://localhost:8000/api/v2',
-        ];
-
-        if (! isset($urls[$environment])) {
+        if (! isset(self::BASE_URLS[$environment])) {
             throw new \InvalidArgumentException("Invalid environment: {$environment}");
         }
 
-        return $urls[$environment];
+        return self::BASE_URLS[$environment].'/';
+    }
+
+    /**
+     * The base URL that request paths are joined to.
+     */
+    public function getBaseUri(): string
+    {
+        return $this->baseUrl;
     }
 
     /**
@@ -216,6 +235,11 @@ class Client
         $idempotencyKey = $options['idempotency_key'] ?? null;
         unset($options['idempotency_key']);
 
+        // Keep the base URL's /v2 prefix: join a relative path to it.
+        if (! preg_match('#^[a-z][a-z0-9+.-]*://#i', $path)) {
+            $path = ltrim($path, '/');
+        }
+
         $wantsKey = strtoupper($method) === 'POST' && $idempotencyKey !== false;
         if ($wantsKey && ! $this->hasHeader($options, self::IDEMPOTENCY_HEADER)) {
             $options['headers'][self::IDEMPOTENCY_HEADER] = is_string($idempotencyKey) && $idempotencyKey !== ''
@@ -317,6 +341,6 @@ class Client
      */
     private function getVersion(): string
     {
-        return '1.0.0';
+        return self::VERSION;
     }
 }

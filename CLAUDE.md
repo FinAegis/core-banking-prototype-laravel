@@ -112,11 +112,15 @@ Brand in UI stays "Zelta" — only distribution package identifiers use the `@fi
 | npm | `@finaegis/cli` | `cli-v*` |
 | npm | `@finaegis/sdk` | `js-sdk-v*` |
 | npm | `@finaegis/payment-sdk` | (future) |
+| npm | `@finaegis/mcp` | `mcp-v*` |
 | Packagist | `finaegis/payment-sdk` | `sdk-v*` |
+| Packagist | `finaegis/cli` | `cli-v*` |
 | Packagist | `finaegis/php-sdk` | `php-sdk-v*` |
 | PyPI | `finaegis` | `py-sdk-v*` |
 
-Required repo secrets for release workflows: `NPM_TOKEN` (must be npm **Automation** token — classic tokens get 403 under 2FA), `PYPI_TOKEN`, `PACKAGIST_USERNAME`, `PACKAGIST_TOKEN`, `MIRROR_PAT` (fine-grained PAT with Contents:write on `FinAegis/payment-sdk`, `FinAegis/cli`, `FinAegis/php-sdk`).
+The three npm release workflows (`cli-release.yml`, `sdk-javascript-release.yml`, `mcp-release.yml`) publish with npm trusted publishing (OIDC): each package has a trusted publisher on npmjs.com (GitHub Actions, owner `FinAegis`, repository `core-banking-prototype-laravel`, the workflow file name, no environment), and the job needs `id-token: write` and npm 11.5.1 or later. `NPM_TOKEN` is no longer needed once trusted publishing is set up for all three packages.
+
+Required repo secrets for release workflows: `PYPI_TOKEN`, `PACKAGIST_USERNAME`, `PACKAGIST_TOKEN`, `MIRROR_PAT` (fine-grained PAT with Contents:write on `FinAegis/payment-sdk`, `FinAegis/cli`, `FinAegis/php-sdk`, `FinAegis/mcp`).
 
 Packagist sources the three PHP packages from **split-mirror repos**, not the monorepo — Packagist only reads root `composer.json`. The `monorepo-split.yml` workflow auto-pushes `packages/zelta-sdk/`, `packages/zelta-cli/`, `sdks/php/`, and `packages/finaegis-mcp-stdio/` into their respective mirrors on every `main` push and release tag (via `splitsh/lite`). Mirror tags use a stripped prefix: `sdk-v1.0.1` → mirror tag `v1.0.1`.
 

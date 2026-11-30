@@ -15,6 +15,12 @@ export interface FinAegisConfig {
   maxRetries?: number;
 }
 
+/**
+ * A money amount in major units of the asset. Prefer a decimal string such
+ * as '25.50': a JavaScript number cannot hold every decimal exactly.
+ */
+export type Amount = string | number;
+
 export interface RequestOptions {
   /**
    * The Idempotency-Key for this call. When you leave it out, the SDK makes a
@@ -93,10 +99,10 @@ export interface CreateTransferParams {
   from_account: string;
   to_account: string;
   /**
-   * Amount in major units of the asset, for example 25.5 for 25.50 US
+   * Amount in major units of the asset, for example '25.50' for 25.50 US
    * dollars, not cents. The API refuses more decimals than the asset has.
    */
-  amount: number;
+  amount: Amount;
   asset_code: string;
   reference?: string;
   workflow_enabled?: boolean;

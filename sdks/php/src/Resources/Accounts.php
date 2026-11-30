@@ -28,15 +28,20 @@ class Accounts extends BaseResource
      *
      * @param  string  $userUuid  User UUID
      * @param  string  $name  Account name
-     * @param  float  $initialBalance  Must be 0. Accounts open empty; fund them with a deposit.
+     * @param  int|float|string  $initialBalance  Must be 0. Accounts open empty; fund them with a deposit.
      * @param  string  $assetCode  Asset code (default: USD)
      */
-    public function create(string $userUuid, string $name, float $initialBalance = 0, string $assetCode = 'USD'): Account
+    public function create(
+        string $userUuid,
+        string $name,
+        int|float|string $initialBalance = 0,
+        string $assetCode = 'USD'
+    ): Account
     {
         $response = $this->httpPost('/accounts', [
             'user_uuid' => $userUuid,
             'name' => $name,
-            'initial_balance' => $initialBalance,
+            'initial_balance' => self::amount($initialBalance),
             'asset_code' => $assetCode,
         ]);
 
@@ -60,6 +65,9 @@ class Accounts extends BaseResource
      *
      * @param  string  $accountId  Account UUID
      * @param  array  $data  Update data
+     *
+     * @deprecated The server has no such route, so this method always fails. This method will be
+     *             removed in the next major version.
      */
     public function update(string $accountId, array $data): Account
     {
@@ -84,7 +92,8 @@ class Accounts extends BaseResource
      * Deposit funds to account.
      *
      * @param  string  $accountId  Account UUID
-     * @param  float  $amount  Amount in major units of the asset, for example 100.00 for 100 US dollars
+     * @param  string|int|float  $amount  Amount in major units of the asset, for example '100.00' for
+     *                                     100 US dollars. A decimal string keeps every digit exact.
      * @param  string  $assetCode  Asset code
      * @param  string|null  $reference  Optional reference
      * @param  string|null  $idempotencyKey  Optional Idempotency-Key. The client makes one
@@ -92,13 +101,13 @@ class Accounts extends BaseResource
      */
     public function deposit(
         string $accountId,
-        float $amount,
+        string|int|float $amount,
         string $assetCode,
         ?string $reference = null,
         ?string $idempotencyKey = null
     ): Transaction {
         $data = [
-            'amount' => $amount,
+            'amount' => self::amount($amount),
             'asset_code' => $assetCode,
         ];
 
@@ -115,7 +124,8 @@ class Accounts extends BaseResource
      * Withdraw funds from account.
      *
      * @param  string  $accountId  Account UUID
-     * @param  float  $amount  Amount in major units of the asset, for example 100.00 for 100 US dollars
+     * @param  string|int|float  $amount  Amount in major units of the asset, for example '100.00' for
+     *                                     100 US dollars. A decimal string keeps every digit exact.
      * @param  string  $assetCode  Asset code
      * @param  string|null  $reference  Optional reference
      * @param  string|null  $idempotencyKey  Optional Idempotency-Key. The client makes one
@@ -123,13 +133,13 @@ class Accounts extends BaseResource
      */
     public function withdraw(
         string $accountId,
-        float $amount,
+        string|int|float $amount,
         string $assetCode,
         ?string $reference = null,
         ?string $idempotencyKey = null
     ): Transaction {
         $data = [
-            'amount' => $amount,
+            'amount' => self::amount($amount),
             'asset_code' => $assetCode,
         ];
 
@@ -173,6 +183,9 @@ class Accounts extends BaseResource
      *
      * @param  string  $accountId  Account UUID
      * @param  string  $reason  Close reason
+     *
+     * @deprecated The server has no such route, so this method always fails. This method will be
+     *             removed in the next major version.
      */
     public function close(string $accountId, string $reason): Account
     {

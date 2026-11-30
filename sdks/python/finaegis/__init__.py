@@ -4,9 +4,10 @@ FinAegis Python SDK
 Official Python SDK for the FinAegis API.
 """
 
-__version__ = "1.0.0"
+__version__ = "1.0.3"
 
 from .client import FinAegis
+from .signature import WEBHOOK_SIGNATURE_HEADER, verify_webhook_signature
 from .exceptions import (
     FinAegisError,
     AuthenticationError,
@@ -28,6 +29,8 @@ from .types import (
 
 __all__ = [
     "FinAegis",
+    "WEBHOOK_SIGNATURE_HEADER",
+    "verify_webhook_signature",
     "FinAegisError",
     "AuthenticationError",
     "NotFoundError",

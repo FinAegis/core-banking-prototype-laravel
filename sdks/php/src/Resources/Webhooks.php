@@ -7,6 +7,14 @@ use FinAegis\Models\Webhook;
 
 class Webhooks extends BaseResource
 {
+    /** The HTTP header that carries the signature of a webhook delivery. */
+    public const SIGNATURE_HEADER = 'X-Webhook-Signature';
+
+    /** The same header as PHP exposes it in $_SERVER. */
+    public const SIGNATURE_SERVER_KEY = 'HTTP_X_WEBHOOK_SIGNATURE';
+
+    private const SIGNATURE_PREFIX = 'sha256=';
+
     /**
      * List all webhooks.
      *
@@ -113,16 +121,33 @@ class Webhooks extends BaseResource
     }
 
     /**
-     * Verify webhook signature.
+     * Verify the signature of a webhook delivery.
      *
-     * @param  string  $payload  Webhook payload
-     * @param  string  $signature  Webhook signature
+     * The platform signs the raw request body with HMAC-SHA256 and the
+     * webhook secret, and sends it as `X-Webhook-Signature: sha256=<hex>`.
+     * Pass the raw body exactly as it arrived, the header value and the
+     * secret. The bare hex digest is accepted too. The comparison runs in
+     * constant time.
+     *
+     * @param  string  $payload  Raw request body
+     * @param  string|null  $signature  Value of the X-Webhook-Signature header
      * @param  string  $secret  Webhook secret
      */
-    public static function verifySignature(string $payload, string $signature, string $secret): bool
+    public static function verifySignature(string $payload, ?string $signature, string $secret): bool
     {
-        $expectedSignature = hash_hmac('sha256', $payload, $secret);
+        if ($signature === null || $secret === '') {
+            return false;
+        }
 
-        return hash_equals($expectedSignature, $signature);
+        $received = strtolower(trim($signature));
+        if (str_starts_with($received, self::SIGNATURE_PREFIX)) {
+            $received = substr($received, strlen(self::SIGNATURE_PREFIX));
+        }
+
+        if ($received === '') {
+            return false;
+        }
+
+        return hash_equals(hash_hmac('sha256', $payload, $secret), $received);
     }
 }

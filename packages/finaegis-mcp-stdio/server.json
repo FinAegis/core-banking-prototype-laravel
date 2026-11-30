@@ -3,7 +3,7 @@
   "name": "app.zelta/mcp",
   "title": "Zelta",
   "description": "Zelta MCP server. Exposes 10 tools for wallet, payment status and transaction data over OAuth 2.1.",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "websiteUrl": "https://finaegis.org/features/mcp",
   "repository": {
     "url": "https://github.com/FinAegis/core-banking-prototype-laravel",
@@ -21,7 +21,7 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "@finaegis/mcp",
-      "version": "0.1.6",
+      "version": "0.1.7",
       "runtimeHint": "npx",
       "transport": {
         "type": "stdio"

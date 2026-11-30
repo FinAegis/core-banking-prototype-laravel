@@ -2,9 +2,9 @@
 Accounts resource for the FinAegis SDK
 """
 
-from typing import Dict, Any, Optional, List, Union
+from typing import Dict, Any, Optional
 from ..types import Account, Transaction, Transfer, PaginatedResponse
-from .base import BaseResource
+from .base import Amount, BaseResource, _amount
 
 
 class AccountsResource(BaseResource):
@@ -129,7 +129,7 @@ class AccountsResource(BaseResource):
     def deposit(
         self,
         uuid: str,
-        amount: Union[int, float, str],
+        amount: Amount,
         asset_code: str = 'USD',
         idempotency_key: Optional[str] = None
     ) -> Transaction:
@@ -139,7 +139,7 @@ class AccountsResource(BaseResource):
         Args:
             uuid: Account UUID
             amount: Amount in major units of the asset, for example '100.00'
-                for 100 US dollars. A string keeps every decimal exact.
+                for 100 US dollars. A string or a Decimal keeps every digit exact.
             asset_code: Asset code (default: USD)
             idempotency_key: Optional Idempotency-Key; the client makes one
                 when it is left out and repeats it on retries
@@ -148,7 +148,7 @@ class AccountsResource(BaseResource):
             Transaction object
         """
         response = self._post(f'/accounts/{uuid}/deposit', {
-            'amount': amount,
+            'amount': _amount(amount),
             'asset_code': asset_code
         }, idempotency_key)
         return Transaction.from_dict(response['data'])
@@ -156,7 +156,7 @@ class AccountsResource(BaseResource):
     def withdraw(
         self,
         uuid: str,
-        amount: Union[int, float, str],
+        amount: Amount,
         asset_code: str = 'USD',
         idempotency_key: Optional[str] = None
     ) -> Transaction:
@@ -166,7 +166,7 @@ class AccountsResource(BaseResource):
         Args:
             uuid: Account UUID
             amount: Amount in major units of the asset, for example '100.00'
-                for 100 US dollars. A string keeps every decimal exact.
+                for 100 US dollars. A string or a Decimal keeps every digit exact.
             asset_code: Asset code (default: USD)
             idempotency_key: Optional Idempotency-Key; the client makes one
                 when it is left out and repeats it on retries
@@ -175,7 +175,7 @@ class AccountsResource(BaseResource):
             Transaction object
         """
         response = self._post(f'/accounts/{uuid}/withdraw', {
-            'amount': amount,
+            'amount': _amount(amount),
             'asset_code': asset_code
         }, idempotency_key)
         return Transaction.from_dict(response['data'])
