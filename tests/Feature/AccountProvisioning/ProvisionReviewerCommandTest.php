@@ -146,7 +146,7 @@ it('issues a mobile token when --issue-mobile-token is set', function () {
     $output = Artisan::output();
     $jsonStart = (int) strpos($output, '{');
     $payload = json_decode(substr($output, $jsonStart), true);
-    expect($payload)->toBeArray();
+    expect($payload)->toBeArray('Command output was not JSON: ' . $output);
     expect($payload)->toHaveKey('mobile_token');
     expect($payload['mobile_token'])->toBeString();
     expect($payload['mobile_token'])->not->toBe('(would-be-issued)');
@@ -165,7 +165,7 @@ it('does NOT issue a token by default (no --issue-mobile-token)', function () {
     $output = Artisan::output();
     $jsonStart = (int) strpos($output, '{');
     $payload = json_decode(substr($output, $jsonStart), true);
-    expect($payload)->toBeArray();
+    expect($payload)->toBeArray('Command output was not JSON: ' . $output);
     expect($payload)->not->toHaveKey('mobile_token');
 });
 
