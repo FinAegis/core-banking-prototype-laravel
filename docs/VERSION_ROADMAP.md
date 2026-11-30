@@ -3254,6 +3254,17 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.19.4 — Clean Up (November 2026)
+
+**Theme**: Remove what cannot work, and make every licence exact.
+
+### Delivered Features
+- **Dead liquidity endpoints removed:** positions, rewards and impermanent-loss protection (#1314).
+- **Exact licence:** the verbatim Apache 2.0 text in the repo and in every package (#1315, #1316).
+- **SDK fixes:** real webhook signatures, a working sandbox and the `/v2` base path (#1316).
+
+---
+
 ## Version 7.19.3 — Accurate Content (November 2026)
 
 **Theme**: The documentation and the demo site match the code, and the last direct balance writes move onto the ledger.
@@ -3634,5 +3645,5 @@ Embeddable JS widget that renders Zelta's 402 payment flow inside the partner's 
 
 ---
 
-*Document Version: 7.19.3*
-*Updated: November 30, 2026 (v7.19.3 accurate docs and site, last balance writes on the ledger)*
+*Document Version: 7.19.4*
+*Updated: November 30, 2026 (v7.19.4 dead liquidity endpoints removed, exact Apache 2.0 licence)*
