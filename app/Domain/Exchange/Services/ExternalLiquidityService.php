@@ -32,16 +32,28 @@ class ExternalLiquidityService implements ExternalLiquidityServiceInterface
         // Get internal order book
         $internalOrderBook = $this->exchangeService->getOrderBook($baseCurrency, $quoteCurrency);
 
-        if (empty($internalOrderBook['buy_orders']) || empty($internalOrderBook['sell_orders'])) {
+        if (empty($internalOrderBook['bids']) || empty($internalOrderBook['asks'])) {
             return $opportunities;
         }
 
-        $internalBestBid = BigDecimal::of($internalOrderBook['buy_orders'][0]['price']);
-        $internalBestAsk = BigDecimal::of($internalOrderBook['sell_orders'][0]['price']);
+        $internalBestBid = BigDecimal::of($internalOrderBook['bids'][0]['price']);
+        $internalBestAsk = BigDecimal::of($internalOrderBook['asks'][0]['price']);
 
-        // Get external prices from all connected exchanges
-        $externalBids = $this->connectorRegistry->getAllBids($baseCurrency, $quoteCurrency);
-        $externalAsks = $this->connectorRegistry->getAllAsks($baseCurrency, $quoteCurrency);
+        // Get external prices from every available exchange's ticker
+        $externalBids = [];
+        $externalAsks = [];
+        foreach ($this->connectorRegistry->available() as $name => $connector) {
+            try {
+                $ticker = $connector->getTicker($baseCurrency, $quoteCurrency);
+            } catch (Exception $e) {
+                Log::warning("Failed to get ticker from {$name}", ['error' => $e->getMessage()]);
+
+                continue;
+            }
+
+            $externalBids[] = ['price' => $ticker->bid, 'exchange' => (string) $name];
+            $externalAsks[] = ['price' => $ticker->ask, 'exchange' => (string) $name];
+        }
 
         // Check for arbitrage opportunities
         foreach ($externalAsks as $externalAsk) {

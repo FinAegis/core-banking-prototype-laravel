@@ -2,6 +2,9 @@
 
 namespace Database\Seeders;
 
+use App\Domain\Account\Ledger\LedgerPostingService;
+use App\Domain\Account\Ledger\PostingLeg;
+use App\Domain\Account\Ledger\PostingRequest;
 use App\Domain\Account\Models\Account;
 use App\Domain\Banking\Models\UserBankPreference;
 use App\Domain\Governance\Enums\PollStatus;
@@ -197,21 +200,24 @@ class DemoDataSeeder extends Seeder
 
     /**
      * Fund an account with specific asset amount.
+     *
+     * The opening balance is a LedgerPostingService deposit, so the account
+     * stream and account_balances agree and no ledger:align-balances run is
+     * needed after seeding. Each demo account is new, so its account and
+     * asset identify the funding; a repeat books nothing twice.
      */
     private function fundAccount(Account $account, string $assetCode, int $amount): void
     {
-        // For demo data, directly create balance records instead of using workflows
-        // This avoids workflow dependencies in test environment
         if ($assetCode === 'USD') {
-            // Update the main balance field for USD (backward compatibility)
+            // The legacy accounts.balance column (not a ledger balance)
             $account->update(['balance' => $amount]);
         }
 
-        // Create or update the balance record for any asset
-        $account->balances()->updateOrCreate(
-            ['asset_code' => $assetCode],
-            ['balance' => $amount]
-        );
+        app(LedgerPostingService::class)->post(new PostingRequest(
+            reference: "demo_seed:{$account->uuid}:{$assetCode}",
+            kind: 'deposit',
+            legs: [new PostingLeg((string) $account->uuid, $assetCode, $amount, 'deposit', 'Demo opening balance')],
+        ));
     }
 
     /**

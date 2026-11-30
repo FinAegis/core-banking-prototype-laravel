@@ -126,10 +126,12 @@ class DemoDepositCommand extends Command
                 if ($paymentService instanceof \App\Domain\Payment\Services\DemoPaymentService) {
                     $this->info('Using instant demo payment service...');
 
+                    // One command run is one deposit, so its reference is made once here.
                     $result = $paymentService->processStripeDeposit([
                         'account_uuid'   => $account->uuid,
                         'amount'         => $amountInCents,
-                        'currency'       => strtolower($assetCode),
+                        'currency'       => $assetCode,
+                        'reference'      => 'DEMO-CLI-' . Str::uuid()->toString(),
                         'description'    => $description,
                         'payment_method' => 'demo_instant',
                     ]);

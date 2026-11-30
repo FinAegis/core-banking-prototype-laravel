@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use App\Domain\Account\Aggregates\AssetTransactionAggregate;
 use App\Domain\Account\Models\Account;
+use App\Domain\Account\Models\AccountBalance;
 use App\Domain\Banking\Models\UserBankPreference;
 use App\Domain\Governance\Enums\PollStatus;
 use App\Domain\Governance\Models\Poll;
@@ -100,6 +102,22 @@ it('funds accounts with appropriate balances', function () {
     $invAccount = $investor->accounts()->first();
     assert($invAccount instanceof Account);
     expect($invAccount->getBalance('XAU'))->toBe(100); // 1 oz gold
+});
+
+it('funds every demo balance through the ledger, so each row matches its stream', function () {
+    $seeder = new DemoDataSeeder();
+    $seeder->run();
+
+    $accountUuids = User::where('email', 'like', 'demo.%@gcu.global')->get()
+        ->map(fn (User $user) => (string) $user->accounts()->firstOrFail()->uuid);
+
+    $rows = AccountBalance::query()->whereIn('account_uuid', $accountUuids)->where('balance', '>', 0)->get();
+    expect($rows)->toHaveCount(14);
+
+    foreach ($rows as $row) {
+        expect(AssetTransactionAggregate::retrieve((string) $row->account_uuid)->getBalance((string) $row->asset_code))
+            ->toBe((int) $row->balance);
+    }
 });
 
 it('creates voting polls with correct statuses', function () {

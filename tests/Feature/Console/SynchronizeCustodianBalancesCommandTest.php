@@ -2,13 +2,20 @@
 
 declare(strict_types=1);
 
+use App\Domain\Account\Aggregates\AssetTransactionAggregate;
+use App\Domain\Account\Ledger\LedgerPostingService;
+use App\Domain\Account\Ledger\Models\LedgerPosting;
 use App\Domain\Account\Models\Account;
+use App\Domain\Account\Models\AccountBalance;
+use App\Domain\Account\Models\TransactionProjection;
+use App\Domain\Asset\Models\Asset;
 use App\Domain\Custodian\Contracts\ICustodianConnector;
 use App\Domain\Custodian\Models\CustodianAccount;
 use App\Domain\Custodian\Services\BalanceSynchronizationService;
 use App\Domain\Custodian\Services\CustodianRegistry;
 use App\Domain\Custodian\ValueObjects\AccountInfo;
-use App\Domain\Wallet\Services\WalletService;
+use Illuminate\Support\Str;
+use Tests\Support\LedgerBalances;
 
 /*
  * Regression for the production failure:
@@ -77,7 +84,7 @@ it('syncs active accounts through the scheduled path using the real column value
     // Proves custodian_id -> custodian_name: getConnector receives 'mock'.
     $registry->shouldReceive('getConnector')->once()->with('mock')->andReturn($connector);
 
-    $service = new BalanceSynchronizationService($registry, app(WalletService::class));
+    $service = new BalanceSynchronizationService($registry, app(LedgerPostingService::class));
 
     // synchronizeAllBalances() is the scheduled (no-arg) entry point that was
     // failing in production. Before the column fixes it would TypeError on
@@ -115,4 +122,111 @@ it('needsSynchronization scope returns never-synced and stale accounts only', fu
     expect($ids)->toContain($never->id);
     expect($ids)->toContain($stale->id);
     expect($ids)->not->toContain($fresh->id);
+});
+
+/*
+ * A custodian sync brings the account to the custodian's figure through
+ * LedgerPostingService: the stream, the row and a history row move together,
+ * the difference is taken from the stream, and a sync that finds nothing new
+ * books nothing.
+ */
+/**
+ * @param  array<string, int>  $balances  read on every getAccountInfo() call
+ */
+function custodianSyncService(string $externalId, array &$balances): BalanceSynchronizationService
+{
+    $connector = Mockery::mock(ICustodianConnector::class);
+    $connector->shouldReceive('isAvailable')->andReturnTrue();
+    $connector->shouldReceive('getAccountInfo')->with($externalId)
+        ->andReturnUsing(function () use ($externalId, &$balances) {
+            return new AccountInfo(accountId: $externalId, name: 'Mock Account', status: 'active', balances: $balances);
+        });
+
+    $registry = Mockery::mock(CustodianRegistry::class);
+    $registry->shouldReceive('getConnector')->with('mock')->andReturn($connector);
+
+    return new BalanceSynchronizationService($registry, app(LedgerPostingService::class));
+}
+
+/**
+ * @return array{0: Account, 1: CustodianAccount}
+ */
+function custodianSyncFixture(): array
+{
+    Asset::query()->firstOrCreate(['code' => 'USD'], ['name' => 'US Dollar', 'type' => 'fiat', 'precision' => 2, 'is_active' => true]);
+    $account = Account::factory()->create(['uuid' => (string) Str::uuid(), 'frozen' => false]);
+    $custodian = CustodianAccount::factory()->create([
+        'account_uuid'         => $account->uuid,
+        'custodian_name'       => 'mock',
+        'custodian_account_id' => 'ext-sync-1',
+        'status'               => 'active',
+        'last_synced_at'       => null,
+    ]);
+
+    return [$account, $custodian];
+}
+
+function custodianSyncRow(Account $account): int
+{
+    return (int) AccountBalance::query()->where('account_uuid', $account->uuid)->where('asset_code', 'USD')->value('balance');
+}
+
+function custodianSyncStream(Account $account): int
+{
+    return AssetTransactionAggregate::retrieve($account->uuid)->getBalance('USD');
+}
+
+it('a custodian sync raises the balance to the custodian figure once', function () {
+    [$account, $custodian] = custodianSyncFixture();
+    $balances = ['USD' => 7_500];
+    $service = custodianSyncService('ext-sync-1', $balances);
+
+    $synced = $service->synchronizeAccountBalance($custodian);
+    expect($custodian->fresh()->sync_error)->toBeNull()
+        ->and($synced)->toBeTrue();
+
+    $custodian->update(['last_synced_at' => now()->subMinutes(10)]);
+    expect($service->synchronizeAccountBalance($custodian->refresh()))->toBeTrue();
+
+    $history = TransactionProjection::query()->where('account_uuid', $account->uuid)->get();
+
+    expect(custodianSyncRow($account))->toBe(7_500)
+        ->and(custodianSyncStream($account))->toBe(7_500)
+        ->and($history)->toHaveCount(1)
+        ->and($history->first()->type)->toBe('deposit')
+        ->and($history->first()->reference)->toStartWith('custodian_sync:')
+        ->and(LedgerPosting::query()->where('reference', 'like', 'custodian_sync:%')->count())->toBe(1);
+});
+
+it('a custodian sync lowers the balance to the custodian figure', function () {
+    [$account, $custodian] = custodianSyncFixture();
+    LedgerBalances::seed($account->uuid, 'USD', 10_000);
+    $balances = ['USD' => 4_000];
+    $service = custodianSyncService('ext-sync-1', $balances);
+
+    expect($service->synchronizeAccountBalance($custodian))->toBeTrue();
+
+    $history = TransactionProjection::query()->where('account_uuid', $account->uuid)->get();
+
+    expect(custodianSyncRow($account))->toBe(4_000)
+        ->and(custodianSyncStream($account))->toBe(4_000)
+        ->and($history)->toHaveCount(1)
+        ->and($history->first()->type)->toBe('withdrawal')
+        ->and((int) $history->first()->amount)->toBe(6_000);
+});
+
+it('a custodian sync follows a later change of the custodian figure', function () {
+    [$account, $custodian] = custodianSyncFixture();
+    $balances = ['USD' => 2_000];
+    $service = custodianSyncService('ext-sync-1', $balances);
+
+    $service->synchronizeAccountBalance($custodian);
+
+    $balances = ['USD' => 3_500];
+    $custodian->update(['last_synced_at' => now()->subMinutes(10)]);
+    expect($service->synchronizeAccountBalance($custodian->refresh()))->toBeTrue();
+
+    expect(custodianSyncRow($account))->toBe(3_500)
+        ->and(custodianSyncStream($account))->toBe(3_500)
+        ->and(LedgerPosting::query()->where('reference', 'like', 'custodian_sync:%')->count())->toBe(2);
 });

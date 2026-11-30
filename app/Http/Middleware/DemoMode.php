@@ -63,7 +63,7 @@ class DemoMode
         }
 
         // Add demo mode watermark CSS if enabled
-        if (config('demo.indicators.watermark')) {
+        if ((bool) config('demo.ui.show_watermark', false)) {
             $this->addWatermarkStyles($response);
         }
 

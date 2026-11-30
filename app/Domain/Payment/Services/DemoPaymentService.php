@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domain\Payment\Services;
 
-use App\Domain\Account\Models\Account;
-use App\Domain\Account\Models\TransactionProjection;
+use App\Domain\Account\Ledger\LedgerPostingService;
+use App\Domain\Account\Ledger\PostingLeg;
+use App\Domain\Account\Ledger\PostingRequest;
 use App\Domain\Payment\Contracts\PaymentServiceInterface;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -13,11 +14,13 @@ use RuntimeException;
 /**
  * Demo Payment Service that simulates payment processing without external APIs.
  * Bypasses external payment processors while maintaining the full platform workflow.
+ * Balances change only through LedgerPostingService.
  */
 class DemoPaymentService implements PaymentServiceInterface
 {
-    public function __construct()
-    {
+    public function __construct(
+        private readonly LedgerPostingService $ledger,
+    ) {
         if (app()->environment('production')) {
             throw new RuntimeException(static::class . ' cannot be used in production');
         }
@@ -115,7 +118,12 @@ class DemoPaymentService implements PaymentServiceInterface
     }
 
     /**
-     * Process a deposit through the transaction aggregate.
+     * Credit the account through LedgerPostingService. The caller's reference
+     * is the posting reference, so the same deposit reported twice credits
+     * once; the posting also writes the history row (no hand-written
+     * transaction_projections row).
+     *
+     * @param  array<string, mixed>  $metadata
      */
     private function processDeposit(
         string $accountUuid,
@@ -126,26 +134,12 @@ class DemoPaymentService implements PaymentServiceInterface
         string $externalReference,
         array $metadata
     ): void {
-        $account = Account::where('uuid', $accountUuid)->firstOrFail();
-
-        // Create transaction directly for demo mode
-        TransactionProjection::create([
-            'uuid'               => $reference,
-            'account_uuid'       => $accountUuid,
-            'amount'             => $amount,
-            'asset_code'         => $currency,
-            'type'               => 'deposit',
-            'status'             => 'completed',
-            'reference'          => $reference,
-            'external_reference' => $externalReference,
-            'description'        => "Demo deposit via {$paymentProcessor}",
-            'metadata'           => $metadata,
-            'hash'               => hash('sha3-512', $reference . $accountUuid . time()),
-        ]);
-
-        // Update account balance
-        $account->balance += $amount;
-        $account->save();
+        $this->ledger->post(new PostingRequest(
+            reference: $reference,
+            kind: 'deposit',
+            legs: [new PostingLeg($accountUuid, $currency, $amount, 'deposit', "Demo deposit via {$paymentProcessor}")],
+            metadata: $metadata + ['payment_processor' => $paymentProcessor, 'external_reference' => $externalReference],
+        ));
 
         Log::info('Demo deposit completed', [
             'account_uuid' => $accountUuid,
@@ -157,7 +151,11 @@ class DemoPaymentService implements PaymentServiceInterface
     }
 
     /**
-     * Process a withdrawal through the transaction aggregate.
+     * Debit the account through LedgerPostingService. The account's stream
+     * decides whether there is enough (InsufficientFunds otherwise, nothing
+     * booked); the reference makes a repeat debit once.
+     *
+     * @param  array<string, mixed>  $metadata
      */
     private function processWithdrawal(
         string $accountUuid,
@@ -168,26 +166,12 @@ class DemoPaymentService implements PaymentServiceInterface
         string $externalReference,
         array $metadata
     ): void {
-        $account = Account::where('uuid', $accountUuid)->firstOrFail();
-
-        // Create transaction directly for demo mode
-        TransactionProjection::create([
-            'uuid'               => $reference,
-            'account_uuid'       => $accountUuid,
-            'amount'             => -$amount, // Negative for withdrawal
-            'asset_code'         => $currency,
-            'type'               => 'withdrawal',
-            'status'             => 'completed',
-            'reference'          => $reference,
-            'external_reference' => $externalReference,
-            'description'        => "Demo withdrawal via {$paymentProcessor}",
-            'metadata'           => $metadata,
-            'hash'               => hash('sha3-512', $reference . $accountUuid . time()),
-        ]);
-
-        // Update account balance
-        $account->balance -= $amount;
-        $account->save();
+        $this->ledger->post(new PostingRequest(
+            reference: $reference,
+            kind: 'withdrawal',
+            legs: [new PostingLeg($accountUuid, $currency, -$amount, 'withdrawal', "Demo withdrawal via {$paymentProcessor}")],
+            metadata: $metadata + ['payment_processor' => $paymentProcessor, 'external_reference' => $externalReference],
+        ));
 
         Log::info('Demo withdrawal completed', [
             'account_uuid' => $accountUuid,
