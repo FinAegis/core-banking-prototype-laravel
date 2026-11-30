@@ -601,7 +601,7 @@
                             'Web3 consolidation — Unified EthRpcClient and AbiEncoder under app/Infrastructure/Web3/ with legacy adapter shim',
                             'Zelta SDK v1.0 — Composer-installable payment SDK with transparent x402 + MPP auto-retry and fallback logic',
                             'Production guards — Demo-only service gates check app()->environment(\'production\') and throw safely',
-                            'Post-quantum crypto — ML-KEM-768 and ML-DSA-65 hybrid encryption integrated into key storage and signing flows',
+                            'An experimental hybrid encryption layer, built from X25519 and Ed25519, was added to key storage and signing. It is not a certified post-quantum implementation.',
                             'Event sourcing v7.7+ — Domain-specific event tables, Spatie upgrade, full aggregate replay support',
                         ],
                     ],
