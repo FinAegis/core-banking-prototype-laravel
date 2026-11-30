@@ -303,5 +303,5 @@ The panel already has webhook management, custom widgets, an event store dashboa
 
 For issues or questions:
 - Check the [main documentation](../README.md)
-- Review [CLAUDE.md](../06-DEVELOPMENT/CLAUDE.md) for development guidance
+- Review the root [CLAUDE.md](../../CLAUDE.md) for development guidance
 - Submit issues to the GitHub repository

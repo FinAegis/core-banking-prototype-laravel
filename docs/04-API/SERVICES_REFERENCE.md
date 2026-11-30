@@ -1,6 +1,6 @@
 # FinAegis Services Reference
 
-This document describes the main backend services behind the core banking reference API. It lists where each service lives and which public methods it offers in v7.18.1. It does not cover every service in the 61 domains under `app/Domain/`.
+This document describes the main backend services behind the core banking reference API. It lists where each service lives and which public methods it offers in v7.19.2. It does not cover every service in the 61 domains under `app/Domain/`.
 
 Several of these services belong to demo modules (Basket, Governance, Stablecoin, Banking and others) that the production Zelta configuration disables through `MODULES_DISABLED`.
 
@@ -8,6 +8,7 @@ Several of these services belong to demo modules (Basket, Governance, Stablecoin
 
 ## Table of Contents
 - [Account Services](#account-services)
+  - [LedgerPostingService](#ledgerpostingservice)
 - [Compliance Services](#compliance-services)
 - [Custodian Services](#custodian-services)
 - [Governance Services](#governance-services)
@@ -22,7 +23,7 @@ Several of these services belong to demo modules (Basket, Governance, Stablecoin
 ### AccountService
 **Location**: `app/Domain/Account/Services/AccountService.php`
 
-This service starts the account workflows. Each method starts a Laravel Workflow, and the workflow records the events on the account aggregate.
+This service starts the account workflows. Each method starts a Laravel Workflow. The deposit and withdrawal activities post through `LedgerPostingService` with a reference built from the workflow id and the activity's position.
 
 **Key Methods**:
 - `create()` starts `CreateAccountWorkflow`.
@@ -30,7 +31,21 @@ This service starts the account workflows. Each method starts a Laravel Workflow
 - `deposit()` starts `DepositAccountWorkflow`.
 - `withdraw()` starts `WithdrawAccountWorkflow`.
 
-**Events Recorded**: `AccountCreated`, `AccountDeleted`, `MoneyAdded`, `MoneySubtracted`, `AccountFrozen` and `AccountUnfrozen`, among others in `app/Domain/Account/Events/`.
+**Events Recorded**: `AccountCreated`, `AccountDeleted`, `AccountFrozen` and `AccountUnfrozen`, among others in `app/Domain/Account/Events/`. A deposit or withdrawal records `AssetBalanceAdded` or `AssetBalanceSubtracted` on `AssetTransactionAggregate` through the ledger. The older `MoneyAdded` and `MoneySubtracted` events are no longer recorded by these workflows.
+
+### LedgerPostingService
+**Location**: `app/Domain/Account/Ledger/LedgerPostingService.php`
+
+Every change to a custodial balance goes through this service since v7.19.0. You call `post(new PostingRequest(reference: ..., kind: ..., legs: [new PostingLeg(accountUuid: ..., assetCode: ..., delta: ..., historyType: ..., description: ...)]))`.
+
+One posting writes the account stream events, the `account_balances` row, one history row per account and a `ledger_postings` row in one database transaction. The `ledger_postings` row carries a unique reference, so a retry with the same reference books once.
+
+**Key Methods**:
+- `post()` books a posting and returns it.
+- `find()` returns the posting for a reference, or null.
+- `alignToRecordedBalance()` aligns an account stream to an old balance row. `ledger:align-balances` uses it once at deploy.
+
+Never write `account_balances` directly. The daily `ledger:verify-balances` check reports any row that differs from its stream. The runbook is [ledger-balances.md](../operations/ledger-balances.md).
 
 ### BankAllocationService
 **Location**: `app/Domain/Account/Services/BankAllocationService.php`

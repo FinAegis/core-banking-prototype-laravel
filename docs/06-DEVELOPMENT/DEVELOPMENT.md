@@ -2,7 +2,7 @@
 
 ## Overview
 
-FinAegis is an open-source reference platform for banking and payments software. It is built with Laravel 12 and PHP 8.4. It uses event sourcing, domain-driven design and workflow orchestration. It is a reference implementation and a learning resource, not a production bank. Zelta is the hosted non-custodial wallet product built on it. The current version is v7.18.1.
+FinAegis is an open-source reference platform for banking and payments software. It is built with Laravel 12 and PHP 8.4. It uses event sourcing, domain-driven design and workflow orchestration. It is a reference implementation and a learning resource, not a production bank. Zelta is the hosted non-custodial wallet product built on it.
 
 **AI-assisted development.** The project accepts contributions written with AI coding assistants such as Claude Code, GitHub Copilot and Cursor. The domains follow consistent patterns, which makes the code easier for these tools to read. `CLAUDE.md` and `AGENTS.md` files hold instructions for them. AI-generated code must meet the same standards as any other code.
 
@@ -40,7 +40,7 @@ The platform uses `spatie/laravel-event-sourcing` (7.15). Events are stored, so 
 
 2. **Events**: Domain events that capture state changes
    - `AccountCreated`, `AccountDeleted`, `AccountFrozen`, `AccountUnfrozen`
-   - `MoneyAdded`, `MoneySubtracted`, `MoneyTransferred`
+   - The balance events on the account stream (`AssetTransactionAggregate`) are `AssetBalanceAdded`, `AssetBalanceSubtracted` and `AssetBalanceAligned`. The older `MoneyAdded`, `MoneySubtracted` and `MoneyTransferred` events are kept for history.
    - `TransactionThresholdReached`, `TransferThresholdReached`
 
 3. **Projectors**: Build read models from events
@@ -121,7 +121,7 @@ The platform uses the `durable-workflow/workflow` package (formerly Laravel Work
 
 ### Testing
 
-The repository has about 1,300 test files, and they can run in parallel:
+The repository has about 1,400 test files, and they can run in parallel:
 
 ```bash
 # Run all tests
@@ -206,6 +206,8 @@ $bulkTransfer->start($fromAccount, $transfers);
 ### Event Handling
 
 Projectors and reactors process the stored events:
+
+Balance events are the exception. They are recorded only by `LedgerPostingService` (see the money rule under Best Practices). The snippet below shows the general pattern for other events.
 
 ```php
 // Events are recorded in aggregates
@@ -390,7 +392,7 @@ $workflow->start($accountUuid, [
 
 1. **Event sourcing.** Keep events immutable and give them descriptive names. Put all the data a projector needs into the event. Validate event integrity with the hashes.
 2. **Workflows.** Design for failure and compensation, and keep activities idempotent. Log the important steps and set timeouts for long-running operations.
-3. **Money.** Use bcmath (`bcadd`, `bcsub`, `bcmul`, `bcdiv`) for amounts, never floats. Wrap multi-table financial writes in `DB::transaction()` and use `lockForUpdate()` for balance checks. Do not wrap flows that touch tenant-connection models in `DB::transaction()`.
+3. **Money.** Use bcmath (`bcadd`, `bcsub`, `bcmul`, `bcdiv`) for amounts, never floats. Wrap multi-table financial writes in `DB::transaction()` and use `lockForUpdate()` for balance checks. Do not wrap flows that touch tenant-connection models in `DB::transaction()`. Change a custodial balance only through `LedgerPostingService` (`app/Domain/Account/Ledger/`), with a stable reference per operation. Never write `account_balances` directly. In tests, seed money with `Tests\Support\LedgerBalances::seed()`. See [ledger-balances.md](../operations/ledger-balances.md).
 4. **Security.** Always validate hashes and log security-relevant events. Check authorization properly and keep audit trails.
 5. **Testing.** Test aggregates with fake events and workflows with `WorkflowStub::fake()`. Cover both positive and negative cases and the compensation logic. Pass `['read', 'write', 'delete']` abilities to `Sanctum::actingAs()` in API tests.
 
@@ -443,7 +445,7 @@ php artisan queue:work --queue=events,ledger,transactions,transfers
    See [code-quality-workflow.md](QUALITY/code-quality-workflow.md).
 
 ### AI Coding Assistant Contributions
-AI-generated code must meet the same quality standards as code written by people. The instructions for AI agents are in `CLAUDE.md` at the project root and in [CLAUDE.md](CLAUDE.md) in this folder.
+AI-generated code must meet the same quality standards as code written by people. The instructions for AI agents are in [CLAUDE.md](../../CLAUDE.md) and [AGENTS.md](../../AGENTS.md) at the project root.
 
 ## Support
 

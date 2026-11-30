@@ -1,12 +1,12 @@
 # FinAegis Testing Guide
 
-**Last Updated:** 2026-11-24  
-**Platform version:** v7.18.1  
+**Last Updated:** 2026-11-30  
+**Platform version:** v7.19.2  
 **Test Framework:** Pest 3.8 on PHPUnit 11
 
 ## Overview
 
-This guide explains how tests are organised in FinAegis, how to run them and which patterns to follow. The repository has about 1,300 `*Test.php` files.
+This guide explains how tests are organised in FinAegis, how to run them and which patterns to follow. The repository has about 1,400 `*Test.php` files.
 
 ## Table of Contents
 
@@ -167,37 +167,32 @@ afterEach(function () {
 // Account factory with states
 $account = Account::factory()
     ->forUser($user)
-    ->withBalance(10000)
-    ->frozen()
     ->create();
 
-// Multiple assets
-$account = Account::factory()
-    ->hasBalances([
-        ['asset_code' => 'USD', 'balance' => 10000],
-        ['asset_code' => 'EUR', 'balance' => 5000],
-    ])
-    ->create();
+// Spendable money in several assets
+LedgerBalances::seed($account->uuid, 'USD', 10000);
+LedgerBalances::seed($account->uuid, 'EUR', 5000);
 ```
+
+Balances that a test spends must be seeded with `Tests\Support\LedgerBalances::seed($uuid, 'USD', 10000)`. It writes the `account_balances` row and aligns the account stream to it. The factory state `withBalance()` only writes the `account_balances` row, so the ledger refuses debits from it. Use `withBalance()` only for a balance that is shown and never spent.
 
 ## Domain Testing
 
 ### Event Sourcing Tests
 
 ```php
-it('records events when adding money', function () {
-    $aggregate = TransactionAggregate::retrieve($uuid);
-    
-    $aggregate->addMoney(
-        new Money(1000, new Currency('USD')),
-        HashGenerator::generate()
-    );
-    
-    $events = $aggregate->getRecordedEvents();
-    
-    expect($events)->toHaveCount(1);
-    expect($events[0])->toBeInstanceOf(MoneyAdded::class);
-    expect($events[0]->money->getAmount())->toBe('1000');
+it('books a deposit on the account stream', function () {
+    $account = Account::factory()->create();
+
+    app(LedgerPostingService::class)->post(new PostingRequest(
+        reference: 'test_deposit:' . Str::uuid(),
+        kind: 'deposit',
+        legs: [new PostingLeg($account->uuid, 'USD', 1000, 'deposit', 'Test deposit')],
+    ));
+
+    // The stream and its projection agree
+    expect(AssetTransactionAggregate::retrieve($account->uuid)->getBalance('USD'))->toBe(1000);
+    expect($account->fresh()->getBalance('USD'))->toBe(1000);
 });
 ```
 
@@ -346,8 +341,9 @@ it('returns correct response structure', function () {
 
 ```php
 it('handles insufficient funds gracefully', function () {
-    $account = Account::factory()->withBalance(100)->create();
-    
+    $account = Account::factory()->create();
+    LedgerBalances::seed($account->uuid, 'USD', 100);
+
     $response = $this->actingAs($account->user)
         ->postJson("/api/accounts/{$account->uuid}/withdraw", [
             'amount' => 1000,
@@ -464,6 +460,7 @@ The tests run in several workflows under `.github/workflows/`:
 - `04-security-tests.yml` runs the security tests.
 - `behat-tests.yml` runs the Behat features through `bin/behat-ci`.
 - `slow-tests.yml` runs the slow tests.
+- `mariadb-compat.yml` runs the feature tests on MariaDB 11.4, the production database, on pull requests.
 
 ```yaml
 # .github/workflows/03-test-suite.yml (excerpt)

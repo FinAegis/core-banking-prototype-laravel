@@ -4,6 +4,8 @@
 
 Accepted
 
+> **Implementation status (v7.19.0).** Custodial balances do not use a projector. `LedgerPostingService` in `app/Domain/Account/Ledger/` records the account stream events and the `account_balances` row in one database transaction. `AssetTransferProjector` and `AssetTransactionProjector` only log, so a replay moves no money. The projector sketch below is not how balances work. See [the ledger runbook](../operations/ledger-balances.md).
+
 ## Context
 
 Financial software has to answer five kinds of questions:
@@ -72,7 +74,7 @@ Events are immutable facts, so they are never changed or deleted. Their names ar
 
 ### Positive
 
-The audit trail comes without extra code. Temporal queries become natural, because events can be replayed up to a given date. Debugging is easier for the same reason. The event history supports audit and compliance work, although it does not make a deployment compliant by itself. Replaying events fixes projector bugs, and the design fits well with separate read and write models (CQRS).
+The audit trail comes without extra code. Temporal queries become natural, because events can be replayed up to a given date. Debugging is easier for the same reason. The event history supports audit and compliance work, although it does not make a deployment compliant by itself. Replaying events fixes bugs in read-model projectors, and the design fits well with separate read and write models (CQRS).
 
 ### Negative
 

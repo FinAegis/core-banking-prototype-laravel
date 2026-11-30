@@ -112,7 +112,7 @@ Add the following to your `.env` file:
 CUSTODIAN_DEFAULT=mock
 
 # Paysera Integration
-PAYSERA_ENABLED=true
+PAYSERA_ENABLED=false   # set true only with your own Paysera agreement
 PAYSERA_CLIENT_ID=your-client-id
 PAYSERA_CLIENT_SECRET=your-client-secret
 PAYSERA_ENVIRONMENT=sandbox
@@ -222,7 +222,7 @@ class Account extends Model
 
 ```php
 use App\Domain\Custodian\Services\CustodianAccountService;
-use App\Models\Account;
+use App\Domain\Account\Models\Account;
 
 // Get the internal account
 $account = Account::find($accountUuid);
@@ -243,7 +243,7 @@ $custodianAccount = app(CustodianAccountService::class)->linkAccount(
 ### Checking Balances
 
 ```php
-// Get balance for specific asset
+// Get balance for specific asset (returns a Money object)
 $euroBalance = app(CustodianAccountService::class)->getBalance(
     $custodianAccount,
     'EUR'

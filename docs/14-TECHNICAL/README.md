@@ -15,17 +15,18 @@ This folder holds detailed technical documentation for individual parts of the s
 
 These documents explain how components are built and how the database is designed. They also cover integrations with external systems and the admin interface.
 
-## Current Technical Status (v7.18.1)
+## Current Technical Status (v7.19.2)
 
-FinAegis is an open-source reference platform. Zelta is the hosted non-custodial wallet built on it. The current release is v7.18.1, dated 2026-11-24.
+FinAegis is an open-source reference platform. Zelta is the hosted non-custodial wallet built on it. The current release is v7.19.2, dated 2026-11-29.
 
 ### Core Technical Components
 
 - **Domains.** The code is split into 61 domain folders under `app/Domain/`, each a bounded context in the Domain-Driven Design sense.
 - **Event sourcing.** Financial state changes are stored as events with `spatie/laravel-event-sourcing` 7.15. Many domains have their own event table.
+- **Balance ledger.** Each account's event stream is the truth for its custodial balances, and `account_balances` is its projection. `LedgerPostingService` in `app/Domain/Account/Ledger/` books every change, and `ledger:verify-balances` checks the balances every day. This balance ledger is always on. The separate Ledger standards module in `app/Domain/Ledger/` is off in production.
 - **CQRS.** The platform has separate command and query buses. The interfaces are in `app/Domain/Shared/CQRS/` and the implementations in `app/Infrastructure/CQRS/`. No handler is registered yet, so controllers still call services and workflows directly.
 - **Sagas and workflows.** Multi-step processes run as durable workflows with compensation steps, using `durable-workflow/workflow`.
-- **GraphQL.** Lighthouse 6.67 serves 43 domain schemas at `/graphql`.
+- **GraphQL.** Lighthouse 6.74 serves 43 domain schemas at `/graphql`.
 - **Multi-tenancy.** Teams are isolated with `stancl/tenancy` 3.10.
 - **Caching and queues.** Redis backs the cache, the queues and the event streams.
 - **Stack.** The platform runs on PHP 8.4, Laravel 12.73, Filament 3.3 and MySQL 8, with PHPStan at level 8.
@@ -35,6 +36,8 @@ FinAegis is an open-source reference platform. Zelta is the hosted non-custodial
 The CGO and Basket modules are demo modules. The standards modules (ISO 20022, ISO 8583, Open Banking, payment rails, Interledger, Ledger and Microfinance) work at the message layer and in demo mode. The production site switches all of them off through `MODULES_DISABLED`. The CGO module includes Stripe and Coinbase Commerce adapters, tiered identity checks, PDF agreements and event-sourced refunds. Named providers are integration adapters for third-party APIs; no partnership or endorsement implied.
 
 ### Recent Changes
+
+Version 7.19.0 made the account event stream the only source of custodial balances. `LedgerPostingService` books every change, and `ledger:verify-balances` checks the balances every day. Version 7.19.1 fixed the SSL pin format for the app. Version 7.19.2 added `GET /api/v1/mobile/features` and hides card withdrawals when no network can carry them.
 
 Version 7.18.0 added virtual cards through Lepo Finance for a closed pilot. Production offers them only to the users listed for the pilot. It also added card top-ups from the wallet, which stay off through `CARD_TOPUPS_ENABLED=false`. Version 7.18.0 removed the exchange liquidity add, remove and rebalance flow, the unused contact ticket service and saved bank accounts on the bank withdrawal page.
 

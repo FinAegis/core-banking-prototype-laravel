@@ -8,6 +8,14 @@ The account workflows shown in the "Workflow Categories" section exist in `app/D
 
 The exchange liquidity workflows and activities for adding, removing and rebalancing liquidity were removed in v7.18.0, together with `PoolRebalancingService` and the `RebalancePoolsCommand`.
 
+## Changing a balance
+
+Since v7.19.0 every change to a custodial balance goes through `App\Domain\Account\Ledger\LedgerPostingService`. An activity that moves money calls `post()` with a `PostingRequest` that holds a reference, a kind and one `PostingLeg` per account. The reference must stay the same for the same operation, so a retried activity books once. The account activities build it from the workflow id and the activity's position, for example `account_deposit:{$this->storedWorkflow->id}:{$this->index}`.
+
+Never write `account_balances` directly, and never record `MoneyAdded` or `MoneySubtracted` yourself. A balance changed any other way no longer matches its account stream, and the daily `ledger:verify-balances` check reports it. The [ledger runbook](../operations/ledger-balances.md) explains the rules and the checks.
+
+Older examples below that call `TransactionAggregate::credit()` or `debit()` were replaced with the real activity code.
+
 ## Saga Pattern Implementation
 
 ### What is a Saga?
@@ -194,15 +202,18 @@ class WithdrawAccountWorkflow extends Workflow
 
 class WithdrawAccountActivity extends Activity
 {
-    public function execute(
-        AccountUuid $uuid, 
-        Money $money, 
-        TransactionAggregate $transaction
-    ): bool {
-        $transaction->retrieve($uuid->getUuid())
-                   ->debit($money)
-                   ->persist();
-        
+    public function execute(AccountUuid $uuid, Money $money, ?TransactionAggregate $transaction = null): bool
+    {
+        try {
+            app(LedgerPostingService::class)->post(new PostingRequest(
+                reference: "account_withdraw:{$this->storedWorkflow->id}:{$this->index}",
+                kind: 'withdrawal',
+                legs: [new PostingLeg((string) $uuid, 'USD', -$money->getAmount(), 'withdrawal', 'Withdrawal USD')],
+            ));
+        } catch (InsufficientFunds $short) {
+            throw new NotEnoughFunds($short->getMessage(), 0, $short);
+        }
+
         return true;
     }
 }
@@ -342,28 +353,24 @@ class BatchProcessingWorkflow extends Workflow
 ### 1. Workflow Design Principles
 
 #### Idempotency
-Every activity should be idempotent. Running it several times must have the same effect as running it once:
+Every activity should be idempotent. Running it several times must have the same effect as running it once. For money, the posting reference does this. This is the real `DepositAccountActivity`:
 
 ```php
 class DepositAccountActivity extends Activity
 {
-    public function execute(AccountUuid $uuid, Money $money, TransactionAggregate $transaction): bool
+    public function execute(AccountUuid $uuid, Money $money, ?TransactionAggregate $transaction = null): bool
     {
-        // Check if transaction already exists (idempotency check)
-        $existingTransaction = Transaction::where([
-            'account_uuid' => $uuid->getUuid(),
-            'amount' => $money->getAmount(),
-            'idempotency_key' => $this->getIdempotencyKey()
-        ])->exists();
-        
-        if ($existingTransaction) {
-            return true; // Already processed
-        }
-        
-        $transaction->retrieve($uuid->getUuid())
-                   ->credit($money)
-                   ->persist();
-        
+        // Refuses a direct deposit while LEDGER_DIRECT_FUNDING_ENABLED is off.
+        DirectFundingGuard::assertAllowed($this->storedWorkflow, DepositAccountWorkflow::class);
+
+        // The reference is stable for this activity, so a retry finds the
+        // existing posting and books nothing.
+        app(LedgerPostingService::class)->post(new PostingRequest(
+            reference: "account_deposit:{$this->storedWorkflow->id}:{$this->index}",
+            kind: 'deposit',
+            legs: [new PostingLeg((string) $uuid, 'USD', $money->getAmount(), 'deposit', 'Deposit USD')],
+        ));
+
         return true;
     }
 }
@@ -484,16 +491,20 @@ it('can execute transfer workflow', function () {
 ```php
 it('can complete full transfer process', function () {
     // Create test accounts
-    $fromAccount = Account::factory()->create(['balance' => 5000]);
-    $toAccount = Account::factory()->create(['balance' => 1000]);
-    
+    $fromAccount = Account::factory()->create();
+    $toAccount = Account::factory()->create();
+
+    // Seed spendable money: this writes the row and aligns the account stream.
+    LedgerBalances::seed($fromAccount->uuid, 'USD', 5000);
+    LedgerBalances::seed($toAccount->uuid, 'USD', 1000);
+
     // Execute transfer
     $transferService = app(TransferService::class);
     $transferService->transfer($fromAccount->uuid, $toAccount->uuid, 2000);
-    
+
     // Assert final state
-    expect($fromAccount->fresh()->balance)->toBe(3000);
-    expect($toAccount->fresh()->balance)->toBe(3000);
+    expect($fromAccount->fresh()->getBalance('USD'))->toBe(3000);
+    expect($toAccount->fresh()->getBalance('USD'))->toBe(3000);
 });
 ```
 
@@ -603,10 +614,12 @@ class WithdrawAccountActivity extends Activity
             throw new UnauthorizedException('Insufficient permissions for withdrawal');
         }
         
-        // Proceed with withdrawal
-        $transaction->retrieve($uuid->getUuid())
-                   ->debit($money)
-                   ->persist();
+        // Proceed with withdrawal through the ledger, with a stable reference
+        app(LedgerPostingService::class)->post(new PostingRequest(
+            reference: "account_withdraw:{$this->storedWorkflow->id}:{$this->index}",
+            kind: 'withdrawal',
+            legs: [new PostingLeg((string) $uuid, 'USD', -$money->getAmount(), 'withdrawal', 'Withdrawal USD')],
+        ));
         
         return true;
     }

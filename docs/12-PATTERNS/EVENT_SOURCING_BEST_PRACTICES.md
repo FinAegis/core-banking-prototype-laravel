@@ -4,13 +4,13 @@
 
 This guide collects best practices for event sourcing in the FinAegis platform. Event sourcing stores every change to the application state as a sequence of events. That gives a complete audit trail. It also makes it possible to ask what the state was at a past moment and to replay events into new read models.
 
-FinAegis uses `spatie/laravel-event-sourcing` 7.15. Many domains keep their events in their own table, for example `treasury_events`, `exchange_events` or `lending_events`. Account events use the shared `stored_events` table.
+FinAegis uses `spatie/laravel-event-sourcing` 7.15. Many domains keep their events in their own table, for example `treasury_events`, `exchange_events` or `lending_events`. The account domain also keeps its own tables. The account balance stream is stored in `transactions`, account lifecycle events in `ledgers` and transfers in `transfers`.
 
 ### About the examples
 
 The examples use the Treasury domain. `TreasuryAggregate`, `TreasuryAccountCreated`, `CashAllocated` and `RiskManagementSaga` exist in `app/Domain/Treasury/`. The projector, batch processor, cache repository and metrics classes below are sketches that show the pattern. They are not classes in the codebase. The Treasury module is switched off on the production site through `MODULES_DISABLED`.
 
-Some sketches use `float` for amounts to stay short. Real code must not do that. Money is handled as numeric strings with `bcmath` (`bcadd`, `bcsub`, `bcmul`, `bcdiv`), and balance changes run inside `DB::transaction()` with `lockForUpdate()`.
+Some sketches use `float` for amounts to stay short. Real code must not do that. Money is handled as numeric strings with `bcmath` (`bcadd`, `bcsub`, `bcmul`, `bcdiv`), and balance changes run inside `DB::transaction()` with `lockForUpdate()`. A custodial account balance changes only through `LedgerPostingService` (`app/Domain/Account/Ledger/`), with a stable reference per operation. Projectors must not write `account_balances`. See [the ledger runbook](../operations/ledger-balances.md).
 
 ## Core Principles
 

@@ -7,13 +7,13 @@ This directory holds the technical architecture documents for the FinAegis platf
 - [ARCHITECTURE.md](ARCHITECTURE.md) describes the core architecture. It covers domain-driven design, event sourcing, the command and query buses, sagas, caching and security.
 - [DOMAIN_DEPENDENCIES.md](DOMAIN_DEPENDENCIES.md) maps how the main domains depend on each other.
 - [WORKFLOW_PATTERNS.md](WORKFLOW_PATTERNS.md) explains the saga and workflow patterns and how to write new workflows.
-- [MULTI_ASSET_ARCHITECTURE.md](../archive/08-ARCHITECTURE/MULTI_ASSET_ARCHITECTURE.md) is the 2024 design for multi-asset support. It is a historical document.
-- [CRYPTO_EXCHANGE_ARCHITECTURE.md](../archive/08-ARCHITECTURE/CRYPTO_EXCHANGE_ARCHITECTURE.md) is the 2024 design for the exchange engine. It is a historical document.
+- The 2024 designs for multi-asset support ([MULTI_ASSET_ARCHITECTURE.md](../archive/08-ARCHITECTURE/MULTI_ASSET_ARCHITECTURE.md)) and for the exchange engine ([CRYPTO_EXCHANGE_ARCHITECTURE.md](../archive/08-ARCHITECTURE/CRYPTO_EXCHANGE_ARCHITECTURE.md)) were moved to the archive. They are kept for history.
 
-## Architecture at v7.18.1
+## Architecture at v7.19.2
 
 - The code is split into 61 domain folders under `app/Domain/`. Each folder is a bounded context in the sense of domain-driven design.
 - Changes to accounts and other aggregates are stored as events with Spatie Laravel Event Sourcing (v7.15). Several domains keep their own event tables.
+- Each account's event stream is the truth for its custodial balances, and `account_balances` is the projection of that stream. Only `LedgerPostingService` changes a balance (see [ARCHITECTURE.md](ARCHITECTURE.md#balances)).
 - Multi-step operations run as sagas with Laravel Workflow. A failed step triggers compensations for the steps that already ran.
 - A command bus, a query bus and a domain event bus live in `app/Infrastructure/`. No command or query handler is registered yet, so controllers call services and workflows directly.
 - The REST API sits next to a GraphQL API built with Lighthouse PHP. `graphql/schema.graphql` imports 43 domain schemas plus the shared directives and subscriptions.
@@ -23,11 +23,19 @@ This directory holds the technical architecture documents for the FinAegis platf
 
 ## What runs in production
 
-The production Zelta configuration disables the demo modules through `MODULES_DISABLED`. These are Banking, Basket, Cgo, CrossChain, DeFi, FinancialInstitution, Governance, ISO20022, ISO8583, Interledger, Ledger, Lending, Microfinance, OpenBanking, PaymentRails, Stablecoin and Treasury. It also turns off the demo trading engine with `TRADING_ENABLED=false`.
+The production Zelta configuration disables the demo modules through `MODULES_DISABLED`. These are Banking, Basket, Cgo, CrossChain, DeFi, FinancialInstitution, Governance, ISO20022, ISO8583, Interledger, Ledger, Lending, Microfinance, OpenBanking, PaymentRails, Stablecoin, Treasury and VirtualsAgent. It also turns off the demo trading engine with `TRADING_ENABLED=false`.
 
 The standards modules (ISO 20022, ISO 8583, Open Banking, payment rails such as SEPA and the US rails, Interledger, Ledger and Microfinance) work at the message layer and in demo mode. They have no live bank or scheme connection.
 
 The domains that run Zelta include Wallet (non-custodial sends on Polygon, Base, Arbitrum and Solana), Relayer (gas sponsorship), Ramp (bank transfers through Bridge), Subscription (App Store and Google Play purchases), CardIssuance (virtual cards through Lepo Finance in a closed pilot), MCP and the x402 payment protocol. The Privacy domain serves RAILGUN private transfers, and its move to a design where the device holds all keys is still in progress. The MPP payment protocol is built but off by default (`MPP_ENABLED=false`).
+
+## Changes in v7.19.0 to v7.19.2
+
+- Every custodial balance change goes through `LedgerPostingService`. The account event stream is the truth and `account_balances` is its projection.
+- Each posting is recorded once in `ledger_postings` by its reference. The scheduler runs `ledger:verify-balances` every day to report drift. The [ledger runbook](../operations/ledger-balances.md) explains both.
+- `GET /api/v1/mobile/features` gives the app a per-user state (`live`, `preview` or `hidden`) for identity verification and bank transfers.
+- `GET /api/v1/mobile/ssl-pins` serves one entry per domain as `{domain, pins, includeSubdomains, expiresAt}`.
+- Card withdrawals ("Send to wallet") are offered only when `LEPO_WITHDRAWAL_CHAIN_CODES` names a network. They stay off while `CARD_WITHDRAWALS_ENABLED=false`.
 
 ## Changes in v7.18.0 and v7.18.1
 

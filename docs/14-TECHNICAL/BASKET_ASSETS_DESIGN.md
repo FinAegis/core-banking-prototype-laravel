@@ -2,7 +2,7 @@
 
 **Version:** 1.0  
 **Created:** 2024-06-16  
-**Status:** Implemented as a demo module (reviewed for v7.18.1)
+**Status:** Implemented as a demo module (reviewed for v7.19.2)
 
 > The Basket module is reference software. The production site switches it off through `MODULES_DISABLED`, so it runs only in demo mode and on deployments that enable it. The GCU demo is built on this module.
 >
@@ -238,15 +238,19 @@ class BasketRebalancingService
 
 ### Account Balances
 
-Basket assets are held in account balances like any other asset:
+Basket assets are held in account balances like any other asset. `BasketAccountService` composes and decomposes them:
 
 ```php
-// User can hold basket assets
-$account->addBalance('STABLE_BASKET', 10000); // 100 units
+$basketService = app(BasketAccountService::class);
 
-// Converting basket to components
-$basketService->decompose($account, 'STABLE_BASKET', 5000); // Converts to individual assets
+// Turn component assets into 100 basket units
+$basketService->composeBasket($account, 'STABLE_BASKET', 10000);
+
+// Turn 50 basket units back into their components
+$basketService->decomposeBasket($account, 'STABLE_BASKET', 5000);
 ```
+
+`BasketAccountService` writes the basket and component rows in `account_balances` directly. It does not go through `LedgerPostingService`. Since v7.19.0 that breaks the ledger rule, so a deployment with the Basket module on fails the daily `ledger:verify-balances` check. This is a known code issue. The Basket module is off in production.
 
 ### Exchange Rates
 

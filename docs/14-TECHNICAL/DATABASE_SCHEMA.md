@@ -1,7 +1,7 @@
 # Database Schema Documentation
 
 **Version:** 1.4  
-**Last Updated:** 2026-11-24 (reviewed for v7.18.1)  
+**Last Updated:** 2026-11-30 (reviewed for v7.19.2)  
 **Laravel Version:** 12.x  
 **Database:** MySQL 8.0+ (MariaDB is also supported)
 
@@ -9,7 +9,7 @@
 
 The FinAegis database supports multi-asset accounts, event sourcing and audit trails. The schema follows the Domain-Driven Design split of the code, so each business domain owns its own tables.
 
-This page covers the core tables only. The full schema comes from about 380 migration files in `database/migrations/`, plus tenant migrations in `database/migrations/tenant/`. The migrations are the source of truth. The SQL blocks below are simplified, and column types can differ slightly from the migrations. The tables of most of the 61 domains, such as cards, ramp sessions, subscriptions and wallet addresses, are not described here.
+This page covers the core tables only. The full schema comes from about 385 migration files in `database/migrations/`, plus tenant migrations in `database/migrations/tenant/`. The migrations are the source of truth. The SQL blocks below are simplified, and column types can differ slightly from the migrations. The tables of most of the 61 domains, such as cards, ramp sessions, subscriptions and wallet addresses, are not described here.
 
 ## Core Banking Tables
 
@@ -135,6 +135,18 @@ CREATE TABLE `account_balances` (
 - Foreign key to accounts table with CASCADE delete
 - Foreign key to assets table
 
+**How rows change:**
+This table is a projection. The account event stream (`AssetTransactionAggregate` in the tenant `transactions` table) is the truth. Only `LedgerPostingService` changes a row. Each posting also writes a `ledger_postings` row with a unique reference, so a retried operation books once. A direct write fails the daily `ledger:verify-balances` check. The runbook is [ledger-balances.md](../operations/ledger-balances.md).
+
+### ledger_postings
+One row per balance posting made by `LedgerPostingService` (since v7.19.0). The tenant database has a copy of this table.
+
+- `reference` is unique. It is the caller's idempotency key, for example `asset_transfer:{transferId}`.
+- `kind` names the operation, for example `deposit`, `withdrawal`, `transfer` or `align`.
+- `fingerprint` is a hash of the kind and the legs. It tells a retry apart from a reused reference with different money.
+- `legs` is a JSON copy of the account legs, for reading without the event store. The legs themselves are the account stream events.
+- `metadata` holds optional context from the caller.
+
 ### exchange_rates
 Exchange rates between different assets.
 
@@ -200,7 +212,7 @@ CREATE TABLE `stored_events` (
 ```
 
 **Event Types:**
-- Account events: `AccountCreated`, `MoneyAdded`, `MoneySubtracted`
+- Account events: `AccountCreated`, plus the older `MoneyAdded` and `MoneySubtracted`, which the account workflows no longer record
 - Asset events: `AssetBalanceAdded`, `AssetBalanceSubtracted`, `AssetTransferred`
 - Transfer events: `MoneyTransferred`, plus `AssetTransferInitiated`, `AssetTransferCompleted` and `AssetTransferFailed` in the Asset domain
 
@@ -555,7 +567,7 @@ Foreign key constraints enforce referential integrity, and unique constraints pr
 
 ### Backup Strategy
 
-Production runs a database-only backup every night at 01:30 UTC with `spatie/laravel-backup` (`backup:run --only-db`), followed by `backup:clean`. By default all backups are kept for 7 days, daily backups for 16 days and weekly backups for 8 weeks (`BACKUP_KEEP_*` settings). Point-in-time recovery needs the MySQL binary log, which the database host must enable. Restores should be tested regularly on a staging environment.
+Production runs `backup:run` every night at 01:30 UTC with `spatie/laravel-backup`, then `backup:clean` at 02:30 UTC. Each archive holds the database dump and the stored files listed in `config/backup.php`. It is encrypted with `BACKUP_ARCHIVE_PASSWORD` and sent to an off-server disk (`BACKUP_DISK=backups`). The `BACKUP_KEEP_*` settings set the retention. By default all backups are kept for 7 days, daily backups for 16 days, weekly backups for 8 weeks, monthly backups for 4 months and yearly backups for 2 years. Point-in-time recovery needs the MySQL binary log, which the database host must enable. Restores should be tested regularly on a staging environment.
 
 ## Security Considerations
 

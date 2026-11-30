@@ -1,6 +1,6 @@
 # Infrastructure Development Guide
 
-**Last Updated:** 2026-11-24 (v7.18.1)
+**Last Updated:** 2026-11-30 (v7.19.2)
 
 ## Overview
 
@@ -60,9 +60,9 @@ class PlaceOrderCommand implements Command
         public readonly string $userId,
         public readonly string $type,      // market, limit
         public readonly string $side,      // buy, sell
-        public readonly float $amount,
+        public readonly string $amount,    // decimal string, use bcmath
         public readonly string $pair,
-        public readonly ?float $price = null
+        public readonly ?string $price = null
     ) {}
 }
 ```
@@ -124,7 +124,7 @@ $order = $commandBus->dispatch(new PlaceOrderCommand(
     userId: auth()->id(),
     type: 'market',
     side: 'buy',
-    amount: 0.1,
+    amount: '0.1',
     pair: 'BTC/USD'
 ));
 
@@ -326,7 +326,7 @@ class PlaceOrderCommandTest extends TestCase
             userId: 'user-1',
             type: 'market',
             side: 'buy',
-            amount: 0.1,
+            amount: '0.1',
             pair: 'BTC/USD'
         ));
         
