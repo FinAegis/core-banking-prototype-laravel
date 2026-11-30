@@ -389,12 +389,22 @@ it('includes the card fees key when cards are not available', function (): void 
 });
 
 /**
+ * The array cache keeps the 30-second limit apart from other tests (CI runs
+ * on Redis), so the occupation list is put into it again.
+ */
+function useLepoPageWithArrayCache(): void
+{
+    config(['cardissuance.providers.lepo_kyc_page' => 'lepo', 'cache.default' => 'array']);
+    Cache::put(LepoCardholderForm::OCCUPATIONS_CACHE_KEY, [['value' => '15-1252', 'label' => 'Software Developers']], 3600);
+}
+
+/**
  * A cardholder waiting on Lepo's hosted identity-check page: the link was
  * handed out, the answer has not come.
  */
 function waitingOnLepoPage(User $user): Cardholder
 {
-    config(['cardissuance.providers.lepo_kyc_page' => 'lepo', 'cache.default' => 'array']);
+    useLepoPageWithArrayCache();
     $cardholder = endpointCardholder($user, 'pending');
     $cardholder->forceFill(['verification_data' => [...($cardholder->verification_data ?? []), 'kyc_started_at' => now()->toIso8601String()]])->save();
 
@@ -459,7 +469,7 @@ it('keeps the step when Lepo cannot be read', function (): void {
 
 it('does not read Lepo before the identity-check link was handed out', function (): void {
     $user = pilotUser();
-    config(['cardissuance.providers.lepo_kyc_page' => 'lepo', 'cache.default' => 'array']);
+    useLepoPageWithArrayCache();
     endpointCardholder($user, 'pending');
     Http::fake();
 
