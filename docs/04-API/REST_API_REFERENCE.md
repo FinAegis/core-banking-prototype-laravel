@@ -1523,7 +1523,7 @@ The API reads prices only. It does not execute arbitrage trades and has no manua
 
 The liquidity pool endpoints are part of the demo trading engine. They answer `404` while `TRADING_ENABLED` is off, and production Zelta keeps them off.
 
-The add liquidity, remove liquidity and rebalance flow was removed in v7.18.0, because it never worked. Pool lists, pool creation, swaps, positions, rewards, impermanent loss protection and analytics remain.
+The add liquidity, remove liquidity and rebalance flow was removed in v7.18.0, because it never worked. Pool lists, pool creation, swaps and analytics remain. The positions, rewards and impermanent loss protection endpoints were removed in v7.19.4, because no position can exist without adding liquidity.
 
 | Method | Path | Purpose |
 |--------|------|---------|
@@ -1531,12 +1531,6 @@ The add liquidity, remove liquidity and rebalance flow was removed in v7.18.0, b
 | GET | `/api/liquidity/pools/{poolId}` | Pool details |
 | POST | `/api/liquidity/pools` | Create a pool |
 | POST | `/api/liquidity/swap` | Swap through a pool |
-| GET | `/api/liquidity/positions` | Positions of the user |
-| POST | `/api/liquidity/claim-rewards` | Claim rewards in a pool |
-| GET | `/api/liquidity/il-protection/{positionId}` | Impermanent loss of a position |
-| POST | `/api/liquidity/il-protection/enable` | Enable impermanent loss protection for a pool |
-| POST | `/api/liquidity/il-protection/process-claims` | Process protection claims for a pool |
-| GET | `/api/liquidity/il-protection/fund-requirements/{poolId}` | Protection fund requirements |
 | GET | `/api/liquidity/analytics/{poolId}` | Pool analytics |
 
 Everything except the two pool reads needs authentication.
@@ -1600,34 +1594,7 @@ Idempotency-Key: {unique-key}
 }
 ```
 
-### Claim Rewards
-```http
-POST /api/liquidity/claim-rewards
-Authorization: Bearer {token}
-Content-Type: application/json
-Idempotency-Key: {unique-key}
-
-{
-  "pool_id": "pool-uuid"
-}
-```
-
-### Enable Impermanent Loss Protection
-```http
-POST /api/liquidity/il-protection/enable
-Authorization: Bearer {token}
-Content-Type: application/json
-
-{
-  "pool_id": "pool-uuid",
-  "protection_threshold": 0.02,
-  "max_coverage": 0.8,
-  "min_holding_hours": 168,
-  "fund_size": 10000
-}
-```
-
-Only `pool_id` is required. The analytics endpoint returns the pool metrics. Its `price_history` field is placeholder data that repeats the current spot price.
+The analytics endpoint returns the pool metrics. Its `price_history` field is placeholder data that repeats the current spot price.
 
 Two scheduled commands also act on pools. `liquidity:distribute-rewards` distributes rewards and `liquidity:update-market-making` refreshes market-making orders. They are scheduled only while `TRADING_ENABLED` is on.
 
