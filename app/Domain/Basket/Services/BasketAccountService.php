@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace App\Domain\Basket\Services;
 
 use App\Domain\Account\DataObjects\AccountUuid;
-use App\Domain\Account\DataObjects\Hash;
-use App\Domain\Account\Events\AssetBalanceAdded;
-use App\Domain\Account\Events\AssetBalanceSubtracted;
+use App\Domain\Account\Ledger\Exceptions\InsufficientFunds;
+use App\Domain\Account\Ledger\LedgerPostingService;
+use App\Domain\Account\Ledger\PostingLeg;
+use App\Domain\Account\Ledger\PostingRequest;
 use App\Domain\Account\Models\Account;
 use App\Domain\Account\Models\AccountBalance;
 use App\Domain\Basket\Events\BasketDecomposed;
@@ -21,14 +22,20 @@ class BasketAccountService
 {
     public function __construct(
         private readonly BasketValueCalculationService $valueCalculationService,
-        private readonly WalletService $walletService
+        private readonly WalletService $walletService,
+        private readonly LedgerPostingService $ledger,
     ) {
     }
 
     /**
      * Add basket asset balance to an account.
+     *
+     * The credit is a LedgerPostingService posting (stream, balance row and
+     * history row together). The reference is the caller's idempotency key
+     * for this operation, for example "basket_deposit:{operationId}", so a
+     * retry credits once.
      */
-    public function addBasketBalance(Account $account, string $basketCode, int $amount): AccountBalance
+    public function addBasketBalance(Account $account, string $basketCode, int $amount, string $reference): AccountBalance
     {
         /** @var BasketAsset|null $basket */
         $basket = BasketAsset::where('code', $basketCode)->first();
@@ -44,57 +51,52 @@ class BasketAccountService
         // Ensure the basket exists as an asset
         $basket->toAsset();
 
-        // Add balance like any other asset
-        /** @var AccountBalance $balance */
-        $balance = $account->balances()->firstOrCreate(
-            ['asset_code' => $basketCode],
-            ['balance' => 0]
-        );
-
-        $balance->credit($amount);
-
-        // Record event
-        event(
-            new AssetBalanceAdded(
-                assetCode: $basketCode,
-                amount: $amount,
-                hash: new Hash(hash('sha3-512', "basket_deposit:{$account->uuid}:{$basketCode}:{$amount}:" . now()->timestamp)),
-                metadata: ['type' => 'basket_deposit', 'account_uuid' => (string) $account->uuid]
-            )
-        );
+        $this->ledger->post(new PostingRequest(
+            reference: $reference,
+            kind: 'deposit',
+            legs: [new PostingLeg((string) $account->uuid, $basketCode, $amount, 'deposit', "Basket deposit {$basketCode}", subtype: 'basket_deposit')],
+        ));
 
         Log::info("Added {$amount} of basket {$basketCode} to account {$account->uuid}");
 
-        return $balance;
+        return $this->balanceRow($account, $basketCode);
     }
 
     /**
      * Subtract basket asset balance from an account.
+     *
+     * The account's stream decides whether there is enough; a refused debit
+     * moves nothing and fails with "Insufficient basket balance". The
+     * reference makes a retry debit once.
      */
-    public function subtractBasketBalance(Account $account, string $basketCode, int $amount): AccountBalance
+    public function subtractBasketBalance(Account $account, string $basketCode, int $amount, string $reference): AccountBalance
     {
-        /** @var AccountBalance $balance */
-        $balance = $account->balances()
+        $account->balances()
             ->where('asset_code', $basketCode)
             ->firstOrFail();
 
-        if ($balance->balance < $amount) {
-            throw new Exception("Insufficient basket balance. Available: {$balance->balance}, Requested: {$amount}");
+        try {
+            $this->ledger->post(new PostingRequest(
+                reference: $reference,
+                kind: 'withdrawal',
+                legs: [new PostingLeg((string) $account->uuid, $basketCode, -$amount, 'withdrawal', "Basket withdrawal {$basketCode}", subtype: 'basket_withdrawal')],
+            ));
+        } catch (InsufficientFunds $refused) {
+            throw new Exception("Insufficient basket balance. Available: {$refused->available}, Requested: {$refused->requested}", 0, $refused);
         }
 
-        $balance->debit($amount);
-
-        // Record event
-        event(
-            new AssetBalanceSubtracted(
-                assetCode: $basketCode,
-                amount: $amount,
-                hash: new Hash(hash('sha3-512', "basket_withdraw:{$account->uuid}:{$basketCode}:{$amount}:" . now()->timestamp)),
-                metadata: ['type' => 'basket_withdrawal', 'account_uuid' => (string) $account->uuid]
-            )
-        );
-
         Log::info("Subtracted {$amount} of basket {$basketCode} from account {$account->uuid}");
+
+        return $this->balanceRow($account, $basketCode);
+    }
+
+    private function balanceRow(Account $account, string $basketCode): AccountBalance
+    {
+        /** @var AccountBalance $balance */
+        $balance = AccountBalance::query()
+            ->where('account_uuid', (string) $account->uuid)
+            ->where('asset_code', $basketCode)
+            ->firstOrFail();
 
         return $balance;
     }

@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Basket;
 
+use App\Domain\Account\Aggregates\AssetTransactionAggregate;
 use App\Domain\Account\Models\Account;
 use App\Domain\Account\Models\AccountBalance;
+use App\Domain\Account\Models\TransactionProjection;
 use App\Domain\Asset\Models\Asset;
 use App\Domain\Asset\Models\ExchangeRate;
 use App\Domain\Basket\Models\BasketAsset;
@@ -15,6 +17,7 @@ use App\Models\User;
 use Exception;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\ServiceTestCase;
+use Tests\Support\LedgerBalances;
 
 class BasketAccountServiceTest extends ServiceTestCase
 {
@@ -330,5 +333,58 @@ class BasketAccountServiceTest extends ServiceTestCase
         $this->assertEquals(4000, $required['USD']); // 40% of 10000
         $this->assertEquals(3500, $required['EUR']); // 35% of 10000
         $this->assertEquals(2500, $required['GBP']); // 25% of 10000
+    }
+
+    #[Test]
+    public function adding_basket_balance_posts_through_the_ledger_once_per_reference()
+    {
+        $first = $this->service->addBasketBalance($this->account, 'STABLE_BASKET', 2500, 'basket_deposit:op-1');
+        $this->service->addBasketBalance($this->account, 'STABLE_BASKET', 2500, 'basket_deposit:op-1');
+
+        $this->assertSame(2500, (int) $first->balance);
+        $this->assertSame(2500, $this->basketRow());
+        $this->assertSame(2500, AssetTransactionAggregate::retrieve($this->account->uuid)->getBalance('STABLE_BASKET'));
+        $this->assertSame(1, TransactionProjection::query()->where('account_uuid', $this->account->uuid)->where('reference', 'basket_deposit:op-1')->count());
+    }
+
+    #[Test]
+    public function subtracting_basket_balance_debits_the_stream_once_per_reference()
+    {
+        LedgerBalances::seed($this->account->uuid, 'STABLE_BASKET', 10000);
+
+        $balance = $this->service->subtractBasketBalance($this->account, 'STABLE_BASKET', 4000, 'basket_withdrawal:op-2');
+        $this->service->subtractBasketBalance($this->account, 'STABLE_BASKET', 4000, 'basket_withdrawal:op-2');
+
+        $this->assertSame(6000, (int) $balance->balance);
+        $this->assertSame(6000, $this->basketRow());
+        $this->assertSame(6000, AssetTransactionAggregate::retrieve($this->account->uuid)->getBalance('STABLE_BASKET'));
+    }
+
+    #[Test]
+    public function subtracting_more_than_the_stream_holds_fails_and_moves_nothing()
+    {
+        // The row says 10000, but the stream (the truth) holds nothing.
+        AccountBalance::updateOrCreate(
+            ['account_uuid' => $this->account->uuid, 'asset_code' => 'STABLE_BASKET'],
+            ['balance' => 10000]
+        );
+
+        try {
+            $this->service->subtractBasketBalance($this->account, 'STABLE_BASKET', 4000, 'basket_withdrawal:op-3');
+            $this->fail('A debit beyond the stream must be refused.');
+        } catch (Exception $e) {
+            $this->assertStringContainsString('Insufficient basket balance. Available: 0, Requested: 4000', $e->getMessage());
+        }
+
+        $this->assertSame(10000, $this->basketRow());
+        $this->assertSame(0, AssetTransactionAggregate::retrieve($this->account->uuid)->getBalance('STABLE_BASKET'));
+    }
+
+    private function basketRow(): int
+    {
+        return (int) AccountBalance::query()
+            ->where('account_uuid', $this->account->uuid)
+            ->where('asset_code', 'STABLE_BASKET')
+            ->value('balance');
     }
 }
