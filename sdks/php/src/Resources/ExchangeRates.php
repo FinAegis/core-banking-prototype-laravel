@@ -38,11 +38,14 @@ class ExchangeRates extends BaseResource
      *
      * @param  string  $fromAsset  Source asset code
      * @param  string  $toAsset  Target asset code
-     * @param  float  $amount  Amount to convert
+     * @param  string|int|float  $amount  Amount to convert, in major units; a decimal string keeps every digit exact
      */
-    public function convert(string $fromAsset, string $toAsset, float $amount): array
+    public function convert(string $fromAsset, string $toAsset, string|int|float $amount): array
     {
-        $response = $this->httpGet("/exchange-rates/{$fromAsset}/{$toAsset}/convert", ['amount' => $amount]);
+        $response = $this->httpGet(
+            "/exchange-rates/{$fromAsset}/{$toAsset}/convert",
+            ['amount' => self::amount($amount)]
+        );
 
         return $response['data'];
     }

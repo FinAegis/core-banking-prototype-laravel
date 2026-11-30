@@ -14,6 +14,26 @@ abstract class BaseResource
     }
 
     /**
+     * Check a money amount before it is sent.
+     *
+     * A decimal string such as '25.50' is sent unchanged, so no digit is lost
+     * to floating point. Integers and floats are still accepted as before.
+     *
+     * @throws \InvalidArgumentException When a string amount is not a plain decimal number
+     */
+    protected static function amount(string|int|float $amount): string|int|float
+    {
+        if (is_string($amount)) {
+            $amount = trim($amount);
+            if (! preg_match('/^-?\d+(\.\d+)?$/', $amount)) {
+                throw new \InvalidArgumentException("Amount must be a decimal number such as '25.50', got '{$amount}'");
+            }
+        }
+
+        return $amount;
+    }
+
+    /**
      * Make a GET request.
      */
     protected function httpGet(string $path, array $params = []): array

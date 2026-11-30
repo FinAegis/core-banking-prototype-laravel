@@ -25,7 +25,7 @@ use FinAegis\Client;
 
 // Initialize the client
 $client = new Client('your-api-key', [
-    'environment' => 'sandbox'  // or 'production'
+    'environment' => 'sandbox'  // the public FinAegis demo; use 'production' for Zelta
 ]);
 
 // List accounts
@@ -44,13 +44,13 @@ $account = $client->accounts->create(
 $transfer = $client->transfers->create(
     'from-account-uuid',
     'to-account-uuid',
-    50.25,  // 50.25 US dollars, in major units
+    '50.25',  // 50.25 US dollars, in major units
     'USD',
     'Payment for services'
 );
 ```
 
-Amounts are in major units of the asset, for example 50.25 for 50.25 US dollars, not cents. The API refuses an amount with more decimals than the asset has, such as 10.005 for USD.
+Amounts are in major units of the asset, for example '50.25' for 50.25 US dollars, not cents. Pass them as decimal strings, because a PHP float cannot hold every decimal exactly. The client sends a string amount unchanged and still accepts integers and floats. The API refuses an amount with more decimals than the asset has, such as '10.005' for USD.
 
 ## Configuration
 
@@ -66,6 +66,10 @@ $client = new Client('your-api-key', [
 ]);
 ```
 
+### Environments
+
+The `production` environment sends requests to the Zelta API at `https://api.zelta.app/v2`. The `sandbox` environment sends them to the public FinAegis demo at `https://finaegis.org/api/v2`. The GCU and basket endpoints are demo features, so they answer only on the demo. The `local` environment uses `http://localhost:8000/api/v2`, and `base_url` overrides all three.
+
 ### Retries and Idempotency
 
 The client sends a failed request again after a connection error, a timeout, a 5xx or a 429 answer. Every POST carries an `Idempotency-Key` header, and a retry sends the same key. The API then returns the first answer instead of running the call again, so a retried transfer moves money only once.
@@ -76,7 +80,7 @@ The client makes a new key for each call. Pass your own key when you may repeat 
 $transfer = $client->transfers->create(
     'account-uuid-1',
     'account-uuid-2',
-    100.00,
+    '100.00',
     'USD',
     'Invoice #123',
     'order-1234-payout'   // Idempotency-Key
@@ -118,18 +122,13 @@ $account = $client->accounts->create(
     'USD'   // Asset code
 );
 
-// Update account
-$account = $client->accounts->update('account-uuid', [
-    'name' => 'New Account Name'
-]);
-
 // Get account balances
 $balances = $client->accounts->getBalances('account-uuid');
 
 // Deposit funds
 $transaction = $client->accounts->deposit(
     'account-uuid',
-    100.00,  // 100 US dollars, in major units
+    '100.00',  // 100 US dollars, in major units
     'USD',
     'Deposit reference'
 );
@@ -137,7 +136,7 @@ $transaction = $client->accounts->deposit(
 // Withdraw funds
 $transaction = $client->accounts->withdraw(
     'account-uuid',
-    50.00,   // 50 US dollars, in major units
+    '50.00',   // 50 US dollars, in major units
     'USD',
     'Withdrawal reference'
 );
@@ -145,9 +144,6 @@ $transaction = $client->accounts->withdraw(
 // Freeze/unfreeze account
 $client->accounts->freeze('account-uuid', 'Suspicious activity');
 $client->accounts->unfreeze('account-uuid', 'Investigation completed');
-
-// Close account
-$client->accounts->close('account-uuid', 'Customer request');
 
 // Get transaction history
 $transactions = $client->accounts->getTransactions('account-uuid');
@@ -163,7 +159,7 @@ $transfers = $client->accounts->getTransfers('account-uuid');
 $transfer = $client->transfers->create(
     'from-account-uuid',
     'to-account-uuid',
-    100.00,  // 100 US dollars, in major units
+    '100.00',  // 100 US dollars, in major units
     'USD',
     'Invoice #123'
 );
@@ -171,9 +167,11 @@ $transfer = $client->transfers->create(
 // Get transfer details
 $transfer = $client->transfers->get('transfer-uuid');
 
-// List transfers
-$transfers = $client->transfers->list();
+// List the transfers of one account
+$transfers = $client->accounts->getTransfers('account-uuid');
 ```
+
+`accounts->update()`, `accounts->close()` and `transfers->list()` are deprecated. The API has no route for them, so they always fail, and they will be removed in the next major version.
 
 ### Exchange Rates
 
@@ -186,14 +184,14 @@ $rate = $client->exchangeRates->get('USD', 'EUR');
 echo "1 USD = {$rate->getRate()} EUR\n";
 
 // Convert currency
-$conversion = $client->exchangeRates->convert('USD', 'EUR', 100);
+$conversion = $client->exchangeRates->convert('USD', 'EUR', '100.00');
 echo "\${$conversion['from_amount']} = €{$conversion['to_amount']}\n";
 
 ```
 
 ### GCU demo (Global Currency Unit)
 
-The GCU is a software demonstration — it is not issued, offered or sold to anyone and has no monetary value.
+The GCU is a software demonstration. It is not issued, offered or sold to anyone, and it has no monetary value. The GCU and basket endpoints answer only on the demo API, so use the `sandbox` environment for them.
 
 ```php
 // Get GCU information
@@ -249,10 +247,10 @@ $deliveries = $client->webhooks->getDeliveries('webhook-uuid');
 // Get available events
 $events = $client->webhooks->getEvents();
 
-// Verify webhook signature (static method)
+// Verify a webhook signature (static method; see below)
 $isValid = \FinAegis\Resources\Webhooks::verifySignature(
-    $payload,
-    $signature,
+    $rawBody,
+    $signatureHeader,
     $secret
 );
 ```
@@ -273,10 +271,10 @@ $basket = $client->baskets->create(
     ['USD' => 0.5, 'EUR' => 0.3, 'GBP' => 0.2]
 );
 
-// Compose basket units (demo)
+// Compose basket units from the account's assets (demo). The amount is a whole number of basket units.
 $result = $client->baskets->compose('account-uuid', 'GCU', 1000);
 
-// Decompose basket units (demo)
+// Decompose basket units back into the underlying assets (demo)
 $result = $client->baskets->decompose('account-uuid', 'GCU', 500);
 ```
 
@@ -398,12 +396,18 @@ $response = $client->request('POST', '/custom-endpoint', [
 
 ### Webhook Signature Verification
 
+Each webhook delivery carries an `X-Webhook-Signature` header with the value `sha256=<hex>`. The hex part is the HMAC-SHA256 of the raw request body, keyed with the webhook secret. `Webhooks::verifySignature()` checks it in constant time and returns false for a missing or malformed header.
+
+Check the raw body exactly as it arrived, before you decode it.
+
 ```php
+use FinAegis\Resources\Webhooks;
+
 // In your webhook handler
 $payload = file_get_contents('php://input');
-$signature = $_SERVER['HTTP_X_FINAEGIS_SIGNATURE'] ?? '';
+$signature = $_SERVER[Webhooks::SIGNATURE_SERVER_KEY] ?? null;  // HTTP_X_WEBHOOK_SIGNATURE
 
-if (!\FinAegis\Resources\Webhooks::verifySignature($payload, $signature, 'your-secret')) {
+if (!Webhooks::verifySignature($payload, $signature, 'your-secret')) {
     http_response_code(401);
     exit('Invalid signature');
 }
@@ -421,20 +425,21 @@ echo "Received {$data['event']} event\n";
 function processPayment($client, $fromAccountId, $toAccountId, $amountUsd) {
     try {
         // Balances come back in cents; the transfer amount goes in dollars.
-        $amountCents = (int) bcmul((string) $amountUsd, '100', 0);
+        // $amountUsd is a decimal string such as '25.50'.
+        $amountCents = (int) bcmul($amountUsd, '100', 0);
         
         // Check sender balance
         $balances = $client->accounts->getBalances($fromAccountId);
         $usdBalance = null;
         
-        foreach ($balances['balances'] as $balance) {
+        foreach ($balances['data']['balances'] as $balance) {
             if ($balance['asset_code'] === 'USD') {
                 $usdBalance = $balance;
                 break;
             }
         }
         
-        if (!$usdBalance || $usdBalance['available_balance'] < $amountCents) {
+        if (!$usdBalance || $usdBalance['balance'] < $amountCents) {
             throw new \Exception("Insufficient balance");
         }
         
@@ -442,7 +447,7 @@ function processPayment($client, $fromAccountId, $toAccountId, $amountUsd) {
         $transfer = $client->transfers->create(
             $fromAccountId,
             $toAccountId,
-            (float) $amountUsd,
+            $amountUsd,
             'USD',
             "Payment on " . date('Y-m-d H:i:s')
         );
