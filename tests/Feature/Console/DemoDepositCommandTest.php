@@ -33,3 +33,19 @@ it('an instant demo deposit credits the stream and the row', function (): void {
     expect($row)->toBe(1_250)
         ->and(AssetTransactionAggregate::retrieve($account->uuid)->getBalance('USD'))->toBe(1_250);
 });
+
+it('converts a decimal amount to minor units without float rounding', function (): void {
+    Asset::query()->firstOrCreate(['code' => 'USD'], ['name' => 'US Dollar', 'type' => 'fiat', 'precision' => 2, 'is_active' => true]);
+    $user = User::factory()->create(['email' => 'decimal-demo@example.com']);
+    $account = Account::factory()->create(['uuid' => (string) Str::uuid(), 'user_uuid' => $user->uuid, 'frozen' => false]);
+
+    $this->app['env'] = 'demo';
+    $this->app->bind(PaymentServiceInterface::class, DemoPaymentService::class);
+
+    // 19.99 * 100 is 1998.9999... as a float, which (int) truncated to 1998.
+    $this->artisan('demo:deposit', ['email' => 'decimal-demo@example.com', 'amount' => '19.99', '--instant' => true])
+        ->expectsOutputToContain('1999 cents')
+        ->assertExitCode(0);
+
+    expect(AssetTransactionAggregate::retrieve($account->uuid)->getBalance('USD'))->toBe(1_999);
+});

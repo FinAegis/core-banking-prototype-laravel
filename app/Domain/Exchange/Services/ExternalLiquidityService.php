@@ -4,8 +4,8 @@ namespace App\Domain\Exchange\Services;
 
 use App\Domain\Exchange\Aggregates\OrderAggregate;
 use App\Domain\Exchange\Contracts\ExternalLiquidityServiceInterface;
-use App\Domain\Exchange\Models\Order;
 use App\Domain\Exchange\Models\Trade;
+use App\Domain\Exchange\Projections\Order;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use DateTimeInterface;
@@ -222,14 +222,14 @@ class ExternalLiquidityService implements ExternalLiquidityServiceInterface
         // Get internal prices
         $orderBook = $this->exchangeService->getOrderBook($baseCurrency, $quoteCurrency);
 
-        if (empty($orderBook['buy_orders']) || empty($orderBook['sell_orders'])) {
+        if (empty($orderBook['bids']) || empty($orderBook['asks'])) {
             $result['actions_taken'][] = 'No internal orders to align';
 
             return $result;
         }
 
-        $internalBestBid = BigDecimal::of($orderBook['buy_orders'][0]['price']);
-        $internalBestAsk = BigDecimal::of($orderBook['sell_orders'][0]['price']);
+        $internalBestBid = BigDecimal::of($orderBook['bids'][0]['price']);
+        $internalBestAsk = BigDecimal::of($orderBook['asks'][0]['price']);
 
         // Get external prices
         $externalBestBid = $this->connectorRegistry->getBestBid($baseCurrency, $quoteCurrency);
@@ -418,25 +418,25 @@ class ExternalLiquidityService implements ExternalLiquidityServiceInterface
             // Get internal mid price
             $orderBook = $this->exchangeService->getOrderBook($baseCurrency, $quoteCurrency);
 
-            if (empty($orderBook['buy_orders']) || empty($orderBook['sell_orders'])) {
+            if (empty($orderBook['bids']) || empty($orderBook['asks'])) {
                 continue;
             }
 
-            $internalBid = BigDecimal::of($orderBook['buy_orders'][0]['price']);
-            $internalAsk = BigDecimal::of($orderBook['sell_orders'][0]['price']);
+            $internalBid = BigDecimal::of($orderBook['bids'][0]['price']);
+            $internalAsk = BigDecimal::of($orderBook['asks'][0]['price']);
             $internalMid = $internalBid->plus($internalAsk)->dividedBy('2', 8, RoundingMode::HALF_UP);
 
             // Get external prices
             $externalPrices = [];
-            foreach ($this->connectorRegistry->getConnectors() as $connector) {
+            foreach ($this->connectorRegistry->available() as $name => $connector) {
                 try {
                     $ticker = $connector->getTicker($baseCurrency, $quoteCurrency);
-                    if ($ticker && isset($ticker['bid']) && isset($ticker['ask'])) {
-                        $bid = BigDecimal::of($ticker['bid']);
-                        $ask = BigDecimal::of($ticker['ask']);
+                    $bid = $ticker->bid;
+                    $ask = $ticker->ask;
+                    if ($bid->isPositive() && $ask->isPositive()) {
                         $mid = $bid->plus($ask)->dividedBy('2', 8, RoundingMode::HALF_UP);
 
-                        $externalPrices[$connector->getName()] = [
+                        $externalPrices[(string) $name] = [
                             'bid'        => $bid->__toString(),
                             'ask'        => $ask->__toString(),
                             'mid'        => $mid->__toString(),

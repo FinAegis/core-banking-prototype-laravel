@@ -165,8 +165,7 @@ Schedule::command('sitemap:generate')
     ->description('Generate sitemap.xml and robots.txt for SEO')
     ->appendOutputTo(storage_path('logs/sitemap-generation.log'));
 
-// Demo trading engine (Exchange domain): liquidity pool rewards, rebalancing
-// and automated market making. The Exchange module itself stays enabled in
+// Demo trading engine (Exchange domain): automated market making. The Exchange module itself stays enabled in
 // mobile-wallet production (its route file also serves /exchange-rates,
 // /settings, /sub-products and /status used by the mobile app), so these
 // trading-only jobs are additionally gated on the trading platform toggle
@@ -174,13 +173,8 @@ Schedule::command('sitemap:generate')
 // APP_ENV=production and on elsewhere, so demo/showcase deployments are
 // unaffected).
 if (! DomainManager::isDisabledByConfig('Exchange') && config('trading.enabled')) {
-    // Liquidity Pool Management
-    Schedule::command('liquidity:distribute-rewards')
-        ->hourly()
-        ->description('Calculate and distribute rewards to liquidity providers')
-        ->appendOutputTo(storage_path('logs/liquidity-rewards.log'))
-        ->withoutOverlapping();
-
+    // The liquidity reward run is not scheduled: since v7.18.0 nobody can add
+    // liquidity, so there is no position to reward.
     Schedule::command('liquidity:update-market-making --cancel-existing')
         ->everyFiveMinutes()
         ->description('Update automated market making orders')

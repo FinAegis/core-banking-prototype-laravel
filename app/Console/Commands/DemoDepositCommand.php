@@ -109,7 +109,8 @@ class DemoDepositCommand extends Command
         }
 
         // Convert amount to smallest unit (cents)
-        $amountInCents = (int) ($amount * 100);
+        // bcmath, not float: 19.99 * 100 is 1998.999... as a float.
+        $amountInCents = (int) bcmul((string) $amount, bcpow('10', (string) $asset->precision, 0), 0);
 
         $this->info('Processing deposit' . ($instant ? ' (instant mode)' : '') . '...');
         $this->info("User: {$user->name} ({$user->email})");
