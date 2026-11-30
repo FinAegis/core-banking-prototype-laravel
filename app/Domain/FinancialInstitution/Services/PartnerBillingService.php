@@ -100,7 +100,8 @@ class PartnerBillingService
 
         // Calculate API usage
         $usageRecords = PartnerUsageRecord::where('partner_id', $partner->id)
-            ->whereBetween('usage_date', [$periodStart->toDateString(), $periodEnd->toDateString()])
+            ->whereDate('usage_date', '>=', $periodStart->toDateString())
+            ->whereDate('usage_date', '<=', $periodEnd->toDateString())
             ->get();
 
         $totalApiCalls = (int) $usageRecords->sum('api_calls');

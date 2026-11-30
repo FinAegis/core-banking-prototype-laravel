@@ -234,6 +234,27 @@ class BaaSWorkflowTest extends TestCase
     }
 
     /**
+     * Usage recorded on the last day of the period is billed in that period.
+     */
+    public function test_billing_counts_usage_on_the_last_day_of_the_period(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-11-30 15:00:00'));
+
+        $tierService = new PartnerTierService();
+        $meteringService = new PartnerUsageMeteringService($tierService);
+        $billingService = new PartnerBillingService($tierService);
+
+        $partner = $this->createPartner(['tier' => 'starter']); // 10K limit
+        $meteringService->getOrCreateTodayRecord($partner)->incrementApiCalls(15000, true, '/api/accounts');
+
+        $invoice = $billingService->generateInvoice($partner, now()->startOfMonth(), now()->endOfMonth());
+
+        $this->assertEquals(15000, $invoice->total_api_calls);
+        $this->assertEquals(5000, $invoice->overage_api_calls);
+        $this->assertSame(15000, $meteringService->getUsageSummary($partner, now()->startOfMonth(), now()->endOfMonth())['api_calls']['total']);
+    }
+
+    /**
      * Test the marketplace integration lifecycle.
      */
     public function test_marketplace_integration_lifecycle(): void
