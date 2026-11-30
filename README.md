@@ -44,7 +44,7 @@ Many modules implement financial standards. These standards modules (ISO 20022, 
 
 | Module | What it does |
 |--------|-------------|
-| **Exchange** | A demo trading engine with order matching, external exchange connectors and WebSocket streaming. Liquidity pools support pool lists, swaps, positions, rewards and impermanent-loss protection. The flow for adding, removing and rebalancing liquidity never worked and was removed in v7.18.0. The trading engine is off unless `TRADING_ENABLED` is set. |
+| **Exchange** | A demo trading engine with order matching, external exchange connectors and WebSocket streaming. Liquidity pools support pool lists, pool creation, swaps and analytics. The flow for adding, removing and rebalancing liquidity never worked and was removed in v7.18.0. The positions, rewards and impermanent-loss protection endpoints that depended on it were removed in v7.19.4. The trading engine is off unless `TRADING_ENABLED` is set. |
 | **Stablecoin** | Minting, burning and liquidation against several kinds of collateral. |
 | **Wallet** | Non-custodial sends on Polygon, Base, Arbitrum and Solana. Incoming transfers to a user's registered addresses are recorded through Helius webhooks for Solana and Alchemy webhooks for EVM networks. The module also integrates Ledger and Trezor hardware wallets with multi-signature approval. |
 | **Basket (GCU demo)** | A weighted currency basket with value calculation and rebalancing. The rebalancing is simulated in the demo. |
