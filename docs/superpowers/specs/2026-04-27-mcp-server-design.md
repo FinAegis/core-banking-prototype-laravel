@@ -408,7 +408,7 @@ Or use the remote URL directly:
 | File | Action |
 |---|---|
 | `docs/13-AI-FRAMEWORK/MCP_INTEGRATION.md` | Rewrite — replace internal-API focus with public MCP server |
-| `docs/13-AI-FRAMEWORK/01-MCP-Integration.md` | Rewrite — same scope shift |
+| `docs/13-AI-FRAMEWORK/01-MCP-Integration.md` (since deleted; see `MCP_INTEGRATION.md`) | Rewrite — same scope shift |
 | **NEW** `docs/13-AI-FRAMEWORK/02-MCP-Server-Architecture.md` | Wire protocol, OAuth flow, scopes, file inventory |
 | **NEW** `docs/13-AI-FRAMEWORK/03-MCP-Quickstart.md` | Connect Claude / Cursor in 30 seconds |
 | **NEW** `docs/13-AI-FRAMEWORK/04-MCP-OAuth-Reference.md` | DCR endpoint + scope catalog + consent flow |
