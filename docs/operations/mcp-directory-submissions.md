@@ -54,11 +54,13 @@ mcp-publisher publish packages/finaegis-mcp-stdio/server.json
 
 The CLI validates the JSON against `https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json`, confirms that we own the npm package `@finaegis/mcp` and pushes the entry. A new version replaces the old one. The `version` field in `server.json` MUST match the npm package version, or the ownership check fails.
 
+The registry checks npm ownership by reading the `mcpName` field from the published package's `package.json`. It must equal the `name` in `server.json`, which is `app.zelta/mcp`. The field is in `packages/finaegis-mcp-stdio/package.json` from version 0.1.7 onward. Versions 0.1.6 and earlier do not have it, so the registry refuses them.
+
 ### Update procedure on a new release
 
-1. Cut the npm release as usual. An `mcp-v*` tag starts the `mcp-release.yml` workflow, which publishes `@finaegis/mcp@<v>`.
-2. Bump `version` in `packages/finaegis-mcp-stdio/server.json` to match the new npm version.
-3. Bump the `version` inside the `packages[0]` entry to the same value.
+1. Bump `version` in `packages/finaegis-mcp-stdio/package.json`, in `server.json`, and inside the `packages[0]` entry of `server.json`, all to the same value. Keep `"mcpName": "app.zelta/mcp"` in `package.json`.
+2. Cut the npm release as usual. An `mcp-v*` tag starts the `mcp-release.yml` workflow, which publishes `@finaegis/mcp@<v>` through npm trusted publishing.
+3. Check that the published package carries the field with `npm view @finaegis/mcp@<v> mcpName`. It must print `app.zelta/mcp`.
 4. Re-run `mcp-publisher publish packages/finaegis-mcp-stdio/server.json`.
 
 ## 2. Anthropic Claude Connectors Directory

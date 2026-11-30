@@ -2,6 +2,10 @@
 
 Connect Claude Desktop, Cursor, or Continue.dev to **Zelta** via the Model Context Protocol.
 
+This package is a small relay. It runs as a local stdio MCP server and forwards every request to the remote Zelta MCP server at `https://mcp.zelta.app/mcp`, signing in with OAuth.
+
+If you are reading this at `github.com/FinAegis/mcp`, you are looking at a read-only copy of `packages/finaegis-mcp-stdio/` from the [FinAegis core banking monorepo](https://github.com/FinAegis/core-banking-prototype-laravel). Please open issues and pull requests in the monorepo.
+
 ## First-time login
 
 ```bash
@@ -20,6 +24,31 @@ Once logged in, add to `claude_desktop_config.json`:
     "zelta": { "command": "npx", "args": ["-y", "@finaegis/mcp"] }
   }
 }
+```
+
+## Configure (Cursor)
+
+Add the same entry to `~/.cursor/mcp.json`, or to `.cursor/mcp.json` in a project:
+
+```json
+{
+  "mcpServers": {
+    "zelta": { "command": "npx", "args": ["-y", "@finaegis/mcp"] }
+  }
+}
+```
+
+## Configure (Continue.dev)
+
+Add the server to the `mcpServers` list in your Continue `config.yaml`:
+
+```yaml
+mcpServers:
+  - name: Zelta
+    command: npx
+    args:
+      - "-y"
+      - "@finaegis/mcp"
 ```
 
 ## Token storage
