@@ -4,11 +4,11 @@
 **Mobile version**: 1.2.0+
 **Status**: Historical request. The backend work is done or was replaced, as the note below explains.
 
-> **Status at v7.18.1.** This is the mobile team's request from 7 April 2026, kept as a record. The backend has since built the card waitlist (`POST /api/v1/cards/waitlist` and `GET /api/v1/cards/waitlist/status`). It has also built the paid identity check with `POST /api/v1/trustcert/applications/{applicationId}/pay`, `/pay/card` and `/pay/iap`, and the `POST /api/webhooks/stripe/kyc` webhook.
+> **Status at v7.19.2.** This is the mobile team's request from 7 April 2026, kept as a record. The backend has since built the card waitlist (`POST /api/v1/cards/waitlist` and `GET /api/v1/cards/waitlist/status`). It has also built the paid identity check with `POST /api/v1/trustcert/applications/{applicationId}/pay`, `/pay/card` and `/pay/iap`, and the `POST /api/webhooks/stripe/kyc` webhook.
 >
 > The ramp plan in section 3 changed. ADR-0005 chose Bridge.xyz instead of Stripe's crypto onramp, and the Stripe scaffolding was renamed `stripe_crypto_onramp`. Its webhook is `POST /api/v1/ramp/webhook/{provider}`, not `/webhooks/stripe/bridge`. The current ramp is described in `docs/operations/bridge-ramp.md`.
 >
-> The card plan changed too. v7.18.0 added virtual cards with Lepo Finance for a closed pilot. In production only the users on the pilot list can get a card, and adding money to a card stays off (`CARD_TOPUPS_ENABLED=false`). The card endpoints are under `/api/v1/cards/onboarding` and `/api/v1/cards/issued`, and the OpenAPI documentation at `/api/documentation` describes them under the Cards tag.
+> The card plan changed too. v7.18.0 added virtual cards with Lepo Finance for a closed pilot. In production only the users on the pilot list can get a card, and adding money to a card stays off (`CARD_TOPUPS_ENABLED=false`). Since v7.18.5 card withdrawals to the wallet exist behind `CARD_WITHDRAWALS_ENABLED`, which is off. Since v7.19.1 top-ups follow the pilot list. The card endpoints are under `/api/v1/cards/onboarding` and `/api/v1/cards/issued`, and the OpenAPI documentation at `/api/documentation` describes them under the Cards tag.
 
 This document covers three new backend requirements:
 
@@ -228,7 +228,7 @@ Create a Stripe Checkout session for the verification fee.
 4. **Stripe webhook** (`checkout.session.completed`) marks the application as paid
 5. Mobile navigates to verification after browser closes (backend has already marked as paid via webhook)
 
-#### Stripe Webhook: `POST /webhooks/stripe/kyc`
+#### Stripe Webhook: `POST /api/webhooks/stripe/kyc`
 
 Handle `checkout.session.completed` events:
 1. Extract `application_id` from session metadata
@@ -238,7 +238,7 @@ Handle `checkout.session.completed` events:
 
 **Environment variables**:
 ```env
-STRIPE_SECRET_KEY=sk_live_...
+STRIPE_SECRET=sk_live_...
 STRIPE_KYC_WEBHOOK_SECRET=whsec_...
 ```
 
@@ -354,7 +354,7 @@ CREATE TABLE verification_payments (
 - **Card payments**: Refund via Stripe Refund API
 - **IAP payments**: Users request refund through App Store / Google Play (standard platform process)
 - **Wallet payments**: Refund by crediting USDC balance
-- Consider an admin endpoint: `POST /api/v1/admin/trustcert/refund/{applicationId}`
+- Consider an admin endpoint: `POST /api/v1/admin/trustcert/refund/{applicationId}` (not built)
 
 ---
 
@@ -506,6 +506,8 @@ Events to handle:
 
 #### Environment Variables
 
+Not implemented. This plan was superseded by Bridge.xyz (see [docs/operations/bridge-ramp.md](../operations/bridge-ramp.md)), so these variables do not exist.
+
 ```env
 STRIPE_SECRET_KEY=sk_live_...
 STRIPE_BRIDGE_WEBHOOK_SECRET=whsec_...
@@ -581,7 +583,7 @@ GET  /api/v1/trustcert/requirements/{level}         ← add verificationFee fiel
 POST /api/v1/trustcert/applications/{id}/pay         ← NEW (wallet balance)
 POST /api/v1/trustcert/applications/{id}/pay/card    ← NEW (Stripe Checkout)
 POST /api/v1/trustcert/applications/{id}/pay/iap     ← NEW (IAP receipt verify)
-POST /webhooks/stripe/kyc                            ← internal webhook
+POST /api/webhooks/stripe/kyc                        ← internal webhook
 ```
 
 ### Ramp / Stripe Bridge (MIGRATED)

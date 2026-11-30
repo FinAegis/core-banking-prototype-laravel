@@ -21,8 +21,10 @@ Risk levels: **high** — could be read as an unlicensed regulated activity, use
 asset-referenced token, or a yield/insurance promise; **medium** — misleading or implies a partnership, endorsement or
 compliance outcome; **low** — tone or minor wording.
 
-Principles applied: no new claims were added; wording was removed or softened rather than rewritten; card services are
-described only as planned; third-party providers are described as integration adapters with no partnership or
+Line numbers are as of the audit pass (2026-11) and may have moved. Some files listed below have since moved to docs/archive/ or been deleted.
+
+Principles applied: no new claims were added; wording was removed or softened rather than rewritten; card services were
+described only as planned (updated 2026-11-23 for the card pilot; see "Card pilot legal text"); third-party providers are described as integration adapters with no partnership or
 endorsement implied; GCU is described only as a software demonstration.
 
 ## Summary
@@ -1627,10 +1629,11 @@ issuer, network or identity-check provider is named. Guarded by `tests/Feature/L
 
 ## Items not changed in this pass (pending owner decision)
 
-- ANSWERED 2026-11-23: Card top-ups and MiCA. The app passes the user's instruction to convert a USDC deposit to the card
-  partner. The owner confirmed that the card partner's own licence covers the conversion and the card load for our users
-  ("dėl Lepo licencijos - taip, apima"), so Zelta acts only as the technical interface and does not itself provide
-  "reception and transmission of orders for crypto-assets on behalf of clients" (MiCA Art. 3(1)(16)(i)).
+- ANSWERED 2026-11-23: Card top-ups. The owner confirmed with the card partner that the partner's licence covers the
+  conversion and the card load. The detail is kept in private notes.
+- Card withdrawals: the code for sending money from the card back to the wallet exists (v7.18.5) and is switched off
+  (`CARD_WITHDRAWALS_ENABLED=false`). Before it is turned on, terms §4.4 ("Moving money from the card back to your
+  wallet is not available at this time.") and the card pilot rows above must be updated.
 
 These need a product or legal decision, a binary asset, or a change outside the repository, so they were not edited here:
 

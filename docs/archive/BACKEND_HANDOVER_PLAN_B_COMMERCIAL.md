@@ -2,7 +2,7 @@
 
 **Date**: 2026-05-08 (refactored 2026-05-08)
 **Mobile version target**: 1.3.0+
-**Status**: Specification — implementation not started (as of 2026-05-08). Plan B was implemented and released in v7.13.0 (2026-05-15). This file is kept as the historical handover record.
+**Status**: Historical specification (2026-05-08). v7.13.0 shipped part of it: subscriptions (`/api/v1/subscription/{me,checkout,iap/verify,cancel,change-plan,reactivate}`), `POST /api/v1/pricing/quote`, the card waitlist deposit (`POST /api/v1/cards/waitlist/deposit`, `/cancel`) and pending cues (`/api/v1/me/pending-cues`). Entitlements, savings-with-Pro, transaction export, BaaS admin endpoints and revenue reconciliation were not built. For the shipped behaviour see [docs/operations/iap-subscriptions.md](../operations/iap-subscriptions.md).
 **Estimated effort**: ~7 engineer‑weeks (one mid‑senior backend engineer)
 **Companion doc**: `finaegis-mobile/docs/MOBILE_HANDOVER_PLAN_B_COMMERCIAL.md`
 **Stack**: PHP 8.4 / Laravel 12 / MySQL 8 / Redis / Pest / PHPStan Level 8
@@ -11,7 +11,7 @@
 
 This document defines the backend work to make Zelta commercially viable **without** the EMI / MiCA licence. Layers transparent service fees, a freemium subscription, and B2B BaaS revenue on top of the existing non‑custodial architecture. Independent of the licence application track.
 
-**Goal**: lift blended ARPU from ~€0.20/user/month to ~€3.30/user/month while staying clearly outside PSD2/MiCA (software/UX layer, not payment services).
+**Goal**: lift blended ARPU from ~€0.20/user/month to ~€3.30/user/month while being designed to avoid regulated payment services (software and UX layer only). The regulatory position needs legal confirmation.
 
 ---
 
@@ -207,18 +207,18 @@ Required ability: `read`. Single source of truth for feature flags + fee tier. M
 
 All webhooks dedup by their store‑native id stored in `processed_webhook_events`.
 
-#### `POST /webhooks/stripe/subscriptions`
+#### `POST /api/webhooks/stripe/subscriptions`
 
 Verify `Stripe-Signature` header against `STRIPE_WEBHOOK_SECRET`. Handle:
 - `customer.subscription.created`, `.updated`, `.deleted`, `.trial_will_end`, `.paused`, `.resumed`
 - `invoice.payment_failed`, `invoice.payment_succeeded`
 - `charge.refunded`, `charge.dispute.created`
 
-#### `POST /webhooks/apple/notifications`
+#### `POST /api/webhooks/apple/notifications`
 
 App Store Server Notifications V2. Verify JWS chain to Apple's root cert. Handle: `SUBSCRIBED`, `DID_RENEW`, `DID_CHANGE_RENEWAL_STATUS`, `DID_FAIL_TO_RENEW`, `EXPIRED`, `GRACE_PERIOD_EXPIRED`, `REFUND`, `REFUND_DECLINED`, `REVOKE`, `CONSUMPTION_REQUEST`.
 
-#### `POST /webhooks/google/play`
+#### `POST /api/webhooks/google/play`
 
 Real‑time Developer Notifications via Pub/Sub. Verify by re‑fetching the subscription via Google Play Developer API. Handle: `SUBSCRIPTION_PURCHASED`, `.RENEWED`, `.CANCELED`, `.EXPIRED`, `.IN_GRACE_PERIOD`, `.PAUSED`, `.RESTARTED`, `.REVOKED`, `.REFUNDED`.
 
@@ -430,7 +430,7 @@ Stored in `revenue_events_log` (event-sourced) and projected to `revenue_events`
 
 A new bounded context — quotes are stateful, replay‑protected, and used across multiple domains.
 
-### 3.1 `POST /api/v1/quote`
+### 3.1 `POST /api/v1/pricing/quote` (first named `/api/v1/quote`)
 
 Required ability: `write` (because it reserves upstream rates). Accepts `Idempotency-Key`.
 
@@ -498,8 +498,8 @@ Every consumer endpoint accepts a `quoteId`:
 
 ```
 POST /api/v1/wallet/transactions/submit  { quoteId, signedUserOp }
-POST /api/v1/exchange/swap/execute        { quoteId, signature }
-POST /api/v1/ramp/session/create          { quoteId }
+POST /api/v1/exchange/swap/execute        { quoteId, signature }   (never built)
+POST /api/v1/ramp/session/create          { quoteId }   (never built; the real route is POST /api/v1/ramp/session)
 ```
 
 Server validates inside one transaction:
@@ -579,7 +579,7 @@ Under `Admin → Revenue`. Required widgets:
 
 ### 4.4 Reconciliation (P0 for prod)
 
-Monthly job `php artisan revenue:reconcile {month}`:
+Monthly job `php artisan revenue:reconcile {month}` (not built):
 1. Pull Stripe payouts via Stripe Reporting API
 2. Pull Apple settlement reports (downloaded via App Store Connect API)
 3. Pull Google Play earnings reports (downloaded via Google Play Console API)
@@ -889,6 +889,8 @@ CREATE TABLE transaction_exports (
 
 ### 10.1 `config/subscription.php`
 
+> Superseded: see `config/subscription.php` and `config/pricing.php` in the code.
+
 ```php
 return [
     'plans' => [
@@ -923,6 +925,8 @@ return [
 
 ### 10.2 `config/fees.php`
 
+> Superseded: see `config/pricing.php`. It has the tiers `free` and `pro`, and its margins are placeholders. `config/fees.php` does not exist.
+
 ```php
 return [
     'tiers' => [
@@ -948,23 +952,7 @@ return [
 
 ### 10.3 Environment variables
 
-```
-STRIPE_PRICE_PRO_MONTHLY=price_...
-STRIPE_PRICE_PRO_ANNUAL=price_...
-STRIPE_WEBHOOK_SECRET=whsec_...
-STRIPE_TAX_ENABLED=true
-APPLE_ROOT_CERT_PATH=/secrets/AppleRootCA-G3.cer
-APPLE_BUNDLE_ID=com.zelta.wallet
-APPLE_ENVIRONMENT=production
-GOOGLE_PUBSUB_AUDIENCE=//pubsub.googleapis.com/projects/...
-GOOGLE_PLAY_PACKAGE_NAME=com.zelta.wallet
-GOOGLE_PLAY_SERVICE_ACCOUNT_JSON=/secrets/play-service-account.json
-S3_EXPORTS_BUCKET=zelta-exports
-HASH_PEPPER=<64-byte-secret>
-SUBSCRIPTIONS_ENABLED=false
-FEES_ENABLED=false
-QUOTE_REQUIRED=false
-```
+See `.env.zelta.example` (IAP section) and [docs/operations/iap-subscriptions.md](../operations/iap-subscriptions.md) for the current variables. The names this section first listed were never used. For example, the receipt pepper is `IAP_RECEIPT_PEPPER`, the Google Play webhook audience is `GOOGLE_PLAY_WEBHOOK_AUDIENCE` and the Play package name is `GOOGLE_PACKAGE_NAME`.
 
 ---
 
@@ -1031,7 +1019,7 @@ QUOTE_REQUIRED=false
 ### 12.2 Feature flags
 
 - `SUBSCRIPTIONS_ENABLED` — gate subscription module entirely (off by default)
-- `SUBSCRIPTIONS_TRIAL_ENABLED` — kill switch for trials if abuse detected
+- `SUBSCRIPTIONS_TRIAL_ENABLED` — kill switch for trials if abuse detected (not built)
 - `FEES_ENABLED` — fee resolver returns zero when off (allows shipping code without charging)
 - `QUOTE_REQUIRED` — when on, `submit` rejects without `quoteId`. Ship off; flip on after mobile 1.3.0 is at majority adoption
 
@@ -1120,7 +1108,7 @@ A feature is **done** when ALL of:
 | POST | `/api/v1/subscription/cancel` | yes | Sanctum `write` | Stripe-only; Apple/Google return `ERR_SUB_010` with deep link |
 | GET | `/api/v1/me/entitlements` | yes (GET) | Sanctum `read` | Supports `If-None-Match` |
 | GET | `/api/v1/me/savings-with-pro` | yes (GET) | Sanctum `read` | Returns 204 for Pro users |
-| POST | `/api/v1/quote` | via `Idempotency-Key` | Sanctum `write` | Rate-limited 60/min/user |
+| POST | `/api/v1/pricing/quote` | via `Idempotency-Key` | Sanctum `write` | Rate-limited 60/min/user |
 | POST | `/api/v1/cards/waitlist/deposit` | via `Idempotency-Key` | Sanctum `write` | — |
 | GET | `/api/v1/cards/waitlist/deposit/status` | yes (GET) | Sanctum `read` | — |
 | POST | `/api/v1/wallet/transactions/export` | via `Idempotency-Key` | Sanctum `write` | Pro-gated |

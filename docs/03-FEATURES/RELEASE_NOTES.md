@@ -2,11 +2,11 @@
 
 This file is a historical record of the early development phases. It used an older numbering, so its version numbers do not match the current release line. For example, the "8.0.0" entry below is older than every release of the current v7 line. Some of its dates are also unreliable. The repository history starts in August 2024, and the migration named in the 0.1.0 entry is dated June 2025.
 
-The latest release is v7.18.1 (2026-11-24). Current release notes are kept in [CHANGELOG.md](../../CHANGELOG.md), and this file is no longer updated.
+The latest release is v7.19.2 (2026-11-29). Current release notes are kept in [CHANGELOG.md](../../CHANGELOG.md), and this file is no longer updated.
 
 > FinAegis is open-source software. Using it does not make a deployment compliant. Licensing and regulatory compliance are the responsibility of the operator of each deployment. Nothing here is legal advice.
 >
-> Many of the modules below run only in demo mode at v7.18.1. The exchange and liquidity pools need `TRADING_ENABLED`, and the Basket, Governance, Lending, Stablecoin and Treasury modules are disabled on the production site. See [FEATURES.md](FEATURES.md) for where each feature runs.
+> Many of the modules below run only in demo mode at v7.19.2. The exchange and liquidity pools need `TRADING_ENABLED`, and the Basket, Governance, Lending, Stablecoin and Treasury modules are disabled on the production site. See [FEATURES.md](FEATURES.md) for where each feature runs.
 
 > The Global Currency Unit (GCU) is a software demonstration — a reference implementation built with FinAegis. It is not issued, offered or sold to anyone and has no monetary value. Any GCU balances, conversions or basket "votes" shown in the demo are simulated. Offering to the public in the EU a token that references a basket of currencies and/or commodities would require authorisation as an asset-referenced token issuer under MiCA (Title III); no such authorisation is held.
 
@@ -129,7 +129,7 @@ The latest release is v7.18.1 (2026-11-24). Current release notes are kept in [C
   - Performance benchmarking and comparison tools
   - GitHub Action for automated performance regression testing
   - Detailed performance optimization documentation
-- **Security Audit Preparation**: Enterprise-grade security enhancements
+- **Security Audit Preparation**: A security checklist, an OWASP Top 10 test suite and security headers middleware
   - Comprehensive security audit checklist
   - Security testing suite covering OWASP Top 10
   - Security headers middleware for enhanced protection
@@ -165,7 +165,7 @@ The latest release is v7.18.1 (2026-11-24). Current release notes are kept in [C
   - WebhookController for real-time event notifications
   - GCUController with GCU-specific endpoints
   - Comprehensive SDK documentation and examples
-- **Webhook System**: Enterprise-grade webhook delivery
+- **Webhook System**: Queued delivery with retries and signatures
   - Full webhook CRUD operations
   - Delivery tracking with retry logic
   - Signature verification for security

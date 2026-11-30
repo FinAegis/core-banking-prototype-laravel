@@ -1,7 +1,7 @@
 # FinAegis Platform Roadmap
 
-**Last Updated:** 2026-11-24
-**Current Version:** v7.18.1
+**Last Updated:** 2026-11-30
+**Current Version:** v7.19.2
 **Domains:** 61 domain folders in `app/Domain/`
 
 ---
@@ -125,7 +125,7 @@ Zelta is the hosted non-custodial wallet product built on FinAegis. Many FinAegi
 
 ### v4.0.0 -- Architecture Evolution
 - Event Store v2 (domain routing, migration tooling, upcasting)
-- GraphQL API (Lighthouse PHP, 45 domain schemas, subscriptions, DataLoaders)
+- GraphQL API (Lighthouse PHP, first domain schemas, subscriptions, DataLoaders)
 - Plugin Marketplace (manager, sandbox, security scanner)
 
 ### v4.1.0 -- GraphQL Expansion
@@ -208,7 +208,7 @@ Zelta is the hosted non-custodial wallet product built on FinAegis. Many FinAegi
 - v7.9.0 and v7.10: Solana wallet balances and history, push notifications, and per-user webhook endpoints
 - v7.10.8: Public SDK and CLI packages on npm, Packagist and PyPI under the `@finaegis` and `finaegis` names
 
-### v7.11.0 to v7.18.1 -- Zelta Wallet
+### v7.11.0 to v7.19.2 -- Zelta Wallet
 - v7.11.0: Public MCP server at `mcp.zelta.app`
 - v7.12.0: Non-custodial wallet send through Privy, with passkey smart accounts on EVM networks and device-bound keys on Solana
 - v7.13.0: In-app purchase subscriptions for Apple App Store and Google Play
@@ -217,7 +217,14 @@ Zelta is the hosted non-custodial wallet product built on FinAegis. Many FinAegi
 - v7.16.0: Backend groundwork for non-custodial RAILGUN privacy
 - v7.17.0 and v7.17.1: Security releases for advisories GHSA-385w-q6j4-5qw6 and GHSA-rrfq-93h6-29wj
 - v7.18.0: Virtual cards through Lepo Finance for a closed pilot. Production offers them only to the users listed for the pilot. The release also adds safer wallet send outcomes and an analyzer upgrade, and removes the exchange liquidity add, remove and rebalance flow, which never worked.
-- v7.18.1 (current): Fixes for the card pilot's identity check. Asset transfers, currency conversions and GCU buy and sell now book the right amounts. The daily spending limit for AI assistants is saved, and two admin pages that could never open were removed.
+- v7.18.1: Fixes for the card pilot's identity check. Asset transfers, currency conversions and GCU buy and sell now book the right amounts. The daily spending limit for AI assistants is saved, and two admin pages that could never open were removed.
+- v7.18.2 to v7.18.4: GCU trades book the quoted price, exact decimal maths is used everywhere, account deletion erases personal data, and retried money requests are safe.
+- v7.18.5: Password sign-in can be switched off and is off in production. The card withdrawal code is in place but switched off.
+- v7.18.6 to v7.18.8: Encrypted nightly backups go to storage outside the server. API keys move money only within limits their owner sets. Batch transfers are off in production. Transfer limits hold under load.
+- v7.18.9: Passkey sign-in works in the Google Play build of the Android app.
+- v7.19.0: One balance ledger. Every custodial balance change goes through `LedgerPostingService`.
+- v7.19.1: The SSL pins endpoint serves the shape the app reads. Lepo top-ups follow the pilot list.
+- v7.19.2 (current): The app can ask which unfinished features to show (`GET /api/v1/mobile/features`). Card withdrawals are offered only when a network is configured, and the identity check answers clearly when Ondato is not configured.
 
 The [CHANGELOG](../../CHANGELOG.md) has the full notes for every release, and [VERSION_ROADMAP.md](../VERSION_ROADMAP.md) has the longer history.
 
@@ -225,8 +232,8 @@ The [CHANGELOG](../../CHANGELOG.md) has the full notes for every release, and [V
 
 ## Future Roadmap
 
-The open items at v7.18.1 are these.
-- Open the virtual card pilot to its users. The card partner has answered how top-up money moves, and the matching fixes are merged for the next release. Card top-ups stay off until then.
+The open items at v7.19.2 are these.
+- Open the card pilot's top-ups (`CARD_TOPUPS_ENABLED`) and withdrawals (`CARD_WITHDRAWALS_ENABLED`) after a real test with Lepo.
 - Move FinCard onto the provider-neutral card layer.
 - Ship the on-device RAILGUN engine in the mobile app and retire the custodial bridge.
 

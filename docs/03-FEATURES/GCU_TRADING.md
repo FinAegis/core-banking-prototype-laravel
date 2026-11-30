@@ -35,7 +35,7 @@ The quote shows a 1% fee on the proceeds.
 ### Trading limits (reference logic)
 
 The limits endpoint returns illustrative limits for each KYC level.
-At v7.18.1 the controller always reports KYC level 2 and reports zero used amounts.
+At v7.19.2 the controller always reports KYC level 2 and reports zero used amounts.
 The buy and sell endpoints do not check these limits.
 
 | KYC Level | Status | Daily Buy | Daily Sell | Monthly Buy | Monthly Sell |
@@ -55,19 +55,14 @@ When no basket value is stored, the buy, sell and quote endpoints answer with HT
 
 ### What the conversion books
 
-Since v7.18.1 a buy or sell books the amount the person typed, converted exactly into the asset's minor units (#1247).
-The conversion uses the stored exchange rate between the two assets in `exchange_rates` and does not take a fee.
-The quote and the buy or sell response use the GCU basket value and the 1% fee instead.
-The amounts in the response can therefore differ from what the conversion books.
-Aligning the two needs a product decision.
+Since v7.18.2 a buy or sell books the quoted GCU basket price less the 1% fee.
+The response reports the amounts that were booked.
 
 ## User Interface
 
 The web page is `/gcu/trading`. It is served by `App\Http\Controllers\GcuTradingController` with the Blade view `resources/views/gcu/trading.blade.php`.
-The page is meant to show the illustrative GCU value, the person's simulated GCU and USD balances, a price history, recent demo trades and forms for a simulated buy and sell.
-At v7.18.1 the page cannot load.
-Its controller reads prices through a `BasketPrice` model that does not exist, and its forms point at a route named `api.exchange` that is not registered.
-Use the API endpoints below instead.
+It shows the illustrative GCU value from `basket_values`, the person's simulated GCU and USD balances and recent demo trades.
+Its buy and sell forms call `POST /api/v2/gcu/buy` and `POST /api/v2/gcu/sell`.
 
 ## API Endpoints
 

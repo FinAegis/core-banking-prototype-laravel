@@ -15,7 +15,7 @@ Zelta is the hosted non-custodial wallet product built on FinAegis. The producti
 
 ---
 
-## Current Architecture Assessment (v7.18.1)
+## Current Architecture Assessment (v7.19.2)
 
 ### Where each area runs
 
@@ -26,10 +26,10 @@ The platform has many modules, but only part of them runs on the production site
 | Wallet and payments | Wallet, Mobile, MobilePayment, Relayer, Payment, X402, MachinePay, Commerce, Rewards, Referral | Runs. Wallet send is non-custodial. x402 is on (`X402_ENABLED=true`); MPP is off (`MPP_ENABLED` defaults to `false`). |
 | Fiat on-ramp | Ramp | Runs with `RAMP_PROVIDER=bridge` (bank transfer in, USDC out). |
 | Subscriptions and pricing | Subscription, Pricing | Runs (App Store and Google Play subscriptions). |
-| Cards | CardIssuance | Built for a closed pilot with Lepo Finance. Production lists Lepo in `CARD_PROVIDERS_ENABLED` but offers cards only to listed pilot users (`CARD_PROVIDER_LEPO_PILOT_ONLY=true`). Top-ups stay off (`CARD_TOPUPS_ENABLED=false`), and the older card issuer adapter stays on `CARD_ISSUER=demo`. |
+| Cards | CardIssuance | Built for a closed pilot with Lepo Finance. Production lists Lepo in `CARD_PROVIDERS_ENABLED` but offers cards only to listed pilot users (`CARD_PROVIDER_LEPO_PILOT_ONLY=true`). Top-ups stay off (`CARD_TOPUPS_ENABLED=false`) and card withdrawals stay off (`CARD_WITHDRAWALS_ENABLED=false`). The older card issuer adapter stays on `CARD_ISSUER=demo`. |
 | Privacy | Privacy | Backend groundwork for the non-custodial model. The custodial endpoints return `501` in production. |
 | Identity and compliance | Compliance, TrustCert, Fraud, RegTech, Regulatory | Runs as readiness tooling. No certification is held. |
-| Agents and AI | AI, AgentProtocol, MCP, VirtualsAgent, VisaCli, SMS | The MCP server at `mcp.zelta.app` runs. Its catalog has 14 tools, and production switches off `account.create`, `payment.transfer`, `exchange.trade` and `sms.send`. SMS is off (`SMS_ENABLED=false`). |
+| Agents and AI | AI, AgentProtocol, MCP, VirtualsAgent, VisaCli, SMS | The MCP server at `mcp.zelta.app` runs. Its catalog has 14 tools, and production switches off `account.create`, `payment.transfer`, `exchange.trade` and `sms.send`. SMS is off (`SMS_ENABLED=false`). VirtualsAgent is in `MODULES_DISABLED`. |
 | Core banking and trading | Account, Banking, Asset, Product, Exchange, Basket (GCU demo), Treasury, Lending, Custodian, Stablecoin, Governance, Cgo | Reference and demo only. Most are in `MODULES_DISABLED`, and trading is off. |
 | Standards modules | ISO20022, ISO8583, OpenBanking, PaymentRails, Interledger, Ledger, Microfinance | Message layer and demo only. Disabled in production. |
 | Cross-chain and DeFi | CrossChain, DeFi | Reference and demo only. Disabled in production. |
@@ -39,6 +39,8 @@ The platform has many modules, but only part of them runs on the production site
 *Named third-party protocols and providers: integration adapters for third-party APIs; no partnership or endorsement implied.*
 
 Asset transfers between accounts, wallet currency conversions and GCU buy and sell work since v7.18.1. Earlier releases stopped on a missing method before any balance moved.
+
+Since v7.19.0 every change to a custodial balance goes through `LedgerPostingService`. The account event stream is the truth, and `account_balances` is its projection. `ledger:verify-balances` checks them every day.
 
 ### Infrastructure
 
@@ -66,16 +68,16 @@ The platform uses event sourcing (Spatie, with domain-specific event tables) and
 
 The RegTech modules provide reporting and data exchange modelled on MiFID II, MiCA and Travel Rule requirements. They do not by themselves make a deployment compliant.
 
-### Key Metrics (as of v7.18.1)
+### Key Metrics (as of v7.19.2)
 
 | Metric | Value |
 |--------|-------|
 | Bounded Contexts | 61 |
 | Services (`*Service.php`) | 390+ |
-| Controllers (`*Controller.php`) | 245 |
+| Controllers (`*Controller.php`) | 247 |
 | API and web routes | 1,500+ |
 | PHPStan Level | **8** (larastan 3.15, phpstan 2.3.7) |
-| Test Files | about 1,300 |
+| Test Files | about 1,380 |
 | GraphQL domain schemas | 43 |
 | GraphQL `#import` lines | 45 (43 domain schemas plus `directives.graphql` and `subscriptions.graphql`) |
 | MCP tools | 14 |
@@ -92,7 +94,7 @@ The RegTech modules provide reporting and data exchange modelled on MiFID II, Mi
 - [x] Create CONTRIBUTING.md with detailed workflow
 - [x] Write Architecture Decision Records (ADRs) for key decisions
 - [ ] Complete domain onboarding guides for each bounded context
-- [ ] Finish OpenAPI documentation for **all** endpoints (v3.1.0 target: 90%+)
+- [ ] Finish OpenAPI documentation for **all** endpoints
 - [ ] Create video walkthroughs of key features
 
 #### 1.2 Developer Experience
@@ -146,6 +148,9 @@ The RegTech modules provide reporting and data exchange modelled on MiFID II, Mi
 - [x] Backend groundwork for non-custodial RAILGUN privacy (v7.16.0)
 - [x] Security releases for advisories GHSA-385w-q6j4-5qw6 and GHSA-rrfq-93h6-29wj (v7.17.0, v7.17.1)
 - [x] Virtual cards through Lepo Finance for a closed pilot, with wallet top-ups and 3-D Secure codes (v7.18.0; offered only to listed pilot users, with top-ups off)
+- [x] Card withdrawals to the wallet for the pilot (v7.18.5; off by default)
+- [x] Single balance ledger (v7.19.0)
+- [x] Per-user feature states for the mobile app (v7.19.2)
 - [ ] On-device RAILGUN engine in the mobile app, then removal of the custodial privacy bridge
 - [ ] Move FinCard onto the provider-neutral card layer
 - [ ] Bank transfer off-ramp
@@ -282,10 +287,10 @@ FinAegis started as a core banking prototype. It now spans 61 domains and serves
 8. **Banking-as-a-Service.** The platform has partner APIs, SDK generation and embeddable widgets.
 9. **AI framework.** The platform has MCP tools, natural language queries and machine learning anomaly detection.
 
-The current focus is the Zelta wallet. Version 7.18.0 added virtual cards through Lepo Finance for a closed pilot, wallet top-ups for those cards and 3-D Secure codes for online card payments. Cards are offered only to listed pilot users, and top-ups stay off. The same release keeps a wallet send in the submitted state when its outcome is unclear, instead of marking it failed. Version 7.18.1 fixed the card pilot's identity check and made asset transfers and currency conversions book the right amounts. Any card services will be provided by licensed third parties under their own terms. The named providers are integration adapters for third-party APIs; no partnership or endorsement implied.
+The current focus is the Zelta wallet. Version 7.18.0 added virtual cards through Lepo Finance for a closed pilot, wallet top-ups for those cards and 3-D Secure codes for online card payments. Cards are offered only to listed pilot users, and top-ups stay off. The same release keeps a wallet send in the submitted state when its outcome is unclear, instead of marking it failed. Version 7.18.1 fixed the card pilot's identity check and made asset transfers and currency conversions book the right amounts. Version 7.18.5 added card withdrawals to the wallet, which stay switched off. Version 7.19.0 moved every custodial balance change onto one posting service with a daily balance check. Version 7.19.2 added per-user feature states for the mobile app. Any card services will be provided by licensed third parties under their own terms. The named providers are integration adapters for third-party APIs; no partnership or endorsement implied.
 
 ---
 
-*Document Version: 7.18.1*
-*Last Updated: November 24, 2026*
+*Document Version: 7.19.2*
+*Last Updated: November 30, 2026*
 *Author: Architecture Review*

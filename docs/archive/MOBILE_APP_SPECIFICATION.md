@@ -1,6 +1,6 @@
 # FinAegis Mobile Wallet - Technical Specification
 
-> **Read this first (reviewed for v7.18.1, 2026-11-24).** This specification was written in February 2026 for the v2.5.0 mobile app launch. It is kept as the original design record. Many parts no longer describe how the backend works today. The current backend version is v7.18.1.
+> **Read this first (archived 2026-11-30).** This specification was written in February 2026 for the v2.5.0 mobile app launch. It is an archived design record. Many parts no longer describe how the backend works today. For the current mobile contract see [MOBILE_API_COMPATIBILITY.md](../MOBILE_API_COMPATIBILITY.md).
 >
 > These are the main changes since the specification was written:
 >
@@ -12,9 +12,9 @@
 >
 > The routes registered by the backend are the source of truth. The OpenAPI document at `/api/documentation` describes the request and response fields.
 
-**Version**: 1.4
+**Version**: 1.5
 **Date**: February 2, 2026
-**Status**: Backend Complete - Ready for Mobile Development
+**Status**: Historical design record (v2.5.0). See the note at the top for what changed.
 **Target Release**: v2.5.1 (Mobile App Launch)
 
 ---
@@ -28,7 +28,7 @@ FinAegis Mobile is an embedded wallet app. It combines everyday banking features
 | Feature | Description | Differentiator |
 |---------|-------------|----------------|
 | **Stablecoin Commerce** | Pay at physical/online shops with stablecoins | Fiat-like UX with crypto rails |
-| **Privacy Layer** | Untraceable public transactions with fraud investigation capability | RAILGUN-inspired Proof of Innocence |
+| **Privacy Layer** | Shielded transactions (planned, not shipped) | RAILGUN-based Proof of Innocence |
 | **TrustCert Attestations** | Blockchain-verified enhanced KYC certificates | Immutable, expirable, verifiable credentials |
 
 ---
@@ -48,8 +48,7 @@ FinAegis Mobile is an embedded wallet app. It combines everyday banking features
 
 1. **Self-Custody First**: Users control their keys (Privy embedded wallets since v7.12.0; the original design used Shamir sharding)
 2. **Privacy by Default**: Transactions private unless disclosure required
-3. **Compliance Ready**: Proof of Innocence, not surveillance
-4. **Regulatory Friendly**: Works with institutions, not against them
+3. **Compliance-aware design**: Proof of Innocence support, which does not by itself make a deployment compliant
 
 ---
 
@@ -143,7 +142,7 @@ interface QRPayload {
 Implement a privacy system where:
 - **Public**: Transactions are unlinkable (no address correlation)
 - **Private**: Full audit trail for authorized fraud investigations
-- **Compliant**: Proof of Innocence without revealing transaction history
+- **Compliance-aware**: Proof of Innocence without revealing transaction history
 
 #### 2.2.2 Architecture
 
@@ -222,6 +221,8 @@ interface ProofOfInnocence {
 
 #### 2.2.5 Audit Vault Architecture
 
+> **Status**: The audit vault was a design idea and was never built. No auditor or regulator holds a key.
+
 ```
 ┌─────────────────────────────────────────────────────────────────┐
 │                       AUDIT VAULT                                │
@@ -231,9 +232,8 @@ interface ProofOfInnocence {
 │                                                                  │
 │  KEY HOLDERS (3-of-5 required):                                  │
 │  ├── FinAegis Compliance Officer                                │
-│  ├── External Auditor (Big 4)                                   │
+│  ├── External auditor (none appointed)                          │
 │  ├── Legal Counsel                                               │
-│  ├── Regulatory Body Representative                              │
 │  └── User Recovery Key (optional)                                │
 │                                                                  │
 │  STORED DATA (encrypted):                                        │
@@ -705,15 +705,15 @@ class PasskeyController extends Controller
 
 | Factor | Tornado Cash | RAILGUN (FinAegis Choice) |
 |--------|--------------|---------------------------|
-| **Regulatory Status** | OFAC sanctioned | Not sanctioned; supports Proof of Innocence |
-| **Fund Tracing** | No audit capability | Encrypted audit vault |
+| **Regulatory Status** | Was OFAC-sanctioned (2022–2025) | Not sanctioned; supports Proof of Innocence |
+| **Fund Tracing** | No audit capability | Audit vault designed, not built |
 | **User Protection** | Anonymity only | Anonymity + Compliance |
 | **On-chain Footprint** | Mixer contract | UTXO-based shielded pool |
 | **Proof System** | Tornado's snark | Groth16 / PLONK |
 
 **Key Differentiators:**
 1. **Proof of Innocence**: Users can prove funds are NOT from sanctioned sources without revealing transaction history
-2. **Encrypted Audit Vault**: Transaction details encrypted with multi-sig (3-of-5) for lawful disclosure
+2. **Encrypted Audit Vault (design only, not built)**: Transaction details encrypted with multi-sig (3-of-5) for lawful disclosure
 3. **Selective Disclosure**: Users choose what to reveal for compliance (KYC level, transaction count, etc.)
 4. **Compliance-aware design**: Built to support operators' compliance processes
 
@@ -912,7 +912,7 @@ async function addCardToWallet() {
 
 ### 3.5 Privacy Shield (Client-Side ZK Proofs)
 
-> **Requirement**: Transactions must be mathematically untraceable (Mixer/Pool).
+> **Requirement**: Shielded transfers must not link sender and recipient on-chain.
 > **Critical Constraint**: ZK proof generation is CPU-intensive and MUST NOT run on the main UI thread.
 
 #### 3.5.1 Native Module Architecture
@@ -2113,7 +2113,7 @@ Schema::create('certificate_applications', function (Blueprint $table) {
 
 | Task | Description | Owner |
 |------|-------------|-------|
-| Security Audit | Third-party audit (Trail of Bits) | Security |
+| Security Audit | Third-party security audit (firm not chosen, not yet done) | Security |
 | Beta Testing | TestFlight + Play Console beta | QA |
 | Documentation | API docs, user guides | Docs |
 | App Store Prep | Screenshots, descriptions, review | Marketing |
@@ -2148,6 +2148,8 @@ The table maps each requirement to the module that was designed to support it. T
 
 ## 9. Success Metrics
 
+> Planning targets from February 2026, not results.
+
 | Metric | Target (6 months) |
 |--------|-------------------|
 | Mobile App Downloads | 50,000 |
@@ -2171,107 +2173,7 @@ The table maps each requirement to the module that was designed to support it. T
 
 ## Appendix A: API Error Code Catalog
 
-### Error Response Format
-
-All API errors follow a consistent format:
-
-```json
-{
-  "success": false,
-  "error": {
-    "code": "ERR_AUTH_001",
-    "message": "Authentication token has expired",
-    "details": {
-      "expired_at": "2026-02-01T10:30:00Z"
-    }
-  },
-  "request_id": "req_abc123"
-}
-```
-
-### Error Code Ranges
-
-| Range | Category | Description |
-|-------|----------|-------------|
-| `ERR_AUTH_0XX` | Authentication | Login, tokens, sessions |
-| `ERR_DEVICE_1XX` | Device Management | Registration, biometrics |
-| `ERR_WALLET_2XX` | Wallet Operations | Balances, transactions |
-| `ERR_PRIVACY_3XX` | Privacy Layer | Shield/unshield, ZK proofs |
-| `ERR_COMMERCE_4XX` | Commerce | Payments, merchants |
-| `ERR_CERT_5XX` | TrustCert | Certificates, verification |
-| `ERR_SYSTEM_9XX` | System | Rate limiting, maintenance |
-
-### Authentication Errors (ERR_AUTH_0XX)
-
-| Code | HTTP | Message | Recovery Action |
-|------|------|---------|-----------------|
-| `ERR_AUTH_001` | 401 | Token expired | Refresh token or re-authenticate |
-| `ERR_AUTH_002` | 401 | Invalid token | Re-authenticate |
-| `ERR_AUTH_003` | 401 | Session not found | Re-authenticate |
-| `ERR_AUTH_004` | 403 | Biometric required | Prompt biometric |
-| `ERR_AUTH_005` | 403 | Device not registered | Register device first |
-| `ERR_AUTH_006` | 429 | Too many login attempts | Wait and retry |
-| `ERR_AUTH_007` | 403 | Account suspended | Contact support |
-
-### Device Errors (ERR_DEVICE_1XX)
-
-| Code | HTTP | Message | Recovery Action |
-|------|------|---------|-----------------|
-| `ERR_DEVICE_101` | 400 | Device already registered | Use existing device |
-| `ERR_DEVICE_102` | 400 | Device limit reached | Remove old device |
-| `ERR_DEVICE_103` | 400 | Biometric not available | Use password fallback |
-| `ERR_DEVICE_104` | 400 | Invalid biometric signature | Retry biometric |
-| `ERR_DEVICE_105` | 400 | Push token invalid | Re-register push |
-
-### Wallet Errors (ERR_WALLET_2XX)
-
-| Code | HTTP | Message | Recovery Action |
-|------|------|---------|-----------------|
-| `ERR_WALLET_201` | 400 | Insufficient balance | Reduce amount or add funds |
-| `ERR_WALLET_202` | 400 | Invalid address | Verify recipient address |
-| `ERR_WALLET_203` | 400 | Transaction pending | Wait for confirmation |
-| `ERR_WALLET_204` | 400 | Gas estimation failed | Retry with higher gas |
-| `ERR_WALLET_205` | 400 | Nonce conflict | Retry transaction |
-| `ERR_WALLET_206` | 503 | Network congested | Retry later |
-
-### Privacy Errors (ERR_PRIVACY_3XX)
-
-| Code | HTTP | Message | Recovery Action |
-|------|------|---------|-----------------|
-| `ERR_PRIVACY_301` | 400 | Invalid ZK proof | Regenerate proof |
-| `ERR_PRIVACY_302` | 400 | Insufficient shielded balance | Shield more funds |
-| `ERR_PRIVACY_303` | 400 | Nullifier already used | Transaction already processed |
-| `ERR_PRIVACY_304` | 400 | Proof generation timeout | Retry with smaller amount |
-| `ERR_PRIVACY_305` | 400 | Compliance proof required | Generate proof of innocence |
-
-### Commerce Errors (ERR_COMMERCE_4XX)
-
-| Code | HTTP | Message | Recovery Action |
-|------|------|---------|-----------------|
-| `ERR_COMMERCE_401` | 400 | Payment request expired | Request new QR code |
-| `ERR_COMMERCE_402` | 400 | Merchant not verified | Contact merchant |
-| `ERR_COMMERCE_403` | 400 | Token not accepted | Use different token |
-| `ERR_COMMERCE_404` | 400 | Payment already completed | No action needed |
-| `ERR_COMMERCE_405` | 400 | Settlement pending | Wait for settlement |
-
-### TrustCert Errors (ERR_CERT_5XX)
-
-| Code | HTTP | Message | Recovery Action |
-|------|------|---------|-----------------|
-| `ERR_CERT_501` | 400 | Certificate expired | Renew certificate |
-| `ERR_CERT_502` | 400 | Certificate revoked | Apply for new certificate |
-| `ERR_CERT_503` | 400 | Verification failed | Re-submit documents |
-| `ERR_CERT_504` | 400 | Application incomplete | Complete all steps |
-| `ERR_CERT_505` | 400 | Issuer not trusted | Use verified issuer |
-
-### System Errors (ERR_SYSTEM_9XX)
-
-| Code | HTTP | Message | Recovery Action |
-|------|------|---------|-----------------|
-| `ERR_SYSTEM_901` | 429 | Rate limit exceeded | Wait and retry |
-| `ERR_SYSTEM_902` | 503 | Service maintenance | Retry later |
-| `ERR_SYSTEM_903` | 500 | Internal error | Report to support |
-| `ERR_SYSTEM_904` | 502 | Upstream service error | Retry later |
+> This catalog was the v2.5.0 design and was never built. The backend's error codes are listed per endpoint in the OpenAPI document at `/api/documentation`. Subscription conflicts all use `ERR_SUB_002` with `conflict.kind`.
 
 ---
 
@@ -2282,7 +2184,7 @@ All API errors follow a consistent format:
 APIs use URL-based versioning with semantic versioning principles:
 
 ```
-https://api.finaegis.com/v{major}/endpoint
+https://zelta.app/api/v{major}/endpoint
 ```
 
 ### Current Versions
@@ -2290,7 +2192,7 @@ https://api.finaegis.com/v{major}/endpoint
 | Version | Status | Deprecation Date |
 |---------|--------|------------------|
 | `v1` | Active | - |
-| `v2` | Planned (Breaking changes) | - |
+| `v2` | Active (a subset of endpoints under `/api/v2`) | - |
 
 ### Versioning Rules
 
@@ -2365,10 +2267,10 @@ Link: <https://docs.finaegis.com/migration/v1-to-v2>; rel="deprecation"
 
 ---
 
-*Document Version: 1.4*
+*Document Version: 1.5*
 *Last Updated: February 2, 2026*
 *Author: FinAegis Architecture Team*
-*Backend Status: v2.5.1 APIs Complete (Card Issuance, Gas Relayer, TrustCert Presentation, Passkey Support)*
+*Backend Status at the time: v2.5.1 (Card Issuance, Gas Relayer, TrustCert Presentation, Passkey Support)*
 *Reviewed: November 24, 2026, against backend v7.18.1. See the note at the top.*
 
 ### Changelog

@@ -1,8 +1,8 @@
 # FinAegis Platform Features
 
-**Version:** 7.18.1
-**Last Updated:** 2026-11-24
-**Documentation Status:** Open-source reference platform, v7.18.1
+**Version:** 7.19.2
+**Last Updated:** 2026-11-30
+**Documentation Status:** Open-source reference platform, v7.19.2
 
 This document lists the features implemented in the FinAegis Core Banking Platform. It includes the GCU demo, a reference implementation of a basket-referenced unit built with FinAegis, and the sub-product modules. Many of these modules run only in demo mode, so read the status section first.
 
@@ -13,6 +13,7 @@ This document lists the features implemented in the FinAegis Core Banking Platfo
 ## Table of Contents
 
 - [Where Each Feature Runs](#where-each-feature-runs)
+- [Zelta Wallet](#zelta-wallet)
 - [Core Banking Features](#core-banking-features)
 - [Multi-Asset Support](#multi-asset-support)
 - [Exchange Rate Management](#exchange-rate-management)
@@ -50,6 +51,10 @@ The production template `.env.zelta.example` sets these switches.
 | MCP server (14 catalog tools) | On, with 10 tools; `account.create`, `payment.transfer`, `exchange.trade` and `sms.send` are switched off | All tools configurable |
 | Virtual cards (Lepo Finance closed pilot) | Closed pilot (`CARD_PROVIDERS_ENABLED=lepo`, `CARD_PROVIDER_LEPO_PILOT_ONLY=true`). Only users listed in `CARD_PROVIDER_LEPO_PILOT_USERS` can get a card. | Configurable (`CARD_PROVIDERS_ENABLED` empty means cards are not offered) |
 | Card top-ups from the wallet | Off (`CARD_TOPUPS_ENABLED=false`) | Configurable |
+| Card withdrawals to the wallet ("Send to wallet") | Off (`CARD_WITHDRAWALS_ENABLED=false`). Offered only when `LEPO_WITHDRAWAL_CHAIN_CODES` names a network | Configurable |
+| Mobile feature states (`GET /api/v1/mobile/features`) | Identity verification and bank transfers are `hidden` unless `FEATURE_IDENTITY_VERIFICATION` or `FEATURE_BANK_TRANSFERS` is `live`. Users in `MOBILE_FEATURE_PREVIEW_USER_IDS` see `preview` | Configurable |
+| Password sign-in | Off (`AUTH_PASSWORD_LOGIN_ENABLED=false`). Everyone signs in with Privy | On |
+| Batch transfers | Off (`BATCH_PROCESSING_ENABLED=false`) | On |
 | HyperSwitch card deposits | Off (`HYPERSWITCH_ENABLED=false`) | Configurable |
 | Exchange and liquidity pools | Off (`TRADING_ENABLED=false`) | On |
 | Direct ledger funding (deposit, withdraw, reverse and convert endpoints and the matching web wallet pages) | Off (`LEDGER_DIRECT_FUNDING_ENABLED=false`) | On |
@@ -60,6 +65,30 @@ The production template `.env.zelta.example` sets these switches.
 The banking standards modules build and parse messages and run in demo mode. They are not connected to any bank, card scheme or payment network.
 
 Any card services will be provided by licensed third parties under their own terms. `CARD_ISSUER` selects the Demo, Marqeta or FinCard adapter, and the Lepo provider runs through the provider-neutral card layer. A Rain adapter class exists but is not wired in. These are integration adapters; no partnership or endorsement implied.
+
+---
+
+## Zelta Wallet
+
+Zelta is the hosted non-custodial wallet built on FinAegis. These are the parts the production site runs.
+
+### Wallet send
+Privy holds the keys, and the device signs every transaction. EVM sends run on Polygon, Base and Arbitrum (`WALLET_SEND_EVM_NETWORKS`), and Ethereum mainnet is off. Solana sends are supported too. Gas is sponsored, so each user may send 30 times a day and the whole platform 5,000 times a day. A second submit of the same send while the first is running gets `409 SUBMIT_IN_PROGRESS`. See [wallet-sponsorship.md](../operations/wallet-sponsorship.md).
+
+### Balance ledger
+Custodial balances, such as card and bank deposits, live in one ledger since v7.19.0. `account_balances` is the projection of each account's event stream, and `transaction_projections` is its history. `LedgerPostingService` writes both, together with the stream events and a `ledger_postings` row, in one database transaction. `ledger:verify-balances` runs every day and reports any balance that drifts from its stream. See [ledger-balances.md](../operations/ledger-balances.md).
+
+### SSL pins and feature states
+`GET /api/v1/mobile/ssl-pins` serves the TLS pins the app trusts as `{domain, pins, includeSubdomains, expiresAt}`. They come from `MOBILE_SSL_PINS` and `MOBILE_SSL_PIN_DOMAIN`. `GET /api/v1/mobile/features` tells the app per user whether identity verification and bank transfers are `live`, `preview` or `hidden`.
+
+### Cards
+Virtual cards run through Lepo Finance for a closed pilot. Top-ups and withdrawals to the wallet are built and switched off. See [lepo-cards.md](../operations/lepo-cards.md).
+
+### RAILGUN privacy
+The backend offers support services only. The device will generate its own proofs, and the custodial bridge is being retired. The custodial endpoints answer `501` in production. See [railgun-infra.md](../operations/railgun-infra.md).
+
+### Payment protocols
+x402 is on. MPP is off by default (`MPP_ENABLED=false`).
 
 ---
 
@@ -78,6 +107,8 @@ Any card services will be provided by licensed third parties under their own ter
 - **API key management** in the admin panel
 - **Activity logging** for user actions
 - **Last sign-in time** recorded in `users.last_login_at` since v7.18.0
+
+Password sign-in is off in production (`AUTH_PASSWORD_LOGIN_ENABLED=false`, since v7.18.5). Admins sign in with the email code.
 
 ### Account Management
 - **Multi-user accounts** with authenticated access
@@ -262,7 +293,7 @@ The simulated votes are combined into a weighted average, and the basket is reba
 - **GCU demo transfers** between demo users
 - **Cross-currency conversion module** with a configurable fee
 
-Since v7.18.1, a simulated GCU buy or sell books the right amounts on the demo balances. The quote and fee that the trading API shows still differ from what the conversion books. Aligning them needs a product decision.
+Since v7.18.2 a simulated GCU buy or sell books the quoted basket price less the 1% fee.
 
 ### GCU API Endpoints
 - **GET /api/v2/gcu** returns GCU information.
@@ -493,13 +524,9 @@ GET /api/custodians/{custodian}/transactions/{transactionId} # Get one transacti
 - **Event store queries** for transaction history
 - **Multi-asset events** such as `AssetBalanceAdded` and `AssetTransferred`
 - **Legacy events** such as `MoneyAdded` and `MoneySubtracted`
-- **No duplicate read model**, because the events are the source
 
-### CQRS with Projections
-- **Command side** writes through aggregates.
-- **Read models** exist only where aggregation is needed, such as turnover summaries.
-- **Queries** read directly from the event store.
-- **Balance projections** keep the current state.
+### Balances and projections
+`account_balances` is the projection of each account's event stream, and `transaction_projections` is its history. `LedgerPostingService` writes both, together with the stream events and a `ledger_postings` row, in one database transaction. `ledger:verify-balances` runs every day and reports any balance that drifts from its stream.
 
 ### Saga Pattern
 - **Coordination** of multi-step transactions
@@ -574,7 +601,7 @@ These are targets, not measured guarantees.
 - **SHA3-512 hashes** for transaction integrity
 - **HMAC signatures** for webhook security
 - **Encryption** for sensitive stored data
-- **Post-quantum cryptography** with ML-KEM-768, ML-DSA-65 and hybrid encryption
+- **Experimental hybrid encryption** built on X25519 and Ed25519 with a hash-based layer. It is not a standard ML-KEM or ML-DSA implementation and does not give post-quantum security.
 
 ### Security Testing Suite
 - **SQL injection tests**
@@ -837,7 +864,7 @@ The Phase 8 modules are built, but they run as demo modules. The production site
 - **Arbitrage detection** across exchanges
 - **Price alignment** with external markets
 
-The exchange runs only when `TRADING_ENABLED` is on. The arbitrage and price alignment web pages do not work at v7.18.1, and switching on the scheduled arbitrage check breaks the application start. See [EXCHANGE.md](EXCHANGE.md), [EXTERNAL-EXCHANGE-CONNECTORS.md](EXTERNAL-EXCHANGE-CONNECTORS.md) and [LIQUIDITY-POOLS.md](LIQUIDITY-POOLS.md).
+The exchange runs only when `TRADING_ENABLED` is on. The arbitrage and price alignment web pages were removed in v7.18.4. The scheduled arbitrage check only logs what it finds. `ExternalLiquidityService::findArbitrageOpportunities()` currently finds nothing, because it reads order book keys that the exchange service does not return. See [EXCHANGE.md](EXCHANGE.md), [EXTERNAL-EXCHANGE-CONNECTORS.md](EXTERNAL-EXCHANGE-CONNECTORS.md) and [LIQUIDITY-POOLS.md](LIQUIDITY-POOLS.md).
 
 ### Stablecoin Module
 - **Multi-token framework** for several stablecoins
@@ -911,4 +938,4 @@ Weighted pools, stable pools and concentrated liquidity are not implemented.
 
 ---
 
-**Last Updated**: 2026-11-24
+**Last Updated**: 2026-11-30

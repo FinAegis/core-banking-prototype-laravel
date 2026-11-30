@@ -16,7 +16,7 @@
 
 ## TL;DR
 
-The mobile app is production-ready. All 21 API services have real implementations wired to backend endpoints. The only items requiring backend action are **data seeding** and **env configuration**.
+In March 2026 the mobile app was ready for launch. All 21 of its API services called real backend endpoints. The only items requiring backend action are **data seeding** and **env configuration**.
 
 ---
 

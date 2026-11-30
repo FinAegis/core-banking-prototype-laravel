@@ -1,7 +1,7 @@
 # Virtuals Protocol Agent Integration
 
 **Domain:** `app/Domain/VirtualsAgent/`
-**Status:** Added in v6.3.0. `VIRTUALS_AGENT_ENABLED` defaults to `false`, but no code reads it at present. The API routes load whenever the VirtualsAgent module is enabled.
+**Status:** Added in v6.3.0. The API routes answer 404 unless `VIRTUALS_AGENT_ENABLED` is on. It defaults to on only for `APP_ENV` local, testing and demo, and it is off in production. The routes also need the VirtualsAgent module, which the Zelta production template lists in `MODULES_DISABLED`.
 **Depends on:** AgentProtocol, X402, VisaCli, CardIssuance, TrustCert, Relayer (Pimlico)
 
 Virtuals Protocol is a third-party platform for autonomous AI agents. This module is an integration adapter for its Agent Commerce Protocol (ACP). No partnership or endorsement is implied.
@@ -86,7 +86,7 @@ The routes are in `app/Domain/VirtualsAgent/Routes/api.php`. They need a Sanctum
 ### Configuration
 
 ```env
-VIRTUALS_AGENT_ENABLED=false
+VIRTUALS_AGENT_ENABLED=false   # production default; on by default in local, testing and demo
 VIRTUALS_ACP_BASE_URL=https://api.virtuals.io
 VIRTUALS_ACP_API_KEY=
 VIRTUALS_AGENT_DAILY_LIMIT=50000        # $500.00/day in cents
@@ -159,7 +159,7 @@ Virtual cards are planned, to be issued by a licensed card-issuing partner. Avai
 | Issuer | Status | Use Case |
 |--------|--------|----------|
 | Marqeta | Adapter (API integration) | — |
-| Rain | Adapter (API integration) | — |
+| Rain | Adapter class only, not selectable through `CARD_ISSUER` | — |
 | FinCard | Adapter (API integration) | — |
 | Lithic | Not implemented (config placeholder) | — |
 | Stripe Issuing | Not implemented (config placeholder) | — |
