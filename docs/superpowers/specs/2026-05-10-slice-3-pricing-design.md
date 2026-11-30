@@ -2,7 +2,7 @@
 
 **Date:** 2026-05-10
 **Author:** Backend Architect
-**Status:** Spec — implementation not started
+**Status:** Implemented in v7.13.0 (`app/Domain/Pricing`, `POST /api/v1/pricing/quote`).
 **Slice predecessors:**
   - Slice 1 (Cashier Stripe subscription path) — merged to `main` as commit `957ea3d8` via PR #1037
   - Slice 2 (Apple/Google IAP path) — spec open at PR #1038 (implementation pending)

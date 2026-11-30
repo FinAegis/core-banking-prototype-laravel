@@ -2,7 +2,7 @@
 
 **Date:** 2026-05-10
 **Author:** Backend Architect
-**Status:** Spec — implementation not started
+**Status:** Implemented in v7.13.0 (`/api/v1/cards/waitlist/deposit`).
 **Slice predecessors:**
   - Slice 1 (Cashier Stripe subscription path) — merged to `main` via PR #1037
   - Slice 2 (Apple/Google IAP path) — spec at PR #1038

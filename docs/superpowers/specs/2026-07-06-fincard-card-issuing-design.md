@@ -1,6 +1,6 @@
 # FinCard Card Issuing — Integration Design
 
-- **Status:** Approved (design shape) 2026-07-06 — implementation in phases.
+- **Status:** Approved (design shape) 2026-07-06. The FinCard integration is built but not switched on. Lepo Finance became the first card provider in v7.18.0.
 - **Partner:** FinCard Virtual Card BFF, operated by FinHub (`finhub.cloud`, a SEPA Cyber Technologies group product).
 - **Source artifacts:** FinCard BFF Postman collection (mock test-tenant collection; kept outside this repository); public docs at `https://docs.finhub.cloud/paas/fincard-virtual/`.
 - **Related:** `config/cardissuance.php` (issuer registry), `app/Domain/CardIssuance/` (existing domain), ADR-0005/0006 (Bridge), `docs/operations/bridge-ramp.md` (partner-ops precedent).
@@ -9,7 +9,7 @@
 
 ## 1. Summary & decisions
 
-FinCard is the card-issuing partner Zelta will use to launch its virtual card product. It is a **prefunded, stored-value virtual card program** — architecturally different from the JIT-funded issuers (Marqeta/Lithic/Stripe Issuing) the existing `CardIssuerInterface` was designed around. FinCard holds a per-tenant fiat "account" ledger that we fund (with crypto or fiat), and cards spend from a balance moved onto them; authorization happens inside FinCard and is reported to us by webhook.
+FinCard was planned as the card provider for Zelta's virtual card launch. Lepo Finance took that role in v7.18.0. It is a **prefunded, stored-value virtual card program** — architecturally different from the JIT-funded issuers (Marqeta/Lithic/Stripe Issuing) the existing `CardIssuerInterface` was designed around. FinCard holds a per-tenant fiat "account" ledger that we fund (with crypto or fiat), and cards spend from a balance moved onto them; authorization happens inside FinCard and is reported to us by webhook.
 
 Product decisions (locked 2026-07-06):
 

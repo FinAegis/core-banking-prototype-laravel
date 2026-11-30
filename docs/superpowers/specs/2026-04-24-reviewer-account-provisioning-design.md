@@ -1,7 +1,7 @@
 # Reviewer / Demo Account Provisioning — Design
 
 **Date:** 2026-04-24
-**Status:** Draft — pending implementation plan
+**Status:** Implemented in v7.10.11. The `account:provision-reviewer`, `account:list-reviewers`, `account:disable-reviewer` and `account:purge-reviewer` commands exist. The operator runbook is `docs/operations/reviewer-accounts.md`.
 **Owner:** Platform / Infrastructure
 **Motivation:** Google Play and App Store reviewers cannot complete Ondato KYC or phone verification. We need a durable, auditable way to provision pre-seeded review/demo accounts that bypass security checks in a scoped, reversible, auditable fashion.
 

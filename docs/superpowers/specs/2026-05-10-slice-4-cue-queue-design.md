@@ -2,7 +2,7 @@
 
 **Date:** 2026-05-10
 **Author:** Backend Architect
-**Status:** Spec — implementation not started
+**Status:** Implemented in v7.13.0 (`/api/v1/me/pending-cues`).
 **Slice predecessor:** Slice 1 (Cashier Stripe subscription path) — merged to `main` as commit `957ea3d8` via PR #1037
 **Estimated implementation effort:** 5–7 engineer-days (+ 1 operational cutover day for `revenue_outbox_events` migration)
 **Mobile target:** Zelta v1.3.0
