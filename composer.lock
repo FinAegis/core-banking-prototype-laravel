@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "92d3fca1e88681ab55784779bdad0792",
+    "content-hash": "c3314179c07e830c50dcf13c5b854958",
     "packages": [
         {
             "name": "anourvalar/eloquent-serialize",
@@ -1943,20 +1943,19 @@
         },
         {
             "name": "durable-workflow/waterline",
-            "version": "1.0.16",
+            "version": "2.23.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/durable-workflow/waterline.git",
-                "reference": "ad29fa6e9b4aa8a72ef9baafd0d104deafc5a747"
+                "reference": "bc41fb98b47a5598f11662c442e2abc02da29a86"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/durable-workflow/waterline/zipball/ad29fa6e9b4aa8a72ef9baafd0d104deafc5a747",
-                "reference": "ad29fa6e9b4aa8a72ef9baafd0d104deafc5a747",
+                "url": "https://api.github.com/repos/durable-workflow/waterline/zipball/bc41fb98b47a5598f11662c442e2abc02da29a86",
+                "reference": "bc41fb98b47a5598f11662c442e2abc02da29a86",
                 "shasum": ""
             },
             "require": {
-                "durable-workflow/workflow": "^1.0",
                 "illuminate/support": "^9.0|^10.0|^11.0|^12.0|^13.0",
                 "php": "^8.0.2"
             },
@@ -1964,11 +1963,17 @@
                 "laravel-workflow/waterline": "self.version"
             },
             "require-dev": {
+                "durable-workflow/sdk": "3.24.0",
+                "durable-workflow/workflow": "2.27.0",
                 "fakerphp/faker": "^1.9.1",
                 "mockery/mockery": "^1.4.4",
-                "orchestra/testbench": "^7.29|^11.0",
-                "orchestra/workbench": "^7.29",
-                "phpunit/phpunit": "^9.5.10|^12.5.12"
+                "orchestra/testbench": "^10.11",
+                "orchestra/workbench": "^10.0.8",
+                "phpunit/phpunit": "^11.5.3"
+            },
+            "suggest": {
+                "durable-workflow/sdk": "Required only for service-mode observation through a standalone Durable Workflow server.",
+                "durable-workflow/workflow": "Required only for embedded Laravel workflow observation; service mode uses durable-workflow/sdk."
             },
             "type": "library",
             "extra": {
@@ -1979,6 +1984,21 @@
                     "providers": [
                         "Waterline\\WaterlineServiceProvider"
                     ]
+                },
+                "branch-alias": {
+                    "dev-main": "2.20.x-dev"
+                },
+                "durable-workflow": {
+                    "product-train": "2.23.0",
+                    "service-capacity-evidence": {
+                        "schema": "durable-workflow.v2.namespace-capacity-evidence",
+                        "schema-version": 1,
+                        "first-supported-tuple": {
+                            "server": "2.0.0-rc.32",
+                            "sdk-php": "2.0.0-rc.14",
+                            "waterline": "2.0.0-rc.19"
+                        }
+                    }
                 }
             },
             "autoload": {
@@ -1993,15 +2013,15 @@
             "authors": [
                 {
                     "name": "Richard McDaniel",
-                    "email": "richard.lee.mcdaniel@gmail.com"
+                    "email": "support@durable-workflow.com"
                 }
             ],
-            "description": "An elegant UI for monitoring Laravel Workflows.",
+            "description": "Operational UI for Durable Workflow across embedded and service-mode deployments.",
             "support": {
                 "issues": "https://github.com/durable-workflow/waterline/issues",
-                "source": "https://github.com/durable-workflow/waterline/tree/1.0.16"
+                "source": "https://github.com/durable-workflow/waterline/tree/2.23.0"
             },
-            "time": "2026-04-13T23:25:41+00:00"
+            "time": "2026-11-23T17:58:59+00:00"
         },
         {
             "name": "durable-workflow/workflow",
@@ -23117,7 +23137,7 @@
         "ext-mbstring": "*",
         "ext-pdo": "*"
     },
-    "platform-dev": [],
+    "platform-dev": {},
     "platform-overrides": {
         "php": "8.4.0"
     },
