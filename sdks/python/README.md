@@ -16,7 +16,7 @@ from finaegis import FinAegis
 # Initialize the client
 client = FinAegis(
     api_key='your-api-key',
-    environment='sandbox'  # or 'production'
+    environment='sandbox'  # the public FinAegis demo; use 'production' for Zelta
 )
 
 # List accounts
@@ -40,7 +40,7 @@ transfer = client.transfers.create(
 )
 ```
 
-Amounts are in major units of the asset, for example '50.25' for 50.25 US dollars, not cents. Passing the amount as a string keeps every decimal exact. The API refuses an amount with more decimals than the asset has, such as '10.005' for USD.
+Amounts are in major units of the asset, for example '50.25' for 50.25 US dollars, not cents. Pass the amount as a string or a `Decimal` to keep every digit exact. The client still accepts integers and floats. The API refuses an amount with more decimals than the asset has, such as '10.005' for USD.
 
 ## Configuration
 
@@ -54,6 +54,10 @@ client = FinAegis(
     max_retries=3  # Retries after a connection error, a timeout, a 429 or a 5xx; 0 turns them off
 )
 ```
+
+### Environments
+
+The `production` environment sends requests to the Zelta API at `https://api.zelta.app/v2`. The `sandbox` environment sends them to the public FinAegis demo at `https://finaegis.org/api/v2`. The GCU and basket endpoints are demo features, so they answer only on the demo. The `local` environment uses `http://localhost:8000/api/v2`, and `base_url` overrides all three.
 
 ### Environment Variables
 
@@ -121,14 +125,14 @@ rate = client.exchange_rates.get('USD', 'EUR')
 print(f"1 USD = {rate.rate} EUR")
 
 # Convert currency
-conversion = client.exchange_rates.convert('USD', 'EUR', 100)
+conversion = client.exchange_rates.convert('USD', 'EUR', '100.00')
 print(f"${conversion['from_amount']} = €{conversion['to_amount']}")
 
 ```
 
 ### GCU demo (Global Currency Unit)
 
-> The Global Currency Unit (GCU) is a software demonstration — a reference implementation built with FinAegis. It is not issued, offered or sold to anyone and has no monetary value.
+> The Global Currency Unit (GCU) is a software demonstration and a reference implementation built with FinAegis. It is not issued, offered or sold to anyone, and it has no monetary value. The GCU and basket endpoints answer only on the demo API, so use the `sandbox` environment for them.
 
 ```python
 # Get GCU composition
@@ -177,7 +181,7 @@ basket = client.baskets.create(
     composition={'USD': 0.5, 'EUR': 0.3, 'GBP': 0.2}
 )
 
-# Compose/decompose basket units (demo)
+# Compose and decompose basket units (demo). The amount is a whole number of basket units.
 client.baskets.compose('account-uuid', 'GCU', 1000)
 client.baskets.decompose('account-uuid', 'GCU', 500)
 ```
@@ -209,65 +213,33 @@ The SDK provides comprehensive type hints for all methods and responses:
 from finaegis import FinAegis, Account, Transfer
 from typing import List
 
-def get_high_value_accounts(client: FinAegis, min_balance: float) -> List[Account]:
-    """Get all accounts with balance above threshold."""
+def get_high_value_accounts(client: FinAegis, min_balance_cents: int) -> List[Account]:
+    """Get all accounts whose balance, in cents, is at least the threshold."""
     accounts = client.accounts.list()
     return [
-        account for account in accounts.data 
-        if account.balance >= min_balance * 100  # Convert to cents
+        account for account in accounts.data
+        if account.balance >= min_balance_cents
     ]
-```
-
-## Async Support
-
-For async operations, install with async support:
-
-```bash
-pip install finaegis[async]
-```
-
-Then use the async client:
-
-```python
-import asyncio
-from finaegis.async_client import AsyncFinAegis
-
-async def main():
-    client = AsyncFinAegis(api_key='your-api-key')
-    
-    # Concurrent requests
-    accounts, rates = await asyncio.gather(
-        client.accounts.list(),
-        client.exchange_rates.list()
-    )
-    
-    print(f"Found {len(accounts.data)} accounts")
-    print(f"Found {len(rates.data)} exchange rates")
-
-asyncio.run(main())
 ```
 
 ## Webhook Signature Verification
 
+Each webhook delivery carries an `X-Webhook-Signature` header with the value `sha256=<hex>`. The hex part is the HMAC-SHA256 of the raw request body, keyed with the webhook secret. `verify_webhook_signature()` checks it with `hmac.compare_digest` and returns False for a missing or malformed header.
+
+Check the raw body exactly as it arrived, before you decode it.
+
 ```python
-import hmac
-import hashlib
+import json
 
-def verify_webhook_signature(payload: str, signature: str, secret: str) -> bool:
-    """Verify webhook signature."""
-    expected_signature = hmac.new(
-        secret.encode(),
-        payload.encode(),
-        hashlib.sha256
-    ).hexdigest()
-    
-    return hmac.compare_digest(signature, expected_signature)
+from flask import Flask, request
+from finaegis import verify_webhook_signature
 
-# In your webhook handler
+app = Flask(__name__)
+
 @app.route('/webhooks', methods=['POST'])
 def handle_webhook():
-    payload = request.get_data(as_text=True)
-    signature = request.headers.get('X-FinAegis-Signature')
+    payload = request.get_data()  # raw bytes
+    signature = request.headers.get('X-Webhook-Signature', '')
     
     if not verify_webhook_signature(payload, signature, 'your-secret'):
         return 'Invalid signature', 401
@@ -332,7 +304,7 @@ The client makes a new key for each call. Pass your own key when you may repeat 
 transfer = client.transfers.create(
     from_account='account-uuid-1',
     to_account='account-uuid-2',
-    amount=100,
+    amount='100.00',
     asset_code='USD',
     idempotency_key='order-1234-payout',
 )
@@ -352,7 +324,7 @@ def process_payment(client: FinAegis, from_account_id: str, to_account_id: str, 
     """Process a payment between two accounts."""
     try:
         # Balances come back in cents; the transfer amount goes in dollars.
-        amount_cents = int(Decimal(str(amount_usd)) * 100)
+        amount_cents = int(Decimal(amount_usd) * 100)
         
         # Check sender balance
         balances = client.accounts.get_balances(from_account_id)
@@ -361,7 +333,7 @@ def process_payment(client: FinAegis, from_account_id: str, to_account_id: str, 
             None
         )
         
-        if not usd_balance or float(usd_balance['available_balance']) < amount_cents:
+        if not usd_balance or usd_balance['balance'] < amount_cents:
             raise ValueError("Insufficient balance")
         
         # Create transfer

@@ -4,7 +4,7 @@ Exchange rates resource for the FinAegis SDK
 
 from typing import Dict, Any
 from ..types import ExchangeRate, PaginatedResponse
-from .base import BaseResource
+from .base import Amount, BaseResource, _amount
 
 
 class ExchangeRatesResource(BaseResource):
@@ -38,21 +38,21 @@ class ExchangeRatesResource(BaseResource):
         response = self._get(f'/exchange-rates/{from_asset}/{to_asset}')
         return ExchangeRate.from_dict(response['data'])
     
-    def convert(self, from_asset: str, to_asset: str, amount: float) -> Dict[str, Any]:
+    def convert(self, from_asset: str, to_asset: str, amount: Amount) -> Dict[str, Any]:
         """
         Convert amount between two assets.
         
         Args:
             from_asset: Source asset code
             to_asset: Target asset code
-            amount: Amount to convert
+            amount: Amount to convert, in major units; a decimal string keeps every digit exact
             
         Returns:
             Dictionary with conversion details
         """
         response = self._get(
             f'/exchange-rates/{from_asset}/{to_asset}/convert',
-            params={'amount': amount}
+            params={'amount': _amount(amount)}
         )
         return response['data']
     
