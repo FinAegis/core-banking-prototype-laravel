@@ -138,7 +138,7 @@
             ['domain' => 'cross-chain', 'stream' => 'cross-chain-events', 'desc' => 'Bridge transfers, completions'],
             ['domain' => 'defi', 'stream' => 'defi-events', 'desc' => 'Positions opened and closed, swaps'],
             ['domain' => 'stablecoin', 'stream' => 'stablecoin-events', 'desc' => 'Minting, redemption, collateral changes'],
-            ['domain' => 'privacy', 'stream' => 'privacy-events', 'desc' => 'Identity proofs, delegated proof progress'],
+            ['domain' => 'privacy', 'stream' => 'privacy-events', 'desc' => 'Identity proofs and proof status'],
         ];
         @endphp
 

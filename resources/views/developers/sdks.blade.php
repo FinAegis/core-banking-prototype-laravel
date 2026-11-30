@@ -336,25 +336,9 @@
                                 </svg>
                                 <span class="text-slate-700">PHP</span>
                             </div>
-                            <div class="flex items-center">
-                                <svg class="w-5 h-5 text-gray-400 mr-2" fill="currentColor" viewBox="0 0 20 20">
-                                    <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm-1-9a1 1 0 012 0v4a1 1 0 11-2 0V9zm0-4a1 1 0 011-1h.01a1 1 0 110 2H10a1 1 0 01-1-1z" clip-rule="evenodd"/>
-                                </svg>
-                                <span class="text-slate-500">Go (soon)</span>
-                            </div>
-                            <div class="flex items-center">
-                                <svg class="w-5 h-5 text-gray-400 mr-2" fill="currentColor" viewBox="0 0 20 20">
-                                    <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm-1-9a1 1 0 012 0v4a1 1 0 11-2 0V9zm0-4a1 1 0 011-1h.01a1 1 0 110 2H10a1 1 0 01-1-1z" clip-rule="evenodd"/>
-                                </svg>
-                                <span class="text-slate-500">Ruby (soon)</span>
-                            </div>
-                            <div class="flex items-center">
-                                <svg class="w-5 h-5 text-gray-400 mr-2" fill="currentColor" viewBox="0 0 20 20">
-                                    <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm-1-9a1 1 0 012 0v4a1 1 0 11-2 0V9zm0-4a1 1 0 011-1h.01a1 1 0 110 2H10a1 1 0 01-1-1z" clip-rule="evenodd"/>
-                                </svg>
-                                <span class="text-slate-500">Java (soon)</span>
-                            </div>
                         </div>
+
+                        <p class="text-sm text-slate-500 mb-6">SDKs for Go, Ruby and Java are not available yet.</p>
 
                         <div class="space-y-2">
                             <div class="bg-gray-900 rounded-lg px-4 py-2 font-mono text-green-400 text-sm">
@@ -453,8 +437,8 @@ console.<span style="color: #89ddff;">log</span>(<span style="color: #c792ea;">a
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 4a2 2 0 114 0v1a1 1 0 001 1h3a1 1 0 011 1v3a1 1 0 01-1 1h-1a2 2 0 100 4h1a1 1 0 011 1v3a1 1 0 01-1 1h-3a1 1 0 01-1-1v-1a2 2 0 10-4 0v1a1 1 0 01-1 1H7a1 1 0 01-1-1v-3a1 1 0 00-1-1H4a2 2 0 110-4h1a1 1 0 001-1V7a1 1 0 011-1h3a1 1 0 001-1V4z"></path>
                                 </svg>
                             </div>
-                            <h3 class="font-semibold mb-2">{{ count((array) config('mcp.tools')) }} Banking Tools</h3>
-                            <p class="text-sm text-slate-500">The tools read balances and transactions, send payments, quote exchange rates and start on-ramp sessions.</p>
+                            <h3 class="font-semibold mb-2">{{ count((array) config('mcp.tools')) }} Tools in the Catalog</h3>
+                            <p class="text-sm text-slate-500">The catalog has {{ count((array) config('mcp.tools')) }} tools. They read balances and transactions, send payments, quote exchange rates and start bank transfer sessions. On the public server at mcp.zelta.app, the tools that move money inside the platform are switched off.</p>
                         </div>
                         <div class="text-center">
                             <div class="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-3">
@@ -501,15 +485,12 @@ console.<span style="color: #89ddff;">log</span>(<span style="color: #c792ea;">a
                 <div class="bg-gray-50 rounded-2xl p-8 text-center">
                     <h2 class="font-display text-2xl font-bold text-slate-900 mb-4">Official SDKs</h2>
                     <p class="text-slate-500 mb-6">
-                        Official SDKs are available for JavaScript and TypeScript, Python and PHP. SDKs for more languages are planned. A separate PHP package, finaegis/payment-sdk, pays for x402 and Machine Payments Protocol requests automatically.
+                        Official SDKs are available for JavaScript and TypeScript, Python and PHP. SDKs for Go, Ruby and Java are not available yet. A separate PHP package, finaegis/payment-sdk, pays for x402 and Machine Payments Protocol requests automatically.
                     </p>
                     <div class="flex flex-wrap gap-3 justify-center text-sm">
                         <span class="bg-green-50 px-4 py-2 rounded-lg border border-green-200 text-green-700">JavaScript/TypeScript</span>
                         <span class="bg-green-50 px-4 py-2 rounded-lg border border-green-200 text-green-700">Python</span>
                         <span class="bg-green-50 px-4 py-2 rounded-lg border border-green-200 text-green-700">PHP</span>
-                        <span class="bg-white px-4 py-2 rounded-lg border border-gray-200 text-slate-400">Java (planned)</span>
-                        <span class="bg-white px-4 py-2 rounded-lg border border-gray-200 text-slate-400">Go (planned)</span>
-                        <span class="bg-white px-4 py-2 rounded-lg border border-gray-200 text-slate-400">Ruby (planned)</span>
                     </div>
                 </div>
             </div>

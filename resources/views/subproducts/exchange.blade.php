@@ -30,6 +30,7 @@
                         The exchange module matches buy and sell orders for digital and traditional assets. The sandbox runs it with test data only.
                     </p>
                     <div class="flex flex-col sm:flex-row gap-4 justify-center">
+                        @if(config('trading.enabled'))
                         @auth
                             <a href="{{ route('exchange.index') }}" class="inline-flex items-center px-8 py-4 bg-white text-purple-600 rounded-lg font-semibold hover:bg-purple-50 transition-colors">
                                 <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -45,6 +46,7 @@
                                 Sign In to the Sandbox
                             </a>
                         @endauth
+                        @endif
                         <a href="#features" class="inline-flex items-center px-8 py-4 bg-transparent border-2 border-white text-white rounded-lg font-semibold hover:bg-white/10 transition-colors">
                             Learn More
                         </a>
@@ -106,7 +108,7 @@
                                 <svg class="w-5 h-5 text-green-500 mr-2 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
                                 </svg>
-                                Ledger and Trezor hardware wallet integration
+                                Adapters for Ledger and Trezor hardware wallets. No partnership or endorsement is implied.
                             </li>
                             <li class="flex items-start">
                                 <svg class="w-5 h-5 text-green-500 mr-2 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -178,6 +180,7 @@
                     You can try order matching in the sandbox. It uses test data only.
                 </p>
                 <div class="flex flex-col sm:flex-row gap-4 justify-center">
+                    @if(config('trading.enabled'))
                     @auth
                         <a href="{{ route('exchange.index') }}" class="btn-primary px-8 py-4 text-lg">
                             Explore the Exchange Demo
@@ -187,6 +190,7 @@
                             Sign In to the Sandbox
                         </a>
                     @endauth
+                    @endif
                     <a href="{{ route('gcu') }}" class="btn-outline px-8 py-4 text-lg">
                         GCU demo
                     </a>

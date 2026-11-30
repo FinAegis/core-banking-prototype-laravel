@@ -2,8 +2,10 @@
 
 @php
     $brand     = config('brand.name', 'Zelta');
-    // Same rule as tools/list (enabled flag + requires_config switch).
-    $tools     = \App\Domain\MCP\Server\McpToolCatalog::enabledTools();
+    // The whole catalog from config/mcp.php, the one source for tool counts on
+    // every public page. Which tools are switched on depends on the server.
+    /** @var array<string, array<string, mixed>> $tools */
+    $tools     = (array) config('mcp.tools', []);
     $toolCount = count($tools);
     /** @var array<string, string> $scopes */
     $scopes      = (array) config('mcp.scopes', []);
@@ -22,7 +24,7 @@
 @section('seo')
     @include('partials.seo', [
         'title'       => 'Model Context Protocol Server for AI Agents - ' . $brand . ' Developer Documentation',
-        'description' => 'The public Model Context Protocol server lets AI agents such as Claude Desktop and Cursor work with an account. It offers ' . $toolCount . ' banking tools and ' . count($resources) . ' read-only resources, and every connection is protected by OAuth.',
+        'description' => 'The public Model Context Protocol server lets AI agents such as Claude Desktop and Cursor work with an account. The catalog has ' . $toolCount . ' tools and ' . count($resources) . ' read-only resources, and every connection is protected by OAuth.',
         'keywords'    => $brand . ', MCP, Model Context Protocol, AI agent, Claude Desktop, Cursor, OAuth 2.1, RFC 7591, RFC 9728, banking API, JSON-RPC',
         'canonical'   => url('/developers/mcp-tools'),
     ])
@@ -37,7 +39,7 @@
         "@@type": "WebAPI",
         "name": "{{ $brand }} MCP Server",
         "documentation": "{{ url('/developers/mcp-tools') }}",
-        "termsOfService": "{{ url('/terms') }}",
+        "termsOfService": "{{ route('legal.terms') }}",
         "url": "{{ $mcpUrl }}"
       }
     }
@@ -67,7 +69,7 @@
     <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-24">
         <div class="text-center">
             <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-white/10 text-white/80 border border-white/20 mb-4">
-                {{ $toolCount }} tools · {{ count($resources) }} resources · {{ count($scopes) }} OAuth scopes
+                The catalog has {{ $toolCount }} tools, {{ count($resources) }} resources and {{ count($scopes) }} permission scopes.
             </span>
             <h1 class="text-4xl md:text-5xl font-extrabold tracking-tight mb-4">Model Context Protocol Server</h1>
             <p class="text-xl text-white/80 max-w-2xl mx-auto">
@@ -93,7 +95,7 @@
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
             </svg>
             <div class="text-sm text-emerald-900">
-                <strong>Before you start:</strong> you need a {{ $serverName }} account. You can sign up for free at <a href="https://zelta.app" target="_blank" rel="noopener" class="font-semibold underline hover:no-underline">zelta.app</a> with a one-time code sent to your email. Then come back here.
+                <strong>Before you start:</strong> the public server is run by Zelta, a wallet built on FinAegis, so you connect with a Zelta account. You can sign up for free at <a href="https://zelta.app" target="_blank" rel="noopener" class="font-semibold underline hover:no-underline">zelta.app</a> with a one-time code sent to your email. Then come back here.
             </div>
         </div>
 
@@ -179,8 +181,8 @@
 <!-- Tool catalog -->
 <section class="bg-slate-50 py-16" id="tools">
     <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h2 class="text-3xl font-bold mb-2">Tool catalog</h2>
-        <p class="text-slate-600 mb-8">This server has {{ $toolCount }} tools switched on. A tool that is switched off does not appear in <code class="code-font">tools/list</code>, and calling it returns <code class="code-font">-32004</code>. Operators switch tools on and off with the <code class="code-font">MCP_TOOL_*</code> environment variables. The write tools that create accounts, send payments, trade and send text messages are off by default outside demo and test environments.</p>
+        <h2 class="text-3xl font-bold mb-2">Tools this codebase can offer</h2>
+        <p class="text-slate-600 mb-8">The catalog has {{ $toolCount }} tools. On the public server at mcp.zelta.app, the tools that move money inside the platform are switched off. A tool that is switched off does not appear in <code class="code-font">tools/list</code>, and calling it returns <code class="code-font">-32004</code>. Operators switch tools on and off with the <code class="code-font">MCP_TOOL_*</code> environment variables. The write tools that create accounts, send payments, trade and send text messages are off by default outside demo and test environments.</p>
         <div class="overflow-x-auto border border-slate-200 rounded-xl bg-white">
             <table class="w-full">
                 <thead class="bg-slate-50">

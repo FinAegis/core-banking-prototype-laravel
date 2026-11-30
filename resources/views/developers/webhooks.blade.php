@@ -238,7 +238,7 @@ curl -X POST {{ config('app.url') }}/api/v2/webhooks \
             <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                 <div class="text-center mb-16">
                     <h2 class="font-display text-3xl md:text-4xl font-bold text-slate-900 mb-4">Implementation Guide</h2>
-                    <p class="text-xl text-slate-500 mb-8">Each delivery is signed. The <code class="code-font text-base">X-Webhook-Signature</code> header holds an HMAC SHA-256 signature of the body, made with the webhook's secret. A failed delivery is retried after 1, 5 and 15 minutes.</p>
+                    <p class="text-xl text-slate-500 mb-8">Each delivery is signed. The <code class="code-font text-base">X-Webhook-Signature</code> header holds an HMAC SHA-256 signature of the raw body, made with the webhook's secret. Its value has the form <code class="code-font text-base">sha256=&lt;hex&gt;</code>. A failed delivery is retried after 1, 5 and 15 minutes.</p>
                     <div class="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-2xl p-8 max-w-3xl mx-auto">
                         <div class="flex items-center justify-center mb-6">
                             <div class="w-16 h-16 bg-indigo-100 rounded-full flex items-center justify-center">

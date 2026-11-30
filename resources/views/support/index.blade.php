@@ -38,7 +38,7 @@
                     </p>
                     <div class="inline-flex items-center px-4 py-2 bg-white/[0.04] border border-white/[0.08] rounded-full">
                         <div class="w-2.5 h-2.5 bg-emerald-400 rounded-full status-badge mr-3"></div>
-                        <span class="text-sm font-medium text-slate-300">Community Support Available</span>
+                        <span class="text-sm font-medium text-slate-300">Help comes from the community on GitHub.</span>
                     </div>
                 </div>
             </div>
@@ -183,7 +183,7 @@
                     <h3 class="text-2xl font-bold text-amber-900">Active Development</h3>
                 </div>
                 <p class="text-lg text-amber-800 max-w-3xl mx-auto">
-                    {{ config('brand.name', 'Zelta') }} is under active development, and features change between releases. The current version is v7.18.1. Your feedback tells us what to fix and build next.
+                    {{ config('brand.name', 'Zelta') }} is under active development, and features change between releases. The current version is v7.19.2. Your feedback tells us what to fix and build next.
                 </p>
             </div>
         </section>
