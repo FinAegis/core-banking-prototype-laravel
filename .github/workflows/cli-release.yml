@@ -7,7 +7,7 @@ on:
 
 permissions:
   contents: write
-  id-token: write  # required for npm provenance
+  id-token: write  # npm trusted publishing (OIDC) and provenance
 
 env:
   BOX_VERSION: '4.7.0'
@@ -86,7 +86,7 @@ jobs:
             Requires PHP 8.4+ on PATH.
 
             ### What's included
-            - Commands for auth, payments, SMS, wallet, limits, agents, endpoints, and SDK generation (`zelta list` for the full set)
+            - Commands for auth, payments, SMS, wallet, ramp, subscription, limits, agents, endpoints, and SDK generation (`zelta list` for the full set)
             - Multi-profile authentication with server-side token verification
             - Dual output: tables for humans, JSON for pipes
             - x402 + MPP payment protocol support
@@ -101,15 +101,20 @@ jobs:
     needs: build-phar
     permissions:
       contents: read
-      id-token: write  # sigstore provenance
+      id-token: write  # npm trusted publishing (OIDC) and sigstore provenance
     steps:
       - uses: actions/checkout@v7
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '24'
           registry-url: 'https://registry.npmjs.org'
+
+      - name: Use npm 11.5.1 or later (needed for trusted publishing)
+        run: |
+          npm install -g npm@^11.5.1
+          npm --version
 
       - name: Download PHAR artifact
         uses: actions/download-artifact@v8
@@ -187,8 +192,6 @@ jobs:
           cp README.md npm-package/README.md
           cp LICENSE npm-package/LICENSE
 
-      - name: Publish to npm (with provenance)
+      - name: Publish to npm (trusted publishing, with provenance)
         working-directory: packages/zelta-cli/npm-package
-        run: npm publish --access public --provenance
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --provenance --access public

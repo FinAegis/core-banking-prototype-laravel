@@ -14,17 +14,34 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      id-token: write  # sigstore provenance
+      id-token: write  # npm trusted publishing (OIDC) and sigstore provenance
     steps:
       - uses: actions/checkout@v7
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '24'
           registry-url: 'https://registry.npmjs.org'
           cache: 'npm'
           cache-dependency-path: sdks/javascript/package-lock.json
+
+      - name: Use npm 11.5.1 or later (needed for trusted publishing)
+        run: |
+          npm install -g npm@^11.5.1
+          npm --version
+
+      - name: Verify tag matches package.json version
+        working-directory: sdks/javascript
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          TAG_VERSION="${REF#refs/tags/js-sdk-v}"
+          PKG_VERSION=$(node -p "require('./package.json').version")
+          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
+            echo "::error::Tag js-sdk-v${TAG_VERSION} does not match package.json version ${PKG_VERSION}"
+            exit 1
+          fi
 
       - name: Install dependencies
         working-directory: sdks/javascript
@@ -35,15 +52,17 @@ jobs:
             npm install
           fi
 
+      - name: Test
+        working-directory: sdks/javascript
+        run: npm test
+
       - name: Build
         working-directory: sdks/javascript
         run: npm run build
 
-      - name: Publish to npm (with provenance)
+      - name: Publish to npm (trusted publishing, with provenance)
         working-directory: sdks/javascript
-        run: npm publish --access public --provenance
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --provenance --access public
 
       - name: Summary
         run: |
