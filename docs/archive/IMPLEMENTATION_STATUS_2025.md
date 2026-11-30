@@ -1,5 +1,7 @@
 # FinAegis Platform Implementation Status
 
+> This document is archived. It is kept for history and does not describe the current platform. The current documentation index is [docs/README.md](../README.md).
+
 **Last Updated:** September 2024 (6 months ago)  
 **Current Date:** September 2024  
 **Note:** This document reflects the status from September 2024. For current status, see RELEASE_NOTES.md.

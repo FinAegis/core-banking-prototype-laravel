@@ -2,7 +2,7 @@
 
 This directory holds implementation notes from the early development phases in 2024. They are historical records. They explain how parts of the platform were first built and which technical decisions were made.
 
-For the current state of the platform, read the [CHANGELOG](../../CHANGELOG.md) and the [version roadmap](../VERSION_ROADMAP.md). The current version is v7.18.1.
+For the current state of the platform, read the [CHANGELOG](../../../CHANGELOG.md) and the [version roadmap](../../VERSION_ROADMAP.md). The current version is v7.18.1.
 
 ## Contents
 
@@ -12,7 +12,7 @@ For the current state of the platform, read the [CHANGELOG](../../CHANGELOG.md) 
 - **[PHASE_5.2_TRANSACTION_PROCESSING.md](PHASE_5.2_TRANSACTION_PROCESSING.md)** describes multi-custodian transfer routing and settlement.
 - **[PHASE_8_ADVANCED_TRADING.md](PHASE_8_ADVANCED_TRADING.md)** describes the exchange, stablecoin, blockchain wallet and lending work.
 
-The September 2024 implementation status report is kept in the archive as [IMPLEMENTATION_STATUS_2025.md](../archive/IMPLEMENTATION_STATUS_2025.md), despite its file name.
+The September 2024 implementation status report is kept in the archive as [IMPLEMENTATION_STATUS_2025.md](../IMPLEMENTATION_STATUS_2025.md), despite its file name.
 
 ## Status recorded in September 2024
 

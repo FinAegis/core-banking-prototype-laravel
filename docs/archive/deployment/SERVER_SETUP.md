@@ -1,5 +1,7 @@
 # Server Setup Guide for Finaegis
 
+> This document is archived. It is kept for history and does not describe the current platform. The current documentation index is [docs/README.md](../../README.md).
+
 This guide covers the complete server setup for deploying the Finaegis Core Banking platform.
 
 ## Prerequisites

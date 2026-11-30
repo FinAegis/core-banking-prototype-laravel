@@ -14,7 +14,7 @@
 > basket of currencies and/or commodities would require authorisation as an asset-referenced token issuer under
 > MiCA (Title III); no such authorisation is held.
 >
-> See [REGULATORY-CLAIMS.md](../REGULATORY-CLAIMS.md).
+> See [REGULATORY-CLAIMS.md](../../REGULATORY-CLAIMS.md).
 
 Phase 4.2 enhanced the existing governance system to support the GCU (Global Currency Unit) demo implementation with environment-configurable basket management, weighted average voting calculations, user-friendly voting interfaces, and automated monthly poll creation.
 

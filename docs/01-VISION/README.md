@@ -23,11 +23,7 @@ This directory contains documentation about the project's vision, strategic dire
 - The full version history is in [VERSION_ROADMAP.md](../VERSION_ROADMAP.md) and [CHANGELOG.md](../../CHANGELOG.md).
 
 ### Withdrawn
-The following documents have been withdrawn pending regulatory review:
-- [SUB_PRODUCTS_OVERVIEW.md](SUB_PRODUCTS_OVERVIEW.md) (withdrawn — see [REGULATORY-CLAIMS.md](../REGULATORY-CLAIMS.md))
-- [REGULATORY_STRATEGY.md](REGULATORY_STRATEGY.md) (withdrawn — see [REGULATORY-CLAIMS.md](../REGULATORY-CLAIMS.md))
-- [FINANCIAL_INSTITUTION_REQUIREMENTS.md](FINANCIAL_INSTITUTION_REQUIREMENTS.md) (withdrawn — see [REGULATORY-CLAIMS.md](../REGULATORY-CLAIMS.md))
-- [WEBSITE_CONTENT_STRATEGY.md](WEBSITE_CONTENT_STRATEGY.md) (withdrawn — see [REGULATORY-CLAIMS.md](../REGULATORY-CLAIMS.md))
+Four earlier strategy documents about GCU, regulation, partner institutions and sub-products were withdrawn during a regulatory review and then deleted. [REGULATORY-CLAIMS.md](../REGULATORY-CLAIMS.md) explains why.
 
 ## Purpose
 

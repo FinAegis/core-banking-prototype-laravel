@@ -1,5 +1,7 @@
 # Agent Protocol Phase 3: Communication Layer
 
+> This document is archived. It is kept for history and does not describe the current platform. The current documentation index is [docs/README.md](../../README.md).
+
 ## Overview
 
 Phase 3 implements the complete communication infrastructure for Agent-to-Agent (A2A) messaging protocol, including message delivery workflows, priority routing, acknowledgment handling, and retry mechanisms.

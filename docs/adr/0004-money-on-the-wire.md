@@ -3,7 +3,7 @@
 **Status:** Accepted
 **Date:** 2026-05-09
 **Decision-maker:** Backend engineer
-**Related:** Backend-Q9 in `docs/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md`; original handover §0.2; deltas Q3.1
+**Related:** Backend-Q9 in `docs/archive/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md`; original handover §0.2; deltas Q3.1
 
 ---
 
@@ -207,8 +207,8 @@ Existing endpoints that pre-date Plan B and use mixed money formats (e.g., `/api
 
 ## References
 
-- `docs/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md` — Backend-Q9 section, the source material for this ADR
-- `docs/BACKEND_HANDOVER_PLAN_B_COMMERCIAL.md` — original handover §0.2, §1.2, §3 (to be amended per this ADR)
+- `docs/archive/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md` — Backend-Q9 section, the source material for this ADR
+- `docs/archive/BACKEND_HANDOVER_PLAN_B_COMMERCIAL.md` — original handover §0.2, §1.2, §3 (to be amended per this ADR)
 - Stripe API reference — convention precedent for cents-as-integer-strings in fiat amounts
 - ERC-20 standard — the asset-decimals model this ADR aligns with for tokens
 - `docs/adr/0001-fee-collector-wallets.md` — sibling ADR; on-chain fee transfers carry Money in this format

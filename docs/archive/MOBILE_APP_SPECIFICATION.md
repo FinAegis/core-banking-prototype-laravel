@@ -5,9 +5,9 @@
 > These are the main changes since the specification was written:
 >
 > - Since v7.12.0 the mobile wallet is non-custodial. Privy embedded wallets hold the keys, as passkey-controlled smart accounts on EVM and device-bound ed25519 keys on Solana. The device signs every transaction, and the backend never sees private key material. Sections about "Shamir's Secret Sharing", the "2-of-3 threshold" or `ShamirService.php` describe the old custodial design and no longer apply to the mobile app. The KeyManagement domain still ships Shamir for non-mobile uses such as institutional custody.
-> - Wallet send uses `POST /api/v1/wallet/transactions/prepare` and `POST /api/v1/wallet/transactions/submit`. `POST /api/auth/sign-userop`, `POST /api/v1/wallet/transactions/send` and the recovery shard backup endpoints were removed in v7.12.0. The send contract is summarised in [MOBILE_API_COMPATIBILITY.md](MOBILE_API_COMPATIBILITY.md).
-> - Privacy is moving to a non-custodial RAILGUN model in which the device generates its own proofs. The custodial privacy endpoints in sections 3.5 and 5.1.2, including delegated proving, return `501` in production. The current guide is [RAILGUN_MOBILE_INTEGRATION.md](RAILGUN_MOBILE_INTEGRATION.md).
-> - Virtual cards were built in v7.18.0 through Lepo Finance for a closed pilot. In production only the users on the pilot list can get a card, and adding money to a card stays off. The app uses `/api/v1/cards/issued`, not the provisioning design in sections 3.4 and 5.1.0. The OpenAPI document at `/api/documentation` describes the card endpoints under the Cards tag, and [FINCARD_MOBILE_INTEGRATION.md](FINCARD_MOBILE_INTEGRATION.md) covers the FinCard flow.
+> - Wallet send uses `POST /api/v1/wallet/transactions/prepare` and `POST /api/v1/wallet/transactions/submit`. `POST /api/auth/sign-userop`, `POST /api/v1/wallet/transactions/send` and the recovery shard backup endpoints were removed in v7.12.0. The send contract is summarised in [MOBILE_API_COMPATIBILITY.md](../MOBILE_API_COMPATIBILITY.md).
+> - Privacy is moving to a non-custodial RAILGUN model in which the device generates its own proofs. The custodial privacy endpoints in sections 3.5 and 5.1.2, including delegated proving, return `501` in production. The current guide is [RAILGUN_MOBILE_INTEGRATION.md](../RAILGUN_MOBILE_INTEGRATION.md).
+> - Virtual cards were built in v7.18.0 through Lepo Finance for a closed pilot. In production only the users on the pilot list can get a card, and adding money to a card stays off. The app uses `/api/v1/cards/issued`, not the provisioning design in sections 3.4 and 5.1.0. The OpenAPI document at `/api/documentation` describes the card endpoints under the Cards tag, and [FINCARD_MOBILE_INTEGRATION.md](../FINCARD_MOBILE_INTEGRATION.md) covers the FinCard flow.
 > - `POST /api/v1/rewards/quests/{id}/complete` was removed in v7.13.0. Quests now complete automatically.
 >
 > The routes registered by the backend are the source of truth. The OpenAPI document at `/api/documentation` describes the request and response fields.
@@ -995,7 +995,7 @@ async function generatePrivacyProof(transaction: PrivacyTransaction): Promise<Zk
 
 #### 3.5.3 Delegated Proving (Fallback for Older Devices)
 
-> **Status (v7.18.1)**: Delegated proving is switched off in production and returns `501`. It will be removed when the non-custodial RAILGUN flow ships, because a server cannot generate the proof without holding the user's spending key. The non-custodial design has no server-side proving fallback. See [RAILGUN_MOBILE_INTEGRATION.md](RAILGUN_MOBILE_INTEGRATION.md).
+> **Status (v7.18.1)**: Delegated proving is switched off in production and returns `501`. It will be removed when the non-custodial RAILGUN flow ships, because a server cannot generate the proof without holding the user's spending key. The non-custodial design has no server-side proving fallback. See [RAILGUN_MOBILE_INTEGRATION.md](../RAILGUN_MOBILE_INTEGRATION.md).
 
 ```typescript
 // For devices that cannot generate proofs locally (< 4GB RAM)
@@ -1626,7 +1626,7 @@ Response:
 
 #### 5.1.2 Privacy Layer APIs
 
-> **Status (v7.18.1)**: `shield`, `unshield`, `transfer` and `proof-of-innocence` are custodial endpoints. They return `501` in production and stay reachable only outside production. See [RAILGUN_MOBILE_INTEGRATION.md](RAILGUN_MOBILE_INTEGRATION.md) for the non-custodial flow.
+> **Status (v7.18.1)**: `shield`, `unshield`, `transfer` and `proof-of-innocence` are custodial endpoints. They return `501` in production and stay reachable only outside production. See [RAILGUN_MOBILE_INTEGRATION.md](../RAILGUN_MOBILE_INTEGRATION.md) for the non-custodial flow.
 
 ```yaml
 # Shield Funds (Deposit to Privacy Pool)
@@ -1753,7 +1753,7 @@ Response:
 
 ### 5.2 WebSocket Channels (New)
 
-> **Status (v7.18.1)**: The channels below exist, but the backend broadcasts different event names from the ones in this design. For example, the privacy channel carries `privacy.operation.completed` and `privacy.balance_updated`, and the TrustCert channel carries `trustcert.status.changed`. The table in [MOBILE_API_COMPATIBILITY.md](MOBILE_API_COMPATIBILITY.md#websocket-channels-6) lists the events the backend broadcasts.
+> **Status (v7.18.1)**: The channels below exist, but the backend broadcasts different event names from the ones in this design. For example, the privacy channel carries `privacy.operation.completed` and `privacy.balance_updated`, and the TrustCert channel carries `trustcert.status.changed`. The table in [MOBILE_API_COMPATIBILITY.md](../MOBILE_API_COMPATIBILITY.md#websocket-channels-6) lists the events the backend broadcasts.
 
 ```yaml
 # Privacy Pool Events

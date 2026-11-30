@@ -1065,7 +1065,7 @@ Consequences are bounded:
 // be re-hashed because the raw original_transaction_id is destroyed at scrub
 // time. Rotate only on confirmed compromise; expect manual ops resolution
 // for refund/renewal webhooks during the rotation window.
-// See Backend-Q7 in docs/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md.
+// See Backend-Q7 in docs/archive/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md.
 ```
 
 ### 10-year retention horizon

@@ -245,7 +245,7 @@ php artisan config:cache
 APP_ENV=demo
 ```
 
-There is no `DEMO_MODE` variable. See [DEMO-MODE-REFACTORING.md](DEMO-MODE-REFACTORING.md).
+There is no `DEMO_MODE` variable. See [DEMO-MODE-REFACTORING.md](../archive/DEMO-MODE-REFACTORING.md).
 
 3. **Programmatic Check**:
 ```php

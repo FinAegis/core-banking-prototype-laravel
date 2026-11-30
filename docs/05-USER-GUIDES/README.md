@@ -33,12 +33,7 @@ If you are new, start with these two guides.
 
 ### Withdrawn
 
-These four guides were withdrawn during the review recorded in [REGULATORY-CLAIMS.md](../REGULATORY-CLAIMS.md). Their content could not be fixed with small edits. Each file now holds only a short notice, so there is nothing in them to follow.
-
-- `LIQUIDITY_POOLS_GUIDE.md`
-- `P2P_LENDING_GUIDE.md`
-- `STABLECOIN_GUIDE.md`
-- `CGO-USER-GUIDE.md`
+Four guides about liquidity pools, peer-to-peer lending, stablecoins and the CGO were withdrawn during the review recorded in [REGULATORY-CLAIMS.md](../REGULATORY-CLAIMS.md). Their content could not be fixed with small edits, so the files were deleted.
 
 ## Suggested Order
 

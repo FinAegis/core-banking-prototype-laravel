@@ -1157,5 +1157,5 @@ WebSocket on `private-user.{userId}`: `subscription.changed` AND `entitlements.c
 
 - Wallet send conventions (idempotency, camelCase, Privy auth bridge): `core-banking-prototype-laravel/CLAUDE.md` "Wallet Send (v7.12.0+)"
 - Multi-connection deadlock pattern: `core-banking-prototype-laravel/CLAUDE.md` CI/CD table + `tests/MultiConnection/`
-- Existing handover style we're matching: `docs/BACKEND_HANDOVER_CARDS_KYC_RAMP.md`
+- Existing handover style we're matching: `docs/archive/BACKEND_HANDOVER_CARDS_KYC_RAMP.md`
 - Mobile companion doc: `finaegis-mobile/docs/MOBILE_HANDOVER_PLAN_B_COMMERCIAL.md`

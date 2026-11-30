@@ -454,7 +454,7 @@ CREATE TABLE votes (
 
 ### New Endpoints
 
-These are the planned endpoints. Some were built under these paths: `GET /api/v2/assets`, `GET /api/v2/assets/{code}`, `GET /api/v2/accounts/{uuid}/balances` and `POST /api/v2/transfers`. The rest were built elsewhere or not at all. Polls live under `/api/polls` and `/api/voting`, and custodians under `/api/custodians`. See [REST_API_REFERENCE.md](../04-API/REST_API_REFERENCE.md) for the endpoints that exist.
+These are the planned endpoints. Some were built under these paths: `GET /api/v2/assets`, `GET /api/v2/assets/{code}`, `GET /api/v2/accounts/{uuid}/balances` and `POST /api/v2/transfers`. The rest were built elsewhere or not at all. Polls live under `/api/polls` and `/api/voting`, and custodians under `/api/custodians`. See [REST_API_REFERENCE.md](../../04-API/REST_API_REFERENCE.md) for the endpoints that exist.
 
 ```yaml
 # Asset Management

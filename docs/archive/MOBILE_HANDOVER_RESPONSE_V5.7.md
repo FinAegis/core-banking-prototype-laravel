@@ -1,5 +1,7 @@
 # Backend Response to Mobile Handover v5.7.0
 
+> This document is archived. It is kept for history and does not describe the current platform. The current documentation index is [docs/README.md](../README.md).
+
 **Date**: 2026-02-28
 **From**: Backend team
 **To**: Mobile team

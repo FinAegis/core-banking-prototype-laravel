@@ -164,4 +164,4 @@ php artisan bridge:inspect-user <some staging user>
 - `app/Console/Commands/BridgeInspectUserCommand.php` implements `bridge:inspect-user`.
 - `app/Console/Commands/BridgeSyncDevFeeCommand.php` implements `bridge:sync-dev-fee`.
 - `docs/adr/0005-bridge-xyz-over-stripe-crypto-onramp.md` and `docs/adr/0006-bridge-developer-fees-as-markup-mechanism.md` record the design decisions.
-- `docs/BACKEND_HANDOVER_CARDS_KYC_RAMP.md` is the handover note for the mobile team.
+- `docs/archive/BACKEND_HANDOVER_CARDS_KYC_RAMP.md` is the handover note for the mobile team.

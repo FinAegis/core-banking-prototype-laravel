@@ -58,7 +58,7 @@ The app uses these endpoints, which were added after the audit. They are listed 
 | `/api/v1/privacy/engine-config` | GET | Returns the settings the on-device RAILGUN engine starts with. |
 | `/api/v1/cards/issued` and the routes under it | GET, POST | Virtual cards from v7.18.0. In production only users on the pilot list get a card. |
 
-The privacy endpoints are described in [RAILGUN_MOBILE_INTEGRATION.md](RAILGUN_MOBILE_INTEGRATION.md). The card, identity check and bank transfer endpoints are described in [BACKEND_HANDOVER_CARDS_KYC_RAMP.md](BACKEND_HANDOVER_CARDS_KYC_RAMP.md) and [FINCARD_MOBILE_INTEGRATION.md](FINCARD_MOBILE_INTEGRATION.md).
+The privacy endpoints are described in [RAILGUN_MOBILE_INTEGRATION.md](RAILGUN_MOBILE_INTEGRATION.md). The card, identity check and bank transfer endpoints are described in [BACKEND_HANDOVER_CARDS_KYC_RAMP.md](archive/BACKEND_HANDOVER_CARDS_KYC_RAMP.md) and [FINCARD_MOBILE_INTEGRATION.md](FINCARD_MOBILE_INTEGRATION.md).
 
 ---
 

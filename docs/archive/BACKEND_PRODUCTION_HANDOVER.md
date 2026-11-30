@@ -10,7 +10,7 @@
 > - The recovery shard backup endpoints counted under "Other" in section 4 were removed in v7.12.0, when the wallet became non-custodial.
 > - Virtual cards are no longer a launch item. Since v7.18.0 they are built through Lepo Finance for a closed pilot. In production only the users on the pilot list can get a card, and adding money to a card stays off.
 >
-> [MOBILE_API_COMPATIBILITY.md](MOBILE_API_COMPATIBILITY.md) lists the current state of the mobile endpoints.
+> [MOBILE_API_COMPATIBILITY.md](../MOBILE_API_COMPATIBILITY.md) lists the current state of the mobile endpoints.
 
 ---
 

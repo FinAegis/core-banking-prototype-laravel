@@ -62,13 +62,13 @@ The projection design from slice 1 was deliberately forward-compatible. Two conc
 
 These files are the canonical source of truth. Read them in this order; the later files override the earlier ones on any point of conflict.
 
-1. **`docs/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md`** — architectural baseline for all slice 2 decisions. Key sections:
+1. **`docs/archive/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md`** — architectural baseline for all slice 2 decisions. Key sections:
    - `## Subscription architecture baseline (Backend grilling, Q1)` — the Backend-Q1 (γ) hybrid decision: Cashier for Stripe, custom for IAP, unified projection. IAP uses `iap_subscriptions` + `iap_subscription_events`.
    - `## IAP receipt pseudonymisation (Backend grilling, Q7)` — the Backend-Q7 (α) decision: pseudonymise, not delete. Full `iap_receipts` schema additions, erasure walk ordering, `IAP_RECEIPT_PEPPER` rotation caveat, webhook hash-fallback logic.
    - `### Q6 — Multi-store conflict (cause-distinguishing)` — the five `ERR_SUB_002` `kind` values (`two_stores_active`, `different_zelta_user`, `family_sharing_unsupported`, `stale_receipt`) and their distinct recovery paths.
    - Search for "IAP", "Apple", "Play", "iap_receipts", "ERR_SUB_002", "ERR_SUB_010" throughout.
 
-2. **`docs/BACKEND_HANDOVER_PLAN_B_COMMERCIAL.md` §1** — original subscription surface area. §1.2 defines the `POST /api/v1/subscription/iap/verify` request/response shape, the webhook endpoint URLs and event lists (§1.3), and §1.5's multi-store conflict policy (superseded by deltas Q6 for `ERR_SUB_002` detail).
+2. **`docs/archive/BACKEND_HANDOVER_PLAN_B_COMMERCIAL.md` §1** — original subscription surface area. §1.2 defines the `POST /api/v1/subscription/iap/verify` request/response shape, the webhook endpoint URLs and event lists (§1.3), and §1.5's multi-store conflict policy (superseded by deltas Q6 for `ERR_SUB_002` detail).
 
 3. **`docs/adr/0002-revenue-projection-dual-upstream.md`** — IAP subscription fees are off-chain PSP events, so they travel the outbox-saga path: IAP webhook handler writes to `revenue_outbox_events` + `processed_webhook_events` in one transaction; `ProjectRevenueOutbox` worker fans them into `revenue_events`. Same infrastructure as slice 1's Stripe path.
 
@@ -1169,8 +1169,8 @@ Once this spec merges, the implementation agent uses this file as the direct inp
 ---
 
 *Document traceability:*
-- `docs/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md` — Backend-Q1 (architecture decision γ), Backend-Q7 (erasure α), Q6 (multi-store conflict kinds)
-- `docs/BACKEND_HANDOVER_PLAN_B_COMMERCIAL.md` §1 — original subscription spec surface area
+- `docs/archive/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md` — Backend-Q1 (architecture decision γ), Backend-Q7 (erasure α), Q6 (multi-store conflict kinds)
+- `docs/archive/BACKEND_HANDOVER_PLAN_B_COMMERCIAL.md` §1 — original subscription spec surface area
 - `docs/adr/0002-revenue-projection-dual-upstream.md` — outbox-saga path for IAP revenue
 - `docs/adr/0003-pricing-bounded-context.md` — IAP product ID config equivalent of Stripe price keys
 - `docs/adr/0004-money-on-the-wire.md` — Money VO shape for IAP amounts

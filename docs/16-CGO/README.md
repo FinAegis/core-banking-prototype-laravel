@@ -15,8 +15,8 @@ When the module is on, `/cgo/invest` shows a "round closed" page unless a pricin
 
 ## Contents
 
-- **[CGO_IMPLEMENTATION_PLAN.md](CGO_IMPLEMENTATION_PLAN.md)** - Original implementation planning document (September 2024)
-- **[CGO_ANALYSIS_REPORT.md](CGO_ANALYSIS_REPORT.md)** - Original functionality analysis (September 2024)
+- **[CGO_IMPLEMENTATION_PLAN.md](../archive/16-CGO/CGO_IMPLEMENTATION_PLAN.md)** - Original implementation planning document (September 2024)
+- **[CGO_ANALYSIS_REPORT.md](../archive/16-CGO/CGO_ANALYSIS_REPORT.md)** - Original functionality analysis (September 2024)
 - **[CGO_REFUND_PROCESSING.md](CGO_REFUND_PROCESSING.md)** - Refund system technical documentation
 
 ## Key Features

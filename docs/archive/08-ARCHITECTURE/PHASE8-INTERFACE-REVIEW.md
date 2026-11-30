@@ -1,5 +1,7 @@
 # Phase 8 Interface Review
 
+> This document is archived. It is kept for history and does not describe the current platform. The current documentation index is [docs/README.md](../../README.md).
+
 This document reviews all Phase 8 backend services and identifies which ones need interfaces for better architecture.
 
 ## Summary

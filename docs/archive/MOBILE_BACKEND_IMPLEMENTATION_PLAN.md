@@ -1,5 +1,7 @@
 # Mobile Backend Implementation Plan v2.2.0
 
+> This is a historical plan from January 2026 (platform v2.2.0). The items below were implemented in later releases, including the device takeover protection. It does not list open issues. The current documentation index is [docs/README.md](../README.md).
+
 **Version**: 2.2.0
 **Author**: Architecture Team
 **Date**: January 30, 2026

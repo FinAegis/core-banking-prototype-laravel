@@ -1322,7 +1322,7 @@ GET    /api/v1/trustcert/verify/{token} # Verify presentation
 | `expo-local-authentication` | Biometric auth | Native |
 
 ### Documentation
-- [Mobile App Specification](MOBILE_APP_SPECIFICATION.md) - Complete technical spec (v1.2)
+- [Mobile App Specification](archive/MOBILE_APP_SPECIFICATION.md) - Complete technical spec (v1.2)
 - [Backend Upgrade Plan](archive/BACKEND_UPGRADE_PLAN_v2.4.md) - API integration guide (archived — COMPLETED)
 
 ---

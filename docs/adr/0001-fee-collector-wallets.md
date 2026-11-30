@@ -3,7 +3,7 @@
 **Status:** Accepted
 **Date:** 2026-05-09
 **Decision-maker:** Backend engineer
-**Related:** Backend-Q2 in `docs/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md`; original handover §2.4 (Collection mechanism per fee type); ADR-0004 (Money on the wire — fee transfers carry Money in this format)
+**Related:** Backend-Q2 in `docs/archive/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md`; original handover §2.4 (Collection mechanism per fee type); ADR-0004 (Money on the wire — fee transfers carry Money in this format)
 
 > **Implementation status (reviewed for v7.18.1).** The decision stands, but most of it is not built yet. The collector addresses exist only as empty placeholders in `config/pricing.php` under `fee_collectors`, read from `FEE_COLLECTOR_POLYGON`, `FEE_COLLECTOR_BASE`, `FEE_COLLECTOR_ARBITRUM`, `FEE_COLLECTOR_ETHEREUM` and `FEE_COLLECTOR_SOLANA`. No code reads them yet. The KMS signing, the `revenue:sweep-fee-collectors` and `revenue:top-up-collector-gas` commands, the `revenue_sweeps` table and the `ServiceFeeCharged` event described below do not exist yet. `config/fees.php` was never created, because ADR-0003 moved fee configuration to `config/pricing.php`.
 
@@ -200,8 +200,8 @@ Add to the deltas §0.1 (Prerequisites — business) under "Engineering pre-laun
 
 ## References
 
-- `docs/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md` — Backend-Q2 section, source material
-- `docs/BACKEND_HANDOVER_PLAN_B_COMMERCIAL.md` §2.4 (Collection mechanism per fee type)
+- `docs/archive/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md` — Backend-Q2 section, source material
+- `docs/archive/BACKEND_HANDOVER_PLAN_B_COMMERCIAL.md` §2.4 (Collection mechanism per fee type)
 - `docs/adr/0002-revenue-projection-dual-upstream.md` — sibling ADR; chain-event-sourced ingestor projects from these collector addresses into `revenue_events`
 - `docs/adr/0004-money-on-the-wire.md` — fee transfers carry Money in the (amount, decimals, denomination) shape
 - AWS KMS asymmetric signing — operational pattern for production keys

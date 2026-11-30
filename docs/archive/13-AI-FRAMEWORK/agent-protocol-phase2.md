@@ -1,5 +1,7 @@
 # Agent Protocol Phase 2 (AP2) Implementation
 
+> This document is archived. It is kept for history and does not describe the current platform. The current documentation index is [docs/README.md](../../README.md).
+
 ## Overview
 
 The Agent Protocol Phase 2 (AP2) implementation provides a comprehensive payment orchestration system for AI agent-to-agent (A2A) commerce. This system enables secure, automated transactions between AI agents using Decentralized Identifiers (DIDs), with built-in support for escrow, fee management, payment splitting, and dispute resolution.

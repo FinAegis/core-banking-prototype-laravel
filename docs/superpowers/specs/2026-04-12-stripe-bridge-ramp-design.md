@@ -3,7 +3,7 @@
 **Date:** 2026-04-12
 **Status:** Design approved, ready for implementation plan
 **Author:** FinAegis backend team
-**Spec source:** `docs/BACKEND_HANDOVER_CARDS_KYC_RAMP.md` Section 3
+**Spec source:** `docs/archive/BACKEND_HANDOVER_CARDS_KYC_RAMP.md` Section 3
 
 ## Context
 

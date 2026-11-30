@@ -1,9 +1,11 @@
 # API Layer Implementation Documentation
 
+> This document is archived. It is kept for history and does not describe the current platform. The current documentation index is [docs/README.md](../../README.md).
+
 ## Overview
 This document describes the complete API layer implementation for the FinAegis Core Banking Platform, including all endpoints, controllers, and integration with the event sourcing architecture.
 
-> **Note**: A version of the API that follows the Banking Industry Architecture Network (BIAN) service domain model is also available. See [BIAN_API_DOCUMENTATION.md](../04-API/BIAN_API_DOCUMENTATION.md).
+> **Note**: A version of the API that follows the Banking Industry Architecture Network (BIAN) service domain model is also available. See [BIAN_API_DOCUMENTATION.md](../../04-API/BIAN_API_DOCUMENTATION.md).
 
 ## Implementation Summary
 

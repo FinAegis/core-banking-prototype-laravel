@@ -1,5 +1,7 @@
 # Agent Protocol Phase 4: Compliance Implementation
 
+> This document is archived. It is kept for history and does not describe the current platform. The current documentation index is [docs/README.md](../../README.md).
+
 ## Overview
 
 Phase 4 completes the Trust & Security layer of the Agent Protocol implementation by adding comprehensive compliance features including KYC/KYB verification, transaction limits, regulatory reporting (CTR/SAR), and audit trail enhancements.

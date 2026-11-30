@@ -226,7 +226,7 @@ See `docs/13-AI-FRAMEWORK/` for complete documentation.
 - **Documentation**: `docs/README.md` - Complete documentation index
 - **API Reference**: `docs/04-API/REST_API_REFERENCE.md`
 - **Architecture**: `docs/02-ARCHITECTURE/ARCHITECTURE.md`
-- **Demo Guide**: `docs/11-USER-GUIDES/DEMO-USER-GUIDE.md`
+- **Demo Guide**: `docs/05-USER-GUIDES/DEMO-USER-GUIDE.md`
 - **AI Framework**: `docs/13-AI-FRAMEWORK/00-Overview.md`
 
 ## Contact & Support

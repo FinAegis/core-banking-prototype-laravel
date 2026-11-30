@@ -27,8 +27,8 @@ This is the documentation for FinAegis, an open-source reference platform for co
 
 ### Architecture
 - [System Architecture](02-ARCHITECTURE/ARCHITECTURE.md) gives the technical overview.
-- [Multi-Tenancy](V2.0.0_MULTI_TENANCY_ARCHITECTURE.md) explains team-based tenant isolation.
-- [Multi-Asset Support](02-ARCHITECTURE/MULTI_ASSET_ARCHITECTURE.md) explains how several currencies and assets are handled.
+- [Multi-Tenancy](archive/V2.0.0_MULTI_TENANCY_ARCHITECTURE.md) explains team-based tenant isolation.
+- [Multi-Asset Support](archive/08-ARCHITECTURE/MULTI_ASSET_ARCHITECTURE.md) explains how several currencies and assets are handled.
 - [Workflow Patterns](02-ARCHITECTURE/WORKFLOW_PATTERNS.md) explains sagas and orchestration.
 - [Threat Model](THREAT_MODEL.md) lists the security threats and how they are handled.
 
@@ -49,8 +49,8 @@ This is the documentation for FinAegis, an open-source reference platform for co
 
 ### Mobile app backend
 - [Mobile API Compatibility](MOBILE_API_COMPATIBILITY.md) lists the endpoints the Zelta mobile app uses.
-- [Mobile App Specification](MOBILE_APP_SPECIFICATION.md) describes the mobile app and its backend contract.
-- [Cards, identity checks and ramp handover](BACKEND_HANDOVER_CARDS_KYC_RAMP.md) describes the card, identity check and fiat ramp endpoints for the mobile team.
+- [Mobile App Specification](archive/MOBILE_APP_SPECIFICATION.md) describes the mobile app and its backend contract.
+- [Cards, identity checks and ramp handover](archive/BACKEND_HANDOVER_CARDS_KYC_RAMP.md) describes the card, identity check and fiat ramp endpoints for the mobile team.
 - [FinCard Mobile Integration](FINCARD_MOBILE_INTEGRATION.md) describes the FinCard card endpoints.
 - [RAILGUN Mobile Integration](RAILGUN_MOBILE_INTEGRATION.md) describes the support services for the on-device RAILGUN privacy engine.
 
@@ -59,8 +59,7 @@ This is the documentation for FinAegis, an open-source reference platform for co
 - [Demo Guide](05-USER-GUIDES/DEMO-USER-GUIDE.md) walks through the demo environment.
 - [Wallet Management](05-USER-GUIDES/WALLET_MANAGEMENT_GUIDE.md) explains how to manage wallets.
 - [Exchange Trading](05-USER-GUIDES/EXCHANGE_ENGINE_GUIDE.md) explains the demo trading engine.
-- [P2P Lending](05-USER-GUIDES/P2P_LENDING_GUIDE.md) was withdrawn. [REGULATORY-CLAIMS.md](REGULATORY-CLAIMS.md) explains why.
-- [Stablecoins](05-USER-GUIDES/STABLECOIN_GUIDE.md) was withdrawn. [REGULATORY-CLAIMS.md](REGULATORY-CLAIMS.md) explains why.
+- The peer-to-peer lending and stablecoin guides were withdrawn and deleted. [REGULATORY-CLAIMS.md](REGULATORY-CLAIMS.md) explains why.
 - [GCU demo guide](05-USER-GUIDES/GCU-USER-GUIDE.md) explains the Global Currency Unit software demonstration. It is simulated and is not issued, offered or sold.
 
 ### Development

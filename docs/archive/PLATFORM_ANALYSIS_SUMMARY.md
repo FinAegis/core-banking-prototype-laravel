@@ -1,5 +1,7 @@
 # FinAegis Platform - Comprehensive Analysis Summary
 
+> This document is archived. It is kept for history and does not describe the current platform. The current documentation index is [docs/README.md](../README.md).
+
 ## Executive Summary
 
 The FinAegis platform is a well-architected core banking system built on Laravel 12 with event sourcing, DDD principles, and workflow orchestration. The platform is **demo-ready** with strong foundations but requires specific third-party integrations and compliance implementations before production deployment.

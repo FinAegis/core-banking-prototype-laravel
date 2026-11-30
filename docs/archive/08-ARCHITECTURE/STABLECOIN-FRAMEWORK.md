@@ -1,5 +1,7 @@
 # Stablecoin Framework Architecture
 
+> This document is archived. It is kept for history and does not describe the current platform. The current documentation index is [docs/README.md](../../README.md).
+
 ## Overview
 
 The FinAegis stablecoin framework provides a comprehensive system for creating, managing, and maintaining price-stable digital assets pegged to various reference currencies. This architecture extends the existing implementation to provide enterprise-grade stability, governance, and transparency features.

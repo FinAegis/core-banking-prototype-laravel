@@ -18,7 +18,7 @@ This directory holds guides for developers who work on FinAegis. FinAegis is an 
 - **[DEMO.md](DEMO.md)** explains how to set up the demo and its sample data.
 - **[DEMO-ENVIRONMENT.md](DEMO-ENVIRONMENT.md)** describes the demo services and how `APP_ENV=demo` switches them on.
 - **[DEMO-DEPOSIT.md](DEMO-DEPOSIT.md)** documents the `demo:deposit` command.
-- **[DEMO-MODE-REFACTORING.md](DEMO-MODE-REFACTORING.md)** records how demo mode was moved to `APP_ENV=demo`.
+- **[DEMO-MODE-REFACTORING.md](../archive/DEMO-MODE-REFACTORING.md)** records how demo mode was moved to `APP_ENV=demo`.
 
 ### Testing Documentation
 - **[TESTING_GUIDE.md](TESTING_GUIDE.md)** explains how tests are organised and run.
@@ -38,7 +38,7 @@ The CGO module is a demo and not an offer of securities. It is disabled on the p
 - **[features/fund-flow-visualization.md](features/fund-flow-visualization.md)** describes the fund flow page.
 
 ### Planning
-- **[MOBILE_APP_PLANNING.md](MOBILE_APP_PLANNING.md)** is the historical mobile app plan from January 2026.
+- **[MOBILE_APP_PLANNING.md](../archive/MOBILE_APP_PLANNING.md)** is the historical mobile app plan from January 2026.
 
 ## Purpose
 

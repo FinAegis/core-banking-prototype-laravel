@@ -2,7 +2,7 @@
 
 **Date:** 2026-04-12
 **Backend PR:** (link at PR open time)
-**Handover doc:** `docs/BACKEND_HANDOVER_CARDS_KYC_RAMP.md` Section 3
+**Handover doc:** `docs/archive/BACKEND_HANDOVER_CARDS_KYC_RAMP.md` Section 3
 **Design spec:** `docs/superpowers/specs/2026-04-12-stripe-bridge-ramp-design.md`
 **Implementation plan:** `docs/superpowers/plans/2026-04-12-stripe-bridge-ramp.md`
 

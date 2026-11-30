@@ -3,7 +3,7 @@
 **Status:** Accepted
 **Date:** 2026-05-09
 **Decision-maker:** Backend engineer
-**Related:** Backend-Q3 in `docs/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md`; original handover §0.2 (Multi-tenancy / saga pattern), §4 (Revenue attribution); ADR-0001 (Fee collector wallets); ADR-0003 (Pricing bounded context)
+**Related:** Backend-Q3 in `docs/archive/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md`; original handover §0.2 (Multi-tenancy / saga pattern), §4 (Revenue attribution); ADR-0001 (Fee collector wallets); ADR-0003 (Pricing bounded context)
 
 > **Implementation status (reviewed for v7.18.1).** The off-chain path is built. The Stripe subscription webhook, the in-app purchase service and the card waitlist deposits write `revenue_outbox_events`. The `ProjectRevenueOutbox` job runs every five minutes to project them into `revenue_events`. Its test is `tests/Feature/Subscription/ProjectRevenueOutboxTest.php`. The on-chain path is not built yet. `HeliusTransactionProcessor` and `AlchemyWebhookManager` have no fee-collector code path, because the collector addresses from ADR-0001 are still empty placeholders.
 
@@ -184,8 +184,8 @@ Add to deltas closing — already captured in Backend-Q3:
 
 ## References
 
-- `docs/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md` — Backend-Q3 section, source material
-- `docs/BACKEND_HANDOVER_PLAN_B_COMMERCIAL.md` — original §0.2 (Conventions / multi-tenancy), §4 (Revenue attribution)
+- `docs/archive/BACKEND_HANDOVER_PLAN_B_REVIEW_DELTAS.md` — Backend-Q3 section, source material
+- `docs/archive/BACKEND_HANDOVER_PLAN_B_COMMERCIAL.md` — original §0.2 (Conventions / multi-tenancy), §4 (Revenue attribution)
 - `docs/adr/0001-fee-collector-wallets.md` — collector addresses are the upstream for the on-chain projection path
 - `docs/adr/0003-pricing-bounded-context.md` — `quotes.user_op_hash` is the join key from inbound chain transfer to user/quote
 - `docs/adr/0004-money-on-the-wire.md` — revenue_events stores Money in the smallest-unit-with-decimals shape

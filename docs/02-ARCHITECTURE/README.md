@@ -7,8 +7,8 @@ This directory holds the technical architecture documents for the FinAegis platf
 - [ARCHITECTURE.md](ARCHITECTURE.md) describes the core architecture. It covers domain-driven design, event sourcing, the command and query buses, sagas, caching and security.
 - [DOMAIN_DEPENDENCIES.md](DOMAIN_DEPENDENCIES.md) maps how the main domains depend on each other.
 - [WORKFLOW_PATTERNS.md](WORKFLOW_PATTERNS.md) explains the saga and workflow patterns and how to write new workflows.
-- [MULTI_ASSET_ARCHITECTURE.md](MULTI_ASSET_ARCHITECTURE.md) is the 2024 design for multi-asset support. It is a historical document.
-- [CRYPTO_EXCHANGE_ARCHITECTURE.md](CRYPTO_EXCHANGE_ARCHITECTURE.md) is the 2024 design for the exchange engine. It is a historical document.
+- [MULTI_ASSET_ARCHITECTURE.md](../archive/08-ARCHITECTURE/MULTI_ASSET_ARCHITECTURE.md) is the 2024 design for multi-asset support. It is a historical document.
+- [CRYPTO_EXCHANGE_ARCHITECTURE.md](../archive/08-ARCHITECTURE/CRYPTO_EXCHANGE_ARCHITECTURE.md) is the 2024 design for the exchange engine. It is a historical document.
 
 ## Architecture at v7.18.1
 

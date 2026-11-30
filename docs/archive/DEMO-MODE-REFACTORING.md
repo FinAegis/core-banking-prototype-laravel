@@ -1,5 +1,7 @@
 # Demo Mode Configuration Refactoring Plan
 
+> This document is archived. It is kept for history and does not describe the current platform. The current documentation index is [docs/README.md](../README.md).
+
 ## Status
 
 This plan is done. Option 1 was implemented, and the rest of this page is kept as the record of the decision. `APP_ENV=demo` is now the single switch for demo mode. `bootstrap/app.php` adds the `DemoMode` middleware to the web group when `APP_ENV` is `demo`, and `DemoServiceProvider` binds the demo services with `$this->app->environment('demo')`. `config/demo.php` holds only feature flags, UI indicators and sandbox settings, and has no `mode` key. The `DemoMode` middleware still checks `config('demo.mode')` and `config('demo.sandbox.enabled')` as a fallback, and `ops:verify-env` fails a production deploy if `demo.mode` is true.

@@ -10,7 +10,7 @@ This directory holds the REST API documentation for the FinAegis platform. It de
 - [BIAN_API_DOCUMENTATION.md](BIAN_API_DOCUMENTATION.md) describes the endpoints modelled on the BIAN service domains.
 - [CQRS_IMPLEMENTATION.md](CQRS_IMPLEMENTATION.md) explains the command and query buses behind the API.
 - [SERVICES_REFERENCE.md](SERVICES_REFERENCE.md) describes the service layer that the controllers call.
-- [OPENAPI_COVERAGE_100_PERCENT.md](OPENAPI_COVERAGE_100_PERCENT.md) is a historical coverage assessment from v3.4.0.
+- [OPENAPI_COVERAGE_100_PERCENT.md](../archive/OPENAPI_COVERAGE_v3.4.0.md) is a historical coverage assessment from v3.4.0.
 
 ## Where to find the full list
 

@@ -1,5 +1,7 @@
 # Agent Protocol Phase 4: Trust & Security Implementation
 
+> This document is archived. It is kept for history and does not describe the current platform. The current documentation index is [docs/README.md](../../README.md).
+
 ## Overview
 
 Phase 4 of the Agent Protocol implementation focuses on establishing robust security mechanisms and trust systems for agent-to-agent transactions. This phase builds upon the foundation of Phases 1-3 to create a comprehensive security framework.

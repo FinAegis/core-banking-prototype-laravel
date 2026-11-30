@@ -1,5 +1,7 @@
 # RAILGUN Privacy Protocol — Mobile Developer Handover
 
+> This document is archived. It is kept for history and does not describe the current platform. The current documentation index is [docs/README.md](../README.md).
+
 ## Key Message
 
 The same 26 privacy REST endpoints return real data now instead of demo/static responses. The API contract is identical — only the backend implementation changed. **However, the mobile app needs minor type and UI updates** because supported networks changed (removed Base, added Ethereum + BSC).

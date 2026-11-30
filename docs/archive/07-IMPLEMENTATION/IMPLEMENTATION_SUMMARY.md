@@ -1,5 +1,7 @@
 # Implementation Summary - API Layer and Test Fixes
 
+> This document is archived. It is kept for history and does not describe the current platform. The current documentation index is [docs/README.md](../../README.md).
+
 ## Executive Summary
 Successfully implemented the complete API layer for the FinAegis Core Banking Platform and resolved 40 test failures, achieving a 90% test pass rate.
 
