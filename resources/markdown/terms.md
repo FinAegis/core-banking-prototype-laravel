@@ -17,7 +17,7 @@ By using this demo platform:
    - Use test data where possible
    - Data may be periodically cleared from the demo environment
 
-3. **CGO Pages**: CGO pages describe a concept; see the [CGO terms](/cgo/terms) for details.
+3. **CGO Pages**: CGO pages describe a concept. The [CGO page](/cgo) explains it, and no contributions are accepted.
 
 ## General Terms
 
@@ -34,7 +34,7 @@ This is a demo license to:
 
 This license does not include:
 - Production use of the software
-- Processing of real financial transactions (see [CGO terms](/cgo/terms))
+- Processing of real financial transactions
 - Storage of sensitive customer data
 
 ### 3. Disclaimer
