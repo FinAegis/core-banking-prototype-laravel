@@ -186,7 +186,7 @@ jobs:
   feature-tests:
     name: Feature Tests (${{ matrix.shard }})
     runs-on: ubuntu-latest
-    # Sharded 3-way: the single job ran 24m+ of a 30m cap and only covered
+    # Sharded 4-way: the single job ran 24m+ of a 30m cap and only covered
     # 7 of 47 tests/Feature directories. Each shard now runs a slice; the
     # "extended" shard is computed by exclusion (bin/pest-rest) so newly
     # added directories are always picked up.
@@ -194,7 +194,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [api, core, extended]
+        shard: [api, core, security, extended]
     
     services:
       mysql:
@@ -325,6 +325,12 @@ jobs:
               # which was brushing its 30-minute cap (timed out at 30m16s).
               ./bin/pest-batch tests/Feature/Console tests/Feature/Subscription || exit 1
               ;;
+            security)
+              # Security (~10 min) and Webhook (~4 min) moved out of the
+              # extended shard, which timed out again at 30 minutes on main
+              # (v7.19.6 merge, 2026-11-30).
+              ./bin/pest-batch tests/Feature/Security tests/Feature/Webhook || exit 1
+              ;;
             extended)
               # Everything else under tests/Feature — computed by exclusion,
               # so a new directory can never silently fall out of CI. The
@@ -333,7 +339,8 @@ jobs:
                 tests/Feature/Api \
                 tests/Feature/Http tests/Feature/Domain tests/Feature/Models \
                 tests/Feature/Cache tests/Feature/Exchange tests/Feature/Basket \
-                tests/Feature/Console tests/Feature/Subscription || exit 1
+                tests/Feature/Console tests/Feature/Subscription \
+                tests/Feature/Security tests/Feature/Webhook || exit 1
               ;;
           esac
 
