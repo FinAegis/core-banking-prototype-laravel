@@ -210,3 +210,22 @@ it('issues a 90-day token when --expires-days=0 and --issue-mobile-token is set'
     // 5-second tolerance covers test runtime; 90d is the hard cap.
     expect(abs($tokenExpiresAt->diffInSeconds($expected)))->toBeLessThan(5);
 });
+
+it('prints the password exactly, even with console markup characters in it', function () {
+    // A generated password can hold "\<" or "<x>"; the console formatter must
+    // not rewrite it, or the operator copies a password that does not work.
+    $password = 'a\\<b>c</b>\\1>u^,e';
+
+    $exit = Artisan::call('account:provision-reviewer', [
+        '--email'          => 'appreview@finaegis.com',
+        '--operator-email' => 'op@finaegis.com',
+        '--password'       => $password,
+    ]);
+
+    expect($exit)->toBe(0);
+
+    $output = Artisan::output();
+    $payload = json_decode(substr($output, (int) strpos($output, '{')), true);
+    expect($payload)->toBeArray('Command output was not JSON: ' . $output)
+        ->and($payload['password'] ?? null)->toBe($password);
+});
