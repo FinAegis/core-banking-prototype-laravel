@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - A Lepo transaction with the status "closed" showed as unknown. It now shows as completed (#1339).
 - Lepo sends some transaction fields as a number in one message and as text in the next. Both forms are now read, and the merchant country is always two letters (#1339).
+- `account:provision-reviewer` printed a generated password through the console formatter, which could change it. The password is now printed exactly (#1341).
 
 ## [7.19.8] - 2026-12-01
 
