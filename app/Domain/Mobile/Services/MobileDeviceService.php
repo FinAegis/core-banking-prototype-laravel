@@ -351,6 +351,18 @@ class MobileDeviceService
     }
 
     /**
+     * Find a user's device by its row id or, failing that, by the app's own
+     * device_id. Both look-ups are limited to the given user.
+     */
+    public function findByIdOrDeviceIdForUser(string $id, User $user): ?MobileDevice
+    {
+        return $this->findByIdForUser($id, $user)
+            ?? MobileDevice::where('device_id', $id)
+                ->where('user_id', $user->id)
+                ->first();
+    }
+
+    /**
      * Find all passkey-enabled devices for a user identified by email.
      *
      * @return \Illuminate\Support\Collection<int, MobileDevice>
