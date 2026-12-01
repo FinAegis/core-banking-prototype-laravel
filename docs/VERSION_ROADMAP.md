@@ -3254,6 +3254,20 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.19.8 — Card Applicants (December 2026)
+
+**Theme**: Card approvals finish without a webhook, and admins see every applicant.
+
+### Delivered Features
+- **Approval sync:** the app's poll, a five-minute check and the webhook all finish a Lepo approval (#1333).
+- **Second try after a rejection:** a rejection that asks for new documents lets the user send them again (#1333).
+- **Card Applicants admin page:** identity check, app step, funding account and card for each applicant (#1333).
+- **Admin menu:** single menu items can be hidden on zelta.app (#1335).
+- **New zelta.app home page** (#1334).
+- **API docs and tests:** l5-swagger 12 (#1332) and five parallel test parts (#1336).
+
+---
+
 ## Version 7.19.7 — Wallet Balances (December 2026)
 
 **Theme**: Email-code accounts see their balances on every supported network.
@@ -3677,5 +3691,5 @@ Embeddable JS widget that renders Zelta's 402 payment flow inside the partner's 
 
 ---
 
-*Document Version: 7.19.7*
-*Updated: December 1, 2026 (v7.19.7 wallet balances for email-code accounts)*
+*Document Version: 7.19.8*
+*Updated: December 1, 2026 (v7.19.8 card approvals without a webhook and the Card Applicants page)*
