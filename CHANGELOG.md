@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >
 > Entries below describe software changes. Named third-party providers are integration adapters for third-party APIs; no partnership or endorsement implied. Mentions of the Global Currency Unit (GCU) refer to a software demonstration that is not issued, offered or sold to anyone and has no monetary value.
 
+## [7.19.9] - 2026-12-01
+
+**Card payments and name change.** The app hears about every card payment at once, and people can change their name.
+
+### Added
+- Lepo `card.transaction` webhooks are handled. The server reads the card balance again and sends `card.transaction.updated` on the user's channel, in the same shape as the transaction list (#1339).
+- Card transaction items have `related_id` (the payment a fee or a refund belongs to), `local_amount` and `local_currency`, and for a failed payment `decline_code` and `decline_reason` (#1339).
+- `PATCH /api/v1/users/profile` changes the user's name. Only the name changes (#1338).
+
+### Fixed
+- A Lepo transaction with the status "closed" showed as unknown. It now shows as completed (#1339).
+- Lepo sends some transaction fields as a number in one message and as text in the next. Both forms are now read, and the merchant country is always two letters (#1339).
+- `account:provision-reviewer` printed a generated password through the console formatter, which could change it. The password is now printed exactly (#1341).
+
 ## [7.19.8] - 2026-12-01
 
 **Card applicants.** A card approval at Lepo now finishes even when no webhook arrives, and admins can see every card applicant.
