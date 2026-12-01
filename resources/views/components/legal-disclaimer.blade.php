@@ -14,7 +14,7 @@
         @if($isFinAegisSite)
             FinAegis is open-source software. Using it does not make a deployment compliant. Licensing and regulatory compliance are the responsibility of the operator of each deployment. Nothing here is legal advice.
         @else
-            Zelta is non-custodial wallet software. Zelta and its operator are not a bank, electronic money institution, payment institution or crypto-asset service provider, and do not hold, exchange or transmit users&rsquo; funds. Any card or off-ramp services will be provided by licensed third parties under their own terms. The user is responsible for safeguarding their passkeys and any device-bound credentials used to authorize transactions.
+            Zelta is non-custodial wallet software. Zelta and its operator are not a bank, electronic money institution, payment institution or crypto-asset service provider, and do not hold, exchange or transmit users&rsquo; funds. Any card or off-ramp services will be provided by licensed third parties under their own terms. The user is responsible for keeping safe their devices and the Face ID or fingerprint sign-in that they use to approve transactions.
         @endif
     </p>
 @else
@@ -34,7 +34,7 @@
                 All wallet functionality is powered by non-custodial wallet infrastructure. Wallets are created and controlled solely by users and are not accessible by Zelta. All private keys remain under the exclusive control of the user.
             </p>
             <p>
-                The user is responsible for safeguarding their passkeys and any device-bound credentials used to authorize transactions. If passkey enrollments are lost across all of the user&rsquo;s devices, account access may not be recoverable.
+                The user is responsible for keeping safe their devices and the Face ID or fingerprint sign-in that they use to approve transactions. If passkey enrollments are lost across all of the user&rsquo;s devices, account access may not be recoverable.
             </p>
         @endif
     </div>

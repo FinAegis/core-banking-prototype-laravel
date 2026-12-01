@@ -51,6 +51,26 @@ describe('zelta.app landing page', function (): void {
         expect(str_contains($html, 'id="agentic"'))->toBeFalse();
     });
 
+    it('names the buying providers with the store wording and shows the real tab bar', function (): void {
+        $html = zeltaLandingHtml();
+
+        expect($html)->toContain('Third-party providers handle the purchase under their own terms.');
+        expect(str_contains($html, 'Licensed third-party providers'))->toBeFalse();
+
+        preg_match_all('#<span class="phone-tab-label [^"]*">(.*?)</span>#', $html, $tabs);
+        expect($tabs[1])->toBe(['Home', 'Wallet', 'Activity', 'Profile']);
+        expect($html)->toContain('data-tab="Pay"');
+    });
+
+    it('describes sign-in safekeeping without the word passkey in the zelta.app footer disclaimer', function (): void {
+        config(['brand.show_promo_pages' => false]);
+
+        $html = Illuminate\Support\Facades\Blade::render('<x-legal-disclaimer :compact="true" />');
+
+        expect($html)->toContain('The user is responsible for keeping safe their devices and the Face ID or fingerprint sign-in that they use to approve transactions.');
+        expect(stripos($html, 'passkey'))->toBeFalse();
+    });
+
     it('links both test versions', function (): void {
         $html = zeltaLandingHtml();
 
