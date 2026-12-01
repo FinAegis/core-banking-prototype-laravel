@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >
 > Entries below describe software changes. Named third-party providers are integration adapters for third-party APIs; no partnership or endorsement implied. Mentions of the Global Currency Unit (GCU) refer to a software demonstration that is not issued, offered or sold to anyone and has no monetary value.
 
+## [7.19.8] - 2026-12-01
+
+**Card applicants.** A card approval at Lepo now finishes even when no webhook arrives, and admins can see every card applicant.
+
+### Added
+- New admin page Banking > Card Applicants. It shows each cardholder's identity check, the step the app shows, the funding account, the deposit networks and the card. The detail page shows Lepo's last answer without personal data and can read the status from Lepo again (#1333).
+- `cards:lepo-sync-onboarding` runs every five minutes and finishes Lepo approvals that no webhook reported (#1333).
+- `ADMIN_HIDDEN_ITEMS` hides single admin menu items inside visible groups. Admin pages follow `ADMIN_MODULES` like the resources do (#1335).
+
+### Changed
+- `GET /api/v1/cards/onboarding` also reads Lepo in the steps `kyc_review` and `funding_pending`, at most once every 30 seconds, and opens the funding account after an approval (#1333).
+- The zelta.app home page has new text and layout (#1334).
+- The API documentation is generated with l5-swagger 12, and all shared schemas are kept (#1332).
+- The feature test suite runs in five parallel parts (#1336).
+
+### Fixed
+- When the card issuer rejects an identity check but asks for new documents and attempts are left, the user can send them again. Before, this was shown as a final rejection (#1333).
+
 ## [7.19.7] - 2026-12-01
 
 **Wallet balances.** Accounts that sign in with an email code see their balances on Polygon, Base, Arbitrum and Ethereum.
