@@ -86,6 +86,7 @@ final class LepoWebhookRouter
             in_array($type, self::KYC_TYPES, true)               => $this->onboarding->handleKyc($data, $eventId, $type),
             $type === 'account.deposit.address'                  => $this->onboarding->handleDepositAddresses($data, $eventId, $type),
             in_array($type, LepoCardWebhookHandler::TYPES, true) => $this->cards->handle($data, $eventId, $type),
+            $type === LepoCardWebhookHandler::TRANSACTION_TYPE   => $this->cards->handleTransaction($data, $eventId),
             self::carriesSecureCode($type)                       => $this->threeDs->announce($data),
             in_array($type, self::DEPOSIT_TYPES, true)           => $this->wakeTopUps($data),
             in_array($type, self::WITHDRAWAL_TYPES, true)        => $this->wakeWithdrawals($data),

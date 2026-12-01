@@ -55,6 +55,17 @@ it('dispatches one job for a duplicate delivery', function (): void {
     Queue::assertPushed(ProcessLepoWebhook::class, 1);
 });
 
+it('checks the signature over the exact body bytes', function (): void {
+    // Our own vector: lowercase hex HMAC-SHA256 of the raw body, computed
+    // outside PHP (openssl dgst -sha256 -hmac whsec_test).
+    $body = '{"id":"evt_vector", "type":"card.transaction", "data":{"cardId":1}}';
+    $signature = 'fc2e1514397af00af29cc846ef97a5696595ee56a01409edfe16f5f16dbe9400';
+
+    postLepoWebhook($this, $body, $signature)->assertOk();
+    postLepoWebhook($this, $body, strtoupper($signature))->assertOk();
+    postLepoWebhook($this, '{"id":"evt_vector","type":"card.transaction","data":{"cardId":1}}', $signature)->assertUnauthorized();
+});
+
 it('rejects a bad signature', function (): void {
     postLepoWebhook($this, lepoEvent('evt_bad', 'card.created'), str_repeat('0', 64))->assertStatus(401);
 

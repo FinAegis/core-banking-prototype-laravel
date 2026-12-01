@@ -111,7 +111,7 @@ final class CardIssuedController extends Controller
     }
 
     #[OA\Get(path: '/api/v1/cards/issued/{card}/transactions', operationId: 'v1CardsIssuedTransactions', tags: ['Cards'], summary: 'Card transactions (page from 0, limit up to 50)', security: [['sanctum' => []]])]
-    #[OA\Response(response: 200, description: 'Transactions {items: [{id, type (payment|refund|top_up|withdrawal|fee|other), direction (debit|credit), amount (positive, 2 decimals), currency, fee, status (pending|completed|failed|cancelled|unknown), merchant, merchant_country, occurred_at, provider_type}], has_more, page, total}')]
+    #[OA\Response(response: 200, description: 'Transactions {items: [{id, type (payment|refund|top_up|withdrawal|fee|other), direction (debit|credit), amount (positive, 2 decimals), currency, fee, status (pending|completed|failed|cancelled|unknown), merchant, merchant_country (two letters), occurred_at, provider_type, related_id (the payment a fee or a refund belongs to), local_amount and local_currency (what the merchant charged in its own currency, or null), decline_reason (Lepo\'s own text for a failed payment, for support only), decline_code (only for a failed payment: insufficient_funds|expired|card_frozen|limit_exceeded|merchant_blocked|other)}], has_more, page, total}. The same item arrives as `card.transaction.updated` on the user channel.')]
     public function transactions(Request $request, string $card): JsonResponse
     {
         return $this->withCard($request, $card, 'transactions', function (Card $owned) use ($request): JsonResponse {
