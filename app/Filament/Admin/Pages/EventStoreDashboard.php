@@ -8,6 +8,8 @@ use Filament\Pages\Page;
 
 class EventStoreDashboard extends Page
 {
+    use \App\Filament\Admin\Traits\RespectsModuleVisibility;
+
     protected static ?string $navigationIcon = 'heroicon-o-circle-stack';
 
     protected static ?string $navigationGroup = 'System';

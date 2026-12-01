@@ -11,6 +11,8 @@ use Illuminate\Support\Facades\Log;
 
 class SubProducts extends Page
 {
+    use \App\Filament\Admin\Traits\RespectsModuleVisibility;
+
     protected static ?string $navigationIcon = 'heroicon-o-squares-2x2';
 
     protected static string $view = 'filament.admin.pages.sub-products';
