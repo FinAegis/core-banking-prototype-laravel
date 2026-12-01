@@ -113,7 +113,7 @@
                             <ul class="list-disc list-inside text-slate-500 space-y-2">
                                 <li>All transactions and balances use test data, so no real money is involved.</li>
                                 <li>Most modules can be tried in demo mode. Virtual cards are switched off in the sandbox. They run only in a closed pilot.</li>
-                                <li>The sandbox runs the latest release, which is v7.19.6.</li>
+                                <li>The sandbox runs the latest release, which is v7.19.7.</li>
                                 <li>Your feedback tells us what to fix and build next.</li>
                             </ul>
                             <div class="mt-4 p-4 bg-blue-50 border border-blue-200 rounded-lg">
