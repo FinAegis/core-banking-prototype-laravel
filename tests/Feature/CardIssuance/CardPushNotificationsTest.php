@@ -1,0 +1,158 @@
+<?php
+
+/**
+ * Phone notifications for cards: a top-up that landed, a top-up that did not
+ * go through, and a declined card payment. Each is sent once per top-up or
+ * transaction, never names the card provider and never carries its text.
+ */
+
+declare(strict_types=1);
+
+use App\Domain\CardIssuance\Models\Card;
+use App\Domain\CardIssuance\Models\CardFundingAccount;
+use App\Domain\CardIssuance\Models\Cardholder;
+use App\Domain\CardIssuance\Models\CardTopUp;
+use App\Domain\CardIssuance\Providers\Lepo\LepoTopUps;
+use App\Domain\CardIssuance\Services\CardPushNotifications;
+use App\Domain\CardIssuance\Webhooks\LepoWebhookRouter;
+use App\Domain\Mobile\Models\MobilePushNotification;
+use App\Models\User;
+use Illuminate\Support\Facades\Http;
+
+beforeEach(function (): void {
+    config([
+        'cache.default'                      => 'array',
+        'cardissuance.issuers.lepo.base_url' => 'https://lepo.test/api/v2',
+        'cardissuance.issuers.lepo.api_key'  => 'test-key',
+    ]);
+});
+
+function pushCard(): Card
+{
+    $user = User::factory()->create();
+    $holder = new Cardholder();
+    $holder->forceFill(['user_id' => $user->id, 'provider' => 'lepo', 'first_name' => 'Ada', 'last_name' => 'Lovelace', 'kyc_status' => 'verified', 'issuer_cardholder_id' => '12345']);
+    $holder->save();
+    $account = CardFundingAccount::create(['user_id' => $user->id, 'cardholder_id' => $holder->id, 'provider' => 'lepo', 'status' => 'active']);
+
+    return Card::create(['user_id' => $user->id, 'cardholder_id' => $holder->id, 'funding_account_id' => $account->id, 'issuer' => 'lepo', 'status' => 'active',
+        'issuer_card_token'        => '777', 'last4' => '1234', 'network' => 'visa', 'balance_cents' => 500]);
+}
+
+function pushTopUp(Card $card, string $status, ?int $creditedCents = null): CardTopUp
+{
+    $topup = new CardTopUp();
+    $topup->forceFill([
+        'user_id'        => $card->user_id, 'card_id' => $card->id, 'funding_account_id' => $card->funding_account_id, 'provider' => 'lepo', 'source' => 'app',
+        'asset'          => 'USDC', 'network' => 'arbitrum', 'amount' => '25.000000', 'deposit_address' => '0x' . str_repeat('b', 40), 'status' => $status,
+        'credited_cents' => $creditedCents, 'expires_at' => now()->addHour(),
+    ])->save();
+
+    return $topup;
+}
+
+/**
+ * @return array<int, MobilePushNotification>
+ */
+function cardPushes(Card $card): array
+{
+    return MobilePushNotification::query()->where('user_id', $card->user_id)->orderBy('id')->get()->all();
+}
+
+it('tells the owner when money landed on the card, once', function (): void {
+    $card = pushCard();
+    $topup = pushTopUp($card, 'completed', 2350);
+
+    app(LepoTopUps::class)->announce($topup);
+    app(LepoTopUps::class)->announce($topup);
+
+    $pushes = cardPushes($card);
+    expect($pushes)->toHaveCount(1)
+        ->and($pushes[0]->notification_type)->toBe('card.topup.updated')
+        ->and($pushes[0]->title)->toBe('Money added to your card')
+        ->and($pushes[0]->body)->toBe('23.50 USD is now on your card.')
+        ->and($pushes[0]->data)->toBe(['type' => 'card.topup.updated', 'card_id' => $card->id, 'topup_id' => $topup->id, 'status' => 'completed']);
+});
+
+it('tells the owner when a top-up did not go through', function (string $status): void {
+    $card = pushCard();
+    $topup = pushTopUp($card, $status);
+
+    app(LepoTopUps::class)->announce($topup);
+
+    $pushes = cardPushes($card);
+    expect($pushes)->toHaveCount(1)
+        ->and($pushes[0]->title)->toBe('Your card top-up did not go through')
+        ->and($pushes[0]->body)->toBe('Open Zelta to see what happened.')
+        ->and($pushes[0]->data)->toBe(['type' => 'card.topup.updated', 'card_id' => $card->id, 'topup_id' => $topup->id, 'status' => 'failed']);
+})->with(['failed', 'expired']);
+
+it('sends nothing while a top-up is still on its way or was cancelled by the owner', function (string $status): void {
+    $card = pushCard();
+
+    app(LepoTopUps::class)->announce(pushTopUp($card, $status));
+
+    expect(cardPushes($card))->toBeEmpty();
+})->with(['awaiting_deposit', 'deposit_received', 'converting', 'loading', 'needs_attention', 'cancelled']);
+
+/**
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function declinedTx(array $overrides = []): array
+{
+    return array_merge([
+        'userId' => 12345, 'cardId' => 777, 'transactionType' => 'card_payment', 'type' => 'Consumption', 'amount' => 8.2, 'currency' => 'USD',
+        'status' => 'fail', 'merchantName' => 'Test Grocery', 'merchantCountry' => 'LT', 'cardTransactionId' => '7d0c2a8e-3f1b-4c5d-9e6f-0a1b2c3d4e5f',
+        'remark' => 'Insufficient balance', 'transactionDate' => '2026-12-02T10:00:00Z',
+    ], $overrides);
+}
+
+it('tells the owner a card payment was declined, in our own words, once', function (): void {
+    $card = pushCard();
+    Http::fake(['lepo.test/api/v2/cards/777*' => Http::response(['id' => 777, 'status' => 'ACTIVE', 'cardNumber' => '****1234', 'balance' => ['available' => '5.00']])]);
+
+    app(LepoWebhookRouter::class)->route('card.transaction', declinedTx(), 'evt_d1');
+    app(LepoWebhookRouter::class)->route('card.transaction', declinedTx(), 'evt_d1_retry');
+
+    $pushes = cardPushes($card);
+    expect($pushes)->toHaveCount(1)
+        ->and($pushes[0]->notification_type)->toBe('card.transaction.declined')
+        ->and($pushes[0]->title)->toBe('Card payment declined')
+        ->and($pushes[0]->body)->toBe('There was not enough money on your card for Test Grocery.')
+        ->and($pushes[0]->data)->toBe(['type' => 'card.transaction.declined', 'card_id' => $card->id, 'transaction_id' => '7d0c2a8e-3f1b-4c5d-9e6f-0a1b2c3d4e5f', 'decline_code' => 'insufficient_funds'])
+        ->and((string) json_encode($pushes[0]->toArray()))->not->toContain('Insufficient balance')->not->toContain('Lepo');
+});
+
+it('words each decline code', function (string $remark, string $body): void {
+    $card = pushCard();
+
+    app(CardPushNotifications::class)->transactionDeclined($card, app(App\Domain\CardIssuance\Providers\Lepo\LepoCardTransactionParser::class)->parse(declinedTx(['remark' => $remark])));
+
+    expect(cardPushes($card)[0]->body ?? null)->toBe($body);
+})->with([
+    ['Card expired', 'Your card has expired.'],
+    ['Card is frozen', 'Your card is frozen. Unfreeze it in Zelta to pay.'],
+    ['Daily limit exceeded', 'This payment is over your card limit.'],
+    ['Merchant not allowed', 'This shop does not accept your card.'],
+    ['Do not honour', 'Your payment at Test Grocery was declined.'],
+]);
+
+it('words a decline without a merchant name', function (): void {
+    $card = pushCard();
+    $parser = app(App\Domain\CardIssuance\Providers\Lepo\LepoCardTransactionParser::class);
+
+    app(CardPushNotifications::class)->transactionDeclined($card, $parser->parse(declinedTx(['merchantName' => '', 'remark' => 'Do not honour'])));
+
+    expect(cardPushes($card)[0]->body ?? null)->toBe('Your card payment was declined.');
+});
+
+it('sends no decline push for a payment that went through or a fee', function (): void {
+    $card = pushCard();
+    $parser = app(App\Domain\CardIssuance\Providers\Lepo\LepoCardTransactionParser::class);
+
+    app(CardPushNotifications::class)->transactionDeclined($card, $parser->parse(declinedTx(['status' => 'closed'])));
+    app(CardPushNotifications::class)->transactionDeclined($card, $parser->parse(declinedTx(['transactionType' => 'card_payment_fee', 'cardTransactionId' => 'f-1'])));
+
+    expect(cardPushes($card))->toBeEmpty();
+});

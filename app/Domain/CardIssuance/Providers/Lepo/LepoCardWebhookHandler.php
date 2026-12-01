@@ -8,6 +8,7 @@ use App\Domain\CardIssuance\Events\Broadcast\CardTransactionUpdated;
 use App\Domain\CardIssuance\Models\Card;
 use App\Domain\CardIssuance\Models\Cardholder;
 use App\Domain\CardIssuance\Providers\CardProviderException;
+use App\Domain\CardIssuance\Services\CardPushNotifications;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
@@ -31,6 +32,7 @@ final class LepoCardWebhookHandler
     public function __construct(
         private readonly LepoCardLifecycle $cards,
         private readonly LepoCardTransactionParser $parser,
+        private readonly CardPushNotifications $pushes,
     ) {
     }
 
@@ -65,6 +67,7 @@ final class LepoCardWebhookHandler
         }
 
         CardTransactionUpdated::dispatch((int) $card->user_id, $card->id, $transaction, $card->balance_cents === null ? null : (int) $card->balance_cents);
+        $this->pushes->transactionDeclined($card, $transaction);
     }
 
     /**
