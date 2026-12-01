@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Domain\Account\Models\BlockchainAddress;
 use App\Domain\MobilePayment\Services\ActivityFeedService;
 use App\Domain\MobilePayment\Services\TransactionDetailService;
+use App\Domain\Relayer\Enums\SupportedNetwork;
 use App\Domain\Relayer\Services\SmartAccountService;
 use App\Domain\Relayer\Services\WalletBalanceService;
 use App\Domain\Wallet\Services\PrivyAddressRegistrar;
@@ -65,6 +66,27 @@ function walletUserRequest(string $uri = '/api/v1/wallet/tokens', string $method
     $request->setUserResolver(fn () => $user);
 
     return $request;
+}
+
+/**
+ * @param list<string> $chains
+ */
+function seedPrivyEvmRows(Request $request, string $address, array $chains, bool $active = true): void
+{
+    $user = $request->user();
+    if (! $user instanceof User) {
+        throw new RuntimeException('Test setup did not produce a user.');
+    }
+    foreach ($chains as $chain) {
+        BlockchainAddress::create([
+            'user_uuid'  => $user->uuid,
+            'chain'      => $chain,
+            'address'    => $address,
+            'public_key' => $address,
+            'is_active'  => $active,
+            'metadata'   => ['provider' => 'privy', 'wallet_kind' => 'privy_smart_account'],
+        ]);
+    }
 }
 
 describe('MobileWalletController tokens', function (): void {
@@ -168,6 +190,61 @@ describe('MobileWalletController balances', function (): void {
             ->and($data['data'][0]['balance'])->toBe('0')
             ->and($data['data'][0])->toHaveKey('error');
     });
+
+    it('returns EVM balances for Privy addresses that have no smart account row', function (): void {
+        $request = walletUserRequest('/api/v1/wallet/balances');
+        $privyAddress = '0x742d35cc6634c0532925a3b844bc454e4438f44e';
+        seedPrivyEvmRows($request, $privyAddress, ['polygon', 'base']);
+
+        $this->smartAccountService->shouldReceive('getUserAccounts')->andReturn(new Collection([]));
+        $this->balanceService->shouldReceive('isTokenSupported')
+            ->andReturnUsing(fn (string $token): bool => $token === 'USDC');
+        $this->balanceService->shouldReceive('getBalance')
+            ->with($privyAddress, 'USDC', SupportedNetwork::POLYGON)->once()->andReturn('12.50');
+        $this->balanceService->shouldReceive('getBalance')
+            ->with($privyAddress, 'USDC', SupportedNetwork::BASE)->once()->andReturn('0');
+
+        $data = makeWalletController($this)->balances($request)->getData(true);
+
+        $polygon = collect($data['data'])->firstWhere('network', 'polygon');
+        expect($data['data'])->toHaveCount(2)
+            ->and($polygon['token'])->toBe('USDC')
+            ->and($polygon['address'])->toBe($privyAddress)
+            ->and($polygon['balance'])->toBe('12.50')
+            ->and($polygon['usd_value'])->toBe(12.5);
+    });
+
+    it('queries an address once when it has both a smart account row and a Privy row', function (): void {
+        $request = walletUserRequest('/api/v1/wallet/balances');
+        seedPrivyEvmRows($request, '0x742d35cc6634c0532925a3b844bc454e4438f44e', ['polygon']);
+
+        $account = (object) [
+            'account_address' => '0x742D35Cc6634C0532925a3b844Bc454e4438f44e',
+            'network'         => 'polygon',
+        ];
+        $this->smartAccountService->shouldReceive('getUserAccounts')->andReturn(new Collection([$account]));
+        $this->balanceService->shouldReceive('isTokenSupported')
+            ->andReturnUsing(fn (string $token): bool => $token === 'USDC');
+        $this->balanceService->shouldReceive('getBalance')->once()->andReturn('5');
+
+        $data = makeWalletController($this)->balances($request)->getData(true);
+
+        expect($data['data'])->toHaveCount(1);
+    });
+
+    it('ignores inactive Privy rows and chains the relayer does not support', function (): void {
+        $request = walletUserRequest('/api/v1/wallet/balances');
+        seedPrivyEvmRows($request, '0x742d35cc6634c0532925a3b844bc454e4438f44e', ['polygon'], active: false);
+        seedPrivyEvmRows($request, '0x742d35cc6634c0532925a3b844bc454e4438f44e', ['bsc']);
+
+        $this->smartAccountService->shouldReceive('getUserAccounts')->andReturn(new Collection([]));
+        $this->balanceService->shouldReceive('isTokenSupported')->andReturn(true);
+        $this->balanceService->shouldNotReceive('getBalance');
+
+        $data = makeWalletController($this)->balances($request)->getData(true);
+
+        expect($data['data'])->toBe([]);
+    });
 });
 
 describe('MobileWalletController state', function (): void {
@@ -200,6 +277,26 @@ describe('MobileWalletController state', function (): void {
             ->and($data['data'])->toHaveKeys(['addresses', 'networks', 'synced_at', 'account_count'])
             ->and($data['data']['account_count'])->toBe(1)
             ->and($data['data']['addresses'][0]['deployed'])->toBeTrue();
+    });
+
+    it('includes Privy EVM addresses and their balances in the state', function (): void {
+        $request = walletUserRequest('/api/v1/wallet/state');
+        $privyAddress = '0x742d35cc6634c0532925a3b844bc454e4438f44e';
+        seedPrivyEvmRows($request, $privyAddress, ['polygon']);
+
+        $this->smartAccountService->shouldReceive('getUserAccounts')->andReturn(new Collection([]));
+        $this->smartAccountService->shouldReceive('getSupportedNetworks')->andReturn(['polygon']);
+        $this->balanceService->shouldReceive('isTokenSupported')
+            ->andReturnUsing(fn (string $token): bool => $token === 'USDC');
+        $this->balanceService->shouldReceive('getBalance')
+            ->with($privyAddress, 'USDC', SupportedNetwork::POLYGON)->once()->andReturn('7.25');
+
+        $data = makeWalletController($this)->state($request)->getData(true)['data'];
+
+        expect($data['addresses'])->toBe([['address' => $privyAddress, 'network' => 'polygon', 'deployed' => true]])
+            ->and($data['balances'][0]['balance'])->toBe('7.25')
+            ->and($data['total_usd_value'])->toBe(7.25)
+            ->and($data['account_count'])->toBe(1);
     });
 });
 

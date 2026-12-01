@@ -165,14 +165,14 @@ class MobileWalletController extends Controller
         if (! $user instanceof \App\Models\User) {
             return response()->json(['error' => 'Unauthorized'], 401);
         }
-        $accounts = $this->smartAccountService->getUserAccounts($user);
+        $accounts = $this->evmAccounts($user);
 
         $balances = [];
         $supportedTokens = ['USDC', 'USDT', 'WETH', 'WBTC'];
         $stablecoins = ['USDC', 'USDT'];
 
         foreach ($accounts as $account) {
-            $networkStr = $account->network ?? 'polygon';
+            $networkStr = $account['network'];
             $network = SupportedNetwork::tryFrom($networkStr);
             if (! $network) {
                 continue;
@@ -183,7 +183,7 @@ class MobileWalletController extends Controller
                 }
                 try {
                     $balance = $this->balanceService->getBalance(
-                        $account->account_address,
+                        $account['address'],
                         $token,
                         $network,
                     );
@@ -193,7 +193,7 @@ class MobileWalletController extends Controller
                     $balances[] = [
                         'token'             => $token,
                         'network'           => $networkStr,
-                        'address'           => $account->account_address,
+                        'address'           => $account['address'],
                         'balance'           => $balance,
                         'balance_formatted' => $this->formatBalance($balance, $token),
                         'usd_value'         => $usdValue,
@@ -203,7 +203,7 @@ class MobileWalletController extends Controller
                     $balances[] = [
                         'token'             => $token,
                         'network'           => $networkStr,
-                        'address'           => $account->account_address,
+                        'address'           => $account['address'],
                         'balance'           => '0',
                         'balance_formatted' => '0.00',
                         'usd_value'         => 0.0,
@@ -283,7 +283,7 @@ class MobileWalletController extends Controller
         if (! $user instanceof \App\Models\User) {
             return response()->json(['error' => 'Unauthorized'], 401);
         }
-        $accounts = $this->smartAccountService->getUserAccounts($user);
+        $accounts = $this->evmAccounts($user);
 
         $addresses = [];
         $balances = [];
@@ -292,12 +292,8 @@ class MobileWalletController extends Controller
         $stablecoins = ['USDC', 'USDT'];
 
         foreach ($accounts as $account) {
-            $networkStr = $account->network ?? 'polygon';
-            $addresses[] = [
-                'address'  => $account->account_address,
-                'network'  => $networkStr,
-                'deployed' => $account->is_deployed ?? false,
-            ];
+            $networkStr = $account['network'];
+            $addresses[] = $account;
 
             $network = SupportedNetwork::tryFrom($networkStr);
             if (! $network) {
@@ -310,7 +306,7 @@ class MobileWalletController extends Controller
                 }
                 try {
                     $balance = $this->balanceService->getBalance(
-                        $account->account_address,
+                        $account['address'],
                         $token,
                         $network,
                     );
@@ -362,6 +358,65 @@ class MobileWalletController extends Controller
                 'account_count'    => count($accounts),
             ],
         ]);
+    }
+
+    /**
+     * EVM accounts to show balances for: the user's smart_accounts rows plus
+     * the Privy smart-account rows in blockchain_addresses. Privy registration
+     * (PrivyAddressRegistrar) writes only blockchain_addresses, so without the
+     * second source an email-code account showed no EVM balance at all. An
+     * address present in both is listed once.
+     *
+     * @return list<array{address: string, network: string, deployed: bool}>
+     */
+    private function evmAccounts(\App\Models\User $user): array
+    {
+        $accounts = [];
+        $seen = [];
+
+        foreach ($this->smartAccountService->getUserAccounts($user) as $account) {
+            $network = (string) ($account->network ?? 'polygon');
+            $address = (string) $account->account_address;
+            $key = $network . ':' . strtolower($address);
+            if (isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key] = true;
+            $accounts[] = [
+                'address'  => $address,
+                'network'  => $network,
+                'deployed' => (bool) ($account->is_deployed ?? false),
+            ];
+        }
+
+        $privyRows = BlockchainAddress::where('user_uuid', $user->uuid)
+            ->where('is_active', true)
+            ->whereIn('chain', array_map(
+                static fn (SupportedNetwork $network): string => $network->value,
+                SupportedNetwork::cases(),
+            ))
+            ->orderBy('chain')
+            ->get();
+
+        foreach ($privyRows as $row) {
+            $metadata = is_array($row->metadata) ? $row->metadata : [];
+            if (($metadata['wallet_kind'] ?? null) !== 'privy_smart_account') {
+                continue;
+            }
+            $key = $row->chain . ':' . strtolower($row->address);
+            if (isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key] = true;
+            $accounts[] = [
+                'address' => $row->address,
+                'network' => $row->chain,
+                // Privy-managed; deployed at the first send (same as addresses()).
+                'deployed' => true,
+            ];
+        }
+
+        return $accounts;
     }
 
     /**

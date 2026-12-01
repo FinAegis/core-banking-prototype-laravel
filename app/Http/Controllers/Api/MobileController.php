@@ -191,10 +191,15 @@ class MobileController extends Controller
         response: 404,
         description: 'Device not found'
     )]
-    public function unregisterDevice(Request $request, string $id): JsonResponse
+    public function unregisterDevice(Request $request, ?string $id = null): JsonResponse
     {
         $user = $this->getAuthenticatedUser($request);
-        $device = $this->deviceService->findByIdForUser($id, $user);
+        // Sign-out sends the app's device_id (path or body); the device list
+        // sends the row id. Both are limited to the signed-in user.
+        $id ??= is_string($request->input('device_id')) ? $request->input('device_id') : null;
+        $device = $id !== null && $id !== ''
+            ? $this->deviceService->findByIdOrDeviceIdForUser($id, $user)
+            : null;
 
         if (! $device) {
             return response()->json([
