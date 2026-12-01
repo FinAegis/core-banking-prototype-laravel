@@ -1,0 +1,87 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * The zelta.app wallet landing page (resources/views/app.blade.php), rewritten
+ * on 2026-12-01. The page offers only what the app does today, never names the
+ * sign-in technology ("passkey") and keeps the regulatory wording word for word.
+ */
+
+function zeltaLandingHtml(): string
+{
+    config(['brand.show_promo_pages' => false, 'brand.name' => 'Zelta']);
+
+    return test()->get('/app')->assertOk()->getContent();
+}
+
+/** @return list<array<string, mixed>> */
+function zeltaLandingJsonLd(string $html): array
+{
+    preg_match_all('#<script type="application/ld\+json">\s*(.*?)\s*</script>#s', $html, $matches);
+
+    return array_map(fn (string $json) => json_decode($json, true, 512, JSON_THROW_ON_ERROR), $matches[1]);
+}
+
+describe('zelta.app landing page', function (): void {
+    it('has one H1, a short title and a canonical URL', function (): void {
+        $html = zeltaLandingHtml();
+
+        expect(substr_count($html, '<h1'))->toBe(1);
+        expect($html)->toContain('<title>Stablecoin wallet without a seed phrase | Zelta</title>');
+        expect(mb_strlen('Stablecoin wallet without a seed phrase | Zelta'))->toBeLessThanOrEqual(60);
+        expect($html)->toContain('<link rel="canonical" href="' . url('/') . '">');
+    });
+
+    it('keeps the description between 120 and 160 characters', function (): void {
+        $html = zeltaLandingHtml();
+
+        preg_match('#<meta name="description" content="([^"]*)">#', $html, $m);
+        $description = html_entity_decode($m[1], ENT_QUOTES);
+
+        expect(mb_strlen($description))->toBeGreaterThanOrEqual(120)->toBeLessThanOrEqual(160);
+    });
+
+    it('never offers switched-off features or names the sign-in technology', function (): void {
+        $html = strtolower(zeltaLandingHtml());
+
+        foreach (['passkey', 'ai assistant', 'mcp.zelta.app', 'five networks', 'zelta pro', 'rewards', 'private balance', 'railgun', 'aegis shield', 'bnb', 'privy'] as $phrase) {
+            expect(str_contains($html, $phrase))->toBeFalse("The page must not say \"{$phrase}\".");
+        }
+        expect(str_contains($html, 'id="agentic"'))->toBeFalse();
+    });
+
+    it('links both test versions', function (): void {
+        $html = zeltaLandingHtml();
+
+        expect($html)->toContain('https://testflight.apple.com/join/uVmKx4UH');
+        expect($html)->toContain('https://play.google.com/apps/testing/com.zelta.wallet');
+        expect($html)->toContain('https://play.google.com/store/apps/details?id=com.zelta.wallet');
+    });
+
+    it('keeps the regulatory wording word for word', function (): void {
+        $html = html_entity_decode(zeltaLandingHtml(), ENT_QUOTES);
+
+        expect($html)->toContain("Zelta is non-custodial wallet software. Zelta and its operator are not a bank, electronic money institution, payment institution or crypto-asset service provider, and do not hold, exchange or transmit users' funds. Any card or off-ramp services will be provided by licensed third parties under their own terms.");
+        expect($html)->toContain("Zelta Trust levels and on-chain attestations are in-app features. They are not a regulated identity-verification or KYC service, not an eIDAS electronic identification or trust service, and are not intended to satisfy any third party's legal KYC or AML obligations.");
+    });
+
+    it('emits Organization, WebSite, MobileApplication and an FAQPage that matches the visible FAQ', function (): void {
+        $html = zeltaLandingHtml();
+        $blocks = zeltaLandingJsonLd($html);
+        $types = array_column($blocks, '@type');
+
+        expect($types)->toContain('Organization', 'WebSite', 'MobileApplication', 'FAQPage');
+
+        $app = $blocks[array_search('MobileApplication', $types, true)];
+        expect($app['operatingSystem'])->toBe('iOS, Android');
+        expect($app['offers'][0]['price'])->toBe('0');
+        expect($app)->not->toHaveKey('aggregateRating');
+
+        $faq = $blocks[array_search('FAQPage', $types, true)];
+        preg_match_all('#<span class="text-lg md:text-xl font-bold pr-4 font-heading tracking-tighter">(.*?)</span>#s', $html, $visible);
+        $visibleQuestions = array_map(fn (string $q) => html_entity_decode(trim($q), ENT_QUOTES), $visible[1]);
+
+        expect(array_column($faq['mainEntity'], 'name'))->toBe($visibleQuestions);
+    });
+});
