@@ -172,7 +172,26 @@ it('maps the detailed kyc status', function (array $detail, string $expected): v
     'rejected'                    => [['cardIssuerKycApproved' => false, 'interlace' => ['status' => 'rejected', 'approved' => false, 'reason' => 'x']], 'rejected'],
     'resubmission required'       => [['cardIssuerKycApproved' => false, 'interlace' => ['status' => 'action_required', 'requiredAction' => 'RESUBMIT']], 'action_required'],
     'sumsub only'                 => [['lepoFinanceKycApproved' => true, 'cardIssuerKycApproved' => false, 'interlace' => ['status' => 'pending']], 'in_review'],
+    // The card issuer can reject one attempt and ask for new documents; the user may try again.
+    'rejected, new documents asked, attempts left' => [['cardIssuerKycApproved' => false, 'interlace' => ['status' => 'rejected', 'approved' => false, 'requiredAction' => 'RESUBMIT_DOCUMENTS', 'attempts' => 1, 'maxAttempts' => 3]], 'action_required'],
+    'rejected, document sets to send again'        => [['cardIssuerKycApproved' => false, 'interlace' => ['status' => 'rejected', 'resubmissionDocSets' => ['IDENTITY'], 'attempts' => 2, 'maxAttempts' => 3]], 'action_required'],
+    'rejected, new documents asked, no counts'     => [['cardIssuerKycApproved' => false, 'interlace' => ['status' => 'rejected', 'requiredAction' => 'RESUBMIT_DOCUMENTS']], 'action_required'],
+    'rejected, no attempts left'                   => [['cardIssuerKycApproved' => false, 'interlace' => ['status' => 'rejected', 'requiredAction' => 'RESUBMIT_DOCUMENTS', 'attempts' => 3, 'maxAttempts' => 3]], 'rejected'],
+    'approval wins over a stale required action'   => [['cardIssuerKycApproved' => true, 'interlace' => ['status' => 'approved', 'approved' => true, 'requiredAction' => 'RESUBMIT_DOCUMENTS']], 'verified'],
 ]);
+
+it('keeps the reason Lepo gives when the user has to send documents again', function (): void {
+    Http::fake(['lepo.test/api/v2/users/12345/kyc/detailed-status' => Http::response(['cardIssuerKycApproved' => false, 'interlace' => [
+        'status' => 'rejected', 'requiredAction' => 'RESUBMIT_DOCUMENTS', 'attempts' => 1, 'maxAttempts' => 3, 'reason' => 'The photo is blurred.',
+    ]])]);
+    $cardholder = lepoCardholderFor(User::factory()->create(), 'in_review');
+
+    $refreshed = app(LepoCardOnboarding::class)->refreshKycStatus($cardholder);
+
+    expect($refreshed->kyc_status)->toBe('action_required')
+        ->and($refreshed->kyc_rejection_reason)->toBe('The photo is blurred.')
+        ->and($refreshed->verification_data['lepo_kyc_status']['interlace']['maxAttempts'] ?? null)->toBe(3);
+});
 
 it('opens the funding account once', function (): void {
     Http::fake(['lepo.test/api/v2/users/create-interlace-account/12345' => Http::response(['success' => true, 'interlaceAccountId' => 'ia-1'])]);
@@ -327,4 +346,27 @@ it('keeps our own identity-check page unless the switch says lepo', function ():
 
     expect((string) $start['url'])->toContain('/cards/kyc/');
     Http::assertNothingSent();
+});
+
+it('keeps the last status read from Lepo without personal data', function (): void {
+    $this->freezeTime();
+    Http::fake(['lepo.test/api/v2/users/12345/kyc/detailed-status' => Http::response([
+        'lepoFinanceKycApproved' => true, 'bankKycApproved' => true, 'cardIssuerKycApproved' => true,
+        'firstName'              => 'Ada', 'email' => 'ada@example.com',
+        'interlace'              => ['status' => 'approved', 'approved' => true, 'attempts' => 1, 'requiredAction' => null, 'updatedAt' => '2026-12-01T12:20:50Z', 'documentNumber' => 'AB123'],
+        'sumsub'                 => ['reviewAnswer' => 'GREEN', 'applicantId' => 'app-1', 'dateOfBirth' => '1990-01-01'],
+    ])]);
+    $cardholder = lepoCardholderFor(User::factory()->create(), 'in_review');
+
+    app(LepoCardOnboarding::class)->refreshKycStatus($cardholder);
+
+    $snapshot = $cardholder->fresh()?->verification_data['lepo_kyc_status'] ?? null;
+    expect($snapshot)->toBe([
+        'checked_at'             => now()->toIso8601String(),
+        'lepoFinanceKycApproved' => true,
+        'bankKycApproved'        => true,
+        'cardIssuerKycApproved'  => true,
+        'interlace'              => ['status' => 'approved', 'approved' => true, 'attempts' => 1, 'requiredAction' => null, 'updatedAt' => '2026-12-01T12:20:50Z'],
+        'sumsub'                 => ['reviewAnswer' => 'GREEN'],
+    ]);
 });

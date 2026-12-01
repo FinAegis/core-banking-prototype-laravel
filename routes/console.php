@@ -236,6 +236,14 @@ Schedule::job(new App\Domain\CardIssuance\Jobs\AdvanceLepoWithdrawals())
     ->description('Advance Lepo card withdrawals')
     ->withoutOverlapping();
 
+// Lepo cards - finish identity checks no webhook reported: read Lepo for
+// cardholders waiting on it and, after an approval, open the funding account
+// and sync the deposit addresses (does nothing while Lepo cards are off)
+Schedule::command('cards:lepo-sync-onboarding')
+    ->everyFiveMinutes()
+    ->description('Sync waiting Lepo card applicants')
+    ->withoutOverlapping();
+
 // Mobile Payment - Expire stale payment intents every minute
 Schedule::job(new App\Domain\MobilePayment\Jobs\ExpireStalePaymentIntents())
     ->everyMinute()

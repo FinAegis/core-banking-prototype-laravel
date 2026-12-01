@@ -11,7 +11,9 @@ use Illuminate\Support\Facades\Log;
 
 /**
  * Lepo identity and funding-account webhooks. The payloads only identify the
- * user, so the handler re-reads Lepo's state through LepoCardOnboarding.
+ * user, so the handler re-reads Lepo's state through LepoCardOnboarding. The
+ * app's poll and the cards:lepo-sync-onboarding sweep finish an approval too,
+ * so a missing webhook does not leave a user waiting.
  */
 final class LepoOnboardingWebhookHandler
 {
@@ -29,14 +31,15 @@ final class LepoOnboardingWebhookHandler
             return;
         }
 
-        $before = CardOnboardingSteps::for($cardholder);
-        $this->onboarding->refreshKycStatus($cardholder);
+        // When Lepo last told us about this user's identity check, for the admin page.
+        $verification = is_array($cardholder->verification_data) ? $cardholder->verification_data : [];
+        $verification['last_kyc_webhook_at'] = now()->toIso8601String();
+        $verification['last_kyc_webhook_type'] = mb_substr($type, 0, 64);
+        $cardholder->forceFill(['verification_data' => $verification])->save();
 
-        if ($cardholder->kyc_status === 'verified') {
-            $this->onboarding->syncDepositAddresses($this->onboarding->openFundingAccount($cardholder));
-        }
-
-        $this->announce($cardholder, $before);
+        // Waits for a sync the app's poll or the sweep is running; after 30
+        // seconds the queued job fails and is retried.
+        $this->onboarding->syncOnboarding($cardholder, waitSeconds: 30);
     }
 
     /**
