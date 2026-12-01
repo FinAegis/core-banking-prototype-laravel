@@ -14,6 +14,7 @@ use DateTimeInterface;
 use Illuminate\Console\Command;
 use Illuminate\Support\Str;
 use RuntimeException;
+use Symfony\Component\Console\Output\OutputInterface;
 
 class AccountProvisionReviewerCommand extends Command
 {
@@ -145,7 +146,9 @@ class AccountProvisionReviewerCommand extends Command
             }
         }
 
-        $this->line((string) json_encode($output, JSON_PRETTY_PRINT));
+        // Raw output: the console formatter would rewrite "\<" and "<tag>" in a
+        // generated password, and the operator would copy a wrong one.
+        $this->output->writeln((string) json_encode($output, JSON_PRETTY_PRINT), OutputInterface::OUTPUT_RAW);
 
         return 0;
     }
