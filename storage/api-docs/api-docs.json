@@ -48844,6 +48844,53 @@
                 ]
             }
         },
+        "/api/v1/users/profile": {
+            "patch": {
+                "tags": [
+                    "User"
+                ],
+                "summary": "Change the user name",
+                "description": "Change the name the app shows. Only the name changes.",
+                "operationId": "updateProfileName",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "name": {
+                                        "type": "string",
+                                        "description": "Spaces at the ends are removed and repeated spaces become one",
+                                        "maxLength": 120,
+                                        "example": "Jane Doe"
+                                    }
+                                },
+                                "required": [
+                                    "name"
+                                ]
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Name changed"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
+                    "422": {
+                        "description": "Validation error"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
         "/api/voting/polls": {
             "get": {
                 "tags": [

@@ -53,12 +53,12 @@ it('refuses an empty, too long or control-character name', function (mixed $name
 
     expect($user->fresh()?->name)->toBe('Old Name');
 })->with([
-    'missing'           => [null],
-    'only spaces'       => ['   '],
-    'too long'          => [str_repeat('a', 121)],
-    'line break'        => ["Jonas\nPetraitis"],
+    'missing'            => [null],
+    'only spaces'        => ['   '],
+    'too long'           => [str_repeat('a', 121)],
+    'line break'         => ["Jonas\nPetraitis"],
     'direction override' => ["Jonas\u{202E}sianoJ"],
-    'not a string'      => [['Jonas']],
+    'not a string'       => [['Jonas']],
 ]);
 
 it('saves a name without invisible characters', function (): void {
