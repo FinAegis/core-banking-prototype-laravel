@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >
 > Entries below describe software changes. Named third-party providers are integration adapters for third-party APIs; no partnership or endorsement implied. Mentions of the Global Currency Unit (GCU) refer to a software demonstration that is not issued, offered or sold to anyone and has no monetary value.
 
+## [7.19.7] - 2026-12-01
+
+**Wallet balances.** Accounts that sign in with an email code see their balances on Polygon, Base, Arbitrum and Ethereum.
+
+### Fixed
+- `GET /api/v1/wallet/balances` and `GET /api/v1/wallet/state` also read the user's Privy smart-account addresses from `blockchain_addresses`. Before, they read EVM accounts only from `smart_accounts`, so an email-code account showed only its Solana balance (#1330).
+- `DELETE /api/v1/notifications/register-device/{id}` accepts the app's `device_id` as well as the row id, limited to the signed-in user, so signing out stops push notifications. `DELETE /api/v1/notifications/unregister-device` takes `device_id` in the body and no longer answers 500 (#1330).
+
+### Changed
+- The feature test suite runs in four parallel parts instead of three, so it stays within its time limit (#1329).
+
 ## [7.19.6] - 2026-12-01
 
 **Card identity check.** The app moves on soon after a check is sent on Lepo's page, without waiting for the webhook.

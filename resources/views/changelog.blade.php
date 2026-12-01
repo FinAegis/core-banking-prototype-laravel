@@ -5,7 +5,7 @@
 @section('seo')
     @include('partials.seo', [
         'title' => 'Changelog | ' . config('brand.name', 'Zelta'),
-        'description' => 'Release history for the ' . config('brand.name') . ' open-source core banking platform. Each entry lists what was added, changed and fixed from v7.0 to v7.19.6.',
+        'description' => 'Release history for the ' . config('brand.name') . ' open-source core banking platform. Each entry lists what was added, changed and fixed from v7.0 to v7.19.7.',
         'keywords' => 'changelog, release notes, updates, ' . config('brand.name', 'Zelta') . ', version history, core banking',
     ])
 
@@ -43,6 +43,18 @@
 
             @php
                 $releases = [
+                    [
+                        'version' => 'v7.19.7',
+                        'date' => 'December 1, 2026',
+                        'label' => 'Wallet Balances',
+                        'label_color' => 'slate',
+                        'badge_color' => 'bg-slate-100 text-slate-700 border-slate-200',
+                        'dot_color' => 'bg-slate-500',
+                        'items' => [
+                            'Accounts that sign in with an email code see their wallet balances on Polygon, Base, Arbitrum and Ethereum.',
+                            'Signing out of the app stops push notifications on that phone.',
+                        ],
+                    ],
                     [
                         'version' => 'v7.19.6',
                         'date' => 'December 1, 2026',

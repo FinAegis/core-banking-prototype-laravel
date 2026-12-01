@@ -3254,6 +3254,17 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.19.7 — Wallet Balances (December 2026)
+
+**Theme**: Email-code accounts see their balances on every supported network.
+
+### Delivered Features
+- **EVM balances for Privy accounts:** balances and wallet state read the Privy smart-account addresses (#1330).
+- **Sign-out stops pushes:** device removal accepts the app's device id (#1330).
+- **Faster test runs:** the feature suite runs in four parts (#1329).
+
+---
+
 ## Version 7.19.6 — Identity Check Status (December 2026)
 
 **Theme**: The app sees a sent identity check without waiting for the webhook.
@@ -3666,5 +3677,5 @@ Embeddable JS widget that renders Zelta's 402 payment flow inside the partner's 
 
 ---
 
-*Document Version: 7.19.6*
-*Updated: December 1, 2026 (v7.19.6 identity check status read while the app waits)*
+*Document Version: 7.19.7*
+*Updated: December 1, 2026 (v7.19.7 wallet balances for email-code accounts)*
