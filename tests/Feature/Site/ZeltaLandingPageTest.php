@@ -8,11 +8,15 @@ declare(strict_types=1);
  * sign-in technology ("passkey") and keeps the regulatory wording word for word.
  */
 
-function zeltaLandingHtml(): string
+/** @param  Illuminate\Testing\TestResponse<Symfony\Component\HttpFoundation\Response>  $response */
+function zeltaLandingHtml(Illuminate\Testing\TestResponse $response): string
 {
-    config(['brand.show_promo_pages' => false, 'brand.name' => 'Zelta']);
+    $content = $response->assertOk()->getContent();
+    if ($content === false) {
+        throw new RuntimeException('The landing page returned no content.');
+    }
 
-    return test()->get('/app')->assertOk()->getContent();
+    return $content;
 }
 
 /** @return list<array<string, mixed>> */
@@ -23,9 +27,28 @@ function zeltaLandingJsonLd(string $html): array
     return array_map(fn (string $json) => json_decode($json, true, 512, JSON_THROW_ON_ERROR), $matches[1]);
 }
 
+/**
+ * @param  list<array<string, mixed>>  $blocks
+ * @return array<string, mixed>
+ */
+function zeltaLandingBlock(array $blocks, string $type): array
+{
+    foreach ($blocks as $block) {
+        if (($block['@type'] ?? null) === $type) {
+            return $block;
+        }
+    }
+
+    throw new RuntimeException("The page has no {$type} structured data.");
+}
+
 describe('zelta.app landing page', function (): void {
+    beforeEach(function (): void {
+        config(['brand.show_promo_pages' => false, 'brand.name' => 'Zelta']);
+    });
+
     it('has one H1, a short title and a canonical URL', function (): void {
-        $html = zeltaLandingHtml();
+        $html = zeltaLandingHtml($this->get('/app'));
 
         expect(substr_count($html, '<h1'))->toBe(1);
         expect($html)->toContain('<title>Stablecoin wallet without a seed phrase | Zelta</title>');
@@ -34,16 +57,18 @@ describe('zelta.app landing page', function (): void {
     });
 
     it('keeps the description between 120 and 160 characters', function (): void {
-        $html = zeltaLandingHtml();
+        $html = zeltaLandingHtml($this->get('/app'));
 
-        preg_match('#<meta name="description" content="([^"]*)">#', $html, $m);
+        if (preg_match('#<meta name="description" content="([^"]*)">#', $html, $m) !== 1) {
+            throw new RuntimeException('The page has no meta description.');
+        }
         $description = html_entity_decode($m[1], ENT_QUOTES);
 
         expect(mb_strlen($description))->toBeGreaterThanOrEqual(120)->toBeLessThanOrEqual(160);
     });
 
     it('never offers switched-off features or names the sign-in technology', function (): void {
-        $html = strtolower(zeltaLandingHtml());
+        $html = strtolower(zeltaLandingHtml($this->get('/app')));
 
         foreach (['passkey', 'ai assistant', 'mcp.zelta.app', 'five networks', 'zelta pro', 'rewards', 'private balance', 'railgun', 'aegis shield', 'bnb', 'privy'] as $phrase) {
             expect(str_contains($html, $phrase))->toBeFalse("The page must not say \"{$phrase}\".");
@@ -52,7 +77,7 @@ describe('zelta.app landing page', function (): void {
     });
 
     it('names the buying providers with the store wording and shows the real tab bar', function (): void {
-        $html = zeltaLandingHtml();
+        $html = zeltaLandingHtml($this->get('/app'));
 
         expect($html)->toContain('Third-party providers handle the purchase under their own terms.');
         expect(str_contains($html, 'Licensed third-party providers'))->toBeFalse();
@@ -72,7 +97,7 @@ describe('zelta.app landing page', function (): void {
     });
 
     it('links both test versions', function (): void {
-        $html = zeltaLandingHtml();
+        $html = zeltaLandingHtml($this->get('/app'));
 
         expect($html)->toContain('https://testflight.apple.com/join/uVmKx4UH');
         expect($html)->toContain('https://play.google.com/apps/testing/com.zelta.wallet');
@@ -80,25 +105,25 @@ describe('zelta.app landing page', function (): void {
     });
 
     it('keeps the regulatory wording word for word', function (): void {
-        $html = html_entity_decode(zeltaLandingHtml(), ENT_QUOTES);
+        $html = html_entity_decode(zeltaLandingHtml($this->get('/app')), ENT_QUOTES);
 
         expect($html)->toContain("Zelta is non-custodial wallet software. Zelta and its operator are not a bank, electronic money institution, payment institution or crypto-asset service provider, and do not hold, exchange or transmit users' funds. Any card or off-ramp services will be provided by licensed third parties under their own terms.");
         expect($html)->toContain("Zelta Trust levels and on-chain attestations are in-app features. They are not a regulated identity-verification or KYC service, not an eIDAS electronic identification or trust service, and are not intended to satisfy any third party's legal KYC or AML obligations.");
     });
 
     it('emits Organization, WebSite, MobileApplication and an FAQPage that matches the visible FAQ', function (): void {
-        $html = zeltaLandingHtml();
+        $html = zeltaLandingHtml($this->get('/app'));
         $blocks = zeltaLandingJsonLd($html);
         $types = array_column($blocks, '@type');
 
         expect($types)->toContain('Organization', 'WebSite', 'MobileApplication', 'FAQPage');
 
-        $app = $blocks[array_search('MobileApplication', $types, true)];
+        $app = zeltaLandingBlock($blocks, 'MobileApplication');
         expect($app['operatingSystem'])->toBe('iOS, Android');
         expect($app['offers'][0]['price'])->toBe('0');
         expect($app)->not->toHaveKey('aggregateRating');
 
-        $faq = $blocks[array_search('FAQPage', $types, true)];
+        $faq = zeltaLandingBlock($blocks, 'FAQPage');
         preg_match_all('#<span class="text-lg md:text-xl font-bold pr-4 font-heading tracking-tighter">(.*?)</span>#s', $html, $visible);
         $visibleQuestions = array_map(fn (string $q) => html_entity_decode(trim($q), ENT_QUOTES), $visible[1]);
 
