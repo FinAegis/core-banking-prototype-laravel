@@ -107,22 +107,27 @@ return [
         ],
 
         'scanOptions' => [
+            /*
+             * How swagger-php reads the annotations. `hybrid` is the l5-swagger 12 default;
+             * `classic` is deprecated by swagger-php 7 and removed in swagger-php 8.
+             *
+             * @link https://zircote.github.io/swagger-php/guide/modes.html
+             */
+            'mode' => env('L5_SWAGGER_SCAN_MODE', 'hybrid'),
+
             /**
-             * Configuration for default processors. Allows to pass processors configuration to swagger-php.
+             * Configuration for the swagger-php augmenters (hybrid mode).
+             *
+             * cleanup.enabled = false keeps the shared schemas under
+             * app/Http/Controllers/Api/Documentation that no operation references yet.
+             * The hybrid default would drop 71 of the 84 published schemas.
              *
              * @link https://zircote.github.io/swagger-php/reference/processors.html
              */
             'default_processors_configuration' => [
-            /** Example */
-            /**
-             * 'operationId.hash' => true,
-             * 'pathFilter' => [
-             * 'tags' => [
-             * '/pets/',
-             * '/store/',
-             * ],
-             * ],.
-             */
+                'cleanup' => [
+                    'enabled' => false,
+                ],
             ],
 
             /**

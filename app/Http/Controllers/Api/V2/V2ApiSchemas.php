@@ -4,9 +4,7 @@ namespace App\Http\Controllers\Api\V2;
 
 use OpenApi\Attributes as OA;
 
-/**
- * V2 API Documentation Schemas.
- */
+// V2 API Documentation Schemas. A plain comment, so swagger-php does not copy it into the schema descriptions.
 #[OA\Server(
     url: L5_SWAGGER_CONST_HOST, // @phpstan-ignore constant.notFound
     description: 'API Server'

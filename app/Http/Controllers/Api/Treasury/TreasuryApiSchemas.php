@@ -6,9 +6,7 @@ namespace App\Http\Controllers\Api\Treasury;
 
 use OpenApi\Attributes as OA;
 
-/**
- * Treasury API Documentation Schemas.
- */
+// Treasury API Documentation Schemas. A plain comment, so swagger-php does not copy it into the schema descriptions.
 #[OA\Tag(
     name: 'Treasury Portfolio',
     description: 'Treasury portfolio management operations'
