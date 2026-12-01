@@ -58,8 +58,16 @@ class SchemaHelperTest extends TestCase
         $this->assertEquals('ContactPoint', $schema['contactPoint']['@type']);
         $this->assertArrayHasKey('knowsAbout', $schema);
         $this->assertContains('Non-Custodial Wallets', $schema['knowsAbout']);
-        $this->assertContains('Agent-Callable Payment API', $schema['knowsAbout']);
         $this->assertEquals('Non-Custodial Wallets', $schema['knowsAbout'][0]);
+
+        // Zelta lists only what the wallet app does today; agent features are off.
+        if (strtolower((string) $brand) === 'zelta') {
+            $this->assertContains('Stablecoin Wallets', $schema['knowsAbout']);
+            $this->assertNotContains('Agent-Callable Payment API', $schema['knowsAbout']);
+            $this->assertStringNotContainsStringIgnoringCase('passkey', $schema['description']);
+        } else {
+            $this->assertContains('Agent-Callable Payment API', $schema['knowsAbout']);
+        }
     }
 
     #[Test]
@@ -88,7 +96,10 @@ class SchemaHelperTest extends TestCase
         $this->assertEquals('https://schema.org', $schema['@context']);
         $this->assertEquals('MobileApplication', $schema['@type']);
         $this->assertEquals($brand, $schema['name']);
-        $this->assertEquals('Android', $schema['operatingSystem']);
+        $this->assertEquals(
+            strtolower((string) $brand) === 'zelta' ? 'iOS, Android' : 'Android',
+            $schema['operatingSystem']
+        );
         $this->assertEquals('FinanceApplication', $schema['applicationCategory']);
 
         // installUrl points at the Zelta wallet's Play Store listing — it is

@@ -6,19 +6,60 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
     {{-- Zelta-only landing: brand is fixed to Zelta on zelta.app and on finaegis.org/app. --}}
+    {{--
+        Copy rules: plain full sentences, one thought per sentence, no slogans and
+        no SDK or provider names in visible text (never "passkey"). Claim only what
+        the app does today; switched-off features (subscription, rewards, shop
+        payments by QR code, privacy shielding, AI agents) are not offered here.
+        Regulatory wording (Z1 non-custodial statement, Z4 Zelta Trust disclaimer)
+        stays word for word; see docs/REGULATORY-CLAIMS.md.
+    --}}
     @php
         $brand = 'Zelta';
         $isFinAegisSite = app()->environment('demo') || config('brand.show_promo_pages');
+
+        $pageTitle = 'Stablecoin wallet without a seed phrase | ' . $brand;
+        $pageDescription = $brand . ' is a self-custody wallet for USDC and USDT. You sign in with your email and Face ID or your fingerprint, with no seed phrase. Get the free test app.';
+
+        // Regulatory copy kit, word for word (docs/REGULATORY-CLAIMS.md).
+        $z1 = 'Zelta is non-custodial wallet software. Zelta and its operator are not a bank, electronic money institution, payment institution or crypto-asset service provider, and do not hold, exchange or transmit users\' funds. Any card or off-ramp services will be provided by licensed third parties under their own terms.';
+        $z4 = 'Zelta Trust levels and on-chain attestations are in-app features. They are not a regulated identity-verification or KYC service, not an eIDAS electronic identification or trust service, and are not intended to satisfy any third party\'s legal KYC or AML obligations.';
+
+        // The visible FAQ and the FAQPage JSON-LD are both built from this array.
+        $faqs = [
+            ['q' => 'What is ' . $brand . '?', 'a' => $brand . ' is a self-custody wallet app for the stablecoins USDC and USDT. You sign in with a code sent to your email and then with Face ID or your fingerprint. There is no seed phrase and no password.'],
+            ['q' => 'Does ' . $brand . ' hold my money?', 'a' => 'No. ' . $brand . ' is non-custodial, so only you hold the keys to your wallet. ' . $brand . ' never holds your money. Every payment needs your approval with Face ID or your fingerprint.'],
+            ['q' => 'Is ' . $brand . ' a bank?', 'a' => 'No. ' . $z1],
+            ['q' => 'Which coins and networks can I use?', 'a' => 'You can hold USDC and USDT. You can send and receive them on Polygon, Base, Arbitrum and Solana. Please use only these four networks with ' . $brand . '.'],
+            ['q' => 'How do I buy crypto?', 'a' => 'You can buy crypto in the app with a bank transfer or a card. Third-party providers handle the purchase under their own terms. The offers you see depend on your country.'],
+            ['q' => 'Is there a ' . $brand . ' card?', 'a' => 'A virtual card is being tested with a small group of people. It is not open to everyone.'],
+            ['q' => 'What are Zelta Trust levels?', 'a' => 'Zelta Trust levels are an optional part of the app. They show how much of your identity you have chosen to confirm. ' . $z4],
+            ['q' => 'Can I delete my account?', 'a' => 'Yes. You can delete your account from the Profile tab in the app.'],
+        ];
+
+        $navLinks = [
+            'Why ' . $brand => '#problem',
+            'What you can do' => '#features',
+            'Security' => '#security',
+            'How to start' => '#start',
+            'Questions' => '#faq',
+        ];
+
+        $testFlightUrl = 'https://testflight.apple.com/join/uVmKx4UH';
+        $androidUtm = 'utm_source=zelta_landing&utm_medium=cta&utm_campaign=android_open_test';
+        $androidOptInUrl = 'https://play.google.com/apps/testing/com.zelta.wallet?' . $androidUtm;
+        $androidInstallUrl = 'https://play.google.com/store/apps/details?id=com.zelta.wallet&' . $androidUtm;
     @endphp
 
-    <title>{{ $brand }} stablecoin wallet with passkey sign-in</title>
+    <title>{{ $pageTitle }}</title>
 
     @include('partials.favicon')
 
     @include('partials.seo', [
         'title' => $brand . ' is a stablecoin wallet without a seed phrase',
-        'description' => $brand . ' is a stablecoin wallet that you control with a passkey instead of a seed phrase. It works on five networks. The Android app is in open testing.',
-        'keywords' => $brand . ', stablecoin wallet, passkey wallet, non-custodial wallet, AI assistant wallet',
+        'description' => $pageDescription,
+        'keywords' => 'stablecoin wallet, USDC wallet, USDT wallet, self-custody wallet, non-custodial wallet, wallet without seed phrase, crypto wallet app, ' . $brand,
+        'canonical' => url('/'),
     ])
 
     {{-- Fonts: Space Grotesk, JetBrains Mono, DM Sans --}}
@@ -52,14 +93,22 @@
 
         /* ── Missing Tailwind utilities (not in pre-compiled app-landing.css) ── */
         .bg-z-purple { background-color: #c8a8f0; }
+        @media (min-width: 640px) {
+            .sm\:grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
         @media (min-width: 768px) {
             .md\:grid-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
             .md\:text-4xl { font-size: 2.25rem; line-height: 2.5rem; }
             .md\:py-20 { padding-top: 5rem; padding-bottom: 5rem; }
         }
+        @media (min-width: 1024px) {
+            .lg\:grid-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+        }
         .py-16 { padding-top: 4rem; padding-bottom: 4rem; }
         .grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-
+        .gap-10 { gap: 2.5rem; }
+        .m-0 { margin: 0; }
+        [id] { scroll-margin-top: 6rem; }
 
         /* ── Brutalist utilities ── */
         .bru-border { border: 3px solid #0a0a0a; }
@@ -67,6 +116,25 @@
         .bru-card-sm { border: 3px solid #0a0a0a; box-shadow: 3px 3px 0px #0a0a0a; }
         .bru-card-lg { border: 3px solid #0a0a0a; box-shadow: 8px 8px 0px #0a0a0a; }
         .hs-4 { box-shadow: 4px 4px 0px #0a0a0a; }
+
+        /* ── Section headings and cards ── */
+        .z-h2 { font-family: 'Space Grotesk', system-ui, sans-serif; font-weight: 900; letter-spacing: -0.04em; line-height: 1; font-size: clamp(2.25rem, 5vw, 3rem); margin: 0 0 1rem; }
+        .z-lead { font-family: 'DM Sans', system-ui, sans-serif; font-size: 1.125rem; color: #444; max-width: 40rem; margin: 0 0 2.5rem; }
+        .z-card { background: #fff; border: 3px solid #0a0a0a; box-shadow: 6px 6px 0 #0a0a0a; border-radius: 2rem; padding: 1.75rem; display: flex; flex-direction: column; }
+        .z-card-icon { width: 56px; height: 56px; border-radius: 9999px; overflow: hidden; border: 3px solid #0a0a0a; box-shadow: 3px 3px 0 #0a0a0a; margin-bottom: 1.25rem; flex-shrink: 0; background: #fff; }
+        .z-card-icon img { width: 100%; height: 100%; display: block; }
+        .z-card h3 { font-family: 'Space Grotesk', system-ui, sans-serif; font-weight: 900; letter-spacing: -0.03em; line-height: 1.15; font-size: 1.375rem; margin: 0 0 0.5rem; }
+        .z-card p { font-family: 'DM Sans', system-ui, sans-serif; font-size: 1rem; color: #444; margin: 0; }
+        .z-card p + p { margin-top: 0.5rem; }
+
+        /* ── Security list ── */
+        .z-points { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; }
+        .z-point { display: flex; align-items: center; gap: 1rem; background: #fff; border: 3px solid #0a0a0a; box-shadow: 4px 4px 0 #0a0a0a; border-radius: 1.25rem; padding: 1rem 1.25rem; }
+        .z-point img { width: 48px; height: 48px; border-radius: 0.75rem; border: 3px solid #0a0a0a; flex-shrink: 0; }
+        .z-point p { margin: 0; font-family: 'DM Sans', system-ui, sans-serif; font-size: 1.05rem; font-weight: 500; }
+
+        /* ── Steps ── */
+        .z-step-num { display: inline-flex; width: 3rem; height: 3rem; align-items: center; justify-content: center; border: 3px solid #0a0a0a; border-radius: 0.875rem; font-family: 'Space Grotesk', system-ui, sans-serif; font-weight: 900; font-size: 1.5rem; margin-bottom: 1rem; box-shadow: 3px 3px 0 #0a0a0a; }
 
         /* ── Animations ── */
         @keyframes fade-in-up {
@@ -84,10 +152,6 @@
         @keyframes pop-in {
             from { opacity: 0; transform: scale(0); }
             to { opacity: 1; transform: scale(1); }
-        }
-        @keyframes z-marquee {
-            0% { transform: translateX(0); }
-            100% { transform: translateX(-50%); }
         }
 
         .anim-fade-in-left { animation: fade-in-left 0.7s ease-out both; }
@@ -109,10 +173,6 @@
             transition: top 0.2s;
         }
         .skip-to-content:focus { top: 0; }
-
-        /* ── Feature tabs ── */
-        .feature-panel { display: none; }
-        .feature-panel.active { display: block; animation: fade-in-up 0.3s ease-out; }
 
         /* ── FAQ accordion ── */
         .faq-answer { max-height: 0; overflow: hidden; transition: max-height 0.3s ease, opacity 0.3s ease; opacity: 0; }
@@ -155,17 +215,14 @@
         }
     </style>
 
-    {{-- JSON-LD Structured Data --}}
+    {{-- JSON-LD structured data: Organization, WebSite, MobileApplication. The FAQPage block sits with the FAQ below. --}}
     <x-schema type="organization" />
+    <x-schema type="website" />
     <x-schema type="software" />
 </head>
 <body class="antialiased">
 
     <a href="#main-content" class="skip-to-content">Skip to content</a>
-
-    @php
-    $navLinks = ['Get the app' => '#get-the-app', 'Features' => '#features', 'AI assistants' => '#agentic', 'Security' => '#security', 'Questions' => '#faq'];
-    @endphp
 
     {{-- ═══════════════════════════════════════════════════════════════
          NAVIGATION
@@ -175,12 +232,12 @@
              style="background: rgba(255,255,255,0.92); backdrop-filter: blur(12px);">
 
             {{-- Logo --}}
-            <div class="flex items-center gap-2">
+            <a href="{{ url('/') }}" class="flex items-center gap-2" aria-label="{{ $brand }} home">
                 <div class="flex h-9 w-9 items-center justify-center rounded-lg text-lg font-black font-heading tracking-tighter bg-mint bru-border">
                     Z
                 </div>
                 <span class="text-xl font-bold hidden sm:inline font-heading tracking-tighter">{{ $brand }}</span>
-            </div>
+            </a>
 
             {{-- Desktop links --}}
             <div class="hidden md:flex items-center gap-6">
@@ -191,8 +248,8 @@
 
             {{-- Right CTA --}}
             <div class="flex items-center gap-3">
-                <a href="#cta" class="btn-hover rounded-full px-5 py-2 text-sm font-bold bg-acid bru-border text-obsidian">
-                    Get updates
+                <a href="#get-the-app" class="btn-hover rounded-full px-5 py-2 text-sm font-bold bg-acid bru-border text-obsidian">
+                    Get the app
                 </a>
 
                 {{-- Hamburger (mobile) --}}
@@ -217,7 +274,7 @@
     <main id="main-content">
 
     {{-- ═══════════════════════════════════════════════════════════════
-         HERO
+         HERO — what Zelta is, for whom, one call to action
     ═══════════════════════════════════════════════════════════════ --}}
     <section class="relative pt-28 pb-16 md:pt-36 md:pb-24 px-5"
              style="background: linear-gradient(150deg, #a8f0c4 0%, #c0f5d6 40%, #c8a8f0 100%);">
@@ -226,62 +283,35 @@
             {{-- Left text --}}
             <div class="anim-fade-in-left">
                 <h1 class="text-5xl sm:text-6xl lg:text-7xl font-black leading-[0.95] font-heading tracking-tighter">
-                    A stablecoin wallet <span class="text-z-purple">without a seed phrase.</span>
+                    A stablecoin wallet <span class="text-z-purple">without a seed phrase</span>
                 </h1>
 
                 <p class="mt-6 text-lg md:text-xl max-w-lg font-medium font-body text-text-sec">
-                    {{ $brand }} is a wallet for stablecoins such as USDC. You sign in with Face ID or your
-                    fingerprint, and only your device can approve a payment. The Android app is in open testing now.
+                    {{ $brand }} is a wallet app for people who want to hold USDC and USDT themselves.
+                    You sign in with your email and Face ID or your fingerprint.
+                    Only you hold the keys, and {{ $brand }} never holds your money.
                 </p>
 
-                <div class="mt-8 flex flex-wrap gap-4">
+                <div class="mt-8 flex flex-wrap items-center gap-4">
                     <a href="#get-the-app"
                        class="btn-hover rounded-full px-8 py-3.5 text-base font-bold bru-card bg-acid text-obsidian">
-                        Install on Android &rarr;
-                    </a>
-                    <a href="#cta"
-                       class="btn-hover rounded-full px-8 py-3.5 text-base font-bold bru-card bg-white text-obsidian">
-                        Notify me when the iPhone app launches
+                        Get the test app &rarr;
                     </a>
                 </div>
-
-                {{-- App store badges --}}
-                <div class="mt-8">
-                    <p class="mb-3 text-[10px] uppercase tracking-[0.3em] font-mono text-text-muted">Get the app</p>
-                    <div class="flex gap-3">
-                        {{-- Apple: planned --}}
-                        <a href="#cta"
-                           class="flex h-10 items-center gap-2 rounded-lg px-4 opacity-70 hover:opacity-100 transition-opacity"
-                           style="border: 2px solid rgba(10,10,10,0.25); background: rgba(255,255,255,0.6);"
-                           title="The iPhone app is planned. Leave your email and we will tell you when testing opens."
-                           aria-label="The iPhone app is planned. Get an email when testing opens.">
-                            <div>
-                                <p class="text-[8px] uppercase tracking-wider text-text-muted">iPhone</p>
-                                <p class="text-xs font-semibold text-text-sec">Planned. Notify me</p>
-                            </div>
-                        </a>
-                        {{-- Android: live, links to two-step section below --}}
-                        <a href="#get-the-app"
-                           class="flex h-10 items-center gap-2 rounded-lg px-4 bru-border hs-4 bg-obsidian text-white"
-                           aria-label="How to join the Android test and install Zelta">
-                            <div>
-                                <p class="text-[8px] uppercase tracking-wider opacity-70">Get it on</p>
-                                <p class="text-xs font-bold">Google Play (beta)</p>
-                            </div>
-                        </a>
-                    </div>
-                </div>
+                <p class="mt-4 text-sm font-medium font-body text-text-sec">
+                    The test versions for iPhone and Android are free.
+                </p>
             </div>
 
-            {{-- Right — phone mockup. aria-hidden because the hero copy already conveys what the app does; the mockup is decorative reinforcement. --}}
+            {{-- Right — phone mockup. aria-hidden because the hero copy already says what the app does; the mockup is decorative. --}}
             <div class="relative flex justify-center anim-fade-in-right" aria-hidden="true">
 
                 {{-- Floating stickers (desktop only) --}}
                 @php
                 $stickers = [
                     ['svg' => '/icons/lock.svg', 'pos' => 'top: -2%; left: -2%;', 'rotate' => '-12deg'],
-                    ['svg' => '/icons/credit-card.svg', 'pos' => 'top: 5%; right: -5%;', 'rotate' => '8deg'],
-                    ['svg' => '/icons/shield.svg', 'pos' => 'bottom: 18%; left: -5%;', 'rotate' => '-6deg'],
+                    ['svg' => '/icons/qr-code.svg', 'pos' => 'top: 5%; right: -5%;', 'rotate' => '8deg'],
+                    ['svg' => '/icons/fingerprint.svg', 'pos' => 'bottom: 18%; left: -5%;', 'rotate' => '-6deg'],
                     ['svg' => '/icons/checkmark.svg', 'pos' => 'bottom: 2%; right: -2%;', 'rotate' => '15deg'],
                 ];
                 @endphp
@@ -327,23 +357,17 @@
                                 <div class="flex items-center justify-between pt-1">
                                     <div class="flex items-center gap-1.5 rounded-full bg-white bru-border" style="padding: 6px 12px;">
                                         <div class="rounded-full bg-z-green" style="width: 8px; height: 8px;"></div>
-                                        <span class="font-mono text-sm font-semibold">Mainnet</span>
+                                        <span class="font-mono text-sm font-semibold">Solana</span>
                                     </div>
 
                                     <div class="flex items-center" style="gap: 12px;">
-                                        {{-- Streak --}}
-                                        <div class="flex items-center" style="gap: 6px; padding: 6px 12px; background: rgba(245,158,11,0.12); border-radius: 9999px; border: 3px solid rgba(245,158,11,0.5);">
-                                            <img src="/icons/flame.svg" alt="" style="width: 22px; height: 22px;">
-                                            <span class="font-mono" style="font-size: 15px; font-weight: 700;">7</span>
-                                        </div>
-
                                         {{-- Bell --}}
                                         <div class="relative">
                                             <div class="flex items-center justify-center rounded-full bg-white bru-border" style="width: 48px; height: 48px;">
                                                 <img src="/icons/bell.svg" alt="" style="width: 30px; height: 30px;">
                                             </div>
                                             <div class="flex items-center justify-center rounded-full bg-z-red absolute" style="top: -2px; right: -4px; width: 18px; height: 18px;">
-                                                <span class="text-[10px] font-bold text-white">7</span>
+                                                <span class="text-[10px] font-bold text-white">2</span>
                                             </div>
                                         </div>
 
@@ -360,10 +384,10 @@
                                     <div class="flex items-start justify-between">
                                         <div class="flex flex-col gap-1">
                                             <div class="flex items-center gap-2">
-                                                <span class="font-body text-sm font-medium text-text-sec">Total Balance</span>
+                                                <span class="font-body text-sm font-medium text-text-sec">Total balance</span>
                                                 <div class="flex items-center rounded-full bg-mint bru-border" style="gap: 4px; padding: 3px 8px;">
                                                     <svg width="11" height="11" viewBox="0 0 24 24" fill="#0a0a0a" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L3 7v5c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V7l-9-5Z"/></svg>
-                                                    <span class="font-mono text-[11px] font-bold">PASSKEY</span>
+                                                    <span class="font-mono text-[11px] font-bold">FACE ID</span>
                                                 </div>
                                             </div>
                                             <div class="flex items-baseline gap-1">
@@ -386,7 +410,7 @@
 
                                 {{-- Quick actions --}}
                                 <div class="flex justify-center gap-4">
-                                    @foreach([['svg' => '/icons/qr-code.svg', 'label' => 'Pay'], ['svg' => '/icons/arrow-down-left.svg', 'label' => 'Receive'], ['svg' => '/icons/arrow-up-right.svg', 'label' => 'Send']] as $action)
+                                    @foreach([['svg' => '/icons/arrow-up-right.svg', 'label' => 'Send'], ['svg' => '/icons/arrow-down-left.svg', 'label' => 'Receive'], ['svg' => '/icons/qr-code.svg', 'label' => 'Scan']] as $action)
                                     <div class="flex flex-col items-center gap-2">
                                         <div class="flex items-center justify-center rounded-full overflow-hidden bru-card-sm" style="width: 56px; height: 56px;">
                                             <img src="{{ $action['svg'] }}" alt="" class="w-full h-full">
@@ -398,36 +422,32 @@
 
                                 {{-- Security status --}}
                                 <div class="flex flex-col" style="gap: 12px;">
-                                    <span class="font-heading tracking-tighter text-xl font-bold">Security Status</span>
-                                    <div class="flex" style="gap: 12px;">
-                                        @foreach([['icon' => '/icons/fingerprint.svg', 'title' => 'Passkey', 'sub' => 'Face ID Active']] as $card)
-                                        <div class="flex items-center flex-1 bg-white bru-card" style="gap: 12px; padding: 14px; border-radius: 14px;">
-                                            <div class="overflow-hidden bru-border flex-shrink-0" style="width: 44px; height: 44px; border-radius: 10px;">
-                                                <img src="{{ $card['icon'] }}" alt="{{ $card['title'] }}" class="w-full h-full">
-                                            </div>
-                                            <div>
-                                                <p class="font-body text-sm font-bold">{{ $card['title'] }}</p>
-                                                <p class="font-body text-[13px] text-text-muted">{{ $card['sub'] }}</p>
-                                            </div>
+                                    <span class="font-heading tracking-tighter text-xl font-bold">Security</span>
+                                    <div class="flex items-center flex-1 bg-white bru-card" style="gap: 12px; padding: 14px; border-radius: 14px;">
+                                        <div class="overflow-hidden bru-border flex-shrink-0" style="width: 44px; height: 44px; border-radius: 10px;">
+                                            <img src="/icons/fingerprint.svg" alt="" class="w-full h-full">
                                         </div>
-                                        @endforeach
+                                        <div>
+                                            <p class="font-body text-sm font-bold">Face ID is on</p>
+                                            <p class="font-body text-[13px] text-text-muted">It approves every payment</p>
+                                        </div>
                                     </div>
                                 </div>
 
                                 {{-- Recent activity --}}
                                 <div class="flex flex-col" style="gap: 16px;">
                                     <div class="flex items-center justify-between">
-                                        <span class="font-heading tracking-tighter text-xl font-bold">Recent Activity</span>
-                                        <span class="font-body text-sm font-medium text-z-purple">See All</span>
+                                        <span class="font-heading tracking-tighter text-xl font-bold">Recent activity</span>
+                                        <span class="font-body text-sm font-medium text-z-purple">See all</span>
                                     </div>
 
                                     <div class="overflow-hidden bg-white bru-card" style="border-radius: 16px;">
                                         @php
                                         $transactions = [
-                                            ['svg' => '/icons/qr-code.svg', 'name' => 'Merchant Payment', 'date' => 'Today 3:41 PM', 'amount' => '-$42.50', 'pos' => false, 'network' => 'Solana'],
-                                            ['svg' => '/icons/arrow-up-right.svg', 'name' => 'Transfer to Wallet', 'date' => 'Yesterday 2:15 PM', 'amount' => '-$14.99', 'pos' => false, 'network' => 'Polygon'],
-                                            ['svg' => '/icons/arrow-down-left.svg', 'name' => 'USDC Received', 'date' => 'Yesterday 11:30 AM', 'amount' => '+$500.00', 'pos' => true, 'network' => 'Base'],
-                                            ['svg' => '/icons/qr-code.svg', 'name' => 'Starbolt Coffee', 'date' => 'Mar 5 9:20 AM', 'amount' => '-$12.00', 'pos' => false, 'network' => 'Arbitrum'],
+                                            ['svg' => '/icons/arrow-up-right.svg', 'name' => 'Sent to Anna', 'date' => 'Today 3:41 PM', 'amount' => '-$42.50', 'pos' => false, 'network' => 'Solana'],
+                                            ['svg' => '/icons/arrow-down-left.svg', 'name' => 'USDT received', 'date' => 'Yesterday 2:15 PM', 'amount' => '+$120.00', 'pos' => true, 'network' => 'Polygon'],
+                                            ['svg' => '/icons/arrow-down-left.svg', 'name' => 'USDC received', 'date' => 'Yesterday 11:30 AM', 'amount' => '+$500.00', 'pos' => true, 'network' => 'Base'],
+                                            ['svg' => '/icons/arrow-up-right.svg', 'name' => 'Sent to Tom', 'date' => 'Mar 5 9:20 AM', 'amount' => '-$12.00', 'pos' => false, 'network' => 'Arbitrum'],
                                         ];
                                         @endphp
                                         @foreach($transactions as $i => $tx)
@@ -465,20 +485,25 @@
                             @php
                             $phoneTabs = [
                                 ['svg' => '/icons/home.svg', 'label' => 'Home', 'active' => true],
-                                ['svg' => '/icons/clock.svg', 'label' => 'Activity', 'active' => false],
+                                ['svg' => 'wallet', 'label' => 'Wallet', 'active' => false],
                                 ['svg' => null, 'label' => 'Pay', 'active' => false],
-                                ['svg' => '/icons/star.svg', 'label' => 'Rewards', 'active' => false],
-                                ['svg' => '/icons/gear.svg', 'label' => 'Settings', 'active' => false],
+                                ['svg' => '/icons/clock.svg', 'label' => 'Activity', 'active' => false],
+                                ['svg' => '/icons/user.svg', 'label' => 'Profile', 'active' => false],
                             ];
                             @endphp
                             @foreach($phoneTabs as $tab)
                                 @if($tab['svg'])
                                 <div class="flex flex-col items-center flex-1" style="gap: 4px; padding: 4px 0;">
+                                    @if($tab['svg'] === 'wallet')
+                                    {{-- No wallet icon in /icons, so a simple inline wallet shape --}}
+                                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#0a0a0a" stroke-width="2.2" stroke-linejoin="round" style="opacity: {{ $tab['active'] ? '1' : '0.4' }};"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 9h14a2 2 0 0 1 2 2"/><circle cx="16.5" cy="13.5" r="1.3" fill="#0a0a0a"/></svg>
+                                    @else
                                     <img src="{{ $tab['svg'] }}" alt="" style="width: 26px; height: 26px; opacity: {{ $tab['active'] ? '1' : '0.4' }};">
-                                    <span class="font-mono text-[11px] {{ $tab['active'] ? 'text-obsidian' : 'text-text-muted' }}">{{ $tab['label'] }}</span>
+                                    @endif
+                                    <span class="phone-tab-label font-mono text-[11px] {{ $tab['active'] ? 'text-obsidian' : 'text-text-muted' }}">{{ $tab['label'] }}</span>
                                 </div>
                                 @else
-                                <div class="flex items-center justify-center rounded-full bg-acid bru-card-sm" style="width: 56px; height: 56px; margin-top: -16px;">
+                                <div class="flex items-center justify-center rounded-full bg-acid bru-card-sm" style="width: 56px; height: 56px; margin-top: -16px;" data-tab="{{ $tab['label'] }}">
                                     <img src="/icons/qr-code.svg" alt="" style="width: 36px; height: 36px;">
                                 </div>
                                 @endif
@@ -502,417 +527,208 @@
 
 
     {{-- ═══════════════════════════════════════════════════════════════
-         GET THE APP — Android open testing
-
-         All layout-critical rules are scoped to #get-the-app via the
-         <style> block below — independent of the pre-compiled Tailwind
-         CSS, so cache drift on app-landing.css can't break the section.
+         THE PROBLEM WE SOLVE
     ═══════════════════════════════════════════════════════════════ --}}
     @php
-        $androidUtm = 'utm_source=zelta_landing&utm_medium=cta&utm_campaign=android_open_test';
-        $androidOptInUrl = 'https://play.google.com/apps/testing/com.zelta.wallet?' . $androidUtm;
-        $androidInstallUrl = 'https://play.google.com/store/apps/details?id=com.zelta.wallet&' . $androidUtm;
+    $problems = [
+        ['icon' => '/icons/fingerprint.svg', 'title' => 'Seed phrases are easy to lose', 'text' => 'Many wallets give you a list of secret words that you must never lose. In ' . $brand . ' you sign in with your email and Face ID or your fingerprint instead.'],
+        ['icon' => '/icons/qr-code.svg', 'title' => 'Crypto apps feel too technical', 'text' => 'In ' . $brand . ' you send money by scanning your friend\'s QR code. You do not need to copy long addresses by hand.'],
+        ['icon' => '/icons/shield-check.svg', 'title' => 'Someone else holds your coins', 'text' => 'When your coins stay on an exchange, the exchange holds them for you. In ' . $brand . ' only you hold the keys, and ' . $brand . ' never holds your money.'],
+    ];
     @endphp
+    <section id="problem" class="px-5 py-20 md:py-28 bg-white">
+        <div class="mx-auto max-w-6xl">
+            <h2 class="z-h2">The problem we solve</h2>
+            <p class="z-lead">{{ $brand }} is made for people who want their own crypto wallet and find most wallets hard to use.</p>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                @foreach($problems as $card)
+                <div class="z-card">
+                    <div class="z-card-icon"><img src="{{ $card['icon'] }}" alt="" loading="lazy"></div>
+                    <h3>{{ $card['title'] }}</h3>
+                    <p>{{ $card['text'] }}</p>
+                </div>
+                @endforeach
+            </div>
+        </div>
+    </section>
 
+
+    {{-- ═══════════════════════════════════════════════════════════════
+         WHAT YOU CAN DO
+    ═══════════════════════════════════════════════════════════════ --}}
+    @php
+    $features = [
+        ['icon' => '/icons/globe.svg', 'bg' => '#a8f0c4', 'title' => 'Hold USDC and USDT', 'text' => 'You keep both stablecoins in one wallet that only you control. ' . $brand . ' works on Polygon, Base, Arbitrum and Solana.'],
+        ['icon' => '/icons/qr-code.svg', 'bg' => '#c8a8f0', 'title' => 'Send with a QR code', 'text' => 'You scan a friend\'s wallet QR code to send them money. You check the amount and approve it with Face ID or your fingerprint.'],
+        ['icon' => '/icons/arrow-down-left.svg', 'bg' => '#a8c8f0', 'title' => 'Get paid', 'text' => 'You show your own QR code or share your wallet address. The payment then appears in your activity list.'],
+        ['icon' => '/icons/credit-card.svg', 'bg' => '#f9a8d4', 'title' => 'Buy crypto', 'text' => 'You can buy crypto in the app with a bank transfer or a card. Third-party providers handle the purchase under their own terms.'],
+    ];
+    @endphp
+    <section id="features" class="px-5 py-20 md:py-28 bg-bg-tertiary">
+        <div class="mx-auto max-w-6xl">
+            <h2 class="z-h2">What you can do with {{ $brand }}</h2>
+            <p class="z-lead">{{ $brand }} lets you hold, send and receive stablecoins from your phone.</p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                @foreach($features as $card)
+                <div class="z-card" style="background: {{ $card['bg'] }};">
+                    <div class="z-card-icon"><img src="{{ $card['icon'] }}" alt="" loading="lazy"></div>
+                    <h3>{{ $card['title'] }}</h3>
+                    <p>{{ $card['text'] }}</p>
+                </div>
+                @endforeach
+            </div>
+        </div>
+    </section>
+
+
+    {{-- ═══════════════════════════════════════════════════════════════
+         SECURITY
+    ═══════════════════════════════════════════════════════════════ --}}
+    @php
+    $securityPoints = [
+        ['icon' => '/icons/lock.svg', 'text' => $brand . ' is non-custodial. Only you hold the keys, and ' . $brand . ' never holds your money.'],
+        ['icon' => '/icons/fingerprint.svg', 'text' => 'Every payment needs your Face ID or your fingerprint.'],
+        ['icon' => '/icons/smartphone.svg', 'text' => 'The app locks itself when you leave it.'],
+        ['icon' => '/icons/shield-check.svg', 'text' => 'You can see the devices connected to your account and remove any of them.'],
+        ['icon' => '/icons/bell.svg', 'text' => 'A tap on a notification opens the screen it is about.'],
+    ];
+    @endphp
+    <section id="security" class="px-5 py-20 md:py-28" style="background: linear-gradient(160deg, #c0f5d6 0%, #a8f0c4 100%);">
+        <div class="mx-auto max-w-6xl grid grid-cols-1 md:grid-cols-2 gap-10 items-start">
+            <div>
+                <h2 class="z-h2">How security works</h2>
+                <p class="z-lead" style="margin-bottom: 0;">{{ $brand }} asks for your approval before any money leaves your wallet. You stay in control of every payment.</p>
+            </div>
+            <ul class="z-points">
+                @foreach($securityPoints as $point)
+                <li class="z-point">
+                    <img src="{{ $point['icon'] }}" alt="" loading="lazy">
+                    <p>{{ $point['text'] }}</p>
+                </li>
+                @endforeach
+            </ul>
+        </div>
+    </section>
+
+
+    {{-- ═══════════════════════════════════════════════════════════════
+         HOW TO START
+    ═══════════════════════════════════════════════════════════════ --}}
+    @php
+    $steps = [
+        ['bg' => 'bg-acid', 'title' => 'Install the app', 'text' => 'Install the test version on your iPhone or your Android phone.'],
+        ['bg' => 'bg-lavender', 'title' => 'Sign in with your email', 'text' => 'Enter your email address and type the code that we send you.'],
+        ['bg' => 'bg-mint', 'title' => 'Turn on Face ID or your fingerprint', 'text' => 'You use it to approve each payment. Your wallet is then ready.'],
+    ];
+    @endphp
+    <section id="start" class="px-5 py-20 md:py-28 bg-white">
+        <div class="mx-auto max-w-6xl">
+            <h2 class="z-h2">How to start</h2>
+            <p class="z-lead">You can set up {{ $brand }} in three steps.</p>
+            <ol class="grid grid-cols-1 md:grid-cols-3 gap-6" style="list-style: none; margin: 0; padding: 0;">
+                @foreach($steps as $i => $step)
+                <li class="z-card">
+                    <span class="z-step-num {{ $step['bg'] }}" aria-hidden="true">{{ $i + 1 }}</span>
+                    <h3>{{ $step['title'] }}</h3>
+                    <p>{{ $step['text'] }}</p>
+                </li>
+                @endforeach
+            </ol>
+        </div>
+    </section>
+
+
+    {{-- ═══════════════════════════════════════════════════════════════
+         GET THE APP — iPhone (TestFlight) and Android (Google Play testing)
+
+         Layout-critical rules are scoped to #get-the-app so that drift in the
+         pre-compiled app-landing.css cannot break the section.
+    ═══════════════════════════════════════════════════════════════ --}}
     <style>
         #get-the-app { background: linear-gradient(160deg, #a8f0c4 0%, #c0f5d6 45%, #c8a8f0 100%); }
         #get-the-app .gta-inner { position: relative; z-index: 10; max-width: 64rem; margin: 0 auto; }
         #get-the-app .gta-header { text-align: center; margin-bottom: 3rem; }
-        @media (min-width: 768px) { #get-the-app .gta-header { margin-bottom: 3.5rem; } }
-        #get-the-app .gta-eyebrow { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.375rem 1rem; border-radius: 9999px; background: #0a0a0a; color: #fff; font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 1.5rem; transform: rotate(-1.5deg); }
-        #get-the-app .gta-eyebrow .dot { width: 0.5rem; height: 0.5rem; border-radius: 9999px; background: #ccff00; }
         #get-the-app .gta-title { font-family: 'Space Grotesk', system-ui, sans-serif; font-weight: 900; letter-spacing: -0.04em; line-height: 0.95; font-size: clamp(2.25rem, 6vw, 3.75rem); margin: 0; }
-        #get-the-app .gta-title .accent { color: #7000ff; }
         #get-the-app .gta-lead { margin-top: 1.25rem; max-width: 38rem; margin-left: auto; margin-right: auto; font-size: 1rem; color: #444; font-weight: 500; }
         @media (min-width: 768px) { #get-the-app .gta-lead { font-size: 1.125rem; } }
-        #get-the-app .gta-card { display: grid; grid-template-columns: 1fr; gap: 2rem; align-items: stretch; background: #fff; border: 3px solid #0a0a0a; box-shadow: 8px 8px 0 #0a0a0a; border-radius: 1.5rem; padding: 1.75rem; }
-        @media (min-width: 768px) { #get-the-app .gta-card { grid-template-columns: 1fr auto 1fr; gap: 1.5rem; padding: 2.5rem; } }
-        #get-the-app .gta-step { display: flex; flex-direction: column; min-width: 0; }
-        #get-the-app .gta-step-head { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.75rem; }
-        #get-the-app .gta-num { display: inline-flex; width: 2.25rem; height: 2.25rem; align-items: center; justify-content: center; border: 3px solid #0a0a0a; border-radius: 0.75rem; font-family: 'Space Grotesk', system-ui, sans-serif; font-weight: 900; font-size: 1.125rem; flex-shrink: 0; }
+        #get-the-app .gta-grid { display: grid; grid-template-columns: 1fr; gap: 2rem; }
+        @media (min-width: 768px) { #get-the-app .gta-grid { grid-template-columns: 1fr 1fr; } }
+        #get-the-app .gta-card { display: flex; flex-direction: column; background: #fff; border: 3px solid #0a0a0a; box-shadow: 8px 8px 0 #0a0a0a; border-radius: 1.5rem; padding: 1.75rem; min-width: 0; }
+        @media (min-width: 768px) { #get-the-app .gta-card { padding: 2.25rem; } }
+        #get-the-app .gta-tag { align-self: flex-start; display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0.85rem; border-radius: 9999px; background: #0a0a0a; color: #fff; font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 1rem; }
+        #get-the-app .gta-tag .dot { width: 0.5rem; height: 0.5rem; border-radius: 9999px; background: #ccff00; }
+        #get-the-app .gta-platform { font-family: 'Space Grotesk', system-ui, sans-serif; font-weight: 900; letter-spacing: -0.03em; line-height: 1.1; font-size: 1.75rem; margin: 0; }
+        #get-the-app .gta-body { margin: 0.5rem 0 0; font-size: 0.95rem; color: #444; }
+        #get-the-app .gta-steps { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: 1.25rem; }
+        #get-the-app .gta-step-head { display: flex; align-items: center; gap: 0.75rem; }
+        #get-the-app .gta-num { display: inline-flex; width: 2rem; height: 2rem; align-items: center; justify-content: center; border: 3px solid #0a0a0a; border-radius: 0.6rem; font-family: 'Space Grotesk', system-ui, sans-serif; font-weight: 900; font-size: 1rem; flex-shrink: 0; }
         #get-the-app .gta-num-1 { background: #ccff00; }
         #get-the-app .gta-num-2 { background: #c8a8f0; }
-        #get-the-app .gta-step-label { font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.18em; color: #888; }
-        #get-the-app .gta-step-title { font-family: 'Space Grotesk', system-ui, sans-serif; font-weight: 900; letter-spacing: -0.03em; line-height: 1.1; font-size: 1.5rem; margin: 0; }
-        @media (min-width: 768px) { #get-the-app .gta-step-title { font-size: 1.75rem; } }
-        #get-the-app .gta-step-body { margin: 0.5rem 0 0; font-size: 0.95rem; color: #444; flex: 1; }
-        #get-the-app .gta-cta { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; align-self: flex-start; margin-top: 1.5rem; padding: 0.95rem 1.5rem; border: 3px solid #0a0a0a; border-radius: 9999px; background: #0a0a0a; color: #fff; font-weight: 700; font-size: 1rem; text-decoration: none; box-shadow: 6px 6px 0 #0a0a0a; transition: transform 0.15s, box-shadow 0.15s; }
+        #get-the-app .gta-step-text { margin: 0; font-size: 0.95rem; color: #444; }
+        #get-the-app .gta-cta { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; align-self: flex-start; margin-top: 1.25rem; padding: 0.85rem 1.4rem; border: 3px solid #0a0a0a; border-radius: 9999px; background: #0a0a0a; color: #fff; font-weight: 700; font-size: 1rem; text-decoration: none; box-shadow: 6px 6px 0 #0a0a0a; transition: transform 0.15s, box-shadow 0.15s; }
         #get-the-app .gta-cta:hover { transform: translate(-2px, -2px); box-shadow: 8px 8px 0 #0a0a0a; }
         #get-the-app .gta-cta:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0 #0a0a0a; }
-        #get-the-app .gta-play { display: inline-flex; align-self: flex-start; margin-top: 1.5rem; padding: 0.5rem 0.75rem; background: #0a0a0a; border: 3px solid #0a0a0a; border-radius: 0.75rem; box-shadow: 6px 6px 0 #0a0a0a; transition: transform 0.15s, box-shadow 0.15s; }
+        #get-the-app .gta-step .gta-cta { margin-top: 0.75rem; }
+        #get-the-app .gta-play { display: inline-flex; align-self: flex-start; margin-top: 0.75rem; padding: 0.4rem 0.6rem; background: #0a0a0a; border: 3px solid #0a0a0a; border-radius: 0.75rem; box-shadow: 6px 6px 0 #0a0a0a; transition: transform 0.15s, box-shadow 0.15s; }
         #get-the-app .gta-play:hover { transform: translate(-2px, -2px); box-shadow: 8px 8px 0 #0a0a0a; }
-        #get-the-app .gta-play:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0 #0a0a0a; }
-        #get-the-app .gta-play img { display: block; height: 44px; width: auto; }
-        #get-the-app .gta-arrow { display: flex; align-items: center; justify-content: center; padding: 0.5rem 0; }
-        @media (min-width: 768px) { #get-the-app .gta-arrow { padding: 0 0.5rem; } }
-        #get-the-app .gta-arrow .down { color: #0a0a0a; }
-        #get-the-app .gta-arrow .right { display: none; color: #0a0a0a; }
-        @media (min-width: 768px) {
-            #get-the-app .gta-arrow .down { display: none; }
-            #get-the-app .gta-arrow .right { display: block; }
-        }
-        #get-the-app .gta-ios { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.5rem; margin-top: 2rem; text-align: center; }
-        @media (min-width: 480px) { #get-the-app .gta-ios { flex-direction: row; gap: 0.75rem; } }
-        #get-the-app .gta-ios-pill { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.5rem 1rem; border: 3px solid #0a0a0a; border-radius: 9999px; background: rgba(255,255,255,0.7); font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; font-weight: 700; }
-        #get-the-app .gta-ios-link { font-size: 0.9rem; font-weight: 700; color: #0a0a0a; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
-        #get-the-app .gta-ios-link:hover { color: #7000ff; }
+        #get-the-app .gta-play img { display: block; height: 40px; width: auto; }
+        #get-the-app .gta-note { margin-top: 1rem; font-size: 0.85rem; color: #666; }
     </style>
 
     <section id="get-the-app" class="relative px-5 py-20 md:py-28 overflow-hidden">
-
-        {{-- Decorative phone sticker (desktop only) --}}
-        <div aria-hidden="true" style="position: absolute; top: 6%; right: 5%; transform: rotate(12deg); pointer-events: none; user-select: none;" class="hidden md:block">
-            <div style="width: 72px; height: 72px; border: 3px solid #0a0a0a; border-radius: 1rem; box-shadow: 3px 3px 0 #0a0a0a; overflow: hidden; background: #fff;">
-                <img src="/icons/smartphone.svg" alt="" style="width: 100%; height: 100%;">
-            </div>
-        </div>
-
         <div class="gta-inner">
 
-            {{-- Header --}}
             <header class="gta-header">
-                <div class="gta-eyebrow">
-                    <span class="dot animate-pulse"></span>
-                    Android open test
-                </div>
-                <h2 class="gta-title">
-                    Get {{ $brand }} on <span class="accent">Android</span> today.
-                </h2>
+                <h2 class="gta-title">Get the test app</h2>
                 <p class="gta-lead">
-                    Anyone can join the Android test. It takes two steps, and you need both, even if you start on a computer.
+                    {{ $brand }} is in testing on iPhone and Android. Anyone with the link can join, and the test versions are free.
                 </p>
             </header>
 
-            {{-- Install card --}}
-            <div class="gta-card">
+            <div class="gta-grid">
 
-                {{-- Step 1: Become a tester --}}
-                <div class="gta-step">
-                    <div class="gta-step-head">
-                        <span class="gta-num gta-num-1">1</span>
-                        <span class="gta-step-label">Step one</span>
-                    </div>
-                    <h3 class="gta-step-title">Join the test.</h3>
-                    <p class="gta-step-body">
-                        Open the link on your phone or your computer and join the test. Until you join, Google Play shows &ldquo;Item not found&rdquo;.
+                {{-- iPhone: TestFlight public link --}}
+                <div class="gta-card">
+                    <span class="gta-tag"><span class="dot"></span>Test version</span>
+                    <h3 class="gta-platform">iPhone</h3>
+                    <p class="gta-body">
+                        The iPhone test version comes through Apple's TestFlight app. Open the link on your iPhone and follow the steps to install {{ $brand }}.
                     </p>
-                    <a href="{{ $androidOptInUrl }}" target="_blank" rel="noopener noreferrer" class="gta-cta">
-                        Join the Android test
+                    <a href="{{ $testFlightUrl }}" target="_blank" rel="noopener noreferrer" class="gta-cta">
+                        Join the iPhone test
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M7 17L17 7M17 7H8M17 7v9"/></svg>
                     </a>
                 </div>
 
-                {{-- Connector arrow (purely decorative) --}}
-                <div class="gta-arrow" aria-hidden="true">
-                    <svg class="down" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12l7 7 7-7"/></svg>
-                    <svg class="right" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M12 5l7 7-7 7"/></svg>
-                </div>
-
-                {{-- Step 2: Install from Google Play --}}
-                <div class="gta-step">
-                    <div class="gta-step-head">
-                        <span class="gta-num gta-num-2">2</span>
-                        <span class="gta-step-label">Step two</span>
-                    </div>
-                    <h3 class="gta-step-title">Install from Google Play.</h3>
-                    <p class="gta-step-body">
-                        After joining, open Google Play on your Android phone and install {{ $brand }}.
-                    </p>
-                    <a href="{{ $androidInstallUrl }}" target="_blank" rel="noopener noreferrer" aria-label="Get {{ $brand }} on Google Play" class="gta-play">
-                        <img src="https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png" alt="Get it on Google Play" loading="lazy">
-                    </a>
-                </div>
-            </div>
-
-            {{-- iOS waitlist row --}}
-            <div class="gta-ios">
-                <span class="gta-ios-pill">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                    The iPhone app comes later
-                </span>
-                <a href="#cta" class="gta-ios-link">Notify me when it opens &rarr;</a>
-            </div>
-        </div>
-    </section>
-
-
-    {{-- ═══════════════════════════════════════════════════════════════
-         FEATURES
-    ═══════════════════════════════════════════════════════════════ --}}
-    <section id="features" class="px-5 py-20 md:py-28">
-        <div class="mx-auto max-w-6xl">
-            <h2 class="text-4xl md:text-5xl font-black mb-4 font-heading tracking-tighter anim-fade-in-up">What {{ $brand }} does</h2>
-            <p class="text-lg mb-10 max-w-xl text-text-sec">
-                {{ $brand }} lets you hold, send and receive stablecoins. Only you control the wallet.
-            </p>
-
-            {{-- Tab bar --}}
-            @php
-            $featureTabs = [
-                ['id' => 'core', 'label' => 'Passkey', 'active' => true],
-                ['id' => 'pay', 'label' => 'Cards', 'active' => false],
-                ['id' => 'security', 'label' => 'Security', 'active' => false],
-                ['id' => 'shield', 'label' => 'Privacy', 'active' => false],
-                ['id' => 'agents', 'label' => 'AI assistants', 'active' => false],
-                ['id' => 'identity', 'label' => 'Trust', 'active' => false],
-            ];
-            @endphp
-            <div class="flex gap-2 mb-8 flex-wrap" role="tablist" aria-label="Feature categories">
-                @foreach($featureTabs as $tab)
-                <button onclick="switchTab('{{ $tab['id'] }}')"
-                        class="feature-tab rounded-full px-5 py-2 text-sm font-bold transition-all duration-200 text-obsidian"
-                        data-tab="{{ $tab['id'] }}"
-                        role="tab"
-                        aria-selected="{{ $tab['active'] ? 'true' : 'false' }}"
-                        aria-controls="panel-{{ $tab['id'] }}"
-                        style="background: {{ $tab['active'] ? '#ccff00' : '#f0f0f0' }}; border: 3px solid {{ $tab['active'] ? '#0a0a0a' : '#f0f0f0' }};">
-                    {{ $tab['label'] }}
-                </button>
-                @endforeach
-            </div>
-
-            {{-- Feature panels --}}
-            @php
-            $featurePanels = [
-                [
-                    'id' => 'core', 'bg' => 'bg-z-blue', 'active' => true,
-                    'title' => 'Your passkey controls the wallet',
-                    'desc' => 'You sign in with Face ID or your fingerprint. There is no twelve-word phrase to write down or lose. Your phone keeps the passkey safe, and you use the same passkey to recover the wallet.',
-                    'type' => 'shard-flow',
-                ],
-                [
-                    'id' => 'pay', 'bg' => 'bg-z-pink', 'active' => false,
-                    'title' => 'Virtual cards',
-                    'badge' => 'Closed pilot',
-                    'desc' => 'We are preparing a small virtual card pilot, open by invitation only. A licensed card-issuing partner will issue the cards. In the pilot you will top up your card with USDC from your own wallet, and the partner will convert it to US dollars.',
-                    'type' => 'card-mockup',
-                ],
-                [
-                    'id' => 'security', 'bg' => 'bg-mint', 'active' => false,
-                    'title' => 'Face and fingerprint sign-in',
-                    'desc' => 'Your wallet uses the same face or fingerprint check that unlocks your phone. There is no password to remember or lose.',
-                    'type' => 'icon-trio',
-                    'icons' => ['/icons/fingerprint.svg', '/icons/user.svg', '/icons/shield.svg'],
-                ],
-                [
-                    'id' => 'shield', 'bg' => 'bg-lavender', 'active' => false,
-                    'title' => 'Private balances',
-                    'badge' => 'Coming soon',
-                    'desc' => 'Private balances are planned for after the public beta. They will use zero-knowledge proofs to hide your balance from other people on the blockchain.',
-                    'type' => 'icon-trio',
-                    'icons' => ['/icons/ghost.svg', '/icons/incognito.svg', '/icons/globe.svg'],
-                ],
-                [
-                    'id' => 'agents', 'bg' => 'bg-z-purple', 'active' => false,
-                    'title' => 'Connect your AI assistant',
-                    'desc' => 'You can connect an AI assistant such as Claude to your ' . $brand . ' account. It can check your balances, read your activity and analyse your spending. It cannot send money from your wallet, because only your device can sign a payment.',
-                    'type' => 'icon-trio',
-                    'icons' => ['/icons/lock.svg', '/icons/credit-card.svg', '/icons/checkmark.svg'],
-                ],
-                [
-                    'id' => 'identity', 'bg' => 'bg-z-green', 'active' => false,
-                    'title' => 'Zelta Trust levels',
-                    'desc' => 'Zelta Trust levels show in the app how much of your identity you have confirmed. Basic needs an identity document and a selfie. Enhanced adds proof of address, and Premium adds your source of funds. Zelta Trust levels and on-chain attestations are in-app features. They are not a regulated identity-verification or KYC service, not an eIDAS electronic identification or trust service, and are not intended to satisfy any third party\'s legal KYC or AML obligations.',
-                    'type' => 'icon-trio',
-                    'icons' => ['/icons/user.svg', '/icons/shield-check.svg', '/icons/checkmark.svg'],
-                ],
-            ];
-            @endphp
-
-            @foreach($featurePanels as $panel)
-            @if($panel['id'] === 'security')
-            <div id="security"></div>
-            @endif
-            <div class="feature-panel{{ $panel['active'] ? ' active' : '' }} p-8 md:p-10 mb-6 {{ $panel['bg'] }} bru-card rounded-[2rem]"
-                 id="panel-{{ $panel['id'] }}" role="tabpanel" aria-labelledby="tab-{{ $panel['id'] }}">
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
-                    <div>
-                        @if(!empty($panel['badge']))
-                        <span class="inline-block mb-3 px-3 py-1 text-[10px] font-bold uppercase tracking-wider font-mono rounded-full bru-border bg-white text-obsidian">{{ $panel['badge'] }}</span>
-                        @endif
-                        <h3 class="text-2xl md:text-3xl font-black mb-2 font-heading tracking-tighter">{{ $panel['title'] }}</h3>
-                        @if(!empty($panel['desc']))
-                        <p class="text-base text-text-sec">{{ $panel['desc'] }}</p>
-                        @endif
-                    </div>
-
-                    @if($panel['type'] === 'shard-flow')
-                    <div class="flex items-center justify-center gap-3 md:gap-4 flex-wrap">
-                        @foreach([['icon' => '/icons/smartphone.svg', 'label' => 'Phone'], ['icon' => '/icons/lock.svg', 'label' => 'Passkey'], ['icon' => '/icons/server.svg', 'label' => 'Network'], ['icon' => '/icons/checkmark.svg', 'label' => 'Done']] as $i => $node)
-                        <div class="flex items-center gap-3 md:gap-4">
-                            <div class="flex flex-col items-center">
-                                <div class="w-[64px] h-[64px] md:w-[80px] md:h-[80px] rounded-full overflow-hidden bru-card-sm">
-                                    <img src="{{ $node['icon'] }}" alt="{{ $node['label'] }}" class="h-full w-full" loading="lazy">
-                                </div>
-                                <span class="text-[10px] md:text-xs font-bold mt-1.5 font-mono text-text-sec">{{ $node['label'] }}</span>
+                {{-- Android: Google Play testing, two steps --}}
+                <div class="gta-card">
+                    <span class="gta-tag"><span class="dot"></span>Test version</span>
+                    <h3 class="gta-platform">Android</h3>
+                    <p class="gta-body">The Android test version comes through Google Play. It takes two steps.</p>
+                    <ol class="gta-steps">
+                        <li class="gta-step">
+                            <div class="gta-step-head">
+                                <span class="gta-num gta-num-1" aria-hidden="true">1</span>
+                                <p class="gta-step-text">Join the test on your phone or your computer.</p>
                             </div>
-                            @if($i < 3)
-                            <span class="text-lg font-bold text-obsidian" style="margin-top: -1.2rem;">&rarr;</span>
-                            @endif
-                        </div>
-                        @endforeach
-                    </div>
-                    @elseif($panel['type'] === 'card-mockup')
-                    <div class="flex justify-center">
-                        <div class="p-5 w-full max-w-[280px] bg-obsidian rounded-3xl" style="transform: rotate(-2deg);">
-                            <p class="text-white/50 text-xs uppercase tracking-wider">{{ $brand }} virtual card</p>
-                            <p class="text-white text-lg font-bold mt-1 tracking-widest font-mono">&bull;&bull;&bull;&bull; &bull;&bull;&bull;&bull; &bull;&bull;&bull;&bull; 4291</p>
-                        </div>
-                    </div>
-                    @elseif($panel['type'] === 'icon-trio')
-                    <div class="flex gap-4 justify-center">
-                        @foreach($panel['icons'] as $src)
-                        <div class="w-[72px] h-[72px] md:w-[88px] md:h-[88px] rounded-full overflow-hidden bru-border hs-4">
-                            <img src="{{ $src }}" alt="" class="h-full w-full" loading="lazy" aria-hidden="true">
-                        </div>
-                        @endforeach
-                    </div>
-                    @endif
+                            <a href="{{ $androidOptInUrl }}" target="_blank" rel="noopener noreferrer" class="gta-cta">
+                                Join the Android test
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M7 17L17 7M17 7H8M17 7v9"/></svg>
+                            </a>
+                        </li>
+                        <li class="gta-step">
+                            <div class="gta-step-head">
+                                <span class="gta-num gta-num-2" aria-hidden="true">2</span>
+                                <p class="gta-step-text">Then install {{ $brand }} from Google Play on your Android phone.</p>
+                            </div>
+                            <a href="{{ $androidInstallUrl }}" target="_blank" rel="noopener noreferrer" aria-label="Get {{ $brand }} on Google Play" class="gta-play">
+                                <img src="https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png" alt="Get it on Google Play" loading="lazy">
+                            </a>
+                        </li>
+                    </ol>
+                    <p class="gta-note">Google Play shows &ldquo;Item not found&rdquo; until you join the test.</p>
                 </div>
             </div>
-            @endforeach
-
-            {{-- 2-column sub-cards --}}
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                @foreach([
-                    ['icon' => '/icons/credit-card.svg', 'title' => 'Virtual cards are coming', 'desc' => 'Virtual cards are planned, to be issued by a licensed card-issuing partner. Availability is subject to partner approval and jurisdiction. Adding cards to mobile wallets is planned, subject to the card-issuing partner\'s approval.'],
-                    ['icon' => '/icons/incognito.svg', 'title' => 'Private transfers', 'badge' => 'Coming soon', 'desc' => 'You will be able to move stablecoins into a private balance that other people cannot see on the blockchain. This is planned for after the public beta.'],
-                    ['icon' => '/icons/lock.svg', 'title' => 'Network fees are covered', 'desc' => $brand . ' pays the network fee when you send stablecoins on Polygon, Base, Arbitrum or Solana. There is a daily limit on these free sends. You do not need to hold another coin just to pay fees.'],
-                    ['icon' => '/icons/globe.svg', 'title' => 'Five networks', 'desc' => $brand . ' works on Solana, Polygon, Base, Arbitrum and Ethereum. Polygon, Base, Arbitrum and Ethereum share one wallet address, and Solana has its own. Sending on Ethereum is switched off for now because its fees are high.'],
-                ] as $subCard)
-                <div class="p-8 bg-white bru-card rounded-[2rem]">
-                    <div class="rounded-full overflow-hidden mb-4 bru-card-sm" style="width: 56px; height: 56px;">
-                        <img src="{{ $subCard['icon'] }}" alt="" class="h-full w-full" loading="lazy" aria-hidden="true">
-                    </div>
-                    @if(!empty($subCard['badge']))
-                    <span class="inline-block mb-3 px-3 py-1 text-[10px] font-bold uppercase tracking-wider font-mono rounded-full bru-border bg-acid text-obsidian">{{ $subCard['badge'] }}</span>
-                    @endif
-                    <h3 class="text-xl md:text-2xl font-black mb-2 font-heading tracking-tighter">{{ $subCard['title'] }}</h3>
-                    <p class="text-base text-text-sec">{{ $subCard['desc'] }}</p>
-                </div>
-                @endforeach
-            </div>
-        </div>
-    </section>
-
-
-    {{-- ═══════════════════════════════════════════════════════════════
-         STATS / POWERED BY
-    ═══════════════════════════════════════════════════════════════ --}}
-    <section class="px-5 py-16 md:py-20 bg-obsidian">
-        <div class="mx-auto max-w-6xl">
-            <div class="grid grid-cols-2 md:grid-cols-3 gap-6 md:gap-8">
-                @foreach([
-                    ['value' => '5', 'label' => 'Networks', 'sub' => 'Solana, Polygon, Base, Arbitrum and Ethereum'],
-                    ['value' => '0', 'label' => 'Extra coins for fees', 'sub' => $brand . ' pays the network fee, up to a daily limit'],
-                    ['value' => 'AI', 'label' => 'Assistant connector', 'sub' => 'Your assistant sees only what you approve'],
-                ] as $stat)
-                <div class="text-center">
-                    <p class="text-3xl md:text-4xl font-black text-acid font-heading tracking-tighter">{{ $stat['value'] }}</p>
-                    <p class="text-sm font-bold text-white mt-1">{{ $stat['label'] }}</p>
-                    <p class="text-xs text-white/40 mt-0.5 font-mono">{{ $stat['sub'] }}</p>
-                </div>
-                @endforeach
-            </div>
-        </div>
-    </section>
-
-
-    {{-- ═══════════════════════════════════════════════════════════════
-         AGENTIC — USE ZELTA FROM YOUR AI
-    ═══════════════════════════════════════════════════════════════ --}}
-    <section id="agentic" class="px-5 py-20 md:py-28 bg-white relative overflow-hidden">
-
-        {{-- Decorative blob --}}
-        <div class="absolute pointer-events-none select-none" style="top: 10%; right: -10%; width: 28rem; height: 28rem; background: radial-gradient(circle, rgba(204,255,0,0.18) 0%, transparent 70%); filter: blur(40px);" aria-hidden="true"></div>
-
-        <div class="relative z-10 mx-auto max-w-6xl">
-
-            {{-- Header --}}
-            <div class="text-center mb-12 md:mb-16">
-                <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-acid bru-border text-sm font-bold mb-6" style="transform: rotate(-1deg);">
-                    <span class="w-2 h-2 rounded-full bg-obsidian animate-pulse"></span>
-                    New
-                </div>
-                <h2 class="text-4xl sm:text-5xl md:text-6xl font-black mb-5 font-heading tracking-tighter">
-                    Use {{ $brand }} from <span class="text-z-purple">your AI assistant</span>
-                </h2>
-                <p class="text-lg md:text-xl max-w-2xl mx-auto text-text-sec font-medium">
-                    You can connect Claude, Cursor or another assistant that supports connectors to your {{ $brand }} account. Then you can ask it about your balances, your recent activity and your spending. The assistant cannot send money from your wallet.
-                </p>
-            </div>
-
-            {{-- Three steps --}}
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
-
-                {{-- Step 1 --}}
-                <div class="relative bg-mint bru-card-lg rounded-3xl p-7">
-                    <div class="absolute -top-5 -left-3 w-14 h-14 rounded-2xl bg-obsidian text-white font-black flex items-center justify-center text-3xl bru-border" style="transform: rotate(-6deg);">
-                        1
-                    </div>
-                    <h3 class="font-black font-heading tracking-tight text-2xl mt-3 mb-3">Sign in</h3>
-                    <p class="text-base font-medium text-text-sec mb-5">
-                        You sign in with a code that we send to your email. It takes about a minute, and you do not need a payment card.
-                    </p>
-                    <div class="bg-white rounded-2xl bru-border p-3 font-mono text-xs text-text-sec">
-                        you@example.com
-                    </div>
-                </div>
-
-                {{-- Step 2 --}}
-                <div class="relative bg-bg-tertiary bru-card-lg rounded-3xl p-7" style="transform: translateY(8px);">
-                    <div class="absolute -top-5 -left-3 w-14 h-14 rounded-2xl bg-z-purple text-obsidian font-black flex items-center justify-center text-3xl bru-border" style="transform: rotate(4deg);">
-                        2
-                    </div>
-                    <h3 class="font-black font-heading tracking-tight text-2xl mt-3 mb-3">Add it to your assistant</h3>
-                    <p class="text-base font-medium text-text-sec mb-5">
-                        Add the {{ $brand }} connector address to Claude, Cursor or Continue. It takes a few lines in the settings.
-                    </p>
-                    <div class="bg-obsidian rounded-2xl p-3 font-mono text-xs text-acid">
-                        url: mcp.zelta.app/mcp
-                    </div>
-                </div>
-
-                {{-- Step 3 --}}
-                <div class="relative bg-acid bru-card-lg rounded-3xl p-7">
-                    <div class="absolute -top-5 -left-3 w-14 h-14 rounded-2xl bg-white text-obsidian font-black flex items-center justify-center text-3xl bru-border" style="transform: rotate(-3deg);">
-                        3
-                    </div>
-                    <h3 class="font-black font-heading tracking-tight text-2xl mt-3 mb-3">Approve</h3>
-                    <p class="text-base font-medium text-text-sec mb-5">
-                        Your assistant opens a page in the browser. You see what it asks for and approve it. You do this once for each app.
-                    </p>
-                    <div class="flex items-center gap-2 text-xs font-bold text-text-sec">
-                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
-                        </svg>
-                        THEN ASK YOUR FIRST QUESTION
-                    </div>
-                </div>
-
-            </div>
-
-            {{-- CTA + reassurance --}}
-            <div class="flex flex-col items-center gap-6">
-                <a href="{{ url('/connect') }}" class="btn-hover rounded-full px-10 py-4 text-lg font-black bg-obsidian text-white bru-card font-heading tracking-tight">
-                    Connect to Claude →
-                </a>
-                <div class="flex flex-wrap justify-center gap-x-8 gap-y-2 text-sm font-medium text-text-sec">
-                    <span class="flex items-center gap-2">
-                        <svg class="w-4 h-4 text-z-green" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
-                        You approve what the assistant can see
-                    </span>
-                    <span class="flex items-center gap-2">
-                        <svg class="w-4 h-4 text-z-green" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
-                        It cannot send money from your wallet
-                    </span>
-                    <span class="flex items-center gap-2">
-                        <svg class="w-4 h-4 text-z-green" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
-                        It works with Claude, Cursor and Continue
-                    </span>
-                </div>
-            </div>
-
         </div>
     </section>
 
@@ -922,30 +738,20 @@
     ═══════════════════════════════════════════════════════════════ --}}
     <section id="faq" class="px-5 py-20 md:py-28 bg-bg-tertiary">
         <div class="mx-auto max-w-3xl">
-            <h2 class="text-4xl md:text-5xl font-black mb-10 text-center font-heading tracking-tighter">Questions and answers</h2>
+            <h2 class="z-h2 text-center" style="margin-bottom: 2.5rem;">Questions and answers</h2>
 
             <div class="flex flex-col gap-4">
-                @php
-                $faqs = [
-                    ['q' => 'What does ' . $brand . ' do?', 'a' => $brand . ' is a non-custodial stablecoin wallet. You sign in with a passkey instead of a seed phrase, and only your device can approve a payment. It works on Solana, Polygon, Base, Arbitrum and Ethereum. You can also connect an AI assistant that reads your account. Virtual cards are planned, to be issued by a licensed card-issuing partner; availability is subject to partner approval and jurisdiction. Converting stablecoins to fiat, where available, will be provided by licensed third parties under their own terms. The Android app is in open testing now.'],
-                    ['q' => 'Is ' . $brand . ' a custodial wallet?', 'a' => 'No. ' . $brand . ' is non-custodial, which means we never hold your money. On Polygon, Base, Arbitrum and Ethereum your wallet is a smart account that your passkey controls. On Solana your wallet uses a key that is bound to your device. Your keys stay on your device and in the secure systems of our wallet infrastructure provider, and ' . $brand . ' never sees them. Every transaction is signed on your device. ' . $brand . ' only sees your public addresses and transactions that you have already signed. There is no seed phrase to remember. Your phone protects your passkey, and you can recover the wallet with it on another device.'],
-                    ['q' => 'Can I make my balance private today?', 'a' => 'Not yet. Private balances are planned for after the public beta. They will use zero-knowledge proofs to hide your stablecoin balance from other people on the blockchain. The wallet works fully without this feature.'],
-                    ['q' => 'Do I pay network fees?', 'a' => $brand . ' pays the network fee when you send stablecoins on Polygon, Base, Arbitrum or Solana. There is a daily limit on these free sends for each person. You do not need to hold another coin just to pay fees.'],
-                    ['q' => 'What are Zelta Trust levels?', 'a' => 'Zelta Trust levels show in the app how much of your identity you have confirmed. Basic needs an identity document and a selfie. Enhanced adds proof of address, and Premium adds your source of funds. Zelta Trust levels and on-chain attestations are in-app features. They are not a regulated identity-verification or KYC service, not an eIDAS electronic identification or trust service, and are not intended to satisfy any third party\'s legal KYC or AML obligations.'],
-                    ['q' => 'Can an AI assistant use ' . $brand . '?', 'a' => 'Yes. ' . $brand . ' has a public connector for AI assistants at mcp.zelta.app. It uses the Model Context Protocol, an open standard that assistants use to connect to other services. The connector offers ' . count(\App\Domain\MCP\Server\McpToolCatalog::enabledTools()) . ' tools. They cover balances, wallet activity, payment status and transaction history, among other things. You approve each assistant before it can use your account. The assistant cannot send money from your wallet.'],
-                    ['q' => 'How do I connect Claude or another assistant to my ' . $brand . ' wallet?', 'a' => 'Open the connect page and follow its three steps. You sign in to ' . $brand . ', add the address mcp.zelta.app/mcp to your assistant and approve the connection in your browser. It works with Claude, Cursor, Continue and other assistants that support connectors.'],
-                    ['q' => 'Which networks are supported?', 'a' => $brand . ' works on five networks. They are Solana, Polygon, Base, Arbitrum and Ethereum. Polygon, Base, Arbitrum and Ethereum share one wallet address, and Solana has its own. Sending on Ethereum is switched off for now because its fees are high. Solana is the fastest network and settles a payment in about 400 milliseconds.'],
-                ];
-                @endphp
                 @foreach($faqs as $i => $faq)
                 <div class="overflow-hidden bg-white bru-card rounded-3xl">
-                    <button onclick="toggleFaq({{ $i }})" class="w-full flex items-center justify-between px-6 py-5 text-left"
-                            aria-expanded="false" aria-controls="faq-{{ $i }}">
-                        <span class="text-lg md:text-xl font-bold pr-4 font-heading tracking-tighter">{{ $faq['q'] }}</span>
-                        <span class="faq-toggle text-2xl font-black flex-shrink-0 w-10 h-10 flex items-center justify-center rounded-xl bg-bg-tertiary bru-border"
-                              id="faq-icon-{{ $i }}">+</span>
-                    </button>
-                    <div class="faq-answer" id="faq-{{ $i }}" role="region">
+                    <h3 class="m-0">
+                        <button onclick="toggleFaq({{ $i }})" class="w-full flex items-center justify-between px-6 py-5 text-left"
+                                id="faq-q-{{ $i }}" aria-expanded="false" aria-controls="faq-{{ $i }}">
+                            <span class="text-lg md:text-xl font-bold pr-4 font-heading tracking-tighter">{{ $faq['q'] }}</span>
+                            <span class="faq-toggle text-2xl font-black flex-shrink-0 w-10 h-10 flex items-center justify-center rounded-xl bg-bg-tertiary bru-border"
+                                  id="faq-icon-{{ $i }}" aria-hidden="true">+</span>
+                        </button>
+                    </h3>
+                    <div class="faq-answer" id="faq-{{ $i }}" role="region" aria-labelledby="faq-q-{{ $i }}">
                         <div class="px-6 pb-5 text-base text-text-sec" style="border-top: 2px solid #e5e5e5;">
                             <p class="pt-4">{{ $faq['a'] }}</p>
                         </div>
@@ -954,28 +760,23 @@
                 @endforeach
             </div>
 
-            {{-- FAQ JSON-LD Schema --}}
+            {{-- FAQPage JSON-LD, built from the same $faqs as the visible list --}}
             <x-schema type="faq" :data="array_map(fn($f) => ['question' => $f['q'], 'answer' => $f['a']], $faqs)" />
         </div>
     </section>
 
 
     {{-- ═══════════════════════════════════════════════════════════════
-         CTA
+         NEWS BY EMAIL
     ═══════════════════════════════════════════════════════════════ --}}
     <section id="cta" class="relative px-5 py-20 md:py-28 overflow-hidden bg-acid">
         <div class="relative z-10 mx-auto max-w-3xl text-center">
-            <h2 class="text-4xl sm:text-5xl md:text-6xl font-black mb-6 font-heading tracking-tighter" style="transform: rotate(-2deg);">
-                Get product news by email
-            </h2>
-            <p class="text-lg md:text-xl mb-3 max-w-xl mx-auto text-text-sec font-semibold">
-                The Android app is open now. You can <a href="#get-the-app" class="underline decoration-2 underline-offset-4 hover:text-z-purple">install it from Google Play</a>.
-            </p>
-            <p class="text-base md:text-lg mb-10 max-w-xl mx-auto text-text-sec">
-                Leave your email and we will tell you when the iPhone app and private balances launch. We only write when we launch something.
+            <h2 class="z-h2">Get news from {{ $brand }}</h2>
+            <p class="text-base md:text-lg mb-10 max-w-xl mx-auto text-text-sec font-body">
+                Leave your email, and we will write when there is news about {{ $brand }}. We only write when we launch something.
             </p>
 
-            <form id="early-access-form" class="flex flex-col sm:flex-row gap-3 max-w-lg mx-auto" aria-label="Product launch waitlist signup">
+            <form id="early-access-form" class="flex flex-col sm:flex-row gap-3 max-w-lg mx-auto" aria-label="Sign up for news by email">
                 <label for="ea-email" class="sr-only">Email address</label>
                 <input type="email" id="ea-email" name="email" required placeholder="your@email.com"
                        class="flex-1 px-6 py-4 text-base outline-none placeholder:text-black/30 bg-white bru-border hs-4 rounded-full">
@@ -1019,8 +820,8 @@
             </div>
 
             {{-- Center CTA --}}
-            <a href="#cta" class="btn-hover rounded-full px-6 py-2.5 text-sm font-bold bg-acid bru-border text-obsidian">
-                Get updates
+            <a href="#get-the-app" class="btn-hover rounded-full px-6 py-2.5 text-sm font-bold bg-acid bru-border text-obsidian">
+                Get the app
             </a>
 
             {{-- Links --}}
@@ -1031,10 +832,10 @@
             </div>
         </div>
 
-        {{-- Legal disclaimer — regulatory status (copy kit Z1, see docs/REGULATORY-CLAIMS.md) --}}
+        {{-- Legal disclaimer — regulatory status (copy kit Z1 word for word, see docs/REGULATORY-CLAIMS.md) --}}
         <div class="relative z-10 mx-auto max-w-6xl mt-8 pt-6" style="border-top: 2px solid #e5e5e5;">
             <p class="text-xs opacity-30 leading-relaxed max-w-4xl">
-                Zelta is non-custodial wallet software. Zelta and its operator are not a bank, electronic money institution, payment institution or crypto-asset service provider, and do not hold, exchange or transmit users&rsquo; funds. Any card or off-ramp services will be provided by licensed third parties under their own terms. The user is responsible for safeguarding their passkeys and any device-bound credentials used to authorize transactions.
+                {{ $z1 }} The user is responsible for keeping safe their devices and the Face ID or fingerprint sign-in that they use to approve transactions.
             </p>
             {{-- F1 on finaegis.org (same branch as connect.blade.php) --}}
             @if($isFinAegisSite)
@@ -1048,7 +849,7 @@
              style="border-top: 2px solid #e5e5e5;">
             {{-- zelta.app names the operator from BRAND_LEGAL_ENTITY (see docs/REGULATORY-CLAIMS.md). --}}
             <p class="text-sm opacity-40">&copy; {{ date('Y') }} {{ $isFinAegisSite ? $brand : config('brand.legal_entity', $brand) }}. All rights reserved.</p>
-            <div class="flex gap-6">
+            <div class="flex flex-wrap justify-center gap-6">
                 <a href="mailto:{{ config('brand.support_email', 'info@zelta.app') }}" class="text-sm opacity-40 hover:opacity-100 transition-opacity">Contact</a>
                 <a href="{{ config('brand.docs_url') }}" class="text-sm opacity-40 hover:opacity-100 transition-opacity" rel="noopener">Developers</a>
                 <a href="{{ route('legal.privacy') }}" class="text-sm opacity-40 hover:opacity-100 transition-opacity">Privacy</a>
@@ -1080,25 +881,6 @@
             });
         }
 
-        // ── Feature tabs ──
-        function switchTab(tabName) {
-            document.querySelectorAll('.feature-panel').forEach(p => p.classList.remove('active'));
-            document.querySelectorAll('.feature-tab').forEach(t => {
-                t.style.background = '#f0f0f0';
-                t.style.borderColor = '#f0f0f0';
-                t.setAttribute('aria-selected', 'false');
-            });
-
-            const panel = document.getElementById('panel-' + tabName);
-            const tab = document.querySelector('[data-tab="' + tabName + '"]');
-            if (panel) panel.classList.add('active');
-            if (tab) {
-                tab.style.background = '#ccff00';
-                tab.style.borderColor = '#0a0a0a';
-                tab.setAttribute('aria-selected', 'true');
-            }
-        }
-
         // ── FAQ accordion ──
         function toggleFaq(index) {
             const answer = document.getElementById('faq-' + index);
@@ -1119,12 +901,11 @@
                 answer.classList.add('open');
                 icon.classList.add('open');
                 icon.style.background = '#ccff00';
-                // find the parent button and set aria-expanded
                 icon.closest('button')?.setAttribute('aria-expanded', 'true');
             }
         }
 
-        // ── Early access form ──
+        // ── News by email form ──
         const eaForm = document.getElementById('early-access-form');
         const eaSuccess = document.getElementById('early-access-success');
         const eaError = document.getElementById('early-access-error');
@@ -1148,7 +929,7 @@
                     eaForm.style.display = 'none';
                     eaSuccess.classList.remove('hidden');
                 } catch (err) {
-                    console.error('Early access signup failed:', err);
+                    console.error('News signup failed:', err);
                     eaError.classList.remove('hidden');
                 }
             });

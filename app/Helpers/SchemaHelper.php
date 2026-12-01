@@ -40,7 +40,7 @@ class SchemaHelper
                 'url'         => config('app.url') . '/support/contact',
             ],
             'description' => $isZelta
-                ? $brand . ' is non-custodial stablecoin wallet software. You sign in with a passkey, and you can connect an AI assistant to your account. It works on Solana, Polygon, Base, Arbitrum and Ethereum.'
+                ? $brand . ' is a self-custody wallet app for the stablecoins USDC and USDT. You sign in with your email and Face ID or your fingerprint, and there is no seed phrase.'
                 : $brand . ' is open-source core banking software. It has modules for multi-asset accounts, payment rails and developer APIs.',
             'foundingDate' => '2024',
         ];
@@ -49,12 +49,21 @@ class SchemaHelper
             $schema['slogan'] = config('brand.tagline', 'No seed phrase. Truly yours.');
         }
 
-        $schema['knowsAbout'] = [
-            'Non-Custodial Wallets',
-            'Passkey Authentication',
-            'Agent-Callable Payment API',
-            'Financial Technology',
-        ];
+        // Zelta: only what the wallet app does today (no agent or AI features,
+        // which are switched off in the app). Other brands keep the platform list.
+        $schema['knowsAbout'] = $isZelta
+            ? [
+                'Non-Custodial Wallets',
+                'Stablecoin Wallets',
+                'USDC',
+                'USDT',
+            ]
+            : [
+                'Non-Custodial Wallets',
+                'Passkey Authentication',
+                'Agent-Callable Payment API',
+                'Financial Technology',
+            ];
 
         return self::generateScript($schema);
     }
@@ -87,11 +96,12 @@ class SchemaHelper
         $brand = config('brand.name', 'Zelta');
         $isZelta = self::isZeltaBrand();
 
+        // Zelta ships test versions on iPhone (TestFlight) and Android (Google Play testing).
         $schema = [
             '@context'            => 'https://schema.org',
             '@type'               => 'MobileApplication',
             'name'                => $brand,
-            'operatingSystem'     => 'Android',
+            'operatingSystem'     => $isZelta ? 'iOS, Android' : 'Android',
             'applicationCategory' => 'FinanceApplication',
         ];
 
@@ -107,7 +117,7 @@ class SchemaHelper
             ],
         ];
         $schema['description'] = $isZelta
-            ? $brand . ' is non-custodial stablecoin wallet software. You sign in with a passkey, and you can connect an AI assistant to your account. It works on Solana, Polygon, Base, Arbitrum and Ethereum. The Android app is in open testing.'
+            ? $brand . ' is a self-custody wallet app for USDC and USDT on Polygon, Base, Arbitrum and Solana. You sign in with your email and Face ID or your fingerprint. Free test versions are available for iPhone and Android.'
             : $brand . ' is open-source core banking software. It has modules for multi-asset accounts, payment rails and developer APIs.';
         $schema['developer'] = [
             '@type' => 'Organization',
