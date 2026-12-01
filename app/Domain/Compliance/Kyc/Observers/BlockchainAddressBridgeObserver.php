@@ -5,10 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Compliance\Kyc\Observers;
 
 use App\Domain\Account\Models\BlockchainAddress;
-use App\Domain\Compliance\Kyc\Models\BridgeCustomer;
-use App\Domain\Compliance\Kyc\Services\BridgePostKycHandler;
-use Illuminate\Support\Facades\Log;
-use Throwable;
+use App\Domain\Compliance\Kyc\Jobs\RetryBridgeVirtualAccount;
 
 /**
  * When a Polygon address is registered for a user whose Bridge KYC is
@@ -30,46 +27,17 @@ use Throwable;
  */
 final class BlockchainAddressBridgeObserver
 {
-    public function __construct(
-        private readonly BridgePostKycHandler $postKyc,
-    ) {
-    }
-
     public function created(BlockchainAddress $address): void
     {
-        if ($address->chain !== 'polygon') {
+        if ($address->chain !== 'polygon' || ! is_string($address->user_uuid) || $address->user_uuid === '') {
             return;
         }
 
-        // Defer to afterCommit so the address row is definitely visible to
-        // the provisioning call (which reads it back to populate Bridge's
-        // destination block).
-        dispatch(function () use ($address): void {
-            try {
-                $customer = BridgeCustomer::query()
-                    ->whereHas('user', fn ($q) => $q->where('uuid', $address->user_uuid))
-                    ->first();
-
-                if ($customer === null) {
-                    return;
-                }
-
-                if (! $customer->isKycApproved()) {
-                    return;
-                }
-
-                if ($customer->hasVirtualAccount()) {
-                    return;
-                }
-
-                $this->postKyc->tryProvisionVirtualAccount($customer);
-            } catch (Throwable $e) {
-                Log::error('BlockchainAddressBridgeObserver: VA retry failed', [
-                    'address' => $address->address,
-                    'chain'   => $address->chain,
-                    'error'   => $e->getMessage(),
-                ]);
-            }
-        })->afterCommit();
+        // After the commit, so the address row is visible to the provisioning
+        // call (it reads it back for Bridge's destination block). The job
+        // holds only the uuid: a queued closure captured this observer and
+        // its services, which a Redis queue cannot store, and that failed
+        // every wallet address registration with 500.
+        RetryBridgeVirtualAccount::dispatch($address->user_uuid);
     }
 }

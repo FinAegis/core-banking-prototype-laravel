@@ -19,23 +19,22 @@ use Throwable;
  */
 class BlockchainAddressObserver
 {
-    public function __construct(
-        private readonly HeliusWebhookSyncService $heliusSync,
-    ) {
-    }
-
     public function created(BlockchainAddress $address): void
     {
         if ($address->chain !== 'solana' || ! $address->is_active) {
             return;
         }
 
-        dispatch(function () use ($address): void {
+        // A static closure with the address only: a queued closure that
+        // captured this observer (and its HTTP services) cannot be stored by
+        // a Redis queue, which failed the whole address registration.
+        $value = (string) $address->address;
+        dispatch(static function () use ($value): void {
             try {
-                $this->heliusSync->addAddress($address->address);
+                app(HeliusWebhookSyncService::class)->addAddress($value);
             } catch (Throwable $e) {
                 Log::error('Solana webhook: Failed to sync new Solana address', [
-                    'address' => $address->address,
+                    'address' => $value,
                     'error'   => SecretRedactor::message($e),
                 ]);
             }
@@ -48,12 +47,16 @@ class BlockchainAddressObserver
             return;
         }
 
-        dispatch(function () use ($address): void {
+        // A static closure with the address only: a queued closure that
+        // captured this observer (and its HTTP services) cannot be stored by
+        // a Redis queue, which failed the whole address registration.
+        $value = (string) $address->address;
+        dispatch(static function () use ($value): void {
             try {
-                $this->heliusSync->removeAddress($address->address);
+                app(HeliusWebhookSyncService::class)->removeAddress($value);
             } catch (Throwable $e) {
                 Log::error('Solana webhook: Failed to remove Solana address', [
-                    'address' => $address->address,
+                    'address' => $value,
                     'error'   => SecretRedactor::message($e),
                 ]);
             }

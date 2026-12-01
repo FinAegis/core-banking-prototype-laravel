@@ -126,3 +126,24 @@ it('ignores non-Polygon address registrations (e.g. Solana)', function () {
 
     Http::assertSentCount(0);
 });
+
+it('queues a job that holds only the user id, so a real queue can store it', function () {
+    // Production uses a Redis queue, which serializes every job. A queued
+    // closure captured the observer, and through it the push service with
+    // Firebase's cache adapter. It could not be stored, so registering a
+    // wallet address failed with 500 and no address was saved.
+    Illuminate\Support\Facades\Queue::fake();
+    $user = User::factory()->create();
+
+    makePolygonAddress($user, '0xserializable');
+
+    Illuminate\Support\Facades\Queue::assertNotPushed(Illuminate\Queue\CallQueuedClosure::class);
+    Illuminate\Support\Facades\Queue::assertPushed(
+        App\Domain\Compliance\Kyc\Jobs\RetryBridgeVirtualAccount::class,
+        function (App\Domain\Compliance\Kyc\Jobs\RetryBridgeVirtualAccount $job) use ($user): bool {
+            $copy = unserialize(serialize($job));
+
+            return $job->userUuid === $user->uuid && $copy instanceof App\Domain\Compliance\Kyc\Jobs\RetryBridgeVirtualAccount && $copy->userUuid === $user->uuid;
+        },
+    );
+});
