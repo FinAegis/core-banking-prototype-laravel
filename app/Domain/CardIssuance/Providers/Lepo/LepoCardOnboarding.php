@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Domain\CardIssuance\Providers\Lepo;
 
+use App\Domain\CardIssuance\Events\Broadcast\CardOnboardingUpdated;
 use App\Domain\CardIssuance\Models\CardFundingAccount;
 use App\Domain\CardIssuance\Models\Cardholder;
 use App\Domain\CardIssuance\Providers\CardholderProfile;
+use App\Domain\CardIssuance\Providers\CardOnboardingSteps;
 use App\Domain\CardIssuance\Providers\CardProviderException;
 use App\Domain\CardIssuance\Providers\CardProviderSelector;
 use App\Domain\CardIssuance\Providers\Contracts\CardOnboardingProvider;
@@ -19,6 +21,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\URL;
+use Throwable;
 
 /**
  * Lepo Finance onboarding: Lepo user, SumSub identity check (our hosted page
@@ -51,6 +54,15 @@ final class LepoCardOnboarding implements CardOnboardingProvider
 
     /** How often the onboarding state may read the identity-check status from Lepo. */
     public const KYC_REFRESH_SECONDS = 30;
+
+    /** Steps in which the app waits for Lepo, so the onboarding state reads Lepo. */
+    public const WAITING_STEPS = ['kyc', 'kyc_review', 'funding_pending'];
+
+    /** Top-level approval flags kept from Lepo's detailed status. */
+    private const KYC_SNAPSHOT_FLAGS = ['lepoFinanceKycApproved', 'bankKycApproved', 'cardIssuerKycApproved'];
+
+    /** Fields kept from each section of Lepo's detailed status; never names, documents or dates of birth. */
+    private const KYC_SNAPSHOT_FIELDS = ['status', 'approved', 'attempts', 'maxAttempts', 'requiredAction', 'reviewAnswer', 'reviewStatus', 'reason', 'updatedAt', 'approvedAt', 'createdAt'];
 
     public function __construct(private readonly LepoClient $client)
     {
@@ -194,35 +206,89 @@ final class LepoCardOnboarding implements CardOnboardingProvider
 
     /**
      * Lepo's hosted page cannot send the user back or tell us it was sent, and
-     * the webhook can take minutes. While the app waits on the kyc step, the
-     * status is read from Lepo, at most once every 30 seconds per cardholder.
-     * Only reads are made. A pending answer is not taken as a submission,
-     * because Lepo may report it before the user sends anything. If the read
-     * fails, nothing changes and the webhook still brings the status.
+     * the webhook can take minutes or never come (Lepo approved a reused
+     * identity without one, 2026-12-01). While the app waits on the steps kyc,
+     * kyc_review or funding_pending, the onboarding state reads Lepo at most
+     * once every 30 seconds per cardholder and finishes an approval (see
+     * syncOnboarding). On the kyc step only after the hosted link was handed
+     * out, and a pending answer is not taken as a submission, because Lepo may
+     * report it before the user sends anything. If Lepo cannot be read,
+     * nothing changes; the webhook or the scheduled sweep brings the status.
      */
-    public function refreshWhileOnLepoPage(Cardholder $cardholder): void
+    public function refreshWhileAppWaits(Cardholder $cardholder): void
     {
-        if (self::kycMethod() !== 'hosted_url' || config('cardissuance.providers.lepo_kyc_page') !== 'lepo') {
+        $step = CardOnboardingSteps::for($cardholder);
+        if (! in_array($step, self::WAITING_STEPS, true)) {
             return;
         }
 
-        $data = is_array($cardholder->verification_data) ? $cardholder->verification_data : [];
-        if (empty($data['kyc_started_at'])) {
-            return;
+        if ($step === 'kyc') {
+            if (self::kycMethod() !== 'hosted_url' || config('cardissuance.providers.lepo_kyc_page') !== 'lepo') {
+                return;
+            }
+
+            $data = is_array($cardholder->verification_data) ? $cardholder->verification_data : [];
+            if (empty($data['kyc_started_at'])) {
+                return;
+            }
         }
 
         if (! Cache::add('cards:lepo:kyc-refresh:' . $cardholder->id, true, self::KYC_REFRESH_SECONDS)) {
             return;
         }
 
+        // The onboarding state must answer even when this read fails.
         try {
-            $this->refreshKycStatus($cardholder, submittedOnly: true);
-        } catch (CardProviderException $e) {
+            $this->syncOnboarding($cardholder, submittedOnly: true);
+        } catch (Throwable $e) {
             Log::warning('Lepo identity-check status could not be read while the app waits', [
                 'cardholder_id' => $cardholder->id,
                 'reason'        => $e->getMessage(),
             ]);
         }
+    }
+
+    /**
+     * Read the identity-check decision from Lepo and finish what an approval
+     * needs: the funding account and its deposit addresses. The KYC webhook,
+     * the app's poll, the scheduled sweep and the admin page all come here, so
+     * an approval does not depend on one webhook. A changed step is announced
+     * once, also when opening the account fails after the status moved.
+     *
+     * One sync per cardholder at a time. With $waitSeconds 0 a sync that is
+     * already running makes this call return the current step; otherwise it
+     * waits and throws LockTimeoutException after the wait (a queued webhook
+     * is then retried).
+     *
+     * @throws CardProviderException when Lepo cannot be read or the account cannot be opened
+     */
+    public function syncOnboarding(Cardholder $cardholder, bool $submittedOnly = false, int $waitSeconds = 0): string
+    {
+        $lock = Cache::lock('cards:lepo:onboarding:' . $cardholder->id, 120);
+        if ($waitSeconds > 0) {
+            $lock->block($waitSeconds);
+        } elseif (! $lock->get()) {
+            return CardOnboardingSteps::for($cardholder);
+        }
+
+        $before = CardOnboardingSteps::for($cardholder);
+
+        try {
+            $this->refreshKycStatus($cardholder, $submittedOnly);
+
+            if ($cardholder->kyc_status === 'verified') {
+                $this->syncDepositAddresses($this->openFundingAccount($cardholder));
+            }
+        } finally {
+            $after = CardOnboardingSteps::for($cardholder);
+            if ($after !== $before) {
+                CardOnboardingUpdated::dispatch((int) $cardholder->user_id, 'lepo', $after);
+            }
+
+            $lock->release();
+        }
+
+        return $after;
     }
 
     /**
@@ -306,30 +372,41 @@ final class LepoCardOnboarding implements CardOnboardingProvider
             };
         }
 
+        // The card issuer can reject one attempt and ask for new documents
+        // (status "rejected" with requiredAction RESUBMIT_DOCUMENTS, Lepo
+        // samples 2026-12-01). That is final only once no attempt is left.
+        $asksForAction = (is_string($issuer['requiredAction'] ?? null) && $issuer['requiredAction'] !== '')
+            || (is_array($issuer['resubmissionDocSets'] ?? null) && $issuer['resubmissionDocSets'] !== []);
+        $attemptsLeft = ! (is_numeric($issuer['attempts'] ?? null) && is_numeric($issuer['maxAttempts'] ?? null)
+            && (int) $issuer['attempts'] >= (int) $issuer['maxAttempts']);
+
         $status = match (true) {
-            ($detail['cardIssuerKycApproved'] ?? false) === true || ($issuer['approved'] ?? false) === true => 'verified',
-            $issuerStatus === 'rejected'                                                                    => 'rejected',
-            in_array($issuerStatus, ['action_required', 'retry', 'resubmission_required'], true)
-                || (is_string($issuer['requiredAction'] ?? null) && $issuer['requiredAction'] !== '') => 'action_required',
+            ($detail['cardIssuerKycApproved'] ?? false) === true || ($issuer['approved'] ?? false) === true        => 'verified',
+            $issuerStatus === 'rejected' && ! ($asksForAction && $attemptsLeft)                                    => 'rejected',
+            in_array($issuerStatus, ['action_required', 'retry', 'resubmission_required'], true) || $asksForAction => 'action_required',
             in_array($issuerStatus, $reviewStates, true)
                 || ($detail['lepoFinanceKycApproved'] ?? false) === true => 'in_review',
             default                                                      => $cardholder->kyc_status,
         };
 
-        $changes = ['kyc_status' => $status];
+        $data = is_array($cardholder->verification_data) ? $cardholder->verification_data : [];
 
         // "Sent from the page" only bridges the wait for Lepo's first answer;
         // once Lepo changes the status it no longer applies.
-        if ($status !== $cardholder->kyc_status && is_array($cardholder->verification_data) && array_key_exists('kyc_submitted_at', $cardholder->verification_data)) {
-            $data = $cardholder->verification_data;
+        if ($status !== $cardholder->kyc_status) {
             unset($data['kyc_submitted_at']);
-            $changes['verification_data'] = $data;
         }
+
+        // What Lepo answered last, for the admin page (no personal data).
+        $data['lepo_kyc_status'] = self::kycSnapshot($detail);
+
+        $changes = ['kyc_status' => $status, 'verification_data' => $data];
         if ($status === 'verified' && $cardholder->verified_at === null) {
             $changes['verified_at'] = now();
         }
 
-        if ($status === 'rejected') {
+        // The reason also explains what to send again; the admin page shows it.
+        if ($status === 'rejected' || $status === 'action_required') {
             $reason = $issuer['reason'] ?? null;
             $changes['kyc_rejection_reason'] = is_string($reason) ? mb_substr($reason, 0, 255) : null;
         }
@@ -337,6 +414,45 @@ final class LepoCardOnboarding implements CardOnboardingProvider
         $cardholder->forceFill($changes)->save();
 
         return $cardholder;
+    }
+
+    /**
+     * Lepo's detailed status without personal data: the approval flags and,
+     * from each section, only the status fields in KYC_SNAPSHOT_FIELDS.
+     *
+     * @param  array<mixed>  $detail
+     * @return array<string, mixed>
+     */
+    private static function kycSnapshot(array $detail): array
+    {
+        $snapshot = ['checked_at' => now()->toIso8601String()];
+
+        foreach ($detail as $key => $value) {
+            if (! is_string($key)) {
+                continue;
+            }
+
+            if (in_array($key, self::KYC_SNAPSHOT_FLAGS, true) && (is_bool($value) || $value === null)) {
+                $snapshot[$key] = $value;
+
+                continue;
+            }
+
+            if (is_array($value)) {
+                $section = [];
+                foreach ($value as $field => $item) {
+                    if (is_string($field) && in_array($field, self::KYC_SNAPSHOT_FIELDS, true) && (is_scalar($item) || $item === null)) {
+                        $section[$field] = is_string($item) ? mb_substr($item, 0, 255) : $item;
+                    }
+                }
+
+                if ($section !== []) {
+                    $snapshot[$key] = $section;
+                }
+            }
+        }
+
+        return $snapshot;
     }
 
     public function openFundingAccount(Cardholder $cardholder): CardFundingAccount

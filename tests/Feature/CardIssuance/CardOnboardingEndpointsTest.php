@@ -2,11 +2,13 @@
 
 declare(strict_types=1);
 
+use App\Domain\CardIssuance\Events\Broadcast\CardOnboardingUpdated;
 use App\Domain\CardIssuance\Models\CardFundingAccount;
 use App\Domain\CardIssuance\Models\Cardholder;
 use App\Domain\CardIssuance\Providers\Lepo\LepoCardholderForm;
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
@@ -485,4 +487,83 @@ it('does not read Lepo while our own identity-check page is used', function (): 
 
     $this->getJson('/api/v1/cards/onboarding')->assertJsonPath('data.step', 'kyc');
     Http::assertNothingSent();
+});
+
+/**
+ * Lepo answers for an approval: the decision, the funding account and the
+ * deposit addresses.
+ *
+ * @return array<string, GuzzleHttp\Promise\PromiseInterface>
+ */
+function lepoApprovalFakes(): array
+{
+    return [
+        'lepo.test/api/v2/users/12345/kyc/detailed-status'      => Http::response(['lepoFinanceKycApproved' => true, 'bankKycApproved' => true, 'cardIssuerKycApproved' => true, 'interlace' => ['status' => 'approved', 'approved' => true]]),
+        'lepo.test/api/v2/users/create-interlace-account/12345' => Http::response(['success' => true, 'interlaceAccountId' => 'ia-1']),
+        'lepo.test/api/v2/users/12345/crypto-addresses'         => Http::response(['userId' => 12345, 'addresses' => [['address' => '0xarb', 'currency' => 'USDC', 'network' => 'ARBITRUM', 'isActive' => true]]]),
+    ];
+}
+
+it('opens the funding account when Lepo approved the check while the app waits', function (): void {
+    Event::fake([CardOnboardingUpdated::class]);
+    $user = pilotUser();
+    $cardholder = waitingOnLepoPage($user);
+    Http::fake(lepoApprovalFakes());
+
+    $this->getJson('/api/v1/cards/onboarding')->assertOk()->assertJsonPath('data.step', 'ready');
+
+    $account = CardFundingAccount::query()->where('cardholder_id', $cardholder->id)->firstOrFail();
+    expect($cardholder->fresh()?->kyc_status)->toBe('verified')
+        ->and($account->status)->toBe('active')
+        ->and($account->depositAddresses()->pluck('address')->all())->toBe(['0xarb']);
+    Event::assertDispatchedTimes(CardOnboardingUpdated::class, 1);
+    Event::assertDispatched(CardOnboardingUpdated::class, fn (CardOnboardingUpdated $e): bool => $e->step === 'ready' && $e->userId === (int) $user->id);
+});
+
+it('reads Lepo while the check is in review', function (): void {
+    $user = pilotUser();
+    useLepoPageWithArrayCache();
+    endpointCardholder($user, 'in_review');
+    Http::fake(lepoApprovalFakes());
+
+    $this->getJson('/api/v1/cards/onboarding')->assertOk()->assertJsonPath('data.step', 'ready');
+});
+
+it('finishes the funding account of a verified cardholder that has none', function (): void {
+    $user = pilotUser();
+    useLepoPageWithArrayCache();
+    endpointCardholder($user, 'verified');
+    Http::fake(lepoApprovalFakes());
+
+    $this->getJson('/api/v1/cards/onboarding')->assertOk()->assertJsonPath('data.step', 'ready');
+});
+
+it('keeps the funding step when Lepo cannot be read', function (): void {
+    $user = pilotUser();
+    useLepoPageWithArrayCache();
+    endpointCardholder($user, 'verified');
+    Http::fake(['lepo.test/*' => Http::response(['success' => false, 'errorCode' => 'INTERNAL_ERROR'], 500)]);
+
+    $this->getJson('/api/v1/cards/onboarding')->assertOk()->assertJsonPath('data.step', 'funding_pending');
+});
+
+it('does not read Lepo again for a cardholder that is ready', function (): void {
+    $user = pilotUser();
+    useLepoPageWithArrayCache();
+    $cardholder = endpointCardholder($user, 'verified');
+    $account = CardFundingAccount::create(['user_id' => $user->id, 'cardholder_id' => $cardholder->id, 'provider' => 'lepo', 'status' => 'active']);
+    $account->depositAddresses()->create(['provider' => 'lepo', 'network' => 'arbitrum', 'asset' => 'USDC', 'address' => '0xarb', 'is_active' => true]);
+    Http::fake();
+
+    $this->getJson('/api/v1/cards/onboarding')->assertOk()->assertJsonPath('data.step', 'ready');
+    Http::assertNothingSent();
+});
+
+it('answers the onboarding state when reading Lepo fails unexpectedly', function (): void {
+    $user = pilotUser();
+    useLepoPageWithArrayCache();
+    endpointCardholder($user, 'in_review');
+    Http::fake(fn () => throw new RuntimeException('unexpected'));
+
+    $this->getJson('/api/v1/cards/onboarding')->assertOk()->assertJsonPath('data.step', 'kyc_review');
 });

@@ -61,6 +61,8 @@ function wdCard(string $status = 'active', ?string $token = '777', ?User $user =
     $holder->forceFill(['user_id' => $user->id, 'provider' => 'lepo', 'first_name' => 'Ada', 'last_name' => 'Lovelace', 'kyc_status' => 'verified', 'verified_at' => now(), 'issuer_cardholder_id' => '12345']);
     $holder->save();
     $account = CardFundingAccount::create(['user_id' => $user->id, 'cardholder_id' => $holder->id, 'provider' => 'lepo', 'status' => 'active']);
+    // A user with a card has a ready funding account, so the onboarding state does not read Lepo.
+    $account->depositAddresses()->create(['provider' => 'lepo', 'network' => 'polygon', 'asset' => 'USDC', 'address' => '0xlepodeposit', 'is_active' => true]);
     if ($withAddress) {
         wdAddress($user, 'arbitrum', WD_ADDRESS, now()->subDays(2));
     }

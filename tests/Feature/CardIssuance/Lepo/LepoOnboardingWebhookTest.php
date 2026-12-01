@@ -97,3 +97,15 @@ it('stores deposit addresses and announces the funding account', function (): vo
 
     Event::assertDispatched(CardOnboardingUpdated::class, fn (CardOnboardingUpdated $e): bool => $e->step === 'ready');
 });
+
+it('records when the last identity-check webhook arrived', function (): void {
+    $this->freezeTime();
+    Http::fake(['lepo.test/api/v2/users/12345/kyc/detailed-status' => Http::response(['interlace' => ['status' => 'pending']])]);
+    $cardholder = webhookCardholder('in_review');
+
+    app(LepoWebhookRouter::class)->route('user.kyc.updated', ['userId' => 12345, 'status' => 'pending'], 'evt_6');
+
+    $data = $cardholder->refresh()->verification_data ?? [];
+    expect($data['last_kyc_webhook_at'] ?? null)->toBe(now()->toIso8601String())
+        ->and($data['last_kyc_webhook_type'] ?? null)->toBe('user.kyc.updated');
+});
