@@ -318,7 +318,7 @@ final class LepoCardLifecycle
      * gives (the same shape as the card.transaction webhook). Pages count
      * from 0, as Lepo documents them ("starting from 0, default: 0").
      *
-     * @return array{items: list<array{id: string, type: string, direction: string, amount: string, currency: string, fee: string, status: string, merchant: ?string, merchant_country: ?string, occurred_at: ?string, provider_type: ?string, related_id: ?string, local_amount: ?string, local_currency: ?string, decline_reason: ?string}>, has_more: bool, total: int|null}
+     * @return array{items: list<array{id: string, type: string, direction: string, amount: string, currency: string, fee: string, status: string, merchant: ?string, merchant_country: ?string, occurred_at: ?string, provider_type: ?string, related_id: ?string, local_amount: ?string, local_currency: ?string, decline_reason: ?string, decline_code: ?string}>, has_more: bool, total: int|null}
      */
     public function transactions(Card $card, int $page, int $limit): array
     {

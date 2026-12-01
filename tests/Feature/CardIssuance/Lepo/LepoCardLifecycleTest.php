@@ -348,7 +348,7 @@ it('lists transactions in one shape the app can show', function (): void {
         ->and($page['items'][0])->toBe([
             'id'            => 't1', 'type' => 'payment', 'direction' => 'debit', 'amount' => '42.50', 'currency' => 'USD', 'fee' => '0.10',
             'status'        => 'completed', 'merchant' => 'Coffee Shop', 'merchant_country' => 'LT', 'occurred_at' => '2026-11-22T10:00:00Z',
-            'provider_type' => 'card_payment', 'related_id' => null, 'local_amount' => null, 'local_currency' => null, 'decline_reason' => null,
+            'provider_type' => 'card_payment', 'related_id' => null, 'local_amount' => null, 'local_currency' => null, 'decline_reason' => null, 'decline_code' => null,
         ])
         ->and(array_map(fn (array $i): array => [$i['type'], $i['direction'], $i['amount'], $i['status']], $page['items']))->toBe([
             ['payment', 'debit', '42.50', 'completed'],

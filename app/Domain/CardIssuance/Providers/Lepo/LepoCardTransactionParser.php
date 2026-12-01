@@ -20,7 +20,10 @@ use Throwable;
  *
  * The amount is a positive 2-decimal string and the sign is carried by
  * `direction`. `local_amount` and `local_currency` are what the merchant
- * charged in its own currency, when Lepo reports it.
+ * charged in its own currency, when Lepo reports it. A failed payment gets
+ * `decline_code` (insufficient_funds, expired, card_frozen, limit_exceeded,
+ * merchant_blocked or other) for the app to word itself; `decline_reason` is
+ * Lepo's own text, for support only.
  */
 final class LepoCardTransactionParser
 {
@@ -42,8 +45,21 @@ final class LepoCardTransactionParser
     ];
 
     /**
+     * Words in Lepo's free-text decline remark → our stable decline code,
+     * checked in this order. Lepo documents no decline codes, so a remark
+     * that matches nothing is `other`.
+     */
+    private const DECLINE_CODES = [
+        'insufficient_funds' => '/insufficient|sufficient funds|not enough|balance/i',
+        'expired'            => '/expir/i',
+        'card_frozen'        => '/frozen|freez|card (is )?blocked|blocked card|suspend|inactive/i',
+        'limit_exceeded'     => '/limit|exceed/i',
+        'merchant_blocked'   => '/merchant|mcc|not allowed|restricted|prohibited/i',
+    ];
+
+    /**
      * @param  array<array-key, mixed>  $row
-     * @return array{id: string, type: string, direction: string, amount: string, currency: string, fee: string, status: string, merchant: ?string, merchant_country: ?string, occurred_at: ?string, provider_type: ?string, related_id: ?string, local_amount: ?string, local_currency: ?string, decline_reason: ?string}
+     * @return array{id: string, type: string, direction: string, amount: string, currency: string, fee: string, status: string, merchant: ?string, merchant_country: ?string, occurred_at: ?string, provider_type: ?string, related_id: ?string, local_amount: ?string, local_currency: ?string, decline_reason: ?string, decline_code: ?string}
      */
     public function parse(array $row): array
     {
@@ -75,6 +91,7 @@ final class LepoCardTransactionParser
             'local_amount'     => $hasLocalAmount ? $localAmount : null,
             'local_currency'   => $hasLocalAmount ? $this->text($row['transactionCurrency'] ?? null) : null,
             'decline_reason'   => $status === 'failed' ? $this->text($row['remark'] ?? null) : null,
+            'decline_code'     => $status === 'failed' ? $this->declineCode($this->text($row['remark'] ?? null)) : null,
         ];
     }
 
@@ -101,6 +118,17 @@ final class LepoCardTransactionParser
             if (in_array($providerType, $theirs, true)) {
                 // A credit tied to an earlier payment returns that payment.
                 return $ours === 'top_up' && $relatedId !== null ? 'refund' : $ours;
+            }
+        }
+
+        return 'other';
+    }
+
+    private function declineCode(?string $remark): string
+    {
+        foreach (self::DECLINE_CODES as $code => $pattern) {
+            if ($remark !== null && preg_match($pattern, $remark) === 1) {
+                return $code;
             }
         }
 

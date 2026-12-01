@@ -38,7 +38,7 @@ it('reads a webhook payment into the list shape', function (): void {
     expect(parseTx(txRow()))->toBe([
         'id'            => 'ctx-1', 'type' => 'payment', 'direction' => 'debit', 'amount' => '8.20', 'currency' => 'USD', 'fee' => '0.16',
         'status'        => 'pending', 'merchant' => 'Test Grocery', 'merchant_country' => 'RS', 'occurred_at' => '2026-12-01T10:00:00Z',
-        'provider_type' => 'card_payment', 'related_id' => null, 'local_amount' => '960.00', 'local_currency' => 'RSD', 'decline_reason' => null,
+        'provider_type' => 'card_payment', 'related_id' => null, 'local_amount' => '960.00', 'local_currency' => 'RSD', 'decline_reason' => null, 'decline_code' => null,
     ]);
 });
 
@@ -92,6 +92,24 @@ it('gives the reason of a declined payment', function (): void {
     $tx = parseTx(txRow(['status' => 'fail', 'remark' => 'Insufficient balance']));
 
     expect($tx['status'])->toBe('failed')->and($tx['decline_reason'])->toBe('Insufficient balance');
+});
+
+it('gives a stable decline code the app can word itself', function (string $remark, string $code): void {
+    expect(parseTx(txRow(['status' => 'fail', 'remark' => $remark]))['decline_code'])->toBe($code);
+})->with([
+    'insufficient balance' => ['Insufficient balance', 'insufficient_funds'],
+    'not enough funds'     => ['NOT ENOUGH FUNDS on card', 'insufficient_funds'],
+    'expired card'         => ['Card expired', 'expired'],
+    'frozen card'          => ['Card is frozen', 'card_frozen'],
+    'blocked card'         => ['Card blocked by issuer', 'card_frozen'],
+    'limit'                => ['Daily limit exceeded', 'limit_exceeded'],
+    'merchant'             => ['Merchant category not allowed', 'merchant_blocked'],
+    'unknown text'         => ['Do not honour', 'other'],
+    'no text'              => ['', 'other'],
+]);
+
+it('gives no decline code to a payment that went through', function (): void {
+    expect(parseTx(txRow(['status' => 'closed', 'remark' => 'Insufficient balance']))['decline_code'])->toBeNull();
 });
 
 it('keeps the remark of a completed payment out of the decline reason', function (): void {
