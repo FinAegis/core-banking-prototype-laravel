@@ -18,6 +18,8 @@ use Illuminate\Support\Facades\Log;
  */
 class Settings extends Page
 {
+    use \App\Filament\Admin\Traits\RespectsModuleVisibility;
+
     protected static ?string $navigationIcon = 'heroicon-o-cog-6-tooth';
 
     protected static string $view = 'filament.admin.pages.settings';

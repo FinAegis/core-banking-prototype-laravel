@@ -133,6 +133,7 @@ Packagist sources the three PHP packages from **split-mirror repos**, not the mo
 - Resources gate by nav group via `App\Filament\Admin\Traits\RespectsModuleVisibility` (already on every Resource)
 - Widgets gate by `$adminModule` (matching a nav group) via `App\Filament\Admin\Traits\WidgetRespectsModuleVisibility` — set on every widget under `app/Filament/Admin/Widgets/`. Widgets with their own `canView()` AND the module check via `static::adminModuleAllowsView()`
 - Production envs default `SHOW_PROMO_PAGES=false`; Zelta also pins `ADMIN_MODULES` to the mobile-wallet scope in `.env.zelta.example`
+- `ADMIN_HIDDEN_ITEMS` (class names, e.g. `RewardQuestResource,PluginMarketplace`) hides single menu items inside visible groups; admin pages under `app/Filament/Admin/Pages/` use `RespectsModuleVisibility` too
 
 ## MCP Server (v7.11.0+)
 

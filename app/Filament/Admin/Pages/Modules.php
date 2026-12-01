@@ -16,6 +16,8 @@ use Livewire\Attributes\Url;
 
 class Modules extends Page
 {
+    use \App\Filament\Admin\Traits\RespectsModuleVisibility;
+
     protected static ?string $navigationIcon = 'heroicon-o-puzzle-piece';
 
     protected static ?string $navigationGroup = 'System';

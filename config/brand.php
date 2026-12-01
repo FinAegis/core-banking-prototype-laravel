@@ -95,6 +95,15 @@ return [
         : null, // null = show all
 
     /*
+    | Single menu items to hide inside visible groups, by class name
+    | (for example RewardQuestResource or PluginMarketplace). Used on Zelta
+    | for features the app has switched off. Empty = hide nothing.
+    */
+    'admin_hidden_items' => env('ADMIN_HIDDEN_ITEMS')
+        ? array_values(array_filter(array_map('trim', explode(',', (string) env('ADMIN_HIDDEN_ITEMS')))))
+        : [],
+
+    /*
     |--------------------------------------------------------------------------
     | Favicon & Theme
     |--------------------------------------------------------------------------

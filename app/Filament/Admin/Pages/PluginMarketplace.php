@@ -16,6 +16,8 @@ use Livewire\Attributes\Url;
 
 class PluginMarketplace extends Page
 {
+    use \App\Filament\Admin\Traits\RespectsModuleVisibility;
+
     protected static ?string $navigationIcon = 'heroicon-o-shopping-bag';
 
     protected static ?string $navigationGroup = 'System';
