@@ -226,7 +226,7 @@ describe('provider key redaction on transport failures', function (): void {
     it('keeps the Helius key out of the address observer logs', function (string $event): void {
         $user = User::factory()->create();
         $address = phvBlockchainAddress($user, 'solana', 'So1anaAddress2222222222222222222222222222222');
-        $observer = new BlockchainAddressObserver(app(HeliusWebhookSyncService::class));
+        $observer = new BlockchainAddressObserver();
 
         [, $records] = phvCaptureLogs(fn () => $observer->{$event}($address));
 
