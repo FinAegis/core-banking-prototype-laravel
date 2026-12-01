@@ -13846,7 +13846,7 @@
                 "operationId": "v1CardsIssuedTransactions",
                 "responses": {
                     "200": {
-                        "description": "Transactions {items: [{id, type (payment|refund|top_up|withdrawal|fee|other), direction (debit|credit), amount (positive, 2 decimals), currency, fee, status (pending|completed|failed|cancelled|unknown), merchant, merchant_country, occurred_at, provider_type}], has_more, page, total}"
+                        "description": "Transactions {items: [{id, type (payment|refund|top_up|withdrawal|fee|other), direction (debit|credit), amount (positive, 2 decimals), currency, fee, status (pending|completed|failed|cancelled|unknown), merchant, merchant_country (two letters), occurred_at, provider_type, related_id (the payment a fee or a refund belongs to), local_amount and local_currency (what the merchant charged in its own currency, or null), decline_reason (only for a failed payment)}], has_more, page, total}. The same item arrives as `card.transaction.updated` on the user channel."
                     }
                 },
                 "security": [
