@@ -3254,6 +3254,18 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.19.9 — Card Payments and Name Change (December 2026)
+
+**Theme**: The app hears about every card payment, and people can change their name.
+
+### Delivered Features
+- **Card payments in one shape:** the transaction list and Lepo's payment notifications are read the same way. A completed payment no longer shows as unknown (#1339).
+- **Payment notifications:** a payment, its fee, a decline or a refund refreshes the card balance and reaches the app at once (#1339).
+- **Decline codes:** a declined payment carries a fixed code, so the app can explain it in its own words (#1339).
+- **Name change:** `PATCH /api/v1/users/profile` changes the name the app shows (#1338).
+
+---
+
 ## Version 7.19.8 — Card Applicants (December 2026)
 
 **Theme**: Card approvals finish without a webhook, and admins see every applicant.
@@ -3691,5 +3703,5 @@ Embeddable JS widget that renders Zelta's 402 payment flow inside the partner's 
 
 ---
 
-*Document Version: 7.19.8*
-*Updated: December 1, 2026 (v7.19.8 card approvals without a webhook and the Card Applicants page)*
+*Document Version: 7.19.9*
+*Updated: December 1, 2026 (v7.19.9 card payment notifications and the name change)*

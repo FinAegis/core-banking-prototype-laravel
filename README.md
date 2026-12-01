@@ -11,7 +11,7 @@
 
 FinAegis is an open-source reference platform for core banking software. It is written in PHP with Laravel and uses event sourcing and domain-driven design. Developers can use it to study how accounts, payments, compliance tooling and wallets fit together, or as a starting point for their own system. It is not a bank and it is not a licensed financial service.
 
-The current release is v7.19.8. The [changelog](CHANGELOG.md) lists what each release changed.
+The current release is v7.19.9. The [changelog](CHANGELOG.md) lists what each release changed.
 
 FinAegis is this open-source platform. Zelta is a non-custodial wallet app built on top of it, and the user's device holds the keys. That is why the production services, for example the MCP server at `mcp.zelta.app`, carry the Zelta brand.
 
