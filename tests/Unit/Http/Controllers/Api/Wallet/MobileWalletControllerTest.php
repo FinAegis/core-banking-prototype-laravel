@@ -6,6 +6,7 @@ use App\Domain\Account\Models\BlockchainAddress;
 use App\Domain\MobilePayment\Services\ActivityFeedService;
 use App\Domain\MobilePayment\Services\TransactionDetailService;
 use App\Domain\Relayer\Enums\SupportedNetwork;
+use App\Domain\Relayer\Models\SmartAccount;
 use App\Domain\Relayer\Services\SmartAccountService;
 use App\Domain\Relayer\Services\WalletBalanceService;
 use App\Domain\Wallet\Services\PrivyAddressRegistrar;
@@ -218,10 +219,10 @@ describe('MobileWalletController balances', function (): void {
         $request = walletUserRequest('/api/v1/wallet/balances');
         seedPrivyEvmRows($request, '0x742d35cc6634c0532925a3b844bc454e4438f44e', ['polygon']);
 
-        $account = (object) [
+        $account = (new SmartAccount())->forceFill([
             'account_address' => '0x742D35Cc6634C0532925a3b844Bc454e4438f44e',
             'network'         => 'polygon',
-        ];
+        ]);
         $this->smartAccountService->shouldReceive('getUserAccounts')->andReturn(new Collection([$account]));
         $this->balanceService->shouldReceive('isTokenSupported')
             ->andReturnUsing(fn (string $token): bool => $token === 'USDC');
