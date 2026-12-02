@@ -382,8 +382,8 @@
                         </p>
                         <ul class="list-disc list-inside mt-2 text-slate-500 space-y-1">
                             <li>One codebase serves both iOS and Android.</li>
-                            <li>The Android version is in open testing on Google Play, and the iOS version is planned.</li>
-                            <li>People sign in with a passkey or with biometrics.</li>
+                            <li>The Android version is in open testing on Google Play, and the iOS version is in testing through TestFlight.</li>
+                            <li>People sign in with an email code and confirm every payment with Face ID or a fingerprint.</li>
                             <li>Push notifications are sent through Firebase Cloud Messaging.</li>
                             <li>The app shows payment requests, an activity feed and receipts.</li>
                             <li>Sends on Ethereum-compatible networks use ERC-4337 smart accounts.</li>

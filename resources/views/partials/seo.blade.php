@@ -14,7 +14,7 @@
 
 {{-- SEO Meta Tags --}}
 <meta name="description" content="{{ $description ?? $defaultDescription }}">
-<meta name="keywords" content="{{ $keywords ?? $brandName . ', non-custodial wallet, stablecoin wallet, passkey, USDC, Solana, Polygon, Base, Arbitrum, MCP server, agent-callable API' }}">
+<meta name="keywords" content="{{ $keywords ?? $brandName . ', non-custodial wallet, stablecoin wallet, self-custody wallet, non-custodial stablecoin wallet, no seed phrase, USDC, Solana, Polygon, Base, Arbitrum, MCP server, agent-callable API' }}">
 <meta name="author" content="{{ $brandName }}">
 <meta name="robots" content="{{ $robots ?? 'index, follow' }}">
 <link rel="canonical" href="{{ $canonical ?? url()->current() }}">

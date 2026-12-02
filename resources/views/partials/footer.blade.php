@@ -12,7 +12,7 @@
                     @if(app()->environment('demo') || config('brand.show_promo_pages'))
                         {{ config('brand.name', 'Zelta') }} is open-source core banking software for developers. It is free to use under the Apache 2.0 license.
                     @else
-                        {{ config('brand.name', 'Zelta') }} is a stablecoin wallet that you control with a passkey.
+                        {{ config('brand.name', 'Zelta') }} is a self-custody stablecoin wallet. You sign in with your email and confirm every payment with Face ID or your fingerprint. {{ config('brand.name', 'Zelta') }} never holds your keys.
                     @endif
                 </p>
                 <div class="flex items-center space-x-3">
