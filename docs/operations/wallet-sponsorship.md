@@ -15,10 +15,14 @@ This runbook is for operators. It covers gas and fee sponsorship for non-custodi
 
 ### EVM networks through the Pimlico paymaster
 
-EVM sends are ERC-4337 v0.6 user operations from passkey-controlled smart accounts. At prepare time (`POST /api/v1/wallet/transactions/prepare`), `EvmUserOpPreparer` asks the **Pimlico** paymaster to sponsor the operation. The sponsorship response supplies `paymasterAndData` and the gas limits, and both become part of the user operation hash that the device signs. Pimlico bills the platform's account for the gas.
+EVM sends are ERC-4337 v0.6 user operations from the person's smart account. The smart account is a SimpleAccount v0.6 that the Privy embedded signer owns. It comes from the factory `0x9406Cc6185a346906296840746125a0E44976454` and has the same address on Polygon, Base, Arbitrum and Ethereum. At prepare time (`POST /api/v1/wallet/transactions/prepare`), `EvmUserOpPreparer` asks the **Pimlico** paymaster to sponsor the operation. The sponsorship response supplies `paymasterAndData` and the gas limits, and both become part of the user operation hash that the device signs. Pimlico bills the platform's account for the gas.
 
 - The credential is `PIMLICO_API_KEY`, read in the `pimlico` block of `config/relayer.php`. Leave `PIMLICO_BUNDLER_URL` empty. The bundler URL is then derived for each chain as `https://api.pimlico.io/v2/{chainId}/rpc`. A pinned URL sends every network to one chain, and `ops:verify-env` warns when it is set together with more than one EVM network.
 - `WALLET_SEND_EVM_NETWORKS` lists the enabled networks. The default is `polygon,base,arbitrum`. **Ethereum L1 is left out on purpose**, because a single L1 send can cost $1 to $20 or more in sponsored gas, while an L2 send costs a fraction of a cent. Add `ethereum` back only after a deliberate cost decision.
+- The first send from a smart account also creates it on chain. `EvmUserOpPreparer` adds the factory init code while `eth_getCode` shows no contract at the address. It reads the nonce from the EntryPoint. This needs working RPC URLs (`POLYGON_RPC_URL`, `BASE_RPC_URL`, `ARBITRUM_RPC_URL`, `ETHEREUM_RPC_URL`). When the chain cannot be read, the send is refused, never built on a guess.
+- The gas price comes from the bundler (`pimlico_getUserOperationGasPrice`, the "fast" tier). A fixed price would leave sends stuck on Polygon and overpay many times on Base and Arbitrum.
+- Gas is estimated with a 65-byte placeholder signature. The smart account rejects an empty signature with `AA23`. The device later signs the user operation hash with `personal_sign`, and that hash does not cover the signature.
+- The preparer is bound in `WalletServiceProvider` with its smart account and gas price services. Without them, a first send fails with `AA20 account not deployed`.
 - A send on a network that is not in the list returns **422 `NETWORK_DISABLED`**. The same code appears when a wallet `NetworkDisabledException` reaches the API. This is the expected response, not a bug.
 
 ### Solana through a co-signing fee payer
@@ -60,7 +64,7 @@ These details help when you debug a cap:
 
 `php artisan wallet:sponsorship-spend` shows today's sponsored send count and the gas cost per network for the current UTC day. Add `--json` for machine-readable output.
 
-There is no Pimlico balance check in this codebase. Watch the Pimlico dashboard and its billing alerts separately.
+There is no Pimlico balance check in this codebase. Watch the Pimlico dashboard and its billing alerts separately. When the balance is empty, every EVM send fails at prepare with `PAYMASTER_REJECTED` and the message "Insufficient Pimlico balance for sponsorship". When the key is wrong, the bundler answers 401 "invalid 'apikey' query parameter".
 
 ## Sponsor balance monitoring and top-up
 

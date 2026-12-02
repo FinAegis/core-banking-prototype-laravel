@@ -485,7 +485,7 @@ console.<span style="color: #89ddff;">log</span>(<span style="color: #c792ea;">a
                 <div class="bg-gray-50 rounded-2xl p-8 text-center">
                     <h2 class="font-display text-2xl font-bold text-slate-900 mb-4">Official SDKs</h2>
                     <p class="text-slate-500 mb-6">
-                        Official SDKs are available for JavaScript and TypeScript, Python and PHP. SDKs for Go, Ruby and Java are not available yet. A separate PHP package, finaegis/payment-sdk, pays for x402 and Machine Payments Protocol requests automatically.
+                        Official SDKs are available for JavaScript and TypeScript, Python and PHP. SDKs for Go, Ruby and Java are not available yet. A separate PHP package, finaegis/payment-sdk, can pay for x402 and Machine Payments Protocol requests automatically. Automatic payment is off by default. When you turn it on, you set the most one payment may cost.
                     </p>
                     <div class="flex flex-wrap gap-3 justify-center text-sm">
                         <span class="bg-green-50 px-4 py-2 rounded-lg border border-green-200 text-green-700">JavaScript/TypeScript</span>
