@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >
 > Entries below describe software changes. Named third-party providers are integration adapters for third-party APIs; no partnership or endorsement implied. Mentions of the Global Currency Unit (GCU) refer to a software demonstration that is not issued, offered or sold to anyone and has no monetary value.
 
+## [7.19.10] - 2026-12-02
+
+**Smart accounts and deposit alerts.** Money on Polygon, Base, Arbitrum and Ethereum now lives in a smart account the app can send from, and deposits there are watched.
+
+### Added
+- Phone notifications for cards: money added to the card, a top-up that did not go through, and a declined card payment. Each is sent once and never names the card provider (#1343).
+- Wallet addresses on Polygon, Base, Arbitrum and Ethereum are added to the Alchemy address-activity webhooks when they are registered. `evm:sync-webhooks` adds the ones that already exist (#1344).
+- `wallet:adopt-smart-accounts` moves users whose signer was stored as their smart account. It only counts unless `--apply` is given (#1345).
+
+### Changed
+- `POST /api/v1/wallet/addresses` takes the Privy embedded signer. The server stores the SimpleAccount v0.6 smart account that the signer owns as the EVM address to receive and send, the same on all four chains, and keeps the signer as its inactive owner (#1345).
+- An EVM send is built from the smart account. The first send carries the factory init code, and the nonce comes from the EntryPoint (#1345).
+- `wallet:reassign-address` moves a signer together with its smart account (#1345).
+
+### Fixed
+- Money received at a newly registered EVM address could not be sent, because the stored address was the signer and not a smart account (#1345).
+- A deposit to a registered EVM address created no activity item and no push, because the address was never watched (#1344).
+- The Bridge virtual account now pays into the active Polygon address (#1345).
+
 ## [7.19.9] - 2026-12-01
 
 **Card payments and name change.** The app hears about every card payment at once, and people can change their name.
@@ -22,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A Lepo transaction with the status "closed" showed as unknown. It now shows as completed (#1339).
 - Lepo sends some transaction fields as a number in one message and as text in the next. Both forms are now read, and the merchant country is always two letters (#1339).
 - `account:provision-reviewer` printed a generated password through the console formatter, which could change it. The password is now printed exactly (#1341).
+- New users could not save a wallet address since May. A queued task held a service that the production queue cannot store, so every registration failed. Queued work now holds only plain values (#1342).
 
 ## [7.19.8] - 2026-12-01
 
