@@ -19,9 +19,9 @@ use Throwable;
  * Step 2 of the non-custodial EVM (ERC-4337) send flow.
  *
  * Reads a previously-prepared UserOperation from the {@see WalletSendRecord}
- * metadata, attaches the client-supplied signature blob (Privy's smart-wallet
- * signer produces a WebAuthn-formatted blob the smart account contract
- * verifies natively — we don't validate its shape), and submits to the
+ * metadata, attaches the client-supplied signature (personal_sign of the
+ * userOpHash by the embedded signer that owns the SimpleAccount, 65 bytes;
+ * the account contract verifies it, we only check it is hex), and submits to the
  * Pimlico bundler. The record advances to `submitted`. Confirmation flips
  * (`submitted` → `confirmed` | `failed`) is owned by
  * {@see \App\Domain\Wallet\Jobs\PollEvmWalletSendConfirmations}.

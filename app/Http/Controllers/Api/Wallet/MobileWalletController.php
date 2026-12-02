@@ -478,8 +478,8 @@ class MobileWalletController extends Controller
     /**
      * Register Privy-derived addresses for the authenticated user.
      *
-     * Mobile derives addresses on-device via Privy (passkey-controlled smart
-     * account on EVM, embedded ed25519 on Solana) and POSTs them here so the
+     * Mobile sends its Privy embedded EVM signer and Solana ed25519 key; the
+     * EVM money lives in the smart account the signer owns, so the
      * backend can index balances, fire Helius webhook sync, etc. The backend
      * stores public addresses only — keys never leave the device.
      */
@@ -487,7 +487,7 @@ class MobileWalletController extends Controller
         path: '/api/v1/wallet/addresses',
         operationId: 'walletRegisterAddresses',
         summary: 'Register Privy-derived addresses',
-        description: 'Stores the user\'s on-device-derived EVM smart-account address (same across all 4 EVM chains) plus their Solana ed25519 pubkey. Idempotent — re-posting the same payload is a no-op.',
+        description: 'Takes the user\'s Privy embedded EVM signer and Solana ed25519 public key. The server stores the SimpleAccount v0.6 smart account that the signer owns as the EVM address to receive and send on all 4 EVM chains (the same address on each), and keeps the signer as its inactive owner. The response lists the smart account per EVM chain and the Solana address. Idempotent: re-posting the same payload changes nothing.',
         tags: ['Mobile Wallet'],
         security: [['sanctum' => []]],
         requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(required: ['evm', 'solana'], properties: [

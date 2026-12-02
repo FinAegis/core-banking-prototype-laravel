@@ -127,8 +127,11 @@ final class BridgePostKycHandler
         }
 
         // blockchain_addresses links to users via user_uuid (not user_id).
+        // The active row is the user's smart account; the inactive one is
+        // the embedded signer that owns it and must not receive money.
         $destinationAddress = BlockchainAddress::where('user_uuid', $user->uuid)
             ->where('chain', self::DEFAULT_VA_NETWORK)
+            ->where('is_active', true)
             ->value('address');
 
         if ($destinationAddress === null || $destinationAddress === '') {

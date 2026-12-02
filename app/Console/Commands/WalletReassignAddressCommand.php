@@ -6,6 +6,8 @@ namespace App\Console\Commands;
 
 use App\Domain\Account\Models\BlockchainAddress;
 use App\Domain\User\Values\UserRoles;
+use App\Domain\Wallet\Services\PrivyAddressRegistrar;
+use App\Domain\Wallet\Services\SmartAccount\SimpleAccountV06;
 use App\Models\User;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
@@ -63,8 +65,11 @@ class WalletReassignAddressCommand extends Command
         }
 
         // EVM addresses are stored lowercase; Solana addresses are case-sensitive.
+        // An EVM signer moves together with the smart account it owns.
+        $addresses = [$address];
         if (preg_match('/^0x[a-fA-F0-9]{40}$/', $address) === 1) {
             $address = strtolower($address);
+            $addresses = [$address, app(SimpleAccountV06::class)->addressFor($address)];
         }
 
         $operator = User::where('email', $operatorEmail)->first();
@@ -82,9 +87,9 @@ class WalletReassignAddressCommand extends Command
         }
 
         /** @var array<int, array{chain: string, from: string}> $moved */
-        $moved = DB::transaction(function () use ($address, $targetUser, $operator): array {
+        $moved = DB::transaction(function () use ($addresses, $targetUser, $operator): array {
             $rows = BlockchainAddress::query()
-                ->where('address', $address)
+                ->whereIn('address', $addresses)
                 ->lockForUpdate()
                 ->get();
 
@@ -99,7 +104,8 @@ class WalletReassignAddressCommand extends Command
                 $moved[] = ['chain' => $row->chain, 'from' => $from];
 
                 $row->user_uuid = $targetUser->uuid;
-                $row->is_active = true;
+                // A signer stays the inactive owner of its smart account.
+                $row->is_active = ($row->metadata['wallet_kind'] ?? null) !== PrivyAddressRegistrar::KIND_SIGNER;
                 $row->metadata = array_merge($row->metadata ?? [], [
                     'reassigned_from_user_uuid' => $from,
                     'reassigned_by_operator_id' => $operator->id,
@@ -118,7 +124,9 @@ class WalletReassignAddressCommand extends Command
         }
 
         // ProcessAlchemyWebhookJob caches address → user for up to an hour.
-        Cache::forget("webhook:addr_to_user:{$address}");
+        foreach ($addresses as $movedAddress) {
+            Cache::forget("webhook:addr_to_user:{$movedAddress}");
+        }
 
         Log::warning('wallet:reassign-address moved a wallet address to another user', [
             'address'     => $address,

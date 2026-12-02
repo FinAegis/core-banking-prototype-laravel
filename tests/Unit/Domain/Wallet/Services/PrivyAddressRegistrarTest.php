@@ -20,7 +20,7 @@ afterEach(function (): void {
     $this->dropSolanaTestTables();
 });
 
-it('writes one row per EVM chain plus one Solana row on first registration', function (): void {
+it('writes the smart account and its inactive signer per EVM chain, plus one Solana row, on first registration', function (): void {
     $user = User::factory()->create();
 
     $records = $this->registrar->register(
@@ -32,9 +32,11 @@ it('writes one row per EVM chain plus one Solana row on first registration', fun
         solana: ['address' => 'EfkncjQTojTB6m9DqoyBqizLLwZgLu1uwg3Y3FqE6f7Z'],
     );
 
-    expect($records)->toHaveCount(5);
+    expect($records)->toHaveCount(5)
+        ->and(BlockchainAddress::where('user_uuid', $user->uuid)->count())->toBe(9);
 
     $chains = BlockchainAddress::where('user_uuid', $user->uuid)
+        ->where('is_active', true)
         ->pluck('chain')
         ->sort()
         ->values()
@@ -43,7 +45,7 @@ it('writes one row per EVM chain plus one Solana row on first registration', fun
     expect($chains)->toBe(['arbitrum', 'base', 'ethereum', 'polygon', 'solana']);
 });
 
-it('lowercases EVM address and stores it identically on every EVM chain', function (): void {
+it('stores one smart account on every EVM chain, and the signer lowercased as its owner', function (): void {
     $user = User::factory()->create();
 
     $this->registrar->register(
@@ -54,12 +56,21 @@ it('lowercases EVM address and stores it identically on every EVM chain', functi
 
     $evmRows = BlockchainAddress::where('user_uuid', $user->uuid)
         ->whereIn('chain', ['polygon', 'base', 'arbitrum', 'ethereum'])
+        ->where('is_active', true)
+        ->pluck('address')
+        ->unique()
+        ->values()
+        ->all();
+    $signerRows = BlockchainAddress::where('user_uuid', $user->uuid)
+        ->where('is_active', false)
         ->pluck('address')
         ->unique()
         ->values()
         ->all();
 
-    expect($evmRows)->toBe(['0x742d35cc6634c0532925a3b844bc454e4438f44e']);
+    // The factory's getAddress(0x742d…f44e, 0), read on chain.
+    expect($evmRows)->toBe(['0x2bea269f9305577f5a9f6a9fdf04c969368879e7'])
+        ->and($signerRows)->toBe(['0x742d35cc6634c0532925a3b844bc454e4438f44e']);
 });
 
 it('stores provider metadata for downstream gating', function (): void {
@@ -76,10 +87,12 @@ it('stores provider metadata for downstream gating', function (): void {
 
     $polygon = BlockchainAddress::where('user_uuid', $user->uuid)
         ->where('chain', 'polygon')
+        ->where('is_active', true)
         ->first();
     expect($polygon->metadata['provider'])->toBe('privy')
         ->and($polygon->metadata['wallet_kind'])->toBe('privy_smart_account')
-        ->and($polygon->metadata['owner_passkey_credential_id'])->toBe('cred_xyz');
+        ->and($polygon->metadata['owner_passkey_credential_id'])->toBe('cred_xyz')
+        ->and($polygon->metadata['owner_address'])->toBe('0x742d35cc6634c0532925a3b844bc454e4438f44e');
 
     $solana = BlockchainAddress::where('user_uuid', $user->uuid)
         ->where('chain', 'solana')
@@ -103,7 +116,7 @@ it('is idempotent: registering the same addresses twice does not duplicate rows'
         solana: ['address' => 'EfkncjQTojTB6m9DqoyBqizLLwZgLu1uwg3Y3FqE6f7Z'],
     );
 
-    expect(BlockchainAddress::where('user_uuid', $user->uuid)->count())->toBe(5);
+    expect(BlockchainAddress::where('user_uuid', $user->uuid)->count())->toBe(9);
 });
 
 it('rejects EVM address that does not match the 0x40-hex format', function () {

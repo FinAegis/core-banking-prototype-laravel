@@ -271,17 +271,20 @@ describe('mobile contract for a normal user', function (): void {
         $evm = '0x' . str_repeat('aB', 20);
         $solana = ghsa385wSolana();
         ghsa385wFakePrivy([ghsa385wPrivyUser([
-            ['type' => 'smart_wallet', 'address' => $evm],
+            ['type' => 'wallet', 'chain_type' => 'ethereum', 'address' => $evm],
             ['type' => 'wallet', 'chain_type' => 'solana', 'address' => $solana],
         ])]);
 
+        // The app sends its embedded signer; the answer lists the smart
+        // account that signer owns, on every EVM chain.
+        $smart = app(App\Domain\Wallet\Services\SmartAccount\SimpleAccountV06::class)->addressFor($evm);
         $expected = [
             'success' => true,
             'data'    => ['addresses' => [
-                ['address' => strtolower($evm), 'network' => 'polygon'],
-                ['address' => strtolower($evm), 'network' => 'base'],
-                ['address' => strtolower($evm), 'network' => 'arbitrum'],
-                ['address' => strtolower($evm), 'network' => 'ethereum'],
+                ['address' => $smart, 'network' => 'polygon'],
+                ['address' => $smart, 'network' => 'base'],
+                ['address' => $smart, 'network' => 'arbitrum'],
+                ['address' => $smart, 'network' => 'ethereum'],
                 ['address' => $solana, 'network' => 'solana'],
             ]],
         ];
@@ -293,7 +296,8 @@ describe('mobile contract for a normal user', function (): void {
             ghsa385wRegister($this, $user, $evm, $solana)->assertStatus(201)->assertExactJson($expected);
         }
 
-        expect(ghsa385wRowCount($user))->toBe(5);
+        // Per EVM chain the smart account and its signer, plus Solana.
+        expect(ghsa385wRowCount($user))->toBe(9);
     });
 });
 
@@ -471,7 +475,8 @@ describe('C15/C16 Privy ownership verification', function (): void {
 
         ghsa385wRegister($this, $user, $evm, $solana)->assertStatus(201);
 
-        expect(ghsa385wRowCount($user))->toBe(5);
+        // Per EVM chain the smart account and its signer, plus Solana.
+        expect(ghsa385wRowCount($user))->toBe(9);
         Http::assertSent(fn (HttpRequest $r): bool => $r->method() === 'PUT'
             && in_array($solana, (array) ($r->data()['accountAddresses'] ?? []), true));
     });
@@ -520,7 +525,8 @@ describe('C15/C16 Privy ownership verification', function (): void {
 
         ghsa385wRegister($this, $user, ghsa385wEvm(), ghsa385wSolana())->assertStatus(201);
 
-        expect(ghsa385wRowCount($user))->toBe(5);
+        // Per EVM chain the smart account and its signer, plus Solana.
+        expect(ghsa385wRowCount($user))->toBe(9);
     });
 
     it('alerts operators when a Privy-verified owner is blocked by an earlier claim', function (): void {
@@ -560,7 +566,8 @@ describe('C15/C16 Privy ownership verification', function (): void {
 
         ghsa385wRegister($this, $user, ghsa385wEvm(), ghsa385wSolana())->assertStatus(201);
 
-        expect(ghsa385wRowCount($user))->toBe(5);
+        // Per EVM chain the smart account and its signer, plus Solana.
+        expect(ghsa385wRowCount($user))->toBe(9);
     });
 });
 
@@ -597,7 +604,8 @@ describe('C17 attribution', function (): void {
 
         ghsa385wRegister($this, $owner, $smart, ghsa385wSolana())->assertStatus(201);
 
-        expect(ghsa385wRowCount($owner))->toBe(5);
+        // Per EVM chain the smart account and its signer, plus Solana.
+        expect(ghsa385wRowCount($owner))->toBe(9);
     });
 
     it('attributes an address claimed in both tables to the earliest claim', function (): void {
