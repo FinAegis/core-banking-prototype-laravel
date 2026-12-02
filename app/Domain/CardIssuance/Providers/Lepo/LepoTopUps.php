@@ -12,6 +12,7 @@ use App\Domain\CardIssuance\Models\CardTopUp;
 use App\Domain\CardIssuance\Models\CardWithdrawal;
 use App\Domain\CardIssuance\Providers\CardProviderException;
 use App\Domain\CardIssuance\Providers\CardProviderSelector;
+use App\Domain\CardIssuance\Services\CardPushNotifications;
 use App\Infrastructure\Lepo\LepoApiException;
 use App\Infrastructure\Lepo\LepoClient;
 use App\Models\User;
@@ -36,8 +37,10 @@ final class LepoTopUps
      */
     public const MIN_WAIT_MINUTES = 60;
 
-    public function __construct(private readonly LepoClient $client)
-    {
+    public function __construct(
+        private readonly LepoClient $client,
+        private readonly CardPushNotifications $pushes,
+    ) {
     }
 
     public static function enabled(): bool
@@ -274,6 +277,7 @@ final class LepoTopUps
     public function announce(CardTopUp $topup): void
     {
         CardTopUpUpdated::dispatch((int) $topup->user_id, $topup->id, $topup->card_id, $topup->status, $topup->credited_cents);
+        $this->pushes->topUpChanged($topup);
     }
 
     /**
