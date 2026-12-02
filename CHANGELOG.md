@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >
 > Entries below describe software changes. Named third-party providers are integration adapters for third-party APIs; no partnership or endorsement implied. Mentions of the Global Currency Unit (GCU) refer to a software demonstration that is not issued, offered or sold to anyone and has no monetary value.
 
+## [7.19.14] - 2026-12-02
+
+**Card top-ups on Polygon.** A deposit that Lepo reports is now matched to its top-up.
+
+### Fixed
+- A card top-up never reached the card although Lepo reported the deposit complete. Lepo names a wallet deposit's chain only on the sending side, and the deposit matcher read it from the receiving side, so no real deposit ever matched. It now uses the sending side when the receiving side has none; expired top-ups are re-checked for a day, so a late match still finishes (#1358).
+
 ## [7.19.13] - 2026-12-02
 
 **Security updates.** Dependency fixes and hardening from a review of the smart account work.
