@@ -37,6 +37,15 @@ final class SimpleAccountV06
 
     public const SALT = 0;
 
+    /**
+     * A 65-byte signature used only while the bundler and paymaster estimate
+     * gas. SimpleAccount reverts on a signature of another length, but this
+     * one recovers to some address, so validation answers "invalid" instead
+     * of reverting. It never reaches the chain: the device signs the final
+     * hash, which does not cover the signature.
+     */
+    public const DUMMY_SIGNATURE = '0xfffffffffffffffffffffffffffffff0000000000000000000000000000000007aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1c';
+
     /** createAccount(address,uint256) */
     private const CREATE_ACCOUNT_SELECTOR = '5fbfb9cf';
 

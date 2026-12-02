@@ -172,7 +172,10 @@ class EvmUserOpPreparer
             maxFeePerGas: self::DEFAULT_MAX_FEE_PER_GAS,
             maxPriorityFeePerGas: self::DEFAULT_MAX_PRIORITY_FEE_PER_GAS,
             paymasterAndData: '0x',
-            signature: '0x',
+            // Our SimpleAccount reverts on an empty signature while gas is
+            // estimated, so the paymaster sees a placeholder of the right
+            // shape. The stored operation is unsigned again below.
+            signature: $owner !== null && $this->simpleAccounts !== null ? SimpleAccountV06::DUMMY_SIGNATURE : '0x',
         );
 
         // Resolve EntryPoint address from the bundler. For ERC-4337 v0.6 this

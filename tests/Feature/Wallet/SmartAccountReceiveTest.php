@@ -164,9 +164,13 @@ it('builds the first send from the smart account with its init code, and the has
     $bundler->shouldReceive('getEntryPointAddress')->andReturn(EvmTokens::ENTRY_POINT_V06);
     $paymaster = Mockery::mock(PaymasterInterface::class);
     $paymaster->shouldReceive('sponsor')->once()->andReturnUsing(function ($op) {
+        // SimpleAccount reverts on a signature that is not 65 bytes, so gas
+        // is estimated with a placeholder of the right shape.
         expect($op->sender)->toBe(SA_SMART)
             ->and($op->nonce)->toBe(0)
-            ->and($op->initCode)->toBe(app(SimpleAccountV06::class)->initCode(SA_SIGNER));
+            ->and($op->initCode)->toBe(app(SimpleAccountV06::class)->initCode(SA_SIGNER))
+            ->and(strlen($op->signature))->toBe(132)
+            ->and($op->signature)->toBe(SimpleAccountV06::DUMMY_SIGNATURE);
 
         return [
             'paymasterAndData'   => '0x' . str_repeat('ab', 100), 'callGasLimit' => 120_000, 'verificationGasLimit' => 200_000,
@@ -189,6 +193,7 @@ it('builds the first send from the smart account with its init code, and the has
     );
 
     expect($result['payload']['user_op_hash'])->toBe('0xb305d67b23c975797272eeb74c3dad67d13189fc364c901054a20e8c3ec3a9e9')
+        ->and($result['payload']['user_op']['signature'])->toBe('0x')
         ->and($result['payload']['user_op']['initCode'])->toBe(app(SimpleAccountV06::class)->initCode(SA_SIGNER));
 });
 
