@@ -123,7 +123,7 @@ it('prepares the conversion batch on the smart account with a 0.5% floor', funct
         ->postJson('/api/v1/wallet/conversions/prepare', ['conversion_id' => 'pusd-polygon-wallet', 'amount' => '10.000000']);
     $response->assertCreated()
         ->assertJsonPath('data.estimated_receive', '9.999418')
-        ->assertJsonPath('data.min_receive', '9.949417');
+        ->assertJsonPath('data.min_receive', '9.949420');
 
     $callData = (string) $response->json('data.payload.user_op.callData');
     expect(substr($callData, 0, 10))->toBe('0x18dfb3c7')
