@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Wallet\Services\Send;
 
+use App\Domain\Account\Models\BlockchainAddress;
 use App\Domain\Relayer\Contracts\BundlerInterface;
 use App\Domain\Relayer\Contracts\PaymasterInterface;
 use App\Domain\Relayer\Enums\SupportedNetwork;
@@ -16,6 +17,8 @@ use App\Domain\Wallet\Exceptions\InvalidAmountException;
 use App\Domain\Wallet\Exceptions\InvalidAssetException;
 use App\Domain\Wallet\Exceptions\NetworkDisabledException;
 use App\Domain\Wallet\Models\WalletSendRecord;
+use App\Domain\Wallet\Services\PrivyAddressRegistrar;
+use App\Domain\Wallet\Services\SmartAccount\SimpleAccountV06;
 use App\Models\User;
 use App\Support\SecretRedactor;
 use Illuminate\Support\Str;
@@ -26,11 +29,14 @@ use Throwable;
  * Step 1 of the non-custodial EVM (ERC-4337) send flow.
  *
  * Builds an unsigned UserOperation v0.6 for an ERC-20 stablecoin transfer
- * from the user's Privy smart account, sponsors it via Pimlico's verifying
- * paymaster, computes the v0.6 `userOpHash`, and persists a pending
- * {@see WalletSendRecord}. Mobile signs the hash with Privy's smart-wallet
- * signer (which produces the WebAuthn-formatted signature blob the smart
- * account contract expects) and POSTs to {@see EvmUserOpSubmitter::submit()}.
+ * from the user's smart account (a SimpleAccount v0.6 owned by the Privy
+ * embedded signer, see {@see SimpleAccountV06}), sponsors it via Pimlico's
+ * verifying paymaster, computes the v0.6 `userOpHash` (the value the
+ * EntryPoint's getUserOpHash returns), and persists a pending
+ * {@see WalletSendRecord}. Until the account is deployed, the operation
+ * carries the factory init code. Mobile signs the hash with personal_sign
+ * (EIP-191) from the embedded signer, 65 bytes r‖s‖v, and POSTs it to
+ * {@see EvmUserOpSubmitter::submit()}.
  *
  * Idempotency: same `idempotency_key` + matching body returns the existing
  * record + payload reconstructed from stored metadata. Mismatched body throws
@@ -56,6 +62,8 @@ class EvmUserOpPreparer
         private readonly BundlerInterface $bundler,
         private readonly PaymasterInterface $paymaster,
         private readonly SmartAccountService $smartAccountService,
+        private readonly ?SimpleAccountV06 $simpleAccounts = null,
+        private readonly ?UserOpGasPrice $gasPrice = null,
     ) {
     }
 
@@ -133,7 +141,15 @@ class EvmUserOpPreparer
         // on the existing relayer infra if it has a record. If no record is
         // found we still proceed — the bundler will reject undeployed accounts
         // with a clear error which surfaces back to the user.
-        $initCode = $this->resolveInitCode($senderSmartAccountAddress, $networkKey);
+        $owner = $this->smartAccountOwner($user, $senderSmartAccountAddress, $networkKey);
+        if ($owner !== null && $this->simpleAccounts !== null) {
+            // Our SimpleAccount: the chain decides. Deployed → no init code
+            // and the EntryPoint's nonce; not yet → the factory init code.
+            $deployed = $this->simpleAccounts->isDeployed($senderSmartAccountAddress, $networkKey);
+            $initCode = $deployed ? '0x' : $this->simpleAccounts->initCode($owner);
+        } else {
+            $initCode = $this->resolveInitCode($senderSmartAccountAddress, $networkKey);
+        }
 
         // Nonce: for v0.6 + counterfactual deployment + minimal-signer wallets,
         // a nonce of 0 is correct on the very first send. The relayer's
@@ -142,7 +158,15 @@ class EvmUserOpPreparer
         // EntryPoint.getNonce() RPC call). If the local record is missing,
         // fall back to 0 — the bundler will return AA25 and we surface
         // PAYMASTER_REJECTED to the caller.
-        $nonce = $this->resolveNonce($senderSmartAccountAddress, $networkKey);
+        $nonce = $owner !== null && $this->simpleAccounts !== null
+            ? $this->simpleAccounts->nonce($senderSmartAccountAddress, $networkKey)
+            : $this->resolveNonce($senderSmartAccountAddress, $networkKey);
+
+        // The bundler's current price; the fixed defaults only remain for
+        // callers without a gas price source (tests, the demo bundler).
+        $fees = $this->gasPrice !== null
+            ? $this->gasPrice->fast($supportedNetwork)
+            : ['maxFeePerGas' => self::DEFAULT_MAX_FEE_PER_GAS, 'maxPriorityFeePerGas' => self::DEFAULT_MAX_PRIORITY_FEE_PER_GAS];
 
         $unsignedOp = new UserOperation(
             sender: $senderSmartAccountAddress,
@@ -152,10 +176,13 @@ class EvmUserOpPreparer
             callGasLimit: self::DEFAULT_CALL_GAS_LIMIT,
             verificationGasLimit: self::DEFAULT_VERIFICATION_GAS_LIMIT,
             preVerificationGas: self::DEFAULT_PRE_VERIFICATION_GAS,
-            maxFeePerGas: self::DEFAULT_MAX_FEE_PER_GAS,
-            maxPriorityFeePerGas: self::DEFAULT_MAX_PRIORITY_FEE_PER_GAS,
+            maxFeePerGas: $fees['maxFeePerGas'],
+            maxPriorityFeePerGas: $fees['maxPriorityFeePerGas'],
             paymasterAndData: '0x',
-            signature: '0x',
+            // Our SimpleAccount reverts on an empty signature while gas is
+            // estimated, so the paymaster sees a placeholder of the right
+            // shape. The stored operation is unsigned again below.
+            signature: $owner !== null && $this->simpleAccounts !== null ? SimpleAccountV06::DUMMY_SIGNATURE : '0x',
         );
 
         // Resolve EntryPoint address from the bundler. For ERC-4337 v0.6 this
@@ -425,6 +452,29 @@ class EvmUserOpPreparer
         }
 
         return $scaled;
+    }
+
+    /**
+     * The embedded signer that owns the sender, when the sender is the
+     * user's own SimpleAccount registered through POST /wallet/addresses.
+     */
+    private function smartAccountOwner(User $user, string $sender, string $networkKey): ?string
+    {
+        $row = BlockchainAddress::query()
+            ->where('user_uuid', $user->uuid)
+            ->where('chain', $networkKey)
+            ->where('address', strtolower($sender))
+            ->where('is_active', true)
+            ->first();
+
+        $metadata = $row instanceof BlockchainAddress && is_array($row->metadata) ? $row->metadata : [];
+        $owner = $metadata['owner_address'] ?? null;
+
+        return ($metadata['wallet_kind'] ?? null) === PrivyAddressRegistrar::KIND_SMART_ACCOUNT
+            && is_string($owner)
+            && preg_match('/^0x[0-9a-f]{40}$/', $owner) === 1
+            ? $owner
+            : null;
     }
 
     /**
