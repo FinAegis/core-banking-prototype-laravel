@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Wallet\Services;
 
+use App\Domain\Account\Models\BlockchainAddress;
 use App\Domain\Relayer\Models\SmartAccount;
 use App\Domain\Wallet\Models\WebhookEndpoint;
 use Illuminate\Support\Facades\DB;
@@ -106,9 +107,40 @@ class AlchemyWebhookManager
     }
 
     /**
-     * Sync all SmartAccount addresses for a network to the Alchemy webhook.
+     * Whether Alchemy watches this network for us.
+     */
+    public static function supportsNetwork(string $network): bool
+    {
+        return isset(self::NETWORK_MAP[$network]);
+    }
+
+    /**
+     * Every address on the network that inbound transfers must be seen for:
+     * the relayer smart accounts and the wallet addresses users registered
+     * (blockchain_addresses, active or not, since money can still arrive at
+     * an address the app no longer shows). Lowercased and unique.
      *
-     * Queries all SmartAccount records for the network, gets or creates a webhook,
+     * @return list<string>
+     */
+    public function watchedAddresses(string $network): array
+    {
+        $smartAccounts = SmartAccount::where('network', $network)->pluck('account_address');
+        $registered = BlockchainAddress::where('chain', $network)->pluck('address');
+
+        /** @var list<string> $addresses */
+        $addresses = $smartAccounts->concat($registered)
+            ->map(fn (string $addr): string => strtolower($addr))
+            ->unique()
+            ->values()
+            ->all();
+
+        return $addresses;
+    }
+
+    /**
+     * Sync all watched EVM addresses for a network to the Alchemy webhook.
+     *
+     * Collects {@see watchedAddresses()}, gets or creates a webhook,
      * PATCHes all addresses in one call, and updates the address_count.
      *
      * @return int Number of addresses synced
@@ -123,15 +155,10 @@ class AlchemyWebhookManager
             return 0;
         }
 
-        $addresses = SmartAccount::where('network', $network)
-            ->pluck('account_address')
-            ->map(fn (string $addr): string => strtolower($addr))
-            ->unique()
-            ->values()
-            ->all();
+        $addresses = $this->watchedAddresses($network);
 
         if ($addresses === []) {
-            Log::info('AlchemyWebhookManager: No SmartAccount addresses to sync', ['network' => $network]);
+            Log::info('AlchemyWebhookManager: No EVM addresses to sync', ['network' => $network]);
 
             return 0;
         }

@@ -291,6 +291,7 @@ RAILGUN privacy is **mid-migration** from custodial (v5.6.0 server-side bridge, 
 - Inbound Solana dust: native-SOL transfers below `WALLET_SOLANA_DUST_MIN_INBOUND_SOL` (default 0.001 SOL) are recorded for audit but kept out of the activity feed + push (address-poisoning spam). Token transfers are never filtered
 - Admin wallet visibility: `UserResource` has read-only relation managers for wallet addresses, blockchain transactions, and wallet sends — support opens a user to see their crypto activity
 - Alchemy webhook signing keys: stored in `webhook_endpoints` table (managed by `AlchemyWebhookManager`), not env vars
+- EVM deposit watching: `BlockchainAddressObserver` adds every EVM `blockchain_addresses` row (active or not) to the Alchemy address-activity webhooks, next to the relayer smart accounts; `evm:sync-webhooks` (`--dry-run` first) adds the ones that already exist. Needs `ALCHEMY_NOTIFY_TOKEN`
 - Test tables: use `Tests\Traits\CreatesSolanaTestTables` trait for in-memory SQLite schema in webhook/wallet tests
 - Multi-connection tests: `tests/MultiConnection/` — runs against real MySQL with `database.force_real_tenant_connection=true` so models with `UsesTenantConnection` use a separate MySQL session. Required check on PRs. See `docs/superpowers/specs/2026-04-26-multi-connection-test-infrastructure-design.md`.
 - Parallel agent merges: always check for duplicate `use` imports after merging agent branches
