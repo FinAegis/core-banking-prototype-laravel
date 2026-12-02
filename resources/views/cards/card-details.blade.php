@@ -51,16 +51,26 @@
                 function post(message) {
                     if (native && typeof native.postMessage === 'function') { native.postMessage(JSON.stringify(message)); }
                 }
-                function failed() {
+                // The card partner's own error (for example a host that is not
+                // allowed, or an expired token), shortened, so the app can show
+                // or log why. It never contains card data.
+                function detailOf(error) {
+                    var text = '';
+                    try {
+                        text = typeof error === 'string' ? error : (error && (error.message || error.code || JSON.stringify(error))) || '';
+                    } catch (e) { text = ''; }
+                    return String(text).slice(0, 120);
+                }
+                function failed(error) {
                     document.getElementById('details').hidden = true;
                     document.getElementById('failed').hidden = false;
-                    post({ type: 'error', reason: 'widget' });
+                    post({ type: 'error', reason: 'widget', detail: detailOf(error) });
                 }
 
                 document.getElementById('done').addEventListener('click', function () { post({ type: 'closed' }); });
 
                 if (typeof window.widget === 'undefined' || typeof window.widget.bootstrap !== 'function') {
-                    failed();
+                    failed('script_not_loaded');
                     return;
                 }
 

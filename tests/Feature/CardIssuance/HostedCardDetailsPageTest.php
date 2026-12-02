@@ -51,6 +51,9 @@ it('shows the card with Interlace Widget.js and a fresh token', function (): voi
         ->assertSee('"widget-token-1"', false)
         ->assertSee('widget.bootstrap', false)
         ->assertSee('ReactNativeWebView', false)
+        // The partner's failure reaches the app as a short detail.
+        ->assertSee("reason: 'widget', detail: detailOf(error)", false)
+        ->assertSee('.slice(0, 120)', false)
         ->assertSee('Card details');
 
     expect((string) $response->headers->get('Content-Security-Policy'))
