@@ -275,3 +275,38 @@ it('deduplicates notifications per user within batch', function (): void {
     // Only one broadcast despite two activities for same user
     Event::assertDispatched(WalletBalanceUpdated::class, 1);
 });
+
+it('records but does not push past the hourly budget of a busy address', function (): void {
+    // A watched address with abnormal traffic (someone else's busy wallet
+    // registered as a signer) must not cost a push and a broadcast per
+    // transfer. Past the budget the transfer is still mirrored.
+    config([
+        'cache.default'                                                         => 'array',
+        'wallet.address_registration.inbound_side_effects_per_address_per_hour' => 2,
+    ]);
+    $user = User::factory()->create();
+    BlockchainAddress::create([
+        'user_uuid'  => $user->uuid, 'chain' => 'polygon', 'address' => '0x2222222222222222222222222222222222222222',
+        'public_key' => '0x2222222222222222222222222222222222222222', 'is_active' => true,
+    ]);
+
+    $activities = [];
+    foreach (['0xa1', '0xa2', '0xa3'] as $hash) {
+        $activities[] = ['category' => 'token', 'hash' => $hash, 'fromAddress' => '0x1111111111111111111111111111111111111111',
+            'toAddress'             => '0x2222222222222222222222222222222222222222', 'value' => '1.00', 'asset' => 'USDC'];
+    }
+
+    /** @var WalletBalanceProviderInterface&Mockery\MockInterface $balanceProvider */
+    $balanceProvider = Mockery::mock(WalletBalanceProviderInterface::class);
+    $balanceProvider->shouldReceive('invalidateCache');
+    /** @var PushNotificationService&Mockery\MockInterface $pushService */
+    $pushService = Mockery::mock(PushNotificationService::class);
+    $pushService->shouldReceive('sendTransactionReceived')->times(2);
+
+    // One activity per delivery, as Alchemy sends them.
+    foreach ($activities as $activity) {
+        (new ProcessAlchemyWebhookJob(makeEvmPayload('polygon-mainnet', [$activity])))->handle($balanceProvider, $pushService, new EvmTransactionProcessor());
+    }
+
+    expect(BlockchainTransaction::where('chain', 'polygon')->count())->toBe(3);
+});

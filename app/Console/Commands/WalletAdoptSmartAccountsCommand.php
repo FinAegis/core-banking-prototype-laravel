@@ -6,6 +6,7 @@ namespace App\Console\Commands;
 
 use App\Domain\Account\Models\BlockchainAddress;
 use App\Domain\Wallet\Services\PrivyAddressRegistrar;
+use App\Domain\Wallet\Services\SmartAccount\SimpleAccountV06;
 use App\Models\User;
 use Illuminate\Console\Command;
 use Throwable;
@@ -23,7 +24,7 @@ class WalletAdoptSmartAccountsCommand extends Command
 
     protected $description = 'Give users whose signer was stored as the EVM smart account their real smart account';
 
-    public function handle(PrivyAddressRegistrar $registrar): int
+    public function handle(PrivyAddressRegistrar $registrar, SimpleAccountV06 $accounts): int
     {
         $legacy = $this->legacySigners();
         $this->info(count($legacy) . ' user(s) to move.');
@@ -39,6 +40,23 @@ class WalletAdoptSmartAccountsCommand extends Command
         foreach ($legacy as $userUuid => $signer) {
             $user = User::query()->where('uuid', $userUuid)->first();
             if (! $user instanceof User) {
+                continue;
+            }
+
+            // Only an embedded wallet can sign for a smart account. An address
+            // with contract code (a smart wallet) is left for an operator.
+            try {
+                $isContract = $accounts->isDeployed($signer, 'polygon');
+            } catch (Throwable $e) {
+                $failed++;
+                $this->error("User {$user->id}: not moved (the chain could not be read: {$e->getMessage()}).");
+
+                continue;
+            }
+            if ($isContract) {
+                $failed++;
+                $this->error("User {$user->id}: not moved ({$signer} has contract code, so it cannot sign).");
+
                 continue;
             }
 

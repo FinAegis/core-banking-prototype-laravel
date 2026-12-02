@@ -481,7 +481,7 @@ describe('C15/C16 Privy ownership verification', function (): void {
             && in_array($solana, (array) ($r->data()['accountAddresses'] ?? []), true));
     });
 
-    it('accepts a Privy smart wallet as the EVM address', function (): void {
+    it('refuses a Privy smart wallet as the EVM signer, because a contract cannot sign for its smart account', function (): void {
         $user = User::factory()->create(['privy_user_id' => 'did:privy:owner']);
         $smart = ghsa385wEvm();
         $solana = ghsa385wSolana();
@@ -490,7 +490,8 @@ describe('C15/C16 Privy ownership verification', function (): void {
             ['type' => 'wallet', 'chain_type' => 'solana', 'address' => $solana],
         ])]);
 
-        ghsa385wRegister($this, $user, $smart, $solana)->assertStatus(201);
+        ghsa385wRegister($this, $user, $smart, $solana)->assertStatus(422);
+        expect(ghsa385wRowCount($user))->toBe(0);
     });
 
     it('fails closed with 503 when Privy cannot be asked, writing nothing', function (): void {

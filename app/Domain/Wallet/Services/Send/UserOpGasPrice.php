@@ -45,6 +45,13 @@ final class UserOpGasPrice
             throw new RuntimeException("Gas price unavailable for {$network->value}.");
         }
 
+        // A runaway price (a bundler fault or a fee spike) is refused rather
+        // than sponsored. The ceiling is generous for normal spikes.
+        $ceilingGwei = max(1, (int) config('wallet.sponsorship.max_fee_per_gas_gwei', 3000));
+        if (intdiv($maxFee, 1_000_000_000) >= $ceilingGwei) {
+            throw new RuntimeException("Gas price on {$network->value} is above the ceiling of {$ceilingGwei} gwei.");
+        }
+
         return ['maxFeePerGas' => $maxFee, 'maxPriorityFeePerGas' => $priority];
     }
 

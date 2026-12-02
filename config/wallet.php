@@ -104,6 +104,10 @@ return [
         'per_user_daily_limit' => (int) env('WALLET_SEND_PER_USER_DAILY_LIMIT', 30),
         'global_daily_limit'   => (int) env('WALLET_SEND_GLOBAL_DAILY_LIMIT', 5000),
 
+        // A sponsored EVM send is refused when the bundler's gas price is at
+        // or above this many gwei (a bundler fault or an extreme spike).
+        'max_fee_per_gas_gwei' => (int) env('WALLET_MAX_FEE_PER_GAS_GWEI', 3000),
+
         // Optional value-denominated cap on top of the count caps: total
         // estimated USD the platform will spend on sponsored gas per UTC day.
         // Null/empty disables the check. The spend counter accumulates at

@@ -113,6 +113,9 @@ it('moves a user whose signer was stored as the smart account onto the real smar
 });
 
 it('moves existing users with wallet:adopt-smart-accounts, after a dry run that changes nothing', function (): void {
+    // The command checks on chain that the signer is not a contract.
+    config(['relayer.networks.polygon.rpc_url' => 'https://polygon.rpc.test']);
+    Http::fake(['polygon.rpc.test*' => Http::response(['jsonrpc' => '2.0', 'id' => 1, 'result' => '0x'])]);
     $user = User::factory()->create();
     BlockchainAddress::withoutEvents(function () use ($user): void {
         foreach (['polygon', 'base', 'arbitrum', 'ethereum'] as $chain) {
