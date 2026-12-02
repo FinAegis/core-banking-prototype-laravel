@@ -63,6 +63,7 @@ class EvmUserOpPreparer
         private readonly PaymasterInterface $paymaster,
         private readonly SmartAccountService $smartAccountService,
         private readonly ?SimpleAccountV06 $simpleAccounts = null,
+        private readonly ?UserOpGasPrice $gasPrice = null,
     ) {
     }
 
@@ -161,6 +162,12 @@ class EvmUserOpPreparer
             ? $this->simpleAccounts->nonce($senderSmartAccountAddress, $networkKey)
             : $this->resolveNonce($senderSmartAccountAddress, $networkKey);
 
+        // The bundler's current price; the fixed defaults only remain for
+        // callers without a gas price source (tests, the demo bundler).
+        $fees = $this->gasPrice !== null
+            ? $this->gasPrice->fast($supportedNetwork)
+            : ['maxFeePerGas' => self::DEFAULT_MAX_FEE_PER_GAS, 'maxPriorityFeePerGas' => self::DEFAULT_MAX_PRIORITY_FEE_PER_GAS];
+
         $unsignedOp = new UserOperation(
             sender: $senderSmartAccountAddress,
             nonce: $nonce,
@@ -169,8 +176,8 @@ class EvmUserOpPreparer
             callGasLimit: self::DEFAULT_CALL_GAS_LIMIT,
             verificationGasLimit: self::DEFAULT_VERIFICATION_GAS_LIMIT,
             preVerificationGas: self::DEFAULT_PRE_VERIFICATION_GAS,
-            maxFeePerGas: self::DEFAULT_MAX_FEE_PER_GAS,
-            maxPriorityFeePerGas: self::DEFAULT_MAX_PRIORITY_FEE_PER_GAS,
+            maxFeePerGas: $fees['maxFeePerGas'],
+            maxPriorityFeePerGas: $fees['maxPriorityFeePerGas'],
             paymasterAndData: '0x',
             // Our SimpleAccount reverts on an empty signature while gas is
             // estimated, so the paymaster sees a placeholder of the right

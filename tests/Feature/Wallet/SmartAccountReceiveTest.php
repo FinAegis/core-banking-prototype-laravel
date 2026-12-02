@@ -23,6 +23,7 @@ use App\Domain\Relayer\Contracts\PaymasterInterface;
 use App\Domain\Relayer\Services\SmartAccountService;
 use App\Domain\Wallet\Constants\EvmTokens;
 use App\Domain\Wallet\Services\Send\EvmUserOpPreparer;
+use App\Domain\Wallet\Services\Send\UserOpGasPrice;
 use App\Domain\Wallet\Services\SmartAccount\SimpleAccountV06;
 use App\Models\User;
 use Illuminate\Http\Client\Request;
@@ -150,6 +151,12 @@ it('builds the first send from the smart account with its init code, and the has
     Sanctum::actingAs($user, ['read', 'write', 'delete']);
     $this->postJson('/api/v1/wallet/addresses', ['evm' => ['address' => SA_SIGNER], 'solana' => ['address' => SA_SOLANA]])->assertCreated();
 
+    config(['relayer.pimlico.api_key' => 'test-pimlico', 'relayer.pimlico.bundler_url' => '']);
+    Http::fake(['api.pimlico.io/v2/137/rpc*' => Http::response(['jsonrpc' => '2.0', 'id' => 1, 'result' => [
+        'slow'     => ['maxFeePerGas' => '0x1', 'maxPriorityFeePerGas' => '0x1'],
+        'standard' => ['maxFeePerGas' => '0x2', 'maxPriorityFeePerGas' => '0x2'],
+        'fast'     => ['maxFeePerGas' => '0x' . dechex(35_000_000_000), 'maxPriorityFeePerGas' => '0x' . dechex(31_000_000_000)],
+    ]])]);
     Http::fake(['polygon.rpc.test*' => function (Request $request) {
         $data = $request->data();
 
@@ -166,7 +173,11 @@ it('builds the first send from the smart account with its init code, and the has
     $paymaster->shouldReceive('sponsor')->once()->andReturnUsing(function ($op) {
         // SimpleAccount reverts on a signature that is not 65 bytes, so gas
         // is estimated with a placeholder of the right shape.
-        expect($op->sender)->toBe(SA_SMART)
+        // Gas price is the bundler's current "fast" price, never a fixed
+        // guess (30 gwei would overpay on Base and Arbitrum).
+        expect($op->maxFeePerGas)->toBe(35_000_000_000)
+            ->and($op->maxPriorityFeePerGas)->toBe(31_000_000_000)
+            ->and($op->sender)->toBe(SA_SMART)
             ->and($op->nonce)->toBe(0)
             ->and($op->initCode)->toBe(app(SimpleAccountV06::class)->initCode(SA_SIGNER))
             ->and(strlen($op->signature))->toBe(132)
@@ -180,7 +191,7 @@ it('builds the first send from the smart account with its init code, and the has
     $smartAccounts = Mockery::mock(SmartAccountService::class);
     $smartAccounts->shouldReceive('getByAccountAddress')->andReturn(null);
 
-    $preparer = new EvmUserOpPreparer($bundler, $paymaster, $smartAccounts, app(SimpleAccountV06::class));
+    $preparer = new EvmUserOpPreparer($bundler, $paymaster, $smartAccounts, app(SimpleAccountV06::class), app(UserOpGasPrice::class));
     $result = $preparer->prepare(
         user: $user,
         senderSmartAccountAddress: SA_SMART,
@@ -217,4 +228,12 @@ it('sends from a deployed smart account without init code and with its on-chain 
     Http::assertSent(fn (Request $request): bool => ($request->data()['method'] ?? null) === 'eth_call'
         && $request->data()['params'][0]['to'] === EvmTokens::ENTRY_POINT_V06
         && str_starts_with($request->data()['params'][0]['data'], '0x35567e1a' . str_pad(substr(SA_SMART, 2), 64, '0', STR_PAD_LEFT)));
+});
+
+it('refuses to build a send when the current gas price cannot be read', function (): void {
+    config(['relayer.pimlico.api_key' => 'test-pimlico', 'relayer.pimlico.bundler_url' => '']);
+    Http::fake(['api.pimlico.io/*' => Http::response(['jsonrpc' => '2.0', 'id' => 1, 'error' => ['code' => -32000, 'message' => 'down']])]);
+
+    expect(fn () => app(UserOpGasPrice::class)->fast(App\Domain\Relayer\Enums\SupportedNetwork::BASE))
+        ->toThrow(RuntimeException::class);
 });
