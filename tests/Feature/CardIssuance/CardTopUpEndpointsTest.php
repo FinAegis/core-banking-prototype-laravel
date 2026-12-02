@@ -371,3 +371,41 @@ it('refuses to start a top-up when the quote cannot be read', function (mixed $q
     'provider down' => [fn () => Http::response(['message' => 'unavailable'], 503)],
     'no rate'       => [fn () => Http::response(['success' => true, 'usdcToUsd' => ['fee' => '0.05']])],
 ]);
+
+it('shows the live minimum when an amount is below the fixed floor', function (): void {
+    // The live minimum is higher than the floor: on a first top-up it also
+    // covers the issuance fee and the first monthly fee.
+    config(['cardissuance.providers.lepo_topup_min' => '5.00']);
+    $card = tuCard();
+    Http::fake(['lepo.test/api/v2/cards/quantum-topup/estimate*' => Http::response(tuEstimate())]);
+
+    $this->getJson("/api/v1/cards/issued/{$card->id}/topups/estimate?amount=4.00&network=arbitrum")
+        ->assertStatus(422)->assertJsonPath('error.code', 'ERR_CARDS_028')
+        ->assertJsonPath('error.min_amount', '7.31');
+
+    tuStart($this, $card, ['amount' => '4.00', 'network' => 'arbitrum', 'asset' => 'USDC'])
+        ->assertStatus(422)->assertJsonPath('error.code', 'ERR_CARDS_028')
+        ->assertJsonPath('error.min_amount', '7.31');
+});
+
+it('estimates at the live minimum when no amount is given', function (): void {
+    config(['cardissuance.providers.lepo_topup_min' => '5.00']);
+    $card = tuCard();
+    Http::fake(['lepo.test/api/v2/cards/quantum-topup/estimate*' => Http::response(tuEstimate())]);
+
+    $this->getJson("/api/v1/cards/issued/{$card->id}/topups/estimate?network=arbitrum")
+        ->assertOk()
+        ->assertJsonPath('data.amount', '7.31')
+        ->assertJsonPath('data.min_amount', '7.31')
+        ->assertJsonPath('data.max_amount', '1000.00');
+});
+
+it('falls back to the fixed minimum when the live quote cannot be read', function (): void {
+    config(['cardissuance.providers.lepo_topup_min' => '5.00']);
+    $card = tuCard();
+    Http::fake(['lepo.test/api/v2/cards/quantum-topup/estimate*' => Http::response(['success' => false], 500)]);
+
+    $this->getJson("/api/v1/cards/issued/{$card->id}/topups/estimate?amount=4.00&network=arbitrum")
+        ->assertStatus(422)->assertJsonPath('error.code', 'ERR_CARDS_028')
+        ->assertJsonPath('error.min_amount', '5.00');
+});

@@ -30,7 +30,7 @@ final class CardTopUpController extends Controller
     {
     }
 
-    #[OA\Get(path: '/api/v1/cards/issued/{card}/topups/estimate', operationId: 'v1CardsTopUpEstimate', tags: ['Cards'], summary: 'Estimate a top-up', description: 'Query: amount (USDC, decimal string) and network. Returns {amount, asset, network, credited_cents, fee_cents, issuance_fee_cents, min_amount, max_amount}. min_amount is the smallest USDC amount that still leaves 5 USD on the card after the conversion fee and the load fee; on the first top-up also after the issuance fee and the first monthly fee. Read it from here; do not hard-code it.', security: [['sanctum' => []]])]
+    #[OA\Get(path: '/api/v1/cards/issued/{card}/topups/estimate', operationId: 'v1CardsTopUpEstimate', tags: ['Cards'], summary: 'Estimate a top-up', description: 'Query: network, and optionally amount (USDC, decimal string). Returns {amount, asset, network, credited_cents, fee_cents, issuance_fee_cents, min_amount, max_amount}. Without amount, the estimate is for min_amount, so a screen can show the minimum before anything is typed. min_amount is the smallest USDC amount that still leaves 5 USD on the card after the conversion fee and the load fee; on the first top-up also after the issuance fee and the first monthly fee. An amount below it is refused with ERR_CARDS_028 carrying that min_amount. Read it from here; do not hard-code it.', security: [['sanctum' => []]])]
     #[OA\Response(response: 200, description: 'Estimate')]
     #[OA\Response(response: 503, description: 'ERR_CARDS_027: top-ups are not available yet')]
     public function estimate(Request $request, string $card): JsonResponse
@@ -40,10 +40,10 @@ final class CardTopUpController extends Controller
             return ErrorResponse::make('ERR_CARDS_027');
         }
 
-        $input = $request->validate(['amount' => ['required', 'string', self::AMOUNT], 'network' => ['required', 'string', 'max:32']]);
+        $input = $request->validate(['amount' => ['nullable', 'string', self::AMOUNT], 'network' => ['required', 'string', 'max:32']]);
 
         return $this->withCard($request, $card, fn (Card $owned): JsonResponse => $this->attempt(
-            fn (): JsonResponse => response()->json(['success' => true, 'data' => $this->topups->estimate($owned, (string) $input['amount'], (string) $input['network'])]),
+            fn (): JsonResponse => response()->json(['success' => true, 'data' => $this->topups->estimate($owned, isset($input['amount']) ? (string) $input['amount'] : null, (string) $input['network'])]),
         ));
     }
 
