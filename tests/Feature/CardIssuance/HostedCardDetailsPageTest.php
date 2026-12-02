@@ -52,7 +52,8 @@ it('shows the card with Interlace Widget.js and a fresh token', function (): voi
         ->assertSee('widget.bootstrap', false)
         ->assertSee('ReactNativeWebView', false)
         // The partner's failure reaches the app as a short detail.
-        ->assertSee("reason: 'widget', detail: detailOf(error)", false)
+        ->assertSee("reason: 'widget', detail: detail", false)
+        ->assertSee('client-error', false)
         ->assertSee('.slice(0, 120)', false)
         ->assertSee('Card details');
 
