@@ -3254,6 +3254,18 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.19.13 — Security Updates (December 2026)
+
+**Theme**: Patched dependencies and hardening from a review of the smart account work.
+
+### Delivered Features
+- **Dependencies:** Filament, the HTML sanitizer and cross-spawn are patched (#1352).
+- **Wallet:** only an embedded wallet can own a smart account, and money always goes to the newest smart account (#1354).
+- **Cards:** the estimates are rate limited and push text is cleaned (#1355).
+- **Payment SDK:** automatic payment is limited to allowed tokens (#1356).
+
+---
+
 ## Version 7.19.12 — Card Top-up Minimum (December 2026)
 
 **Theme**: The real top-up minimum shows at once.
@@ -3735,5 +3747,5 @@ Embeddable JS widget that renders Zelta's 402 payment flow inside the partner's 
 
 ---
 
-*Document Version: 7.19.12*
-*Updated: December 2, 2026 (v7.19.12 card top-up minimum)*
+*Document Version: 7.19.13*
+*Updated: December 2, 2026 (v7.19.13 security updates)*

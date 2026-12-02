@@ -9,10 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >
 > Entries below describe software changes. Named third-party providers are integration adapters for third-party APIs; no partnership or endorsement implied. Mentions of the Global Currency Unit (GCU) refer to a software demonstration that is not issued, offered or sold to anyone and has no monetary value.
 
-## [Unreleased]
+## [7.19.13] - 2026-12-02
+
+**Security updates.** Dependency fixes and hardening from a review of the smart account work.
+
+### Security
+- Filament 3.3.60 and symfony/html-sanitizer 7.4.25 fix 13 advisories, among them admin action authorization bypasses. cross-spawn 7.1.2 in the MCP wrapper and the JavaScript SDK (#1352).
+- Only a Privy embedded EVM wallet can own a smart account, and a smart account can never be posted as a signer. Operators move a signer and its smart account together. Sends and the Bridge virtual account use the newest Privy smart account. A runaway gas price is refused, and a busy EVM address gets an hourly budget for pushes and broadcasts (#1354).
+- Both card estimates are rate limited, the live top-up minimum is kept 30 seconds per card, and the merchant name in a push is cleaned and shortened (#1355).
 
 ### Changed
-- `finaegis/payment-sdk` 1.2.0: automatic payment also needs `allowedAssets`, the tokens or currencies the client agrees to pay in. A signed x402 authorization is valid for at most 300 seconds by default. `zelta` CLI 0.3.1 pays only US dollar challenges with `--max-cents`.
+- `finaegis/payment-sdk` 1.2.0: automatic payment also needs `allowedAssets`, the tokens or currencies the client agrees to pay in. A signed x402 authorization is valid for at most 300 seconds by default. `zelta` CLI 0.3.1 pays only US dollar challenges with `--max-cents` (#1356).
+- The docs and the website describe smart accounts, Pimlico, the Alchemy webhooks and the live top-up minimum, and the wallet as self-custody with email sign-in (#1353).
 
 ## [7.19.12] - 2026-12-02
 
