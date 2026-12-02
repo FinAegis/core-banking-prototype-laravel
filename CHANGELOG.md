@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >
 > Entries below describe software changes. Named third-party providers are integration adapters for third-party APIs; no partnership or endorsement implied. Mentions of the Global Currency Unit (GCU) refer to a software demonstration that is not issued, offered or sold to anyone and has no monetary value.
 
+## [7.19.12] - 2026-12-02
+
+**Card top-up minimum.** The real minimum shows at once.
+
+### Fixed
+- An amount below the configured top-up floor was refused with the floor (5.00), and only a full estimate showed the real minimum (7.11 on a first top-up). Below the floor, the estimate and the start now read the live quote and name the real minimum. The floor is named only when the quote cannot be read (#1350).
+
+### Changed
+- `GET /api/v1/cards/issued/{card}/topups/estimate` accepts a request without `amount`. It then estimates at the live minimum, so the app can show it before anything is typed (#1350).
+
 ## [7.19.11] - 2026-12-02
 
 **Smart account sends.** The first send from a smart account now creates the account and is priced at the current gas price.

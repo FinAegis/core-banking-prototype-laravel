@@ -3254,6 +3254,16 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.19.12 — Card Top-up Minimum (December 2026)
+
+**Theme**: The real top-up minimum shows at once.
+
+### Delivered Features
+- **Live minimum:** below the configured floor, the top-up answer names the real minimum, with the first-card fees (#1350).
+- **Minimum on open:** the estimate works without an amount, so the app shows the minimum before anything is typed (#1350).
+
+---
+
 ## Version 7.19.11 — Smart Account Sends (December 2026)
 
 **Theme**: The first send from a smart account works.
@@ -3725,5 +3735,5 @@ Embeddable JS widget that renders Zelta's 402 payment flow inside the partner's 
 
 ---
 
-*Document Version: 7.19.11*
-*Updated: December 2, 2026 (v7.19.11 smart account sends and payment SDK limits)*
+*Document Version: 7.19.12*
+*Updated: December 2, 2026 (v7.19.12 card top-up minimum)*
