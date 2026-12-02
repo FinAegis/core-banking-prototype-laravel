@@ -55809,6 +55809,52 @@
                 ]
             }
         },
+        "/api/v1/wallet/conversions": {
+            "get": {
+                "tags": [
+                    "Mobile Wallet"
+                ],
+                "summary": "List token conversions",
+                "description": "Polymarket USD (pUSD) on Polygon that can be converted to USDC. holder is wallet (the smart account) or signer (the key that owns it). For signer, sign permit.typed_data with EIP-712 and pass it to prepare. Amounts are decimal strings with 6 decimals. Empty when there is nothing to convert.",
+                "operationId": "walletConversions",
+                "responses": {
+                    "200": {
+                        "description": "{success, data: {items: [{id, network, asset, asset_name, amount, receive_asset, estimated_receive, holder, permit}]}}"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/wallet/conversions/prepare": {
+            "post": {
+                "tags": [
+                    "Mobile Wallet"
+                ],
+                "summary": "Prepare a token conversion",
+                "description": "Body: conversion_id, amount (optional, the amount shown in the list; a different balance answers 409 CONVERSION_CHANGED), and for holder signer permit_signature and permit_deadline from the signed permit. Needs an Idempotency-Key header. Answers like /wallet/transactions/prepare, with estimated_receive and min_receive. The conversion refuses a price more than 1% below par (CONVERSION_PRICE_TOO_LOW).",
+                "operationId": "walletConversionPrepare",
+                "responses": {
+                    "201": {
+                        "description": "{success, data: {intentId, payload, record, estimated_receive, min_receive}}"
+                    },
+                    "409": {
+                        "description": "CONVERSION_CHANGED or IDEMPOTENCY_CONFLICT"
+                    },
+                    "422": {
+                        "description": "CONVERSION_PRICE_TOO_LOW, INVALID_PERMIT or PREPARE_FAILED"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
         "/api/v1/wallet/transactions/submit": {
             "post": {
                 "tags": [

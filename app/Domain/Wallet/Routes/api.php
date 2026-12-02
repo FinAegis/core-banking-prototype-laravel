@@ -150,6 +150,15 @@ Route::prefix('v1/wallet')->name('mobile.wallet.')
             ->middleware('transaction.rate_limit:payment_intent')
             ->name('transactions.submit');
 
+        // Token conversions (Polymarket USD to USDC): list, then prepare a
+        // sponsored batch the device signs and submits like a send.
+        Route::get('/conversions', [MobileWalletController::class, 'conversions'])
+            ->middleware('api.rate_limit:query')
+            ->name('conversions');
+        Route::post('/conversions/prepare', [MobileWalletController::class, 'prepareConversion'])
+            ->middleware(['transaction.rate_limit:payment_intent', 'idempotency.required'])
+            ->name('conversions.prepare');
+
         // Recent recipients (v5.6.0)
         Route::get('/recent-recipients', [MobileWalletController::class, 'recentRecipients'])
             ->middleware('api.rate_limit:query')

@@ -26,6 +26,8 @@ use App\Domain\Wallet\Exceptions\InvalidSignatureException;
 use App\Domain\Wallet\Exceptions\NetworkDisabledException;
 use App\Domain\Wallet\Factories\BlockchainConnectorFactory;
 use App\Domain\Wallet\Models\WalletSendRecord;
+use App\Domain\Wallet\Services\Conversion\ConversionException;
+use App\Domain\Wallet\Services\Conversion\PusdConversion;
 use App\Domain\Wallet\Services\PrivyAddressRegistrar;
 use App\Domain\Wallet\Services\Send\EvmUserOpPreparer;
 use App\Domain\Wallet\Services\Send\EvmUserOpSubmitter;
@@ -877,6 +879,114 @@ class MobileWalletController extends Controller
                 'intentId' => $result['record']->public_id,
                 'payload'  => $result['payload'],
                 'record'   => $result['record']->toApiResponse(),
+            ],
+        ], 201);
+    }
+
+    /**
+     * Tokens the user holds that the app does not handle and can convert:
+     * Polymarket USD (pUSD) on Polygon, on the smart account or its signer.
+     */
+    #[OA\Get(
+        path: '/api/v1/wallet/conversions',
+        operationId: 'walletConversions',
+        summary: 'List token conversions',
+        description: 'Polymarket USD (pUSD) on Polygon that can be converted to USDC. holder is wallet (the smart account) or signer (the key that owns it). For signer, sign permit.typed_data with EIP-712 and pass it to prepare. Amounts are decimal strings with 6 decimals. Empty when there is nothing to convert.',
+        tags: ['Mobile Wallet'],
+        security: [['sanctum' => []]],
+    )]
+    #[OA\Response(response: 200, description: '{success, data: {items: [{id, network, asset, asset_name, amount, receive_asset, estimated_receive, holder, permit}]}}')]
+    public function conversions(Request $request, PusdConversion $conversions): JsonResponse
+    {
+        $user = $request->user();
+        if (! $user instanceof \App\Models\User) {
+            return response()->json(['error' => 'Unauthorized'], 401);
+        }
+
+        try {
+            $items = $conversions->items($user);
+        } catch (Throwable $e) {
+            Log::warning('wallet.conversions failed', ['message' => SecretRedactor::message($e)]);
+
+            return response()->json(['success' => false, 'error' => ['code' => 'CONVERSIONS_UNAVAILABLE', 'message' => 'Conversions cannot be read right now.']], 503);
+        }
+
+        return response()->json(['success' => true, 'data' => ['items' => $items]]);
+    }
+
+    /**
+     * Prepare a conversion as a sponsored UserOperation. The device signs the
+     * hash and submits it with POST /wallet/transactions/submit.
+     */
+    #[OA\Post(
+        path: '/api/v1/wallet/conversions/prepare',
+        operationId: 'walletConversionPrepare',
+        summary: 'Prepare a token conversion',
+        description: 'Body: conversion_id, amount (optional, the amount shown in the list; a different balance answers 409 CONVERSION_CHANGED), and for holder signer permit_signature and permit_deadline from the signed permit. Needs an Idempotency-Key header. Answers like /wallet/transactions/prepare, with estimated_receive and min_receive. The conversion refuses a price more than 1% below par (CONVERSION_PRICE_TOO_LOW).',
+        tags: ['Mobile Wallet'],
+        security: [['sanctum' => []]],
+    )]
+    #[OA\Response(response: 201, description: '{success, data: {intentId, payload, record, estimated_receive, min_receive}}')]
+    #[OA\Response(response: 409, description: 'CONVERSION_CHANGED or IDEMPOTENCY_CONFLICT')]
+    #[OA\Response(response: 422, description: 'CONVERSION_PRICE_TOO_LOW, INVALID_PERMIT or PREPARE_FAILED')]
+    public function prepareConversion(Request $request, PusdConversion $conversions): JsonResponse
+    {
+        $validated = $request->validate([
+            'conversion_id'    => ['required', 'string', 'max:64'],
+            'amount'           => ['nullable', 'string', 'max:40'],
+            'permit_signature' => ['nullable', 'string', 'max:200'],
+            'permit_deadline'  => ['nullable', 'string', 'max:20'],
+        ]);
+
+        $user = $request->user();
+        if (! $user instanceof \App\Models\User) {
+            return response()->json(['error' => 'Unauthorized'], 401);
+        }
+
+        $budget = new SponsorshipBudget($this->sponsorshipCostTracker);
+        $rateLimited = $this->enforceSendRateLimit($user, $budget);
+        if ($rateLimited !== null) {
+            return $rateLimited;
+        }
+
+        $idempotencyKey = $request->header('Idempotency-Key');
+
+        try {
+            $result = $conversions->prepare(
+                $user,
+                (string) $validated['conversion_id'],
+                isset($validated['amount']) ? (string) $validated['amount'] : null,
+                isset($validated['permit_signature']) ? (string) $validated['permit_signature'] : null,
+                isset($validated['permit_deadline']) ? (string) $validated['permit_deadline'] : null,
+                is_string($idempotencyKey) ? $idempotencyKey : null,
+            );
+        } catch (ConversionException $e) {
+            $budget->releaseUser();
+
+            return response()->json(['success' => false, 'error' => ['code' => $e->errorCode, 'message' => $e->getMessage()]], $e->status);
+        } catch (IdempotencyConflictException $e) {
+            $budget->releaseUser();
+
+            return response()->json(['success' => false, 'error' => ['code' => 'IDEMPOTENCY_CONFLICT', 'message' => $e->getMessage()]], 409);
+        } catch (Throwable $e) {
+            $budget->releaseUser();
+            Log::warning('wallet.conversion prepare failed', ['exception' => $e::class, 'message' => SecretRedactor::message($e)]);
+
+            return response()->json(['success' => false, 'error' => ['code' => 'PREPARE_FAILED', 'message' => 'Could not prepare the conversion.']], 422);
+        }
+
+        if (! $result['record']->wasRecentlyCreated || $result['record']->status === WalletSendRecord::STATUS_FAILED) {
+            $budget->releaseUser();
+        }
+
+        return response()->json([
+            'success' => true,
+            'data'    => [
+                'intentId'          => $result['record']->public_id,
+                'payload'           => $result['payload'],
+                'record'            => $result['record']->toApiResponse(),
+                'estimated_receive' => $result['estimated_receive'],
+                'min_receive'       => $result['min_receive'],
             ],
         ], 201);
     }
