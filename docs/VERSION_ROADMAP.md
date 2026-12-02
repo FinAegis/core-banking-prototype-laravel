@@ -3254,6 +3254,15 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.19.14 — Card Top-ups on Polygon (December 2026)
+
+**Theme**: A reported deposit reaches the card.
+
+### Delivered Features
+- **Deposit matching:** a card deposit is matched by the chain it was sent on, so top-ups finish (#1358).
+
+---
+
 ## Version 7.19.13 — Security Updates (December 2026)
 
 **Theme**: Patched dependencies and hardening from a review of the smart account work.
@@ -3747,5 +3756,5 @@ Embeddable JS widget that renders Zelta's 402 payment flow inside the partner's 
 
 ---
 
-*Document Version: 7.19.13*
-*Updated: December 2, 2026 (v7.19.13 security updates)*
+*Document Version: 7.19.14*
+*Updated: December 2, 2026 (v7.19.14 card top-ups on Polygon)*

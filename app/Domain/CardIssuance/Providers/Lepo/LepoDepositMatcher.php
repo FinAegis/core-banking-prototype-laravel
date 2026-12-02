@@ -216,6 +216,13 @@ final class LepoDepositMatcher
 
             $id = $row['id'] ?? null;
             $destination = is_array($row['destination'] ?? null) ? $row['destination'] : [];
+            $source = is_array($row['source'] ?? null) ? $row['source'] : [];
+            // A deposit into the wallet names its chain on the sending side
+            // only (source.chain "MATIC", destination.chain null), so the
+            // destination's chain is used when given, else the source's.
+            $chain = is_scalar($destination['chain'] ?? null) && trim((string) $destination['chain']) !== ''
+                ? (string) $destination['chain']
+                : (is_scalar($source['chain'] ?? null) ? (string) $source['chain'] : '');
             $amount = is_array($row['amount'] ?? null) ? $row['amount'] : [];
             $value = $this->decimal($amount['amount'] ?? null);
             $currency = strtoupper(trim(is_scalar($amount['currency'] ?? null) ? (string) $amount['currency'] : ''));
@@ -239,7 +246,7 @@ final class LepoDepositMatcher
                 'id'       => (string) $id,
                 'amount'   => $value,
                 'currency' => $currency,
-                'network'  => LepoCardOnboarding::NETWORKS[strtolower(trim((string) ($destination['chain'] ?? '')))] ?? null,
+                'network'  => LepoCardOnboarding::NETWORKS[strtolower(trim($chain))] ?? null,
                 'address'  => strtolower(trim((string) ($destination['address'] ?? ''))),
                 'hash'     => is_string($hash) && trim($hash) !== '' ? strtolower(trim($hash)) : null,
             ];

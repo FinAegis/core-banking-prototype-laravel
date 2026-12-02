@@ -251,3 +251,31 @@ it('lists deposits that belong to no top-up', function (): void {
         ['id' => 'dep-2', 'amount' => '40.123456', 'currency' => 'USDC', 'network' => 'arbitrum', 'address' => DM_ADDRESS],
     ]);
 });
+
+it('reads the network from the source chain when the destination has none, as Lepo sends a wallet deposit', function (): void {
+    // Lepo's crypto transfer for a deposit into the wallet names the chain
+    // only on the sending side and leaves destination.chain empty; the
+    // amount is a whole number and the status is COMPLETE.
+    $topup = dmTopUp(dmCard(), ['network' => 'polygon', 'amount' => '10.000000', 'status' => 'expired', 'expires_at' => now()->subHour()]);
+    Http::fake(['lepo.test/api/v2/transfers/crypto-transactions*' => Http::response(['transfers' => [dmDeposit([
+        'status'      => 'COMPLETE',
+        'source'      => ['type' => 'BLOCKCHAIN', 'chain' => 'MATIC', 'address' => '0xsender'],
+        'destination' => ['type' => 'WALLET', 'chain' => null],
+        'amount'      => ['amount' => 10, 'currency' => 'USDC'],
+    ])]])]);
+
+    expect(app(LepoDepositMatcher::class)->detect($topup))->toBeTrue()
+        ->and($topup->fresh()?->status)->toBe('deposit_received')
+        ->and((string) $topup->fresh()?->received_amount)->toBe('10.000000');
+});
+
+it('still refuses a deposit whose source chain is another network', function (): void {
+    $topup = dmTopUp(dmCard(), ['network' => 'polygon', 'amount' => '10.000000']);
+    Http::fake(['lepo.test/api/v2/transfers/crypto-transactions*' => Http::response(['transfers' => [dmDeposit([
+        'source'      => ['chain' => 'ARBITRUM'],
+        'destination' => ['chain' => null],
+        'amount'      => ['amount' => 10, 'currency' => 'USDC'],
+    ])]])]);
+
+    expect(app(LepoDepositMatcher::class)->detect($topup))->toBeFalse();
+});
