@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >
 > Entries below describe software changes. Named third-party providers are integration adapters for third-party APIs; no partnership or endorsement implied. Mentions of the Global Currency Unit (GCU) refer to a software demonstration that is not issued, offered or sold to anyone and has no monetary value.
 
+## [7.19.16] - 2026-12-03
+
+**About this card.** The app describes the card before it is issued.
+
+### Added
+- `GET /api/v1/cards/onboarding` returns `card_product`: what the card is (network, virtual or physical, phone wallets, top-up assets and limits, the network fee of "Send to wallet"), in the same shape for every card provider (#1360).
+
 ## [7.19.15] - 2026-12-02
 
 **Polymarket USD conversion.** Polymarket USD that reached a wallet becomes USDC the app can use.

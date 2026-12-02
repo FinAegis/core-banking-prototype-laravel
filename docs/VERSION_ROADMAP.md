@@ -3254,6 +3254,15 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.19.16 — About This Card (December 2026)
+
+**Theme**: The app says what the card is before it is issued.
+
+### Delivered Features
+- **Card product:** one provider-neutral description of the card, served with onboarding (#1360).
+
+---
+
 ## Version 7.19.15 — Polymarket USD Conversion (December 2026)
 
 **Theme**: Money paid out as Polymarket USD becomes USDC the app can use.
@@ -3765,5 +3774,5 @@ Embeddable JS widget that renders Zelta's 402 payment flow inside the partner's 
 
 ---
 
-*Document Version: 7.19.15*
-*Updated: December 2, 2026 (v7.19.15 Polymarket USD conversion)*
+*Document Version: 7.19.16*
+*Updated: December 3, 2026 (v7.19.16 about this card)*
