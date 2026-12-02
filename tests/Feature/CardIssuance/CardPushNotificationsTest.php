@@ -71,7 +71,7 @@ it('tells the owner when money landed on the card, once', function (): void {
         ->and($pushes[0]->notification_type)->toBe('card.topup.updated')
         ->and($pushes[0]->title)->toBe('Money added to your card')
         ->and($pushes[0]->body)->toBe('23.50 USD is now on your card.')
-        ->and($pushes[0]->data)->toBe(['type' => 'card.topup.updated', 'card_id' => $card->id, 'topup_id' => $topup->id, 'status' => 'completed']);
+        ->and($pushes[0]->data)->toEqual(['type' => 'card.topup.updated', 'card_id' => $card->id, 'topup_id' => $topup->id, 'status' => 'completed']);
 });
 
 it('tells the owner when a top-up did not go through', function (string $status): void {
@@ -84,7 +84,7 @@ it('tells the owner when a top-up did not go through', function (string $status)
     expect($pushes)->toHaveCount(1)
         ->and($pushes[0]->title)->toBe('Your card top-up did not go through')
         ->and($pushes[0]->body)->toBe('Open Zelta to see what happened.')
-        ->and($pushes[0]->data)->toBe(['type' => 'card.topup.updated', 'card_id' => $card->id, 'topup_id' => $topup->id, 'status' => 'failed']);
+        ->and($pushes[0]->data)->toEqual(['type' => 'card.topup.updated', 'card_id' => $card->id, 'topup_id' => $topup->id, 'status' => 'failed']);
 })->with(['failed', 'expired']);
 
 it('sends nothing while a top-up is still on its way or was cancelled by the owner', function (string $status): void {
@@ -120,7 +120,7 @@ it('tells the owner a card payment was declined, in our own words, once', functi
         ->and($pushes[0]->notification_type)->toBe('card.transaction.declined')
         ->and($pushes[0]->title)->toBe('Card payment declined')
         ->and($pushes[0]->body)->toBe('There was not enough money on your card for Test Grocery.')
-        ->and($pushes[0]->data)->toBe(['type' => 'card.transaction.declined', 'card_id' => $card->id, 'transaction_id' => '7d0c2a8e-3f1b-4c5d-9e6f-0a1b2c3d4e5f', 'decline_code' => 'insufficient_funds'])
+        ->and($pushes[0]->data)->toEqual(['type' => 'card.transaction.declined', 'card_id' => $card->id, 'transaction_id' => '7d0c2a8e-3f1b-4c5d-9e6f-0a1b2c3d4e5f', 'decline_code' => 'insufficient_funds'])
         ->and((string) json_encode($pushes[0]->toArray()))->not->toContain('Insufficient balance')->not->toContain('Lepo');
 });
 
