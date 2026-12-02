@@ -165,6 +165,19 @@ return [
                 'monthly_fee_cents'  => (int) env('LEPO_CARD_MONTHLY_FEE_CENTS', 100),
                 'topup_fee_fraction' => (string) env('LEPO_CARD_TOPUP_FEE_FRACTION', '0.015'),
             ],
+            // What the card is, as the app describes it (provider-neutral;
+            // Lepo does not report the card network). withdrawal_fees is the
+            // network fee of "Send to wallet" per network, from the
+            // read-only fee-and-quota probe.
+            'product' => [
+                'id'              => env('LEPO_CARD_PRODUCT_ID', 'zelta-virtual-visa'),
+                'name'            => env('LEPO_CARD_PRODUCT_NAME', 'Zelta Visa card'),
+                'network'         => env('LEPO_CARD_NETWORK', 'visa'),
+                'form'            => env('LEPO_CARD_FORM', 'virtual'),
+                'phone_wallets'   => env('LEPO_CARD_PHONE_WALLETS', 'google_pay'),
+                'atm'             => (bool) env('LEPO_CARD_ATM', false),
+                'withdrawal_fees' => env('LEPO_WITHDRAWAL_FEES', 'polygon:0.20,arbitrum:0.22'),
+            ],
             // Interlace Widget.js for the card-details page (staging:
             // https://staging-static.univisioncard.com/api/sdk/card/1.0.0/index.min.js).
             'widget_script_url' => env('LEPO_WIDGET_SCRIPT_URL') ?: 'https://static.univisioncard.com/api/sdk/card/1.0.0/index.min.js',
