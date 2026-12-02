@@ -143,6 +143,14 @@ class ProcessAlchemyWebhookJob implements ShouldQueue
                     }
                 }
 
+                // A watched address with abnormal traffic (someone else's busy
+                // wallet registered as a signer) must not cost a cache reset, a
+                // broadcast and a push per transfer: past the hourly budget the
+                // transfer is still recorded above, the side effects skipped.
+                if ($this->isOverInboundBudget($address, $userId)) {
+                    continue;
+                }
+
                 $this->invalidateBalanceCache($address, $network, $balanceProvider);
 
                 broadcast(new WalletBalanceUpdated($userId, $network));
@@ -288,5 +296,32 @@ class ProcessAlchemyWebhookJob implements ShouldQueue
             'base-mainnet', 'base_mainnet'     => 'base',
             default                            => null,
         };
+    }
+
+    /**
+     * Count one matched transfer against the address's hourly budget and
+     * report whether it is over it (the EVM counterpart of the Helius job).
+     */
+    private function isOverInboundBudget(string $address, int $userId): bool
+    {
+        $limit = max(1, (int) config('wallet.address_registration.inbound_side_effects_per_address_per_hour', 120));
+        $key = 'alchemy:inbound_volume:' . now()->utc()->format('YmdH') . ':' . $address;
+
+        Cache::add($key, 0, 3600);
+        $count = (int) Cache::increment($key);
+
+        if ($count <= $limit) {
+            return false;
+        }
+
+        if (Cache::add($key . ':alerted', true, 3600)) {
+            Log::critical('Alchemy: watched EVM address is over its hourly transaction budget, skipping balance refresh, broadcast and push', [
+                'address' => $address,
+                'user_id' => $userId,
+                'limit'   => $limit,
+            ]);
+        }
+
+        return true;
     }
 }

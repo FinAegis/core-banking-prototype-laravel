@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Domain\Compliance\Kyc\Services;
 
-use App\Domain\Account\Models\BlockchainAddress;
 use App\Domain\Compliance\Kyc\Events\Broadcast\BridgeKycCompleted;
 use App\Domain\Compliance\Kyc\Events\Broadcast\BridgeKycRejected;
 use App\Domain\Compliance\Kyc\Events\Broadcast\BridgeVirtualAccountReady;
 use App\Domain\Compliance\Kyc\Models\BridgeCustomer;
 use App\Domain\Mobile\Services\PushNotificationService;
+use App\Domain\Wallet\Services\PrivyAddressRegistrar;
 use App\Infrastructure\Bridge\BridgeClient;
 use App\Models\User;
 use Illuminate\Support\Facades\Log;
@@ -127,12 +127,9 @@ final class BridgePostKycHandler
         }
 
         // blockchain_addresses links to users via user_uuid (not user_id).
-        // The active row is the user's smart account; the inactive one is
-        // the embedded signer that owns it and must not receive money.
-        $destinationAddress = BlockchainAddress::where('user_uuid', $user->uuid)
-            ->where('chain', self::DEFAULT_VA_NETWORK)
-            ->where('is_active', true)
-            ->value('address');
+        // The user's newest Privy smart account; never the inactive signer
+        // that owns it.
+        $destinationAddress = PrivyAddressRegistrar::receiveAddress($user, self::DEFAULT_VA_NETWORK);
 
         if ($destinationAddress === null || $destinationAddress === '') {
             // User hasn't registered a Polygon wallet address yet — common

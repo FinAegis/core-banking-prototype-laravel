@@ -1079,12 +1079,7 @@ class MobileWalletController extends Controller
      */
     private function resolveSenderAddress(\App\Models\User $user, string $networkKey): ?string
     {
-        $row = BlockchainAddress::where('user_uuid', $user->uuid)
-            ->where('chain', $networkKey)
-            ->where('is_active', true)
-            ->first();
-
-        return $row?->address;
+        return PrivyAddressRegistrar::receiveAddress($user, $networkKey);
     }
 
     /**

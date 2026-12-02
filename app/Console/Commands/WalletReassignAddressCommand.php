@@ -69,7 +69,25 @@ class WalletReassignAddressCommand extends Command
         $addresses = [$address];
         if (preg_match('/^0x[a-fA-F0-9]{40}$/', $address) === 1) {
             $address = strtolower($address);
-            $addresses = [$address, app(SimpleAccountV06::class)->addressFor($address)];
+            $addresses = [$address];
+
+            // Whichever is named, the signer and the smart account it owns
+            // move together: the rows name each other in their metadata.
+            foreach (BlockchainAddress::query()->where('address', $address)->get(['metadata']) as $row) {
+                foreach (['owner_address', 'smart_account'] as $key) {
+                    $counterpart = $row->metadata[$key] ?? null;
+                    if (is_string($counterpart) && preg_match('/^0x[a-f0-9]{40}$/', $counterpart) === 1) {
+                        $addresses[] = $counterpart;
+                    }
+                }
+            }
+
+            // A signer not registered as such yet: its derived account.
+            if (count($addresses) === 1) {
+                $addresses[] = app(SimpleAccountV06::class)->addressFor($address);
+            }
+
+            $addresses = array_values(array_unique($addresses));
         }
 
         $operator = User::where('email', $operatorEmail)->first();

@@ -19,7 +19,8 @@ use Throwable;
  * `useEmbeddedEthereumWallet()` / `useEmbeddedSolanaWallet()`. Privy lists
  * those on the user record (GET /api/v1/users/{privy_user_id}) as
  * `linked_accounts` entries `{type: wallet, chain_type: ethereum|solana}`;
- * a Privy smart wallet appears as `{type: smart_wallet}`.
+ * a Privy smart wallet appears as `{type: smart_wallet}` and is not accepted:
+ * the EVM address posted is the signer that owns the smart account.
  *
  * Mode (`wallet.address_registration.ownership_verification`):
  *  - `enforce`: an address that is not one of the caller's linked wallets is
@@ -207,7 +208,9 @@ class PrivyWalletOwnershipVerifier
             $chainType = $account['chain_type'] ?? null;
             $linked = $account['address'] ?? null;
 
-            $isEvmWallet = ($type === 'wallet' && $chainType === 'ethereum') || $type === 'smart_wallet';
+            // Only an embedded EVM wallet can own a smart account: a Privy
+            // smart wallet is a contract and cannot sign for it.
+            $isEvmWallet = $type === 'wallet' && $chainType === 'ethereum';
 
             if ($isEvmWallet && is_string($linked) && strtolower($linked) === $address) {
                 return true;

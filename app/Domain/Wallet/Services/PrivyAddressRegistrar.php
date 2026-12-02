@@ -101,6 +101,13 @@ class PrivyAddressRegistrar
             $this->reject($user, 'reserved_address', ['evm' => $evmAddress, 'solana' => $solanaAddress]);
         }
 
+        // A smart account cannot sign, so it can never own one. This also
+        // stops a user from turning their own smart account into an
+        // uncounted signer row to collect more watched addresses.
+        if (self::isSmartAccountAddress($evmAddress)) {
+            $this->reject($user, 'signer_is_smart_account', ['evm' => $evmAddress]);
+        }
+
         $smartAddress = $this->smartAccounts->addressFor($evmAddress);
 
         // The signer row is converted in the same transaction as the smart
@@ -158,6 +165,42 @@ class PrivyAddressRegistrar
         });
 
         return $records;
+    }
+
+    /**
+     * The address money is sent from and paid into on a chain: on EVM the
+     * newest active Privy smart account, then any other active row; on
+     * Solana the newest active row. Inactive signer rows never count.
+     */
+    public static function receiveAddress(User $user, string $chain): ?string
+    {
+        $rows = BlockchainAddress::query()
+            ->where('user_uuid', $user->uuid)
+            ->where('chain', $chain)
+            ->where('is_active', true)
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->get();
+
+        $smart = $rows->first(fn (BlockchainAddress $row): bool => ($row->metadata['wallet_kind'] ?? null) === self::KIND_SMART_ACCOUNT
+            && isset($row->metadata['owner_address']));
+
+        $row = $smart ?? $rows->first(fn (BlockchainAddress $row): bool => ($row->metadata['wallet_kind'] ?? null) !== self::KIND_SIGNER);
+
+        return $row?->address;
+    }
+
+    /**
+     * Whether the address is stored as anyone's smart account (a row with an
+     * owner, not a legacy signer marked as one).
+     */
+    public static function isSmartAccountAddress(string $address): bool
+    {
+        return BlockchainAddress::query()
+            ->where('address', strtolower($address))
+            ->get(['metadata'])
+            ->contains(fn (BlockchainAddress $row): bool => ($row->metadata['wallet_kind'] ?? null) === self::KIND_SMART_ACCOUNT
+                && isset($row->metadata['owner_address']));
     }
 
     /**
