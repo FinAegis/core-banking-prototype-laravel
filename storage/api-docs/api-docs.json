@@ -14083,7 +14083,7 @@
                     "Cards"
                 ],
                 "summary": "Estimate a top-up",
-                "description": "Query: amount (USDC, decimal string) and network. Returns {amount, asset, network, credited_cents, fee_cents, issuance_fee_cents, min_amount, max_amount}. min_amount is the smallest USDC amount that still leaves 5 USD on the card after the conversion fee and the load fee; on the first top-up also after the issuance fee and the first monthly fee. Read it from here; do not hard-code it.",
+                "description": "Query: network, and optionally amount (USDC, decimal string). Returns {amount, asset, network, credited_cents, fee_cents, issuance_fee_cents, min_amount, max_amount}. Without amount, the estimate is for min_amount, so a screen can show the minimum before anything is typed. min_amount is the smallest USDC amount that still leaves 5 USD on the card after the conversion fee and the load fee; on the first top-up also after the issuance fee and the first monthly fee. An amount below it is refused with ERR_CARDS_028 carrying that min_amount. Read it from here; do not hard-code it.",
                 "operationId": "v1CardsTopUpEstimate",
                 "responses": {
                     "200": {

@@ -99,10 +99,18 @@ final class LepoTopUps
      *
      * @return array{amount: string, asset: string, network: string, credited_cents: int, fee_cents: int, issuance_fee_cents: int, min_amount: string, max_amount: string}
      */
-    public function estimate(Card $card, string $amount, string $network): array
+    public function estimate(Card $card, ?string $amount, string $network): array
     {
+        if ($amount === null) {
+            // No amount yet: estimate at the live minimum, so the screen can
+            // show the real minimum before the person types.
+            $this->assertCanTopUp($card, self::minimum(), $network);
+            $amount = self::minimumForQuote(! $card->isOpenAtProvider(), $this->quote($card, self::minimum()));
+        }
+
         $amount = self::number($amount);
         $this->assertCanTopUp($card, $amount, $network);
+        $this->refuseBelowFloor($card, $amount);
 
         $quote = $this->quote($card, $amount);
         ['rate' => $rate, 'conversion_fee' => $conversionFee, 'topup_fee_percent' => $topUpFeePercent, 'topup_fee' => $fixedTopUpFee] = $quote;
@@ -189,6 +197,7 @@ final class LepoTopUps
         // quote the top-up is refused (provider unavailable), never let through.
         // Read before the start lock: the quote is a network call.
         $this->assertCanTopUp($card, $amount, $network);
+        $this->refuseBelowFloor($card, $amount);
         $minimum = self::minimumForQuote(! $card->isOpenAtProvider(), $this->quote($card, $amount));
         if (bccomp($amount, $minimum, 6) === -1) {
             throw CardProviderException::belowMinimum($minimum);
@@ -305,6 +314,29 @@ final class LepoTopUps
     }
 
     /**
+     * Below the configured floor, refuse with the live minimum (it can be
+     * higher: a first top-up also covers the issuance fee and the first
+     * monthly fee), so the person sees the real minimum at once. Only when
+     * Lepo's quote cannot be read is the floor itself named.
+     *
+     * @param  numeric-string  $amount
+     */
+    private function refuseBelowFloor(Card $card, string $amount): void
+    {
+        if (bccomp($amount, self::minimum(), 6) !== -1) {
+            return;
+        }
+
+        try {
+            $minimum = self::minimumForQuote(! $card->isOpenAtProvider(), $this->quote($card, self::minimum()));
+        } catch (CardProviderException) {
+            throw CardProviderException::topUp('amount_out_of_range');
+        }
+
+        throw CardProviderException::belowMinimum($minimum);
+    }
+
+    /**
      * @param  numeric-string  $amount
      * @return string the deposit address for the network
      */
@@ -314,7 +346,9 @@ final class LepoTopUps
             throw CardProviderException::topUp('topups_disabled');
         }
 
-        if (bccomp($amount, self::minimum(), 6) === -1 || bccomp($amount, self::maximum(), 6) === 1) {
+        // The floor is checked by refuseBelowFloor(), which names the live
+        // minimum; here only the ceiling.
+        if (bccomp($amount, self::maximum(), 6) === 1) {
             throw CardProviderException::topUp('amount_out_of_range');
         }
 
