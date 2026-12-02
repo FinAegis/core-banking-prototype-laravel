@@ -37,6 +37,8 @@ A top-up waits for a USDC deposit, converts it to US dollars and loads the dolla
 
 The `AdvanceLepoTopUps` job runs every minute and on deposit webhooks. It does nothing while `CARD_TOPUPS_ENABLED` is off.
 
+The smallest top-up comes from Lepo's live quote. It must leave 5 US dollars on the card after every fee. A first top-up also covers the issuance fee and the first monthly fee. An amount below it is refused with `ERR_CARDS_028`, and the answer names this minimum. The configured floor (`lepo_topup_min`) is named only when the quote cannot be read. The app can call `GET /api/v1/cards/issued/{card}/topups/estimate` without an amount to show the minimum before the person types.
+
 Only a completed USDC deposit is converted, and always by its full amount. A deposit in another currency stops the top-up with the reason `WRONG_CURRENCY`. A deposit that is still confirming waits.
 
 ## Withdrawals ("Send to wallet")

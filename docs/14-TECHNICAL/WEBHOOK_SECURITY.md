@@ -31,7 +31,7 @@ These webhooks verify the sender in their own code:
 | `POST /api/v1/webhooks/lepo` | `LepoWebhookVerifier` checks an HMAC-SHA256 of the raw body in `X-LepoFinance-Signature`. |
 | `POST /api/v1/webhooks/fincard` | `FinCardWebhookVerifier` checks a base64 RSA-SHA256 signature of the raw body against FinCard's public key. |
 | `POST /api/webhooks/helius/solana` | The controller compares the secret in the `Authorization` header. |
-| `POST /api/webhooks/alchemy/address-activity` | The controller checks `X-Alchemy-Signature` with the signing key stored in `webhook_endpoints`. |
+| `POST /api/webhooks/alchemy/address-activity` | The controller checks `X-Alchemy-Signature` with the signing key stored in `webhook_endpoints`. `AlchemyWebhookManager` writes those keys when it creates a webhook. A webhook made in the Alchemy dashboard must be imported with its signing key, or every delivery is refused. |
 | `POST /api/webhooks/hyperswitch`, `POST /api/webhooks/stripe/kyc`, `POST /api/webhooks/stripe/subscriptions`, `POST /api/webhooks/visa-cli/payment` | Each controller verifies the provider's signature itself. |
 | `POST /api/v1/webhooks/vertexsms/dlr` | The controller accepts either a URL token (`?t=...`) or an HMAC-SHA256 signature in `X-VertexSMS-Signature`. |
 | `POST /api/webhooks/apple/notifications`, `POST /api/webhooks/google/play` | The subscription controllers verify the store's signed notification. Apple notifications are checked against the Apple Root CA G3 certificate. |

@@ -29,7 +29,7 @@
                 <div class="flex justify-center mb-6">
                     <span class="inline-flex items-center gap-2 px-4 py-2 bg-emerald-500/10 border border-emerald-500/20 rounded-full text-sm text-emerald-300 font-medium">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-                        Version 0.2.9 &middot; 27 commands
+                        Version 0.3.0 &middot; 27 commands
                     </span>
                 </div>
                 @include('partials.breadcrumb', ['items' => [
@@ -79,7 +79,7 @@
                         <svg class="w-6 h-6 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
                     </div>
                     <h3 class="text-lg font-semibold mb-2">Payments</h3>
-                    <p class="text-slate-500 text-sm"><code>zelta pay:send</code> pays for an API endpoint that asks for payment. <code>zelta pay:list</code>, <code>zelta pay:status</code> and <code>zelta pay:stats</code> show past payments, one payment's status and totals.</p>
+                    <p class="text-slate-500 text-sm"><code>zelta pay:send</code> pays for an API endpoint that asks for payment. With <code>--yes</code> it pays without asking, and <code>--max-cents</code> sets the most it may pay. <code>zelta pay:list</code>, <code>zelta pay:status</code> and <code>zelta pay:stats</code> show past payments, one payment's status and totals.</p>
                 </div>
                 <div class="card-feature">
                     <div class="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center mb-4">
@@ -139,7 +139,7 @@
 
 <span class="text-slate-500"># Verify installation</span>
 <span class="text-emerald-400">$</span> zelta --version
-zelta/0.2.9 linux-x64 node-v20.11.0</code></pre>
+zelta/0.3.0 linux-x64 node-v20.11.0</code></pre>
                     </div>
                 </div>
                 <div class="flex gap-6">

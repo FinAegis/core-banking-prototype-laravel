@@ -29,7 +29,7 @@ This guide describes the wallet features in FinAegis at v7.19.2. There are three
 
 ### How it works
 
-The person's keys stay on their own device, and Privy manages them there. On EVM networks the wallet is a smart account that the person controls with a passkey. On Solana the wallet uses an ed25519 key bound to the device. The device signs every transaction, and the backend never sees private key material.
+The person's keys stay on their own device, and Privy manages them there. On EVM networks the money lives in a smart account, and the person's Privy key owns it. The smart account has the same address on every EVM network the app supports. On Solana the wallet uses an ed25519 key bound to the device. The device signs every transaction, and the backend never sees private key material.
 
 The app signs in through `POST /api/v1/auth/privy-login`. That endpoint checks the Privy token and returns a FinAegis API token.
 
@@ -71,7 +71,7 @@ Since v7.18.0 a send no longer shows "failed" when the network may have accepted
 
 ### Activity
 
-The app reads the person's history from `GET /api/v1/wallet/transactions`. Inbound transfers are mirrored from the Helius webhook on Solana and the Alchemy webhook on EVM networks. Both send a push notification.
+The app reads the person's history from `GET /api/v1/wallet/transactions`. Inbound transfers are mirrored from the Helius webhook on Solana and the Alchemy webhook on EVM networks. Both send a push notification. On EVM networks the backend watches the smart account and also the Privy key's own address, so money sent there by mistake is still seen.
 
 Named third-party providers: Integration adapters for third-party APIs; no partnership or endorsement implied.
 

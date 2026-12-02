@@ -46,7 +46,7 @@ The app uses these endpoints, which were added after the audit. They are listed 
 | Endpoint | Method | Purpose |
 |----------|--------|---------|
 | `/api/v1/auth/privy-login` | POST | Exchanges a Privy token for a backend token. |
-| `/api/v1/wallet/addresses` | POST | Registers the wallet addresses that the device controls. |
+| `/api/v1/wallet/addresses` | POST | Registers the Privy embedded EVM signer and the Solana key. The answer lists the smart account that the signer owns on each EVM network, and the Solana address. |
 | `/api/v1/wallet/transactions/prepare` | POST | Builds the unsigned send payload. |
 | `/api/v1/wallet/transactions/submit` | POST | Accepts the signed payload and broadcasts it. |
 | `/api/v1/wallet/transactions/by-intent/{intentId}` | GET | Returns the state of one send. |
