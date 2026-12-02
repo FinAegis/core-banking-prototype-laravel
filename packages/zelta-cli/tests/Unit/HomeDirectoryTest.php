@@ -41,7 +41,7 @@ class HomeDirectoryTest extends TestCase
     {
         $config = require __DIR__ . '/../../config/zelta.php';
 
-        $this->assertSame('0.2.10', $config['version']);
+        $this->assertSame('0.3.0', $config['version']);
         $this->assertStringEndsWith('/.zelta/credentials.json', $config['credentials_path']);
     }
 }
