@@ -183,7 +183,7 @@
                     <h3 class="text-2xl font-bold text-amber-900">Active Development</h3>
                 </div>
                 <p class="text-lg text-amber-800 max-w-3xl mx-auto">
-                    {{ config('brand.name', 'Zelta') }} is under active development, and features change between releases. The current version is v7.19.10. Your feedback tells us what to fix and build next.
+                    {{ config('brand.name', 'Zelta') }} is under active development, and features change between releases. The current version is v7.19.11. Your feedback tells us what to fix and build next.
                 </p>
             </div>
         </section>
