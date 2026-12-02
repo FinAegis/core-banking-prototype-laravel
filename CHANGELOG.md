@@ -9,11 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >
 > Entries below describe software changes. Named third-party providers are integration adapters for third-party APIs; no partnership or endorsement implied. Mentions of the Global Currency Unit (GCU) refer to a software demonstration that is not issued, offered or sold to anyone and has no monetary value.
 
-## [Unreleased]
+## [7.19.11] - 2026-12-02
+
+**Smart account sends.** The first send from a smart account now creates the account and is priced at the current gas price.
+
+### Fixed
+- A send from a smart account that was not created on chain yet was refused with "AA20 account not deployed". The send preparer was built without the smart account and gas price services. It now gets both, so the first send carries the init code and the bundler's current gas price (#1348).
 
 ### Changed
-- `finaegis/payment-sdk` 1.1.0: automatic payment is off by default. When it is on, it needs a ceiling per payment, and it can be limited to allowed networks and recipients. A payment outside these limits is refused before anything is signed. This is a breaking change for code that relied on automatic payment being on.
-- `zelta` CLI 0.3.0: `pay:send --yes` needs `--max-cents`, the most the user agrees to pay for the request.
+- `finaegis/payment-sdk` 1.1.0: automatic payment is off by default. When it is on, it needs a ceiling per payment, and it can be limited to allowed networks and recipients. A payment outside these limits is refused before anything is signed. This is a breaking change for code that relied on automatic payment being on (#1347).
+- `zelta` CLI 0.3.0: `pay:send --yes` needs `--max-cents`, the most the user agrees to pay for the request (#1347).
 
 ## [7.19.10] - 2026-12-02
 

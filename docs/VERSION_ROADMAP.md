@@ -3254,6 +3254,16 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.19.11 — Smart Account Sends (December 2026)
+
+**Theme**: The first send from a smart account works.
+
+### Delivered Features
+- **First send:** the first send from a smart account creates it on chain and uses the current gas price (#1348).
+- **Payment SDK limits:** automatic payment in the PHP payment SDK is off by default and needs a ceiling per payment (#1347).
+
+---
+
 ## Version 7.19.10 — Smart Accounts and Deposit Alerts (December 2026)
 
 **Theme**: Money on EVM chains lives where the app can send it from, and deposits are seen.
@@ -3715,5 +3725,5 @@ Embeddable JS widget that renders Zelta's 402 payment flow inside the partner's 
 
 ---
 
-*Document Version: 7.19.10*
-*Updated: December 2, 2026 (v7.19.10 smart accounts, deposit watching and card notifications)*
+*Document Version: 7.19.11*
+*Updated: December 2, 2026 (v7.19.11 smart account sends and payment SDK limits)*
