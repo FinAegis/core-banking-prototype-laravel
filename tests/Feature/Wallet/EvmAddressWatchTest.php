@@ -70,7 +70,7 @@ function createdNetworks(): array
     return $networks;
 }
 
-it('watches a newly registered EVM address on every EVM network, and not the Solana one', function (): void {
+it('watches a newly registered smart account and its signer on every EVM network, and not the Solana one', function (): void {
     $user = User::factory()->create();
     Sanctum::actingAs($user, ['read', 'write', 'delete']);
 
@@ -81,10 +81,16 @@ it('watches a newly registered EVM address on every EVM network, and not the Sol
 
     expect(createdNetworks())->toBe(['ARB_MAINNET', 'BASE_MAINNET', 'ETH_MAINNET', 'MATIC_MAINNET']);
 
+    // The smart account that receives, and the signer that owns it (money
+    // sent there by mistake is still seen).
+    $smart = app(App\Domain\Wallet\Services\SmartAccount\SimpleAccountV06::class)->addressFor('0x' . str_repeat('ab', 20));
     $watched = watchedAddresses();
     expect($watched)->toHaveCount(4);
     foreach ($watched as $addresses) {
-        expect($addresses)->toBe(['0x' . str_repeat('ab', 20)]);
+        sort($addresses);
+        $expected = [$smart, '0x' . str_repeat('ab', 20)];
+        sort($expected);
+        expect($addresses)->toBe($expected);
     }
 });
 
