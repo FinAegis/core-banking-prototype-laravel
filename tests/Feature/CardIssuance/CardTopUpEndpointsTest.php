@@ -409,3 +409,22 @@ it('falls back to the fixed minimum when the live quote cannot be read', functio
         ->assertStatus(422)->assertJsonPath('error.code', 'ERR_CARDS_028')
         ->assertJsonPath('error.min_amount', '5.00');
 });
+
+it('reads the live minimum from Lepo at most once per card in 30 seconds', function (): void {
+    config(['cardissuance.providers.lepo_topup_min' => '5.00', 'cache.default' => 'array']);
+    $card = tuCard();
+    Http::fake(['lepo.test/api/v2/cards/quantum-topup/estimate*' => Http::response(tuEstimate())]);
+
+    foreach (['3.00', '4.00', '4.50'] as $amount) {
+        $this->getJson("/api/v1/cards/issued/{$card->id}/topups/estimate?amount={$amount}&network=arbitrum")
+            ->assertStatus(422)->assertJsonPath('error.min_amount', '7.31');
+    }
+
+    Http::assertSentCount(1);
+});
+
+it('rate limits the estimates, which call the card provider', function (string $name): void {
+    $route = Illuminate\Support\Facades\Route::getRoutes()->getByName($name);
+
+    expect($route?->gatherMiddleware())->toContain('api.rate_limit:transaction');
+})->with(['api.cards.fincard.issued.topups.estimate', 'api.cards.fincard.issued.withdrawals.estimate']);
