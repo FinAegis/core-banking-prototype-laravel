@@ -237,3 +237,15 @@ it('refuses to build a send when the current gas price cannot be read', function
     expect(fn () => app(UserOpGasPrice::class)->fast(App\Domain\Relayer\Enums\SupportedNetwork::BASE))
         ->toThrow(RuntimeException::class);
 });
+
+it('wires the smart account and gas price services into the preparer the app uses', function (): void {
+    // Production resolves the preparer from the container. Nullable
+    // constructor parameters with a null default are left null by the
+    // container, which built first sends without init code (AA20) at a
+    // fixed 30 gwei.
+    $preparer = app(EvmUserOpPreparer::class);
+    $reflection = new ReflectionClass($preparer);
+
+    expect($reflection->getProperty('simpleAccounts')->getValue($preparer))->toBeInstanceOf(SimpleAccountV06::class)
+        ->and($reflection->getProperty('gasPrice')->getValue($preparer))->toBeInstanceOf(UserOpGasPrice::class);
+});
