@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Wallet\Observers;
 
 use App\Domain\Account\Models\BlockchainAddress;
+use App\Domain\Wallet\Jobs\SyncEvmAddressWatch;
 use App\Domain\Wallet\Services\AlchemyWebhookManager;
 use App\Domain\Wallet\Services\HeliusWebhookSyncService;
 use App\Support\SecretRedactor;
@@ -28,7 +29,7 @@ class BlockchainAddressObserver
         if (AlchemyWebhookManager::supportsNetwork((string) $address->chain)) {
             // EVM: inbound transfers reach us through Alchemy. Watched even
             // when inactive, since money can still arrive at the address.
-            self::queueEvmWatch((string) $address->address, (string) $address->chain, true);
+            SyncEvmAddressWatch::dispatch((string) $address->address, (string) $address->chain, true);
 
             return;
         }
@@ -56,7 +57,7 @@ class BlockchainAddressObserver
     public function deleted(BlockchainAddress $address): void
     {
         if (AlchemyWebhookManager::supportsNetwork((string) $address->chain)) {
-            self::queueEvmWatch((string) $address->address, (string) $address->chain, false);
+            SyncEvmAddressWatch::dispatch((string) $address->address, (string) $address->chain, false);
 
             return;
         }
@@ -75,27 +76,6 @@ class BlockchainAddressObserver
             } catch (Throwable $e) {
                 Log::error('Solana webhook: Failed to remove Solana address', [
                     'address' => $value,
-                    'error'   => SecretRedactor::message($e),
-                ]);
-            }
-        })->afterCommit();
-    }
-
-    /**
-     * Queue adding or removing an EVM address on the Alchemy webhook, with
-     * plain values only (see created()).
-     */
-    private static function queueEvmWatch(string $address, string $network, bool $add): void
-    {
-        dispatch(static function () use ($address, $network, $add): void {
-            try {
-                $manager = app(AlchemyWebhookManager::class);
-                $add ? $manager->addAddress($address, $network) : $manager->removeAddress($address, $network);
-            } catch (Throwable $e) {
-                Log::error('EVM webhook: Failed to sync a registered address', [
-                    'address' => $address,
-                    'network' => $network,
-                    'add'     => $add,
                     'error'   => SecretRedactor::message($e),
                 ]);
             }
