@@ -3254,6 +3254,18 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.19.10 — Smart Accounts and Deposit Alerts (December 2026)
+
+**Theme**: Money on EVM chains lives where the app can send it from, and deposits are seen.
+
+### Delivered Features
+- **Smart accounts:** the server keeps each user's money on Polygon, Base, Arbitrum and Ethereum in the smart account their app signer owns. It has one address on all four chains (#1345).
+- **Sending:** a send is built from that smart account, and the first send also creates it on chain (#1345).
+- **Deposit watching:** registered addresses on these chains are watched, so a deposit shows up in the activity list and as a notification (#1344).
+- **Card notifications:** the phone hears when money lands on the card, when a top-up fails, and when a card payment is declined (#1343).
+
+---
+
 ## Version 7.19.9 — Card Payments and Name Change (December 2026)
 
 **Theme**: The app hears about every card payment, and people can change their name.
@@ -3703,5 +3715,5 @@ Embeddable JS widget that renders Zelta's 402 payment flow inside the partner's 
 
 ---
 
-*Document Version: 7.19.9*
-*Updated: December 1, 2026 (v7.19.9 card payment notifications and the name change)*
+*Document Version: 7.19.10*
+*Updated: December 2, 2026 (v7.19.10 smart accounts, deposit watching and card notifications)*
