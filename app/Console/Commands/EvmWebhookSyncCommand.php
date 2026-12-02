@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
-use App\Domain\Relayer\Models\SmartAccount;
 use App\Domain\Wallet\Services\AlchemyWebhookManager;
 use Illuminate\Console\Command;
 
@@ -14,7 +13,7 @@ class EvmWebhookSyncCommand extends Command
         {--network= : Sync a specific network (ethereum, polygon, arbitrum, base)}
         {--dry-run : Show count without syncing}';
 
-    protected $description = 'Sync all EVM smart account addresses to Alchemy webhooks';
+    protected $description = 'Sync smart accounts and registered EVM wallet addresses to Alchemy webhooks';
 
     public function handle(AlchemyWebhookManager $manager): int
     {
@@ -24,7 +23,7 @@ class EvmWebhookSyncCommand extends Command
 
         foreach ($networks as $network) {
             if ($this->option('dry-run')) {
-                $count = SmartAccount::where('network', $network)->count();
+                $count = count($manager->watchedAddresses($network));
                 $this->info("{$network}: {$count} addresses would be synced");
 
                 continue;
