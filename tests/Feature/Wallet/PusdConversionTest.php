@@ -34,6 +34,8 @@ function pcFakeChain(array $balances, string $quote = '9999418'): void
         'wallet.evm.enabled_networks'      => ['polygon', 'base', 'arbitrum'],
         'cache.default'                    => 'array',
     ]);
+    // The quote is cached for 30 seconds; each fake chain starts clean.
+    Illuminate\Support\Facades\Cache::flush();
     $word = fn (string $dec): string => '0x' . str_pad(dechex((int) $dec), 64, '0', STR_PAD_LEFT);
 
     Http::fake([

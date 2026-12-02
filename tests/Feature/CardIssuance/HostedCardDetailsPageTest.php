@@ -134,6 +134,7 @@ it('refuses card details for a card that is not open', function (): void {
 });
 
 it('logs the partner frame failure once for the link that opened the page, with no card data', function (): void {
+    $this->withoutMiddleware(Illuminate\Routing\Middleware\ThrottleRequests::class);
     Http::fake(['lepo.test/api/v2/cards/777/widget*' => Http::response(['success' => true, 'widgetToken' => 'widget-token-1', 'expiresIn' => 300])]);
     $card = detailsCard();
     $link = detailsLink($card);
@@ -160,6 +161,8 @@ it('logs the partner frame failure once for the link that opened the page, with 
 });
 
 it('ignores a failure report without the nonce that opened this card', function (): void {
+    // The throttle is shared by all tests in CI; this test is about the nonce.
+    $this->withoutMiddleware(Illuminate\Routing\Middleware\ThrottleRequests::class);
     $card = detailsCard();
 
     $this->postJson("/cards/details/{$card->id}/client-error", ['n' => str_repeat('a', 32), 'reason' => 'widget'])->assertNotFound();
