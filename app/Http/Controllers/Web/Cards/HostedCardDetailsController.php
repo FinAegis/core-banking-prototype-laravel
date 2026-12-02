@@ -11,6 +11,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 
 /**
  * The card-details page the app opens in a WebView (GET issued/{card}/sensitive).
@@ -35,7 +36,7 @@ final class HostedCardDetailsController extends Controller
 
         // One open per link: a reload or a forwarded link shows nothing.
         $nonce = (string) $request->query('n', '');
-        if ($nonce === '' || ! Cache::add("cards:details:nonce:{$nonce}", true, now()->addMinutes(6))) {
+        if ($nonce === '' || ! Cache::add("cards:details:nonce:{$nonce}", $owned->id, now()->addMinutes(6))) {
             return $this->page('used', 403);
         }
 
@@ -48,7 +49,51 @@ final class HostedCardDetailsController extends Controller
         return $this->page('ready', 200, [
             'token'     => $token,
             'scriptUrl' => (string) config('cardissuance.issuers.lepo.widget_script_url'),
+            'nonce'     => $nonce,
+            'reportUrl' => route('cards.details.client-error', ['card' => $owned->id], absolute: false),
         ]);
+    }
+
+    /**
+     * The page reports a failure of the card partner's frame here, so the
+     * cause reaches the server log without an app update. Bound to the
+     * opened link: the nonce must be the one that opened this card's page in
+     * the last six minutes, and each link reports once. Only the card, the
+     * user, the reason and a short error name are logged, never card data or
+     * a token.
+     */
+    public function clientError(Request $request, string $card): Response
+    {
+        $nonce = (string) $request->input('n', '');
+        $opened = $nonce !== '' && preg_match('/^[0-9a-f]{32}$/', $nonce) === 1 ? Cache::get("cards:details:nonce:{$nonce}") : null;
+        if ($opened !== $card) {
+            return response()->noContent(404);
+        }
+
+        if (Cache::add("cards:details:reported:{$nonce}", true, now()->addMinutes(6))) {
+            $owned = Card::query()->whereKey($card)->first(['id', 'user_id']);
+            Log::warning('Card details: the card partner frame failed', [
+                'card_id' => $card,
+                'user_id' => $owned?->user_id,
+                'reason'  => self::clean((string) $request->input('reason', ''), 32),
+                'detail'  => self::clean((string) $request->input('detail', ''), 120),
+            ]);
+        }
+
+        return response()->noContent();
+    }
+
+    /**
+     * Printable text only, shortened; a long unbroken run (a token or a
+     * card number) is replaced, so the log never holds one.
+     */
+    private static function clean(string $text, int $max): string
+    {
+        $text = (string) preg_replace('/[^\x20-\x7E]/', ' ', $text);
+        $text = (string) preg_replace('/[A-Za-z0-9_\-\.=+\/]{25,}/', '[removed]', $text);
+        $text = (string) preg_replace('/\d[\d ]{11,}\d/', '[removed]', $text);
+
+        return mb_substr(trim($text), 0, $max);
     }
 
     /**

@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >
 > Entries below describe software changes. Named third-party providers are integration adapters for third-party APIs; no partnership or endorsement implied. Mentions of the Global Currency Unit (GCU) refer to a software demonstration that is not issued, offered or sold to anyone and has no monetary value.
 
+## [7.19.15] - 2026-12-02
+
+**Polymarket USD conversion.** Polymarket USD that reached a wallet becomes USDC the app can use.
+
+### Added
+- Polymarket USD (pUSD) that reaches a user's smart account, or the key that owns it, can be converted to USDC. `GET /api/v1/wallet/conversions` lists it, and `POST /api/v1/wallet/conversions/prepare` builds one sponsored batch on the server: unwrap at Polymarket's offramp, then swap USDC.e to USDC with a 0.5% floor. The device signs and submits it like a send. pUSD on the owning key is pulled in with a permit, so the key needs no POL (#1359).
+
+### Changed
+- When the card partner's frame fails to show the card details, the page tells the app the partner's error in a short `detail`, and reports it to the server log (card and user only, never card data or a token) through `POST /cards/details/{card}/client-error`, bound to the link that opened the page (#1359).
+
 ## [7.19.14] - 2026-12-02
 
 **Card top-ups on Polygon.** A deposit that Lepo reports is now matched to its top-up.

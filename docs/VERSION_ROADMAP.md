@@ -3254,6 +3254,15 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.19.15 — Polymarket USD Conversion (December 2026)
+
+**Theme**: Money paid out as Polymarket USD becomes USDC the app can use.
+
+### Delivered Features
+- **Conversion:** the app lists Polymarket USD on the wallet or its key, and one sponsored transaction turns it into USDC (#1359).
+
+---
+
 ## Version 7.19.14 — Card Top-ups on Polygon (December 2026)
 
 **Theme**: A reported deposit reaches the card.
@@ -3756,5 +3765,5 @@ Embeddable JS widget that renders Zelta's 402 payment flow inside the partner's 
 
 ---
 
-*Document Version: 7.19.14*
-*Updated: December 2, 2026 (v7.19.14 card top-ups on Polygon)*
+*Document Version: 7.19.15*
+*Updated: December 2, 2026 (v7.19.15 Polymarket USD conversion)*

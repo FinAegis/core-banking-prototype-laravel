@@ -134,6 +134,89 @@ class EvmUserOpPreparer
         $erc20CallData = Erc20Transfer::encodeTransferCallData($recipientAddress, $atomicAmount);
         $outerCallData = UserOpCallDataBuilder::buildExecute($tokenContract, $erc20CallData);
 
+        return $this->sponsorAndRecord(
+            user: $user,
+            sender: $senderSmartAccountAddress,
+            networkKey: $networkKey,
+            supportedNetwork: $supportedNetwork,
+            outerCallData: $outerCallData,
+            idempotencyKey: $idempotencyKey,
+            fields: ['asset' => $assetSymbol, 'amount' => $normalizedAmount, 'recipient_address' => $recipientAddress, 'quote_id' => $quoteId],
+            metadata: ['atomic_amount' => $atomicAmount, 'token_address' => $tokenContract],
+        );
+    }
+
+    /**
+     * Prepare a sponsored UserOperation for calldata the server built itself
+     * (never client calldata), for example a token conversion. The record is
+     * stored like a send, so submit and by-intent work unchanged; its
+     * metadata names the kind.
+     *
+     * @param  array{asset: string, amount: string, recipient_address: string}  $fields
+     * @param  array<string, mixed>  $metadata  must contain a non-empty 'kind'
+     * @return array{record: WalletSendRecord, payload: array{kind: string, user_op_hash: string, user_op: array<string, string>, entry_point: string, chain_id: int, network: string}}
+     *
+     * @throws IdempotencyConflictException  the key was used for another operation
+     */
+    public function prepareCall(
+        User $user,
+        string $sender,
+        string $networkKey,
+        string $callData,
+        ?string $idempotencyKey,
+        array $fields,
+        array $metadata,
+    ): array {
+        $networkKey = strtolower(trim($networkKey));
+        $this->assertNetworkEnabled($networkKey);
+        $supportedNetwork = $this->resolveSupportedNetwork($networkKey);
+        $this->assertValidAddress($sender, 'sender');
+
+        if ($idempotencyKey !== null && $idempotencyKey !== '') {
+            $existing = WalletSendRecord::query()
+                ->where('user_id', $user->id)
+                ->where('idempotency_key', $idempotencyKey)
+                ->first();
+
+            if ($existing instanceof WalletSendRecord) {
+                if (($existing->metadata['kind'] ?? null) !== ($metadata['kind'] ?? null)) {
+                    throw new IdempotencyConflictException('The Idempotency-Key was used for another operation.');
+                }
+
+                return ['record' => $existing, 'payload' => $this->payloadFromRecord($existing)];
+            }
+        }
+
+        return $this->sponsorAndRecord(
+            user: $user,
+            sender: $sender,
+            networkKey: $networkKey,
+            supportedNetwork: $supportedNetwork,
+            outerCallData: $callData,
+            idempotencyKey: $idempotencyKey,
+            fields: $fields + ['quote_id' => null],
+            metadata: $metadata,
+        );
+    }
+
+    /**
+     * Gas, init code and nonce from the chain, paymaster sponsorship, the
+     * v0.6 hash, and the stored record (failed when sponsorship is refused).
+     *
+     * @param  array{asset: string, amount: string, recipient_address: string, quote_id: string|null}  $fields
+     * @param  array<string, mixed>  $metadata
+     * @return array{record: WalletSendRecord, payload: array{kind: string, user_op_hash: string, user_op: array<string, string>, entry_point: string, chain_id: int, network: string}}
+     */
+    private function sponsorAndRecord(
+        User $user,
+        string $sender,
+        string $networkKey,
+        SupportedNetwork $supportedNetwork,
+        string $outerCallData,
+        ?string $idempotencyKey,
+        array $fields,
+        array $metadata,
+    ): array {
         // Init code: query the relayer's SmartAccountService for an existing
         // record. Privy auto-deploys on first user-initiated tx via its own
         // bundler path, so when WE submit through Pimlico we expect the account
@@ -141,14 +224,14 @@ class EvmUserOpPreparer
         // on the existing relayer infra if it has a record. If no record is
         // found we still proceed — the bundler will reject undeployed accounts
         // with a clear error which surfaces back to the user.
-        $owner = $this->smartAccountOwner($user, $senderSmartAccountAddress, $networkKey);
+        $owner = $this->smartAccountOwner($user, $sender, $networkKey);
         if ($owner !== null && $this->simpleAccounts !== null) {
             // Our SimpleAccount: the chain decides. Deployed → no init code
             // and the EntryPoint's nonce; not yet → the factory init code.
-            $deployed = $this->simpleAccounts->isDeployed($senderSmartAccountAddress, $networkKey);
+            $deployed = $this->simpleAccounts->isDeployed($sender, $networkKey);
             $initCode = $deployed ? '0x' : $this->simpleAccounts->initCode($owner);
         } else {
-            $initCode = $this->resolveInitCode($senderSmartAccountAddress, $networkKey);
+            $initCode = $this->resolveInitCode($sender, $networkKey);
         }
 
         // Nonce: for v0.6 + counterfactual deployment + minimal-signer wallets,
@@ -159,8 +242,8 @@ class EvmUserOpPreparer
         // fall back to 0 — the bundler will return AA25 and we surface
         // PAYMASTER_REJECTED to the caller.
         $nonce = $owner !== null && $this->simpleAccounts !== null
-            ? $this->simpleAccounts->nonce($senderSmartAccountAddress, $networkKey)
-            : $this->resolveNonce($senderSmartAccountAddress, $networkKey);
+            ? $this->simpleAccounts->nonce($sender, $networkKey)
+            : $this->resolveNonce($sender, $networkKey);
 
         // The bundler's current price; the fixed defaults only remain for
         // callers without a gas price source (tests, the demo bundler).
@@ -169,7 +252,7 @@ class EvmUserOpPreparer
             : ['maxFeePerGas' => self::DEFAULT_MAX_FEE_PER_GAS, 'maxPriorityFeePerGas' => self::DEFAULT_MAX_PRIORITY_FEE_PER_GAS];
 
         $unsignedOp = new UserOperation(
-            sender: $senderSmartAccountAddress,
+            sender: $sender,
             nonce: $nonce,
             initCode: $initCode,
             callData: $outerCallData,
@@ -201,20 +284,20 @@ class EvmUserOpPreparer
                 'public_id'         => 'pi_send_' . Str::random(20),
                 'user_id'           => $user->id,
                 'network'           => $networkKey,
-                'asset'             => $assetSymbol,
-                'amount'            => $normalizedAmount,
-                'sender_address'    => $senderSmartAccountAddress,
-                'recipient_address' => $recipientAddress,
+                'asset'             => $fields['asset'],
+                'amount'            => $fields['amount'],
+                'sender_address'    => $sender,
+                'recipient_address' => $fields['recipient_address'],
                 'status'            => WalletSendRecord::STATUS_FAILED,
                 'idempotency_key'   => ($idempotencyKey !== null && $idempotencyKey !== '') ? $idempotencyKey : null,
-                'quote_id'          => $quoteId,
+                'quote_id'          => $fields['quote_id'],
                 'error_code'        => 'PAYMASTER_REJECTED',
                 'error_message'     => SecretRedactor::message($e),
                 'failed_at'         => now(),
                 'metadata'          => [
                     'entry_point' => $entryPoint,
                     'chain_id'    => $chainId,
-                ],
+                ] + $metadata,
             ]);
 
             return [
@@ -248,21 +331,19 @@ class EvmUserOpPreparer
             'public_id'         => 'pi_send_' . Str::random(20),
             'user_id'           => $user->id,
             'network'           => $networkKey,
-            'asset'             => $assetSymbol,
-            'amount'            => $normalizedAmount,
-            'sender_address'    => $senderSmartAccountAddress,
-            'recipient_address' => $recipientAddress,
+            'asset'             => $fields['asset'],
+            'amount'            => $fields['amount'],
+            'sender_address'    => $sender,
+            'recipient_address' => $fields['recipient_address'],
             'status'            => WalletSendRecord::STATUS_PENDING,
             'user_op_hash'      => $userOpHash,
             'idempotency_key'   => ($idempotencyKey !== null && $idempotencyKey !== '') ? $idempotencyKey : null,
-            'quote_id'          => $quoteId,
+            'quote_id'          => $fields['quote_id'],
             'metadata'          => [
-                'user_op'       => $userOpArray,
-                'entry_point'   => $entryPoint,
-                'chain_id'      => $chainId,
-                'atomic_amount' => $atomicAmount,
-                'token_address' => $tokenContract,
-            ],
+                'user_op'     => $userOpArray,
+                'entry_point' => $entryPoint,
+                'chain_id'    => $chainId,
+            ] + $metadata,
         ]);
 
         return [
