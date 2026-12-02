@@ -131,3 +131,36 @@ it('refuses card details for a card that is not open', function (): void {
 
     $this->getJson("/api/v1/cards/issued/{$card->id}/sensitive")->assertStatus(409)->assertJsonPath('error.code', 'ERR_CARDS_024');
 });
+
+it('logs the partner frame failure once for the link that opened the page, with no card data', function (): void {
+    Http::fake(['lepo.test/api/v2/cards/777/widget*' => Http::response(['success' => true, 'widgetToken' => 'widget-token-1', 'expiresIn' => 300])]);
+    $card = detailsCard();
+    $link = detailsLink($card);
+    parse_str((string) parse_url($link, PHP_URL_QUERY), $query);
+    $this->get($link)->assertOk()->assertSee('client-error', false);
+
+    $logged = [];
+    Illuminate\Support\Facades\Log::listen(function ($event) use (&$logged): void {
+        if ($event->message === 'Card details: the card partner frame failed') {
+            $logged[] = $event->context;
+        }
+    });
+
+    $detail = 'Domain not allowed eyJhbGciOiJIUzI1NiJ9.verylongtokenvalue1234567890 4111 1111 1111 1111';
+    $this->postJson("/cards/details/{$card->id}/client-error", ['n' => $query['n'], 'reason' => 'widget', 'detail' => $detail])->assertNoContent();
+    $this->postJson("/cards/details/{$card->id}/client-error", ['n' => $query['n'], 'reason' => 'widget', 'detail' => 'again'])->assertNoContent();
+
+    expect($logged)->toHaveCount(1)
+        ->and($logged[0]['card_id'])->toBe($card->id)
+        ->and($logged[0]['user_id'])->toBe($card->user_id)
+        ->and($logged[0]['detail'])->toStartWith('Domain not allowed')
+        ->and($logged[0]['detail'])->not->toContain('eyJhbGci')
+        ->and($logged[0]['detail'])->not->toContain('4111');
+});
+
+it('ignores a failure report without the nonce that opened this card', function (): void {
+    $card = detailsCard();
+
+    $this->postJson("/cards/details/{$card->id}/client-error", ['n' => str_repeat('a', 32), 'reason' => 'widget'])->assertNotFound();
+    $this->postJson("/cards/details/{$card->id}/client-error", ['reason' => 'widget'])->assertNotFound();
+});

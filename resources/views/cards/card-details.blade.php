@@ -61,10 +61,21 @@
                     } catch (e) { text = ''; }
                     return String(text).slice(0, 120);
                 }
+                function report(detail) {
+                    try {
+                        fetch(@json($reportUrl), {
+                            method: 'POST', keepalive: true, credentials: 'omit',
+                            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                            body: JSON.stringify({ n: @json($nonce), reason: 'widget', detail: detail })
+                        }).catch(function () {});
+                    } catch (e) { /* reporting never blocks the page */ }
+                }
                 function failed(error) {
+                    var detail = detailOf(error);
                     document.getElementById('details').hidden = true;
                     document.getElementById('failed').hidden = false;
-                    post({ type: 'error', reason: 'widget', detail: detailOf(error) });
+                    post({ type: 'error', reason: 'widget', detail: detail });
+                    report(detail);
                 }
 
                 document.getElementById('done').addEventListener('click', function () { post({ type: 'closed' }); });

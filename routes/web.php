@@ -84,6 +84,12 @@ Route::get('/cards/details/{card}', [App\Http\Controllers\Web\Cards\HostedCardDe
     ->whereUuid('card')
     ->middleware('throttle:20,1')
     ->name('cards.details.hosted');
+// The page reports a failure of the card partner's frame (no card data).
+Route::post('/cards/details/{card}/client-error', [App\Http\Controllers\Web\Cards\HostedCardDetailsController::class, 'clientError'])
+    ->whereUuid('card')
+    ->withoutMiddleware([Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class, Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class])
+    ->middleware('throttle:10,1')
+    ->name('cards.details.client-error');
 
 // Applies a profile email change from the signed link sent to the new address.
 Route::get('/user/confirm-email', App\Http\Controllers\Web\ConfirmEmailChangeController::class)
