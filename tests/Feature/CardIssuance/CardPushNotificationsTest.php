@@ -156,3 +156,16 @@ it('sends no decline push for a payment that went through or a fee', function ()
 
     expect(cardPushes($card))->toBeEmpty();
 });
+
+it('cleans and shortens the merchant name before it goes to the lock screen', function (): void {
+    $card = pushCard();
+    $parser = app(App\Domain\CardIssuance\Providers\Lepo\LepoCardTransactionParser::class);
+    $merchant = "Very\tLong\nMerchant\u{0007} Name " . str_repeat('X', 80);
+
+    app(CardPushNotifications::class)->transactionDeclined($card, $parser->parse(declinedTx(['merchantName' => $merchant, 'remark' => 'Do not honour'])));
+
+    $body = cardPushes($card)[0]->body ?? '';
+    expect($body)->toStartWith('Your payment at Very Long Merchant Name ')
+        ->and(mb_strlen($body))->toBeLessThanOrEqual(80)
+        ->and($body)->not->toMatch('/[\x00-\x1F\x7F]/');
+});

@@ -105,7 +105,7 @@ final class LepoTopUps
             // No amount yet: estimate at the live minimum, so the screen can
             // show the real minimum before the person types.
             $this->assertCanTopUp($card, self::minimum(), $network);
-            $amount = self::minimumForQuote(! $card->isOpenAtProvider(), $this->quote($card, self::minimum()));
+            $amount = $this->liveMinimum($card);
         }
 
         $amount = self::number($amount);
@@ -314,6 +314,28 @@ final class LepoTopUps
     }
 
     /**
+     * The live minimum for this card, from a quote for the floor amount.
+     * Kept 30 seconds per card (and per first or later top-up), so typing
+     * below the floor or opening the screen does not ask Lepo every time.
+     * A failed quote is not kept.
+     *
+     * @return numeric-string
+     */
+    private function liveMinimum(Card $card): string
+    {
+        $first = ! $card->isOpenAtProvider();
+
+        /** @var numeric-string $minimum */
+        $minimum = Cache::remember(
+            "cards:lepo:topup-live-minimum:{$card->id}:" . ($first ? 'first' : 'later'),
+            30,
+            fn (): string => self::minimumForQuote($first, $this->quote($card, self::minimum())),
+        );
+
+        return $minimum;
+    }
+
+    /**
      * Below the configured floor, refuse with the live minimum (it can be
      * higher: a first top-up also covers the issuance fee and the first
      * monthly fee), so the person sees the real minimum at once. Only when
@@ -328,7 +350,7 @@ final class LepoTopUps
         }
 
         try {
-            $minimum = self::minimumForQuote(! $card->isOpenAtProvider(), $this->quote($card, self::minimum()));
+            $minimum = $this->liveMinimum($card);
         } catch (CardProviderException) {
             throw CardProviderException::topUp('amount_out_of_range');
         }

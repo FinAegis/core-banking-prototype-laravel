@@ -74,7 +74,7 @@ final class CardPushNotifications
         }
 
         $code = is_string($transaction['decline_code'] ?? null) ? $transaction['decline_code'] : 'other';
-        $merchant = is_string($transaction['merchant'] ?? null) && $transaction['merchant'] !== '' ? $transaction['merchant'] : null;
+        $merchant = self::merchantName($transaction['merchant'] ?? null);
 
         $body = match (true) {
             $code === 'insufficient_funds'     => sprintf(self::DECLINE_BODIES[$code], $merchant ?? 'this payment'),
@@ -86,6 +86,25 @@ final class CardPushNotifications
         $this->sendOnce($card->user_id, self::DECLINE_TYPE, 'transaction_id', $id, 'Card payment declined', $body, [
             'type' => self::DECLINE_TYPE, 'card_id' => $card->id, 'transaction_id' => $id, 'decline_code' => $code,
         ]);
+    }
+
+    /**
+     * The merchant as it may appear on a lock screen: control characters
+     * removed, whitespace collapsed, at most 40 characters. It is the card
+     * network's merchant descriptor, which can be long or untidy.
+     */
+    private static function merchantName(mixed $merchant): ?string
+    {
+        if (! is_string($merchant)) {
+            return null;
+        }
+
+        $clean = trim((string) preg_replace('/\s+/u', ' ', (string) preg_replace('/[\x00-\x1F\x7F]+/u', ' ', $merchant)));
+        if ($clean === '') {
+            return null;
+        }
+
+        return mb_strlen($clean) > 40 ? rtrim(mb_substr($clean, 0, 39)) . '…' : $clean;
     }
 
     /**

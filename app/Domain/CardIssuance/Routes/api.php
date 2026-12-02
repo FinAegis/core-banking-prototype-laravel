@@ -89,10 +89,12 @@ Route::prefix('v1/cards')->name('api.cards.fincard.')
             Route::get('/{card}/transactions', [CardIssuedController::class, 'transactions'])->name('transactions');
             Route::get('/{card}/sensitive', [CardIssuedController::class, 'sensitive'])->name('sensitive');
             Route::get('/{card}/3ds/code', [CardIssuedController::class, 'threeDsCode'])->name('3ds.code');
-            Route::get('/{card}/topups/estimate', [CardTopUpController::class, 'estimate'])->name('topups.estimate');
+            // Each estimate asks the card provider for a quote, so it is limited
+            // like a money call.
+            Route::get('/{card}/topups/estimate', [CardTopUpController::class, 'estimate'])->middleware('api.rate_limit:transaction')->name('topups.estimate');
             Route::get('/{card}/topups', [CardTopUpController::class, 'index'])->name('topups.index');
             Route::get('/{card}/topups/{topup}', [CardTopUpController::class, 'show'])->name('topups.show');
-            Route::get('/{card}/withdrawals/estimate', [CardWithdrawalController::class, 'estimate'])->name('withdrawals.estimate');
+            Route::get('/{card}/withdrawals/estimate', [CardWithdrawalController::class, 'estimate'])->middleware('api.rate_limit:transaction')->name('withdrawals.estimate');
             Route::get('/{card}/withdrawals', [CardWithdrawalController::class, 'index'])->name('withdrawals.index');
             Route::get('/{card}/withdrawals/{withdrawal}', [CardWithdrawalController::class, 'show'])->name('withdrawals.show');
             Route::middleware(['idempotency.required', 'api.rate_limit:mutation'])->group(function (): void {
