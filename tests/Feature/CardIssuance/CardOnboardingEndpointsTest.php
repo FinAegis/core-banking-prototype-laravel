@@ -567,3 +567,45 @@ it('answers the onboarding state when reading Lepo fails unexpectedly', function
 
     $this->getJson('/api/v1/cards/onboarding')->assertOk()->assertJsonPath('data.step', 'kyc_review');
 });
+
+it('describes the card product in our own words, provider-neutral', function (): void {
+    pilotUser();
+    Http::fake();
+    config([
+        'cardissuance.providers.lepo_topup_min'              => '5.00',
+        'cardissuance.providers.lepo_topup_max'              => '1000.00',
+        'cardissuance.providers.lepo_withdrawals_enabled'    => true,
+        'cardissuance.providers.lepo_withdrawal_networks'    => 'arbitrum,polygon',
+        'cardissuance.providers.lepo_withdrawal_chain_codes' => 'polygon:MATIC,arbitrum:ARB',
+    ]);
+
+    $product = $this->getJson('/api/v1/cards/onboarding')->assertOk()->json('data.card_product');
+
+    expect($product)->toBe([
+        'id'              => 'zelta-virtual-visa',
+        'name'            => 'Zelta Visa card',
+        'network'         => 'visa',
+        'form'            => 'virtual',
+        'currency'        => 'USD',
+        'phone_wallets'   => ['google_pay'],
+        'works_online'    => true,
+        'atm'             => false,
+        'topup_assets'    => ['USDC'],
+        'topup_limits'    => ['asset' => 'USDC', 'min' => '5.00', 'max' => '1000.00'],
+        'withdrawal_fees' => [
+            ['network' => 'arbitrum', 'asset' => 'USDC', 'amount' => '0.22'],
+            ['network' => 'polygon', 'asset' => 'USDC', 'amount' => '0.20'],
+        ],
+    ])->and(json_encode($product))->not->toContain('lepo');
+});
+
+it('lists no withdrawal fees while withdrawals are off, and no product when cards are not offered', function (): void {
+    pilotUser();
+    Http::fake();
+    config(['cardissuance.providers.lepo_withdrawals_enabled' => false]);
+
+    $this->getJson('/api/v1/cards/onboarding')->assertOk()->assertJsonPath('data.card_product.withdrawal_fees', []);
+
+    Sanctum::actingAs(User::factory()->create(), ['read', 'write', 'delete']);
+    $this->getJson('/api/v1/cards/onboarding')->assertOk()->assertJsonPath('data.card_product', null);
+});

@@ -5,7 +5,7 @@
 @section('seo')
     @include('partials.seo', [
         'title' => 'Changelog | ' . config('brand.name', 'Zelta'),
-        'description' => 'Release history for the ' . config('brand.name') . ' open-source core banking platform. Each entry lists what was added, changed and fixed from v7.0 to v7.19.15.',
+        'description' => 'Release history for the ' . config('brand.name') . ' open-source core banking platform. Each entry lists what was added, changed and fixed from v7.0 to v7.19.16.',
         'keywords' => 'changelog, release notes, updates, ' . config('brand.name', 'Zelta') . ', version history, core banking',
     ])
 
@@ -43,6 +43,17 @@
 
             @php
                 $releases = [
+                    [
+                        'version' => 'v7.19.16',
+                        'date' => 'December 3, 2026',
+                        'label' => 'About This Card',
+                        'label_color' => 'slate',
+                        'badge_color' => 'bg-slate-100 text-slate-700 border-slate-200',
+                        'dot_color' => 'bg-slate-500',
+                        'items' => [
+                            'Before a card is issued, the app shows what it is: the network, virtual or plastic, phone wallets and fees.',
+                        ],
+                    ],
                     [
                         'version' => 'v7.19.15',
                         'date' => 'December 2, 2026',
