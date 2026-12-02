@@ -43,6 +43,9 @@ $config = new PaymentConfig(
     apiKey: 'fak_your_api_key',
     autoPay: true,
     timeoutSeconds: 30,
+    // Automatic payment needs a ceiling per payment.
+    maxAmountPerPayment: '1000000',   // x402: at most 1 USDC (atomic units)
+    maxAmountCentsPerPayment: 100,    // MPP: at most 1.00 in cents
 );
 
 $client = new ZeltaClient(
@@ -201,7 +204,7 @@ if ($result->statusCode === 429) {
 | 429 | Rate limited | Respect `Retry-After` header |
 | 500 | Server error | Retry with backoff, contact support if persistent |
 
-The SDK throws `PaymentRequiredException` when it cannot handle a 402 response, for example when no handler is configured or `autoPay` is false. It throws `PaymentFailedException` when the retry after payment still fails.
+The SDK throws `PaymentRequiredException` when it cannot handle a 402 response, for example when no handler is configured or `autoPay` is false (the default). It throws `PaymentPolicyViolationException` when the payment is above the ceiling or outside the allowed networks or recipients; nothing is signed then. It throws `PaymentFailedException` when the retry after payment still fails, and it never pays twice for one request.
 
 ## Testing
 

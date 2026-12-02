@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Zelta\Handlers;
 
 use Psr\Http\Message\ResponseInterface;
-use Zelta\Contracts\PaymentHandlerInterface;
+use Zelta\Contracts\PolicyAwarePaymentHandlerInterface;
 use Zelta\Contracts\SignerInterface;
+use Zelta\DataObjects\PaymentPolicy;
+use Zelta\Exceptions\PaymentPolicyViolationException;
 
 /**
  * Handles x402 Payment Required responses.
@@ -14,10 +16,12 @@ use Zelta\Contracts\SignerInterface;
  * Parses the PAYMENT-REQUIRED header, selects the best payment option,
  * signs a transfer authorization, and returns a PAYMENT-SIGNATURE header.
  */
-class X402PaymentHandler implements PaymentHandlerInterface
+class X402PaymentHandler implements PolicyAwarePaymentHandlerInterface
 {
     /** @var list<string> */
     private array $preferredNetworks;
+
+    private ?PaymentPolicy $policy = null;
 
     /**
      * @param list<string> $preferredNetworks CAIP-2 network preference order
@@ -27,6 +31,14 @@ class X402PaymentHandler implements PaymentHandlerInterface
         array $preferredNetworks = ['eip155:8453', 'solana:mainnet', 'eip155:1'],
     ) {
         $this->preferredNetworks = $preferredNetworks;
+    }
+
+    public function withPolicy(PaymentPolicy $policy): static
+    {
+        $copy = clone $this;
+        $copy->policy = $policy;
+
+        return $copy;
     }
 
     public function canHandle(ResponseInterface $response): bool
@@ -51,8 +63,8 @@ class X402PaymentHandler implements PaymentHandlerInterface
             return [];
         }
 
-        $accepts = $decoded['accepts'] ?? [];
-        $selected = $this->selectOption($accepts);
+        $accepts = is_array($decoded['accepts'] ?? null) ? $decoded['accepts'] : [];
+        $selected = $this->selectOption($accepts, $url, $decoded);
         if ($selected === null) {
             return [];
         }
@@ -79,29 +91,72 @@ class X402PaymentHandler implements PaymentHandlerInterface
     }
 
     /**
-     * Select the best payment option from available requirements.
+     * Select the best payment option: preferred networks first, then any EVM
+     * or Solana option. With a policy, the best option that fits it; when
+     * none fits, the refusal names the option that would have been paid.
      *
-     * @param list<array<string, mixed>> $accepts
+     * @param array<int|string, mixed> $accepts
+     * @param array<string, mixed> $requirements
      * @return array<string, mixed>|null
+     *
+     * @throws PaymentPolicyViolationException
      */
-    private function selectOption(array $accepts): ?array
+    private function selectOption(array $accepts, string $url, array $requirements): ?array
     {
+        $candidates = $this->rankOptions($accepts);
+        if ($candidates === [] || $this->policy === null) {
+            return $candidates[0] ?? null;
+        }
+
+        $firstReason = null;
+        foreach ($candidates as $option) {
+            $reason = $this->policy->violation(
+                PaymentPolicy::X402,
+                (string) ($option['amount'] ?? ''),
+                (string) ($option['network'] ?? ''),
+                (string) ($option['payTo'] ?? ''),
+            );
+            if ($reason === null) {
+                return $option;
+            }
+            $firstReason ??= $reason;
+        }
+
+        $best = $candidates[0];
+        throw new PaymentPolicyViolationException(
+            url: $url,
+            reason: (string) $firstReason,
+            amount: (string) ($best['amount'] ?? ''),
+            network: (string) ($best['network'] ?? ''),
+            payTo: (string) ($best['payTo'] ?? ''),
+            requirements: $requirements,
+        );
+    }
+
+    /**
+     * @param array<int|string, mixed> $accepts
+     * @return list<array<string, mixed>>
+     */
+    private function rankOptions(array $accepts): array
+    {
+        $options = array_values(array_filter($accepts, 'is_array'));
+        $ranked = [];
+
         foreach ($this->preferredNetworks as $network) {
-            foreach ($accepts as $option) {
+            foreach ($options as $option) {
                 if (($option['network'] ?? '') === $network) {
-                    return $option;
+                    $ranked[] = $option;
                 }
             }
         }
 
-        // Fallback: first EVM or Solana option
-        foreach ($accepts as $option) {
-            $net = $option['network'] ?? '';
-            if (str_starts_with($net, 'eip155:') || str_starts_with($net, 'solana:')) {
-                return $option;
+        foreach ($options as $option) {
+            $net = (string) ($option['network'] ?? '');
+            if ((str_starts_with($net, 'eip155:') || str_starts_with($net, 'solana:')) && ! in_array($option, $ranked, true)) {
+                $ranked[] = $option;
             }
         }
 
-        return null;
+        return $ranked;
     }
 }

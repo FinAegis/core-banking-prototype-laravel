@@ -9,6 +9,7 @@ use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
+use ReflectionClass;
 use Zelta\Contracts\SignerInterface;
 use Zelta\DataObjects\PaymentConfig;
 use Zelta\Exceptions\PaymentRequiredException;
@@ -19,11 +20,11 @@ class ZeltaClientTest extends TestCase
 {
     private function createSigner(): SignerInterface
     {
-        return new class implements SignerInterface {
+        return new class () implements SignerInterface {
             public function sign(string $network, string $to, string $amount, string $asset, int $timeout, array $extra = []): array
             {
                 return [
-                    'signature' => 'test-sig',
+                    'signature'     => 'test-sig',
                     'authorization' => ['from' => '0xtest', 'to' => $to, 'value' => $amount],
                 ];
             }
@@ -42,12 +43,14 @@ class ZeltaClientTest extends TestCase
             baseUrl: 'https://api.test',
             apiKey: 'zk_test_123',
             autoPay: $autoPay,
+            // Automatic payment needs a ceiling; these tests pay small amounts.
+            maxAmountPerPayment: $autoPay ? '100000000' : null,
         );
 
         $client = new ZeltaClient(config: $config, payment: $handler);
 
         // Inject mock HTTP client via reflection
-        $reflection = new \ReflectionClass($client);
+        $reflection = new ReflectionClass($client);
         $prop = $reflection->getProperty('http');
         $prop->setValue($client, new Client(['handler' => $handlerStack, 'http_errors' => false]));
 
@@ -84,13 +87,13 @@ class ZeltaClientTest extends TestCase
     {
         $paymentRequired = base64_encode((string) json_encode([
             'x402Version' => 2,
-            'accepts' => [['network' => 'eip155:8453', 'payTo' => '0xR', 'amount' => '100', 'asset' => '0xU']],
+            'accepts'     => [['network' => 'eip155:8453', 'payTo' => '0xR', 'amount' => '100', 'asset' => '0xU']],
         ]));
 
         $mock = new MockHandler([
             new Response(402, [
                 'X-Payment-Protocol' => 'x402',
-                'PAYMENT-REQUIRED' => $paymentRequired,
+                'PAYMENT-REQUIRED'   => $paymentRequired,
             ]),
         ]);
 
@@ -105,12 +108,12 @@ class ZeltaClientTest extends TestCase
     {
         $paymentRequired = base64_encode((string) json_encode([
             'x402Version' => 2,
-            'resource' => ['url' => '/v1/premium'],
-            'accepts' => [[
-                'network' => 'eip155:8453',
-                'payTo' => '0xRecipient',
-                'amount' => '100000',
-                'asset' => '0xUSDC',
+            'resource'    => ['url' => '/v1/premium'],
+            'accepts'     => [[
+                'network'           => 'eip155:8453',
+                'payTo'             => '0xRecipient',
+                'amount'            => '100000',
+                'asset'             => '0xUSDC',
                 'maxTimeoutSeconds' => 60,
             ]],
         ]));
@@ -119,7 +122,7 @@ class ZeltaClientTest extends TestCase
             // First request: 402
             new Response(402, [
                 'X-Payment-Protocol' => 'x402',
-                'PAYMENT-REQUIRED' => $paymentRequired,
+                'PAYMENT-REQUIRED'   => $paymentRequired,
             ]),
             // Retry with payment: 200
             new Response(200, [], json_encode(['data' => 'premium_content'])),

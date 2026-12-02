@@ -11,6 +11,7 @@ use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Zelta\DataObjects\PaymentConfig;
 use Zelta\Exceptions\PaymentFailedException;
+use Zelta\Exceptions\PaymentPolicyViolationException;
 use Zelta\Exceptions\PaymentRequiredException;
 use Zelta\Handlers\AutoDetectHandler;
 use Zelta\Handlers\MppPaymentHandler;
@@ -51,6 +52,7 @@ class SendCommand extends Command
             // No "-n" shortcut: it collides with Symfony's built-in --no-interaction.
             ->addOption('network', null, InputOption::VALUE_OPTIONAL, 'Display-only network hint (rail is negotiated from the challenge)', 'eip155:8453')
             ->addOption('yes', 'y', InputOption::VALUE_NONE, 'Skip confirmation prompt and auto-pay')
+            ->addOption('max-cents', null, InputOption::VALUE_REQUIRED, 'The most you agree to pay for this request, in cents (required with --yes)')
             ->addOption('json', null, InputOption::VALUE_NONE, 'Output as JSON');
     }
 
@@ -66,18 +68,30 @@ class SendCommand extends Command
         /** @var string $url */
         $url = $input->getArgument('url');
         $autoPay = (bool) $input->getOption('yes');
+        $maxCents = $input->getOption('max-cents');
+
+        if ($autoPay && (! is_string($maxCents) || ! ctype_digit($maxCents))) {
+            $formatter->error('MAX_AMOUNT_REQUIRED', 'Set the most you agree to pay with --max-cents, for example --max-cents=100 for 1.00.');
+
+            return Command::INVALID;
+        }
 
         $client = new ZeltaClient(
             config: new PaymentConfig(
                 baseUrl: $auth->getBaseUrl(),
                 apiKey: $auth->getApiKey(),
                 autoPay: $autoPay,
+                maxAmountCentsPerPayment: $autoPay ? (int) $maxCents : null,
             ),
             payment: new AutoDetectHandler(new MppPaymentHandler()),
         );
 
         try {
             $result = $client->get($url);
+        } catch (PaymentPolicyViolationException $e) {
+            $formatter->error('PAYMENT_ABOVE_LIMIT', "The endpoint asks for {$e->amount} cents on {$e->network}, which is more than --max-cents allows. Nothing was paid.");
+
+            return 3;
         } catch (PaymentRequiredException $e) {
             $amount = $input->getOption('amount') ?? ($e->requirements['amount'] ?? 'unknown');
 

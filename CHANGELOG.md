@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >
 > Entries below describe software changes. Named third-party providers are integration adapters for third-party APIs; no partnership or endorsement implied. Mentions of the Global Currency Unit (GCU) refer to a software demonstration that is not issued, offered or sold to anyone and has no monetary value.
 
+## [Unreleased]
+
+### Changed
+- `finaegis/payment-sdk` 1.1.0: automatic payment is off by default. When it is on, it needs a ceiling per payment, and it can be limited to allowed networks and recipients. A payment outside these limits is refused before anything is signed. This is a breaking change for code that relied on automatic payment being on.
+- `zelta` CLI 0.3.0: `pay:send --yes` needs `--max-cents`, the most the user agrees to pay for the request.
+
 ## [7.19.10] - 2026-12-02
 
 **Smart accounts and deposit alerts.** Money on Polygon, Base, Arbitrum and Ethereum now lives in a smart account the app can send from, and deposits there are watched.
