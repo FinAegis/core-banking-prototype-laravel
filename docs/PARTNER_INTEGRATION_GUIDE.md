@@ -46,6 +46,7 @@ $config = new PaymentConfig(
     // Automatic payment needs a ceiling per payment.
     maxAmountPerPayment: '1000000',   // x402: at most 1 USDC (atomic units)
     maxAmountCentsPerPayment: 100,    // MPP: at most 1.00 in cents
+    allowedAssets: ['0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913', 'USD'], // USDC on Base, and US dollars for MPP
 );
 
 $client = new ZeltaClient(

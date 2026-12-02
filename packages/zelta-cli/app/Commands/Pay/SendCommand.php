@@ -82,6 +82,8 @@ class SendCommand extends Command
                 apiKey: $auth->getApiKey(),
                 autoPay: $autoPay,
                 maxAmountCentsPerPayment: $autoPay ? (int) $maxCents : null,
+                // --max-cents is in US cents, so only US dollar challenges.
+                allowedAssets: $autoPay ? ['USD'] : null,
             ),
             payment: new AutoDetectHandler(new MppPaymentHandler()),
         );

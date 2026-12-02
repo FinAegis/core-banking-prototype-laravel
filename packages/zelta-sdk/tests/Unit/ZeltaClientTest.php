@@ -45,6 +45,7 @@ class ZeltaClientTest extends TestCase
             autoPay: $autoPay,
             // Automatic payment needs a ceiling; these tests pay small amounts.
             maxAmountPerPayment: $autoPay ? '100000000' : null,
+            allowedAssets: $autoPay ? ['0xU', '0xUSDC'] : null,
         );
 
         $client = new ZeltaClient(config: $config, payment: $handler);

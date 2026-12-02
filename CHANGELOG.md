@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >
 > Entries below describe software changes. Named third-party providers are integration adapters for third-party APIs; no partnership or endorsement implied. Mentions of the Global Currency Unit (GCU) refer to a software demonstration that is not issued, offered or sold to anyone and has no monetary value.
 
+## [Unreleased]
+
+### Changed
+- `finaegis/payment-sdk` 1.2.0: automatic payment also needs `allowedAssets`, the tokens or currencies the client agrees to pay in. A signed x402 authorization is valid for at most 300 seconds by default. `zelta` CLI 0.3.1 pays only US dollar challenges with `--max-cents`.
+
 ## [7.19.12] - 2026-12-02
 
 **Card top-up minimum.** The real minimum shows at once.

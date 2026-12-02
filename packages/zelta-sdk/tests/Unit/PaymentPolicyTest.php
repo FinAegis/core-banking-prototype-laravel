@@ -32,7 +32,7 @@ class PaymentPolicyTest extends TestCase
 {
     private const PAY_TO = '0xAbCdEf0000000000000000000000000000000001';
 
-    /** @var list<array{network: string, to: string, amount: string}> */
+    /** @var list<array{network: string, to: string, amount: string, timeout: int}> */
     private array $signed = [];
 
     private function signer(): SignerInterface
@@ -46,7 +46,7 @@ class PaymentPolicyTest extends TestCase
 
             public function sign(string $network, string $to, string $amount, string $asset, int $timeout, array $extra = []): array
             {
-                $this->test->recordSignature($network, $to, $amount);
+                $this->test->recordSignature($network, $to, $amount, $timeout);
 
                 return ['signature' => 'sig', 'authorization' => ['to' => $to, 'value' => $amount]];
             }
@@ -58,9 +58,9 @@ class PaymentPolicyTest extends TestCase
         };
     }
 
-    public function recordSignature(string $network, string $to, string $amount): void
+    public function recordSignature(string $network, string $to, string $amount, int $timeout): void
     {
-        $this->signed[] = ['network' => $network, 'to' => $to, 'amount' => $amount];
+        $this->signed[] = ['network' => $network, 'to' => $to, 'amount' => $amount, 'timeout' => $timeout];
     }
 
     /**
@@ -98,6 +98,7 @@ class PaymentPolicyTest extends TestCase
             maxAmountPerPayment: $max,
             allowedNetworks: $networks,
             allowedPayTo: $payTo,
+            allowedAssets: ['0xusdc'],
         );
     }
 
@@ -186,7 +187,7 @@ class PaymentPolicyTest extends TestCase
         $result = $client->get('/v1/paid');
 
         $this->assertTrue($result->paid);
-        $this->assertSame([['network' => 'eip155:8453', 'to' => self::PAY_TO, 'amount' => '1000000']], $this->signed);
+        $this->assertSame([['network' => 'eip155:8453', 'to' => self::PAY_TO, 'amount' => '1000000', 'timeout' => 60]], $this->signed);
     }
 
     public function test_it_refuses_a_network_that_is_not_allowed(): void
@@ -266,10 +267,10 @@ class PaymentPolicyTest extends TestCase
         ]);
         $mpp = new AutoDetectHandler(new MppPaymentHandler());
 
-        $atCeiling = $this->client(new PaymentConfig(baseUrl: 'https://api.test', autoPay: true, maxAmountCentsPerPayment: 500), new MockHandler([$challenge(500), new Response(200, [], '{}')]), $mpp);
+        $atCeiling = $this->client(new PaymentConfig(baseUrl: 'https://api.test', autoPay: true, maxAmountCentsPerPayment: 500, allowedAssets: ['USD']), new MockHandler([$challenge(500), new Response(200, [], '{}')]), $mpp);
         $this->assertTrue($atCeiling->get('/v1/paid')->paid);
 
-        $above = $this->client(new PaymentConfig(baseUrl: 'https://api.test', autoPay: true, maxAmountCentsPerPayment: 500), new MockHandler([$challenge(501)]), $mpp);
+        $above = $this->client(new PaymentConfig(baseUrl: 'https://api.test', autoPay: true, maxAmountCentsPerPayment: 500, allowedAssets: ['USD']), new MockHandler([$challenge(501)]), $mpp);
         try {
             $above->get('/v1/paid');
             $this->fail('An MPP payment above the ceiling was made.');
@@ -296,5 +297,55 @@ class PaymentPolicyTest extends TestCase
         } catch (PaymentPolicyViolationException $e) {
             $this->assertSame('no_ceiling', $e->reason);
         }
+    }
+
+    public function test_auto_pay_without_allowed_assets_is_refused(): void
+    {
+        // A ceiling in atomic units means nothing without knowing the token.
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('allowedAssets');
+
+        new ZeltaClient(new PaymentConfig(baseUrl: 'https://api.test', autoPay: true, maxAmountPerPayment: '1000000'), new X402PaymentHandler($this->signer()));
+    }
+
+    public function test_it_refuses_a_token_that_is_not_allowed_without_signing(): void
+    {
+        $option = $this->option('1000000');
+        $option['asset'] = '0xWBTC';
+        $client = $this->client($this->autoPay('1000000'), new MockHandler([$this->x402Challenge([$option])]));
+
+        try {
+            $client->get('/v1/paid');
+            $this->fail('A payment in a token that is not allowed was made.');
+        } catch (PaymentPolicyViolationException $e) {
+            $this->assertSame('asset_not_allowed', $e->reason);
+            $this->assertSame('0xWBTC', $e->asset);
+        }
+
+        $this->assertSame([], $this->signed);
+    }
+
+    public function test_it_signs_for_at_most_the_configured_validity(): void
+    {
+        $option = $this->option('10');
+        $option['maxTimeoutSeconds'] = 86400;
+        $client = $this->client($this->autoPay(), new MockHandler([$this->x402Challenge([$option]), new Response(200, [], '{}')]));
+
+        $client->get('/v1/paid');
+
+        $this->assertSame(300, $this->signed[0]['timeout'] ?? null);
+    }
+
+    public function test_mpp_refuses_a_currency_that_is_not_allowed(): void
+    {
+        $challenge = new Response(402, [
+            'WWW-Authenticate' => 'Payment ' . rtrim(strtr(base64_encode((string) json_encode([
+                'id' => 'ch_1', 'realm' => 'api.test', 'amount_cents' => 1, 'currency' => 'BTC', 'available_rails' => ['stripe'],
+            ])), '+/', '-_'), '='),
+        ]);
+        $client = $this->client(new PaymentConfig(baseUrl: 'https://api.test', autoPay: true, maxAmountCentsPerPayment: 500, allowedAssets: ['USD']), new MockHandler([$challenge]), new AutoDetectHandler(new MppPaymentHandler()));
+
+        $this->expectException(PaymentPolicyViolationException::class);
+        $client->get('/v1/paid');
     }
 }

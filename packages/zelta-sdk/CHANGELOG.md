@@ -2,6 +2,15 @@
 
 All notable changes to `finaegis/payment-sdk` are documented here.
 
+## [1.2.0] - 2026-12-02
+
+### Changed (breaking)
+- With `autoPay` on, `allowedAssets` is required: the x402 asset contracts or mints, or the MPP currency codes, you agree to pay in. A ceiling in atomic units means nothing without the token. Without it, the `ZeltaClient` constructor throws `InvalidArgumentException`.
+
+### Added
+- A payment in a token or currency outside `allowedAssets` is refused with `PaymentPolicyViolationException` (reason `asset_not_allowed`), which now also carries `asset`. Nothing is signed.
+- `maxPaymentValiditySeconds` (default 300) caps how long a signed x402 authorization stays valid, whatever the server asks.
+
 ## [1.1.0] - 2026-12-02
 
 ### Changed (breaking)

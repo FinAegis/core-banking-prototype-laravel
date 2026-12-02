@@ -21,12 +21,15 @@ final readonly class PaymentPolicy
     /**
      * @param list<string>|null $allowedNetworks
      * @param list<string>|null $allowedPayTo
+     * @param list<string>|null $allowedAssets
      */
     public function __construct(
         public ?string $maxAmountPerPayment = null,
         public ?int $maxAmountCentsPerPayment = null,
         public ?array $allowedNetworks = null,
         public ?array $allowedPayTo = null,
+        public ?array $allowedAssets = null,
+        public int $maxValiditySeconds = 300,
     ) {
         if ($maxAmountPerPayment !== null && ! self::isWholeNumber($maxAmountPerPayment)) {
             throw new InvalidArgumentException('maxAmountPerPayment must be a whole number of atomic units, for example "1000000" for 1 USDC.');
@@ -34,6 +37,10 @@ final readonly class PaymentPolicy
 
         if ($maxAmountCentsPerPayment !== null && $maxAmountCentsPerPayment < 0) {
             throw new InvalidArgumentException('maxAmountCentsPerPayment must not be negative.');
+        }
+
+        if ($maxValiditySeconds < 1) {
+            throw new InvalidArgumentException('maxPaymentValiditySeconds must be at least 1.');
         }
     }
 
@@ -47,7 +54,7 @@ final readonly class PaymentPolicy
      *
      * @param self::X402|self::MPP $protocol
      */
-    public function violation(string $protocol, string $amount, string $network, string $payTo): ?string
+    public function violation(string $protocol, string $amount, string $network, string $payTo, string $asset = ''): ?string
     {
         $ceiling = $protocol === self::MPP
             ? ($this->maxAmountCentsPerPayment === null ? null : (string) $this->maxAmountCentsPerPayment)
@@ -65,6 +72,10 @@ final readonly class PaymentPolicy
             return 'amount_above_ceiling';
         }
 
+        if ($this->allowedAssets === null || ! self::listed($this->allowedAssets, $asset)) {
+            return 'asset_not_allowed';
+        }
+
         if ($this->allowedNetworks !== null && ! in_array($network, $this->allowedNetworks, true)) {
             return 'network_not_allowed';
         }
@@ -76,13 +87,35 @@ final readonly class PaymentPolicy
         return null;
     }
 
+    /**
+     * A signed authorization's validity: what the server asks, never more
+     * than the configured maximum.
+     */
+    public function validitySeconds(int $requested): int
+    {
+        return max(1, min($requested, $this->maxValiditySeconds));
+    }
+
     private function payToAllowed(string $payTo): bool
     {
-        foreach ($this->allowedPayTo ?? [] as $allowed) {
-            // EVM addresses are case-insensitive; anything else (Solana,
-            // a realm) must match exactly.
-            $evm = preg_match('/^0x[0-9a-fA-F]{40}$/', $payTo) === 1;
-            if ($evm ? strcasecmp($allowed, $payTo) === 0 : $allowed === $payTo) {
+        return self::listed($this->allowedPayTo ?? [], $payTo);
+    }
+
+    /**
+     * EVM addresses (0x…) and currency codes compare without letter case;
+     * anything else (Solana addresses, mints, a realm) must match exactly.
+     *
+     * @param list<string> $list
+     */
+    private static function listed(array $list, string $value): bool
+    {
+        if ($value === '') {
+            return false;
+        }
+
+        $caseless = str_starts_with($value, '0x') || preg_match('/^[A-Za-z]{3}$/', $value) === 1;
+        foreach ($list as $allowed) {
+            if ($caseless ? strcasecmp($allowed, $value) === 0 : $allowed === $value) {
                 return true;
             }
         }

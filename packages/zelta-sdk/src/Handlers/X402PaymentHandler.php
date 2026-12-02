@@ -74,7 +74,7 @@ class X402PaymentHandler implements PolicyAwarePaymentHandlerInterface
             to: $selected['payTo'] ?? '',
             amount: (string) ($selected['amount'] ?? '0'),
             asset: $selected['asset'] ?? '',
-            timeout: (int) ($selected['maxTimeoutSeconds'] ?? 60),
+            timeout: $this->policy?->validitySeconds((int) ($selected['maxTimeoutSeconds'] ?? 60)) ?? (int) ($selected['maxTimeoutSeconds'] ?? 60),
             extra: $selected['extra'] ?? [],
         );
 
@@ -115,6 +115,7 @@ class X402PaymentHandler implements PolicyAwarePaymentHandlerInterface
                 (string) ($option['amount'] ?? ''),
                 (string) ($option['network'] ?? ''),
                 (string) ($option['payTo'] ?? ''),
+                (string) ($option['asset'] ?? ''),
             );
             if ($reason === null) {
                 return $option;
@@ -130,6 +131,7 @@ class X402PaymentHandler implements PolicyAwarePaymentHandlerInterface
             network: (string) ($best['network'] ?? ''),
             payTo: (string) ($best['payTo'] ?? ''),
             requirements: $requirements,
+            asset: (string) ($best['asset'] ?? ''),
         );
     }
 
