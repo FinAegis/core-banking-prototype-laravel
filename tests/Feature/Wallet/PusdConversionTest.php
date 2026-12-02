@@ -154,18 +154,27 @@ it('pulls signer pUSD in with the permit first', function (): void {
         ->and(strpos($callData, '23b872dd'))->toBeLessThan((int) strpos($callData, '8cc7104f'));
 });
 
-it('refuses a changed balance, a bad price and a missing permit', function (): void {
+// One fake chain per test: Http::fake() stubs accumulate and the first match wins.
+it('refuses a balance that changed since the list', function (): void {
     pcUser($this);
-
     pcFakeChain([PC_SMART => '10000000']);
+
     $this->withHeader('Idempotency-Key', 'pusd-test-c-a-0000000000')->postJson('/api/v1/wallet/conversions/prepare', ['conversion_id' => 'pusd-polygon-wallet', 'amount' => '9.000000'])
         ->assertStatus(409)->assertJsonPath('error.code', 'CONVERSION_CHANGED');
+});
 
+it('refuses a price more than 1% below par', function (): void {
+    pcUser($this);
     pcFakeChain([PC_SMART => '10000000'], quote: '9800000');
+
     $this->withHeader('Idempotency-Key', 'pusd-test-c-b-0000000000')->postJson('/api/v1/wallet/conversions/prepare', ['conversion_id' => 'pusd-polygon-wallet'])
         ->assertStatus(422)->assertJsonPath('error.code', 'CONVERSION_PRICE_TOO_LOW');
+});
 
+it('refuses signer pUSD without a permit', function (): void {
+    pcUser($this);
     pcFakeChain([PC_SIGNER => '10000000']);
+
     $this->withHeader('Idempotency-Key', 'pusd-test-c-c-0000000000')->postJson('/api/v1/wallet/conversions/prepare', ['conversion_id' => 'pusd-polygon-signer'])
         ->assertStatus(422)->assertJsonPath('error.code', 'INVALID_PERMIT');
 });
