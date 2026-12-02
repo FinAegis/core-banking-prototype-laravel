@@ -30,6 +30,7 @@ use Zelta\Exceptions\PaymentRequiredException;
  *           apiKey: '<api-token>',
  *           autoPay: true,
  *           maxAmountPerPayment: '1000000', // at most 1 USDC per payment
+ *           allowedAssets: ['0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913'], // USDC on Base
  *       ),
  *       payment: new X402PaymentHandler($signer),
  *   );
@@ -53,6 +54,10 @@ class ZeltaClient
 
         if ($this->config->autoPay && ! $policy->hasCeiling()) {
             throw new InvalidArgumentException('autoPay needs a ceiling: set maxAmountPerPayment (x402, atomic units) or maxAmountCentsPerPayment (MPP, cents).');
+        }
+
+        if ($this->config->autoPay && ($this->config->allowedAssets === null || $this->config->allowedAssets === [])) {
+            throw new InvalidArgumentException('autoPay needs allowedAssets: the tokens (x402 asset contracts or mints) or currencies (MPP) you agree to pay in.');
         }
 
         if ($this->config->autoPay && $payment !== null && ! $payment instanceof PolicyAwarePaymentHandlerInterface) {

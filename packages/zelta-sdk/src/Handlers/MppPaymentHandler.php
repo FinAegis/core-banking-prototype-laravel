@@ -120,11 +120,12 @@ class MppPaymentHandler implements PolicyAwarePaymentHandlerInterface
     {
         $amount = is_int($challenge['amount_cents'] ?? null) ? (string) $challenge['amount_cents'] : '';
         $realm = (string) ($challenge['realm'] ?? '');
+        $currency = (string) ($challenge['currency'] ?? '');
         $ordered = array_values(array_unique(array_merge([$preferred], $availableRails)));
 
         $firstReason = null;
         foreach ($ordered as $rail) {
-            $reason = $this->policy?->violation(PaymentPolicy::MPP, $amount, $rail, $realm);
+            $reason = $this->policy?->violation(PaymentPolicy::MPP, $amount, $rail, $realm, $currency);
             if ($reason === null) {
                 return $rail;
             }
@@ -138,6 +139,7 @@ class MppPaymentHandler implements PolicyAwarePaymentHandlerInterface
             network: $preferred,
             payTo: $realm,
             requirements: $challenge,
+            asset: $currency,
         );
     }
 }

@@ -21,8 +21,9 @@ class PaymentPolicyViolationException extends PaymentRequiredException
         public readonly string $network,
         public readonly string $payTo,
         array $requirements = [],
+        public readonly string $asset = '',
     ) {
         parent::__construct($url, $requirements);
-        $this->message = "Payment for {$url} refused by the payment policy ({$reason}): amount {$amount} on {$network} to {$payTo}.";
+        $this->message = "Payment for {$url} refused by the payment policy ({$reason}): amount {$amount} {$asset} on {$network} to {$payTo}.";
     }
 }

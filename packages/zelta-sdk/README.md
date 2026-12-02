@@ -28,6 +28,8 @@ $client = new ZeltaClient(
         // The most one payment may cost, in the asset's atomic units.
         // For USDC (6 decimals), 1000000 is 1 USDC.
         maxAmountPerPayment: '1000000',
+        // The tokens you agree to pay in: here USDC on Base.
+        allowedAssets: ['0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913'],
     ),
     payment: new X402PaymentHandler($signer),
 );
@@ -49,16 +51,19 @@ When `autoPay` is on, the client pays only within limits you set in `PaymentConf
 
 - `maxAmountPerPayment` is the most one x402 payment may cost, as a whole number of the asset's atomic units.
 - `maxAmountCentsPerPayment` is the most one MPP payment may cost, in cents.
+- `allowedAssets` is required. It lists the tokens you agree to pay in: x402 asset contracts or mints, or MPP currency codes such as `USD`.
 - `allowedNetworks` lists the networks you accept: x402 CAIP-2 networks such as `eip155:8453`, or MPP rails. `null` accepts any.
 - `allowedPayTo` lists the recipients you accept: x402 `payTo` addresses, or the MPP realm. `null` accepts any.
 
 Turning on `autoPay` without a ceiling throws `InvalidArgumentException`. A protocol without its own ceiling pays nothing. A payment outside the limits throws `PaymentPolicyViolationException` before anything is signed. It names the amount, network, recipient and reason. Amounts are compared as whole numbers, never as floats.
 
+A signed x402 authorization is valid for at most `maxPaymentValiditySeconds` (default 300), whatever the server asks.
+
 Each request pays at most once. If the retry after a payment is refused, the client throws `PaymentFailedException` and does not pay again.
 
 Custom payment handlers must implement `PolicyAwarePaymentHandlerInterface` to be used with `autoPay`.
 
-In Laravel, set `zelta.auto_pay`, `zelta.max_amount_per_payment`, `zelta.max_amount_cents_per_payment`, `zelta.allowed_networks` and `zelta.allowed_pay_to`.
+In Laravel, set `zelta.auto_pay`, `zelta.max_amount_per_payment`, `zelta.max_amount_cents_per_payment`, `zelta.allowed_networks`, `zelta.allowed_pay_to`, `zelta.allowed_assets` and `zelta.max_payment_validity_seconds`.
 
 ## Documentation
 

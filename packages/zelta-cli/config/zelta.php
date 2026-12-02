@@ -22,5 +22,5 @@ return [
     'credentials_path' => $home . '/.zelta/credentials.json',
     'config_path'      => $home . '/.zelta/config.json',
     'timeout'          => 30,
-    'version'          => '0.3.0',
+    'version'          => '0.3.1',
 ];

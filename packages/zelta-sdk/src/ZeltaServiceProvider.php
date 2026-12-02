@@ -27,6 +27,8 @@ class ZeltaServiceProvider extends ServiceProvider
                     maxAmountCentsPerPayment: config('zelta.max_amount_cents_per_payment') !== null ? (int) config('zelta.max_amount_cents_per_payment') : null,
                     allowedNetworks: is_array(config('zelta.allowed_networks')) ? array_values(array_map('strval', config('zelta.allowed_networks'))) : null,
                     allowedPayTo: is_array(config('zelta.allowed_pay_to')) ? array_values(array_map('strval', config('zelta.allowed_pay_to'))) : null,
+                    allowedAssets: is_array(config('zelta.allowed_assets')) ? array_values(array_map('strval', config('zelta.allowed_assets'))) : null,
+                    maxPaymentValiditySeconds: (int) config('zelta.max_payment_validity_seconds', 300),
                 ),
             );
         });
