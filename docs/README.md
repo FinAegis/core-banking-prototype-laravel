@@ -4,7 +4,7 @@
 >
 > Some documents in this repository describe concepts, plans or demo features; none of them describe a licensed service.
 
-This is the documentation for FinAegis, an open-source reference platform for core banking software. It covers the 61 domain modules, the APIs and how to run the platform. The current release is v7.19.11.
+This is the documentation for FinAegis, an open-source reference platform for core banking software. It covers the 61 domain modules, the APIs and how to run the platform. The current release is v7.19.12.
 
 ## Start here
 
@@ -131,9 +131,10 @@ These runbooks are for operators of the hosted Zelta deployment.
 
 ## Platform status
 
-FinAegis is an open-source reference platform. The current release is v7.19.11, from 2 December 2026.
+FinAegis is an open-source reference platform. The current release is v7.19.12, from 2 December 2026.
 
 ### Recent releases
+- **v7.19.12** shows the real card top-up minimum at once, including the first-card fees.
 - **v7.19.11** makes the first send from a smart account create the account, at the current gas price. Automatic payment in the PHP payment SDK is now off by default and needs a ceiling.
 - **v7.19.10** keeps money on Polygon, Base, Arbitrum and Ethereum in a smart account the app can send from, watches deposits there, and adds phone notifications for cards.
 - **v7.19.9** reads Lepo card payments in one shape and sends each payment, fee, decline and refund to the app at once. A declined payment carries a fixed code. People can also change their name in the app.
