@@ -89,3 +89,16 @@ it('falls back to the guaranteed minimum when the receipt cannot be read, and ba
     expect($rows)->toHaveCount(1)
         ->and((string) $rows[0]->amount)->toStartWith('9.94942');
 });
+
+it('makes a receipt for a conversion', function (): void {
+    $user = User::factory()->create();
+    caFakeReceipt();
+    $item = app(ConversionActivity::class)->record(caConversion($user));
+    assert($item instanceof ActivityFeedItem);
+
+    $receipt = app(App\Domain\MobilePayment\Services\ReceiptService::class)->generateReceipt((string) $item->id, $user->id);
+
+    expect($receipt?->merchant_name)->toBe('Converted')
+        ->and((string) $receipt?->amount)->toStartWith('9.999329')
+        ->and($receipt?->asset)->toBe('USDC');
+});
