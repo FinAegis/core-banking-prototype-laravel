@@ -66,6 +66,26 @@ final class CardProviderException extends RuntimeException
         return new self("The top-up was refused: amount below {$minimum}.", 'amount_out_of_range', $minimum);
     }
 
+    /**
+     * The provider refused to open the card. It is not asked again, because
+     * each create call can cost the user the issue fee.
+     */
+    public static function cardOpenRefused(?string $code): self
+    {
+        $label = $code !== null && $code !== '' ? " [{$code}]" : '';
+
+        return new self("The card provider refused to open the card{$label}.", 'card_open_refused');
+    }
+
+    /**
+     * The provider was asked to open the card, the answer was unclear, and
+     * the card has not appeared. It is not asked again.
+     */
+    public static function cardOpenUnclear(): self
+    {
+        return new self('The card provider was asked to open the card and the card has not appeared.', 'card_open_unclear');
+    }
+
     public static function providerUnavailable(string $provider, ?string $code): self
     {
         $label = $code !== null && $code !== '' ? " [{$code}]" : '';

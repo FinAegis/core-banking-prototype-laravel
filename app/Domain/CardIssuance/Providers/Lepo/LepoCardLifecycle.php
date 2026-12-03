@@ -15,6 +15,7 @@ use App\Infrastructure\Lepo\LepoApiException;
 use App\Infrastructure\Lepo\LepoClient;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
@@ -124,6 +125,17 @@ final class LepoCardLifecycle
             return $this->adopt($card, $lepoCard);
         }
 
+        // Lepo takes the 1 USD issue fee on every create call, even one it
+        // refuses (2026-12-03: six fees, no card). So a card is asked for once;
+        // after that only an operator decides.
+        $earlier = self::createAttempt($card);
+        if ($earlier !== null) {
+            throw $earlier['outcome'] === 'refused'
+                ? CardProviderException::cardOpenRefused(is_string($earlier['code'] ?? null) ? $earlier['code'] : null)
+                : CardProviderException::cardOpenUnclear();
+        }
+        $this->recordCreateAttempt($card, ['outcome' => 'sent']);
+
         try {
             $lepoCard = $this->client->createCard([
                 'userId'         => (int) $userId,
@@ -132,11 +144,44 @@ final class LepoCardLifecycle
                 'externalCardId' => $card->id,
             ]);
         } catch (LepoApiException $e) {
-            $lepoCard = $this->findByExternalId($userId, $card->id)
-                ?? throw CardProviderException::providerUnavailable('lepo', $e->lepoCode());
+            $lepoCard = $this->findByExternalId($userId, $card->id);
+            if ($lepoCard === null) {
+                $refused = $e->isDefiniteRefusal();
+                $this->recordCreateAttempt($card, ['outcome' => $refused ? 'refused' : 'unclear', 'code' => $e->lepoCode(), 'http' => $e->httpStatus()]);
+                // Lepo's own error text is left out: it can echo personal data.
+                Log::warning('Lepo did not open a card', [
+                    'card_id' => $card->id, 'product_id' => $card->product_id, 'card_type_id' => $cardTypeId,
+                    'http'    => $e->httpStatus(), 'lepo_code' => $e->lepoCode(), 'refused' => $refused,
+                ]);
+
+                throw $refused ? CardProviderException::cardOpenRefused($e->lepoCode()) : CardProviderException::cardOpenUnclear();
+            }
         }
 
         return $this->adopt($card, $lepoCard);
+    }
+
+    /**
+     * The create call already sent to Lepo for this card, if any:
+     * outcome sent, refused or unclear, with Lepo's code and HTTP status.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function createAttempt(Card $card): ?array
+    {
+        $attempt = ($card->metadata ?? [])['lepo_create'] ?? null;
+
+        return is_array($attempt) ? $attempt : null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $attempt
+     */
+    private function recordCreateAttempt(Card $card, array $attempt): void
+    {
+        $card->forceFill(['metadata' => array_merge($card->metadata ?? [], [
+            'lepo_create' => $attempt + ['at' => now()->toIso8601String()],
+        ])])->save();
     }
 
     /**
