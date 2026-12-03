@@ -4,7 +4,7 @@
 >
 > Some documents in this repository describe concepts, plans or demo features; none of them describe a licensed service.
 
-This is the documentation for FinAegis, an open-source reference platform for core banking software. It covers the 61 domain modules, the APIs and how to run the platform. The current release is v7.19.17.
+This is the documentation for FinAegis, an open-source reference platform for core banking software. It covers the 61 domain modules, the APIs and how to run the platform. The current release is v7.19.18.
 
 ## Start here
 
@@ -131,9 +131,10 @@ These runbooks are for operators of the hosted Zelta deployment.
 
 ## Platform status
 
-FinAegis is an open-source reference platform. The current release is v7.19.17, from 3 December 2026.
+FinAegis is an open-source reference platform. The current release is v7.19.18, from 3 December 2026.
 
 ### Recent releases
+- **v7.19.18** lets a user choose which card to get and hold a second card.
 - **v7.19.17** redesigns the receipt for long transaction ids and shows conversions in the activity list.
 - **v7.19.16** describes the card before it is issued: network, virtual or physical, phone wallets and fees.
 - **v7.19.15** converts Polymarket USD that reached a wallet into USDC with one sponsored transaction.
