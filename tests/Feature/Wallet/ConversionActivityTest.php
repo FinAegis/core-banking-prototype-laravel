@@ -52,8 +52,11 @@ it('lists a confirmed conversion with the USDC received and what was converted',
     Sanctum::actingAs($user, ['read', 'write', 'delete']);
     $items = $this->getJson('/api/v1/wallet/transactions')->assertOk()->json('data.items');
 
+    // MySQL keeps trailing zeros on decimal columns, so amounts compare as numbers.
     expect($items)->toHaveCount(1)
-        ->and($items[0])->toMatchArray(['type' => 'conversion', 'amount' => '9.999329', 'asset' => 'USDC', 'status' => 'confirmed', 'fromAsset' => 'pUSD', 'fromAmount' => '10.00000000'])
+        ->and($items[0])->toMatchArray(['type' => 'conversion', 'asset' => 'USDC', 'status' => 'confirmed', 'fromAsset' => 'pUSD'])
+        ->and(bccomp((string) $items[0]['amount'], '9.999329', 6))->toBe(0)
+        ->and(bccomp((string) $items[0]['fromAmount'], '10', 6))->toBe(0)
         ->and($items[0])->not->toHaveKey('fromAddress');
 });
 
