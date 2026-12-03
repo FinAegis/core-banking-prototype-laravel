@@ -381,8 +381,9 @@ final class LepoTopUps
         // A card not yet open at Lepo is opened by its first top-up. Refuse new
         // money for one Lepo was already asked to open (each ask can cost the
         // issue fee) or whose product is no longer offered.
-        if (! $card->isOpenAtProvider() && (LepoCardLifecycle::createAttempt($card) !== null
-            || ($card->product_id !== null && ! LepoCardProduct::isOffered($card->product_id)))) {
+        $alreadyAsked = LepoCardLifecycle::createAttempt($card) !== null;
+        $productGone = $card->product_id !== null && ! LepoCardProduct::isOffered($card->product_id);
+        if (! $card->isOpenAtProvider() && ($alreadyAsked || $productGone)) {
             throw CardProviderException::topUp('card_unavailable');
         }
 
