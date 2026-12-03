@@ -39,8 +39,8 @@ class ReceiptPageTest extends TestCase
         $response = $this->get('/receipt/' . $receipt->share_token);
 
         $response->assertOk()
-            ->assertSee('Payment Receipt')
-            ->assertSee('Coffee Shop')
+            ->assertSee('Paid to Coffee Shop')
+            ->assertSee('Completed')
             ->assertSee('12.5')
             ->assertSee('USDC')
             ->assertSee($receipt->public_id);
@@ -58,5 +58,35 @@ class ReceiptPageTest extends TestCase
 
         $withoutPdf = $this->makeReceipt(['pdf_path' => null]);
         $this->get('/receipt/' . $withoutPdf->share_token)->assertDontSee('Download PDF');
+    }
+
+    public function test_shortens_a_long_transaction_id_with_a_copy_button_and_an_explorer_link(): void
+    {
+        $signature = '5VERv8NMvzbJMEkV8xnrLkEaWRtSz9CosKDYjCJjBRnbJLgp8uirBgmQpjKhoR4tjF3ZpRzrFmBV6UjKdiSZkQUW';
+        $receipt = $this->makeReceipt(['merchant_name' => 'Received', 'network' => 'solana', 'tx_hash' => $signature, 'network_fee' => '0.00 USD']);
+
+        $this->get('/receipt/' . $receipt->share_token)
+            ->assertOk()
+            ->assertSee('Received')
+            ->assertSee('5VERv8…kQUW')
+            ->assertSee('data-copy="' . $signature . '"', false)
+            ->assertSee('https://solscan.io/tx/' . $signature, false)
+            ->assertSee('View on Solscan')
+            // A sponsored transaction costs the person nothing.
+            ->assertSee('Free');
+    }
+
+    public function test_the_pdf_shows_the_full_transaction_id_and_no_buttons(): void
+    {
+        $hash = '0xf4891bd8f3e8ad80ca50bec79521ac2a61c29f3a5b0ebfcc51faf272a33b3ed1';
+        $receipt = $this->makeReceipt(['merchant_name' => 'Converted', 'network' => 'polygon', 'tx_hash' => $hash, 'amount' => '9.999329']);
+
+        $html = view('receipts.show', ['receipt' => $receipt, 'forPdf' => true])->render();
+
+        $this->assertStringContainsString('Converted to USDC', $html);
+        $this->assertStringContainsString('9.999329', $html);
+        $this->assertStringContainsString('>' . $hash . '<', $html);
+        $this->assertStringNotContainsString('class="copy"', $html);
+        $this->assertStringNotContainsString('View on Polygonscan', $html);
     }
 }
