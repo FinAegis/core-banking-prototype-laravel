@@ -72,6 +72,10 @@ function cpCard(Cardholder $holder, string $status = 'active', ?string $productI
     ]);
 }
 
+/**
+ * @param  array<string, mixed>  $body
+ * @return Illuminate\Testing\TestResponse<Symfony\Component\HttpFoundation\Response>
+ */
 function cpPost(mixed $test, array $body = []): Illuminate\Testing\TestResponse
 {
     return $test->withHeader('Idempotency-Key', (string) Str::uuid())->postJson('/api/v1/cards/issued', $body);
@@ -123,7 +127,7 @@ it('creates the chosen card and shows its product', function (): void {
     $id = cpPost($this, ['product_id' => 'zelta-virtual-visa-hk'])->assertCreated()
         ->assertJsonPath('data.product_id', 'zelta-virtual-visa-hk')->json('data.id');
 
-    expect(Card::query()->findOrFail($id)->product_id)->toBe('zelta-virtual-visa-hk');
+    expect(Card::query()->whereKey((string) $id)->firstOrFail()->product_id)->toBe('zelta-virtual-visa-hk');
     $this->getJson('/api/v1/cards/issued')->assertJsonPath('data.0.product_id', 'zelta-virtual-visa-hk');
     Http::assertNothingSent();
 });
