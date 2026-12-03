@@ -46,7 +46,7 @@ function plTopUp(string $cardStatus = 'pending', ?string $token = null, string $
 }
 
 /**
- * @param  array<string, mixed>  $over  responses by step: convert, usd, usd_after_open, create_card, load
+ * @param  array<string, mixed>  $over  responses by step: convert, usd, usd_after_open, create_card, load, list_cards (a closure)
  */
 function plLepo(array $over = []): void
 {
@@ -93,7 +93,9 @@ function plLepo(array $over = []): void
             return $over['create_card'] ?? Http::response(['id' => 777, 'status' => 'ACTIVE', 'cardNumber' => '****1234', 'cardNetwork' => 'Visa', 'balance' => ['available' => '0', 'pending' => '0', 'frozen' => '0']], 201);
         }
         if ($r->method() === 'GET' && str_ends_with($path, '/cards')) {
-            return Http::response(['cards' => []]);
+            $listed = $over['list_cards'] ?? null;
+
+            return $listed instanceof Closure ? $listed() : Http::response(['cards' => []]);
         }
 
         return Http::response(['id' => 777, 'status' => 'ACTIVE', 'cardNumber' => '****1234', 'balance' => ['available' => '23.90', 'pending' => '0', 'frozen' => '0']]);
@@ -512,4 +514,63 @@ it('loads the card when exactly 5 USD arrives after the load fee', function (): 
 
     expect(app(LepoTopUpPipeline::class)->advance($topup)->status)->toBe('completed');
     Http::assertSent(fn (Request $r): bool => str_ends_with($r->url(), '/cards/topup') && $r['value'] === '5.08');
+});
+
+// Lepo takes the 1 USD issue fee on every create call, even one it refuses
+// (2026-12-03: six fees in six minutes, no card). A card is asked for once.
+it('stops at once when Lepo refuses to open the card, and never asks again', function (): void {
+    $topup = plTopUp();
+    plLepo(['create_card' => Http::response(['success' => false, 'errorCode' => 'CARD_TYPE_NOT_ALLOWED', 'message' => 'not allowed'], 400)]);
+
+    $stopped = app(LepoTopUpPipeline::class)->advance($topup);
+
+    expect($stopped->status)->toBe('needs_attention')
+        ->and($stopped->last_error)->toBe('CARD_OPEN_REFUSED')
+        ->and(plCalls('/cards'))->toBe(1)
+        ->and($stopped->card?->fresh()?->metadata['lepo_create']['outcome'] ?? null)->toBe('refused')
+        ->and($stopped->card?->fresh()?->metadata['lepo_create']['code'] ?? null)->toBe('CARD_TYPE_NOT_ALLOWED');
+
+    $card = $stopped->card?->fresh();
+    assert($card instanceof Card);
+    expect(fn () => app(LepoCardLifecycle::class)->open($card))->toThrow(CardProviderException::class);
+    expect(plCalls('/cards'))->toBe(1);
+
+    $email = (string) User::query()->whereKey($card->user_id)->value('email');
+    $this->artisan('cards:inspect-user', ['email' => $email])->expectsOutputToContain('asked: refused CARD_TYPE_NOT_ALLOWED')->assertSuccessful();
+});
+
+it('never asks Lepo for the card again after an unclear answer, and adopts the card if it appears', function (): void {
+    $topup = plTopUp();
+    $lepo = new stdClass();
+    $lepo->appeared = false;
+    $cardId = (string) $topup->card_id;
+    plLepo(['create_card' => Http::response(['message' => 'busy'], 503), 'list_cards' => function () use ($lepo, $cardId) {
+        return Http::response(['cards' => $lepo->appeared
+            ? [['id' => 777, 'externalCardId' => $cardId, 'status' => 'ACTIVE', 'cardNumber' => '****1234', 'balance' => ['available' => '0']]]
+            : []]);
+    }]);
+
+    $waiting = app(LepoTopUpPipeline::class)->advance($topup);
+    expect($waiting->status)->toBe('converting')
+        ->and($waiting->last_error)->toBe('CARD_OPEN_UNCLEAR');
+
+    app(LepoTopUpPipeline::class)->advance($waiting);
+    expect(plCalls('/cards'))->toBe(1);
+
+    // Lepo created it after all: the next run finds it by our card id and loads it.
+    $lepo->appeared = true;
+    expect(app(LepoTopUpPipeline::class)->advance($waiting)->status)->toBe('completed')
+        ->and(plCalls('/cards'))->toBe(1);
+});
+
+it('stops a card open that stays unclear for an hour', function (): void {
+    $topup = plTopUp();
+    plLepo(['create_card' => Http::response(['message' => 'busy'], 503)]);
+    $waiting = app(LepoTopUpPipeline::class)->advance($topup);
+
+    $this->travel(61)->minutes();
+
+    expect(app(LepoTopUpPipeline::class)->advance($waiting)->status)->toBe('needs_attention')
+        ->and($waiting->fresh()?->last_error)->toBe('CARD_OPEN_UNCLEAR')
+        ->and(plCalls('/cards'))->toBe(1);
 });

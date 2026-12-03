@@ -378,6 +378,14 @@ final class LepoTopUps
             throw CardProviderException::topUp('card_unavailable');
         }
 
+        // A card not yet open at Lepo is opened by its first top-up. Refuse new
+        // money for one Lepo was already asked to open (each ask can cost the
+        // issue fee) or whose product is no longer offered.
+        if (! $card->isOpenAtProvider() && (LepoCardLifecycle::createAttempt($card) !== null
+            || ($card->product_id !== null && ! LepoCardProduct::isOffered($card->product_id)))) {
+            throw CardProviderException::topUp('card_unavailable');
+        }
+
         $address = in_array($network, CardProviderSelector::listFromConfig('cardissuance.providers.lepo_deposit_networks'), true) && $card->funding_account_id !== null
             ? CardDepositAddress::query()
                 ->where('funding_account_id', $card->funding_account_id)

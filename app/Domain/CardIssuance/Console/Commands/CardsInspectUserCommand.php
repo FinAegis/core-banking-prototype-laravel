@@ -9,6 +9,7 @@ use App\Domain\CardIssuance\Models\CardFundingAccount;
 use App\Domain\CardIssuance\Models\Cardholder;
 use App\Domain\CardIssuance\Models\CardTopUp;
 use App\Domain\CardIssuance\Models\CardWithdrawal;
+use App\Domain\CardIssuance\Providers\Lepo\LepoCardLifecycle;
 use App\Domain\CardIssuance\Providers\Lepo\LepoCardProduct;
 use App\Models\User;
 use Illuminate\Console\Command;
@@ -48,7 +49,7 @@ final class CardsInspectUserCommand extends Command
         $this->table(
             ['Card', 'Product', 'Status', 'Last 4', 'Balance (cents)', 'Lepo card'],
             Card::query()->where('cardholder_id', $holder->id)->where('issuer', 'lepo')->orderByDesc('created_at')->get()
-                ->map(fn (Card $card): array => [$card->id, $card->product_id ?? LepoCardProduct::defaultId(), $card->status, $card->last4 ?? '-', (string) ($card->balance_cents ?? 0), $card->issuer_card_token ?? '-'])
+                ->map(fn (Card $card): array => [$card->id, $card->product_id ?? LepoCardProduct::defaultId(), $card->status, $card->last4 ?? '-', (string) ($card->balance_cents ?? 0), $card->issuer_card_token ?? self::createAttempt($card)])
                 ->all(),
         );
 
@@ -71,5 +72,20 @@ final class CardsInspectUserCommand extends Command
         );
 
         return self::SUCCESS;
+    }
+
+    /**
+     * For a card not open at Lepo: whether Lepo was already asked to open it
+     * (each ask can cost the issue fee), with Lepo's code.
+     */
+    private static function createAttempt(Card $card): string
+    {
+        $attempt = LepoCardLifecycle::createAttempt($card);
+        if ($attempt === null) {
+            return '-';
+        }
+        $code = is_string($attempt['code'] ?? null) ? ' ' . $attempt['code'] : '';
+
+        return 'asked: ' . (is_string($attempt['outcome'] ?? null) ? $attempt['outcome'] : '?') . $code;
     }
 }

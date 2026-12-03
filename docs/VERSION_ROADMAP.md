@@ -3254,6 +3254,15 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.19.19 — One Card Request (December 2026)
+
+**Theme**: A card is requested from the issuer once.
+
+### Fixed
+- **One card request:** Lepo takes the issue fee on every request to open a card, even a refused one. A card is now requested once, a refusal stops the top-up at once, and such a card takes no new top-up (#1365).
+
+---
+
 ## Version 7.19.18 — Choose Your Card (December 2026)
 
 **Theme**: A user picks which card to get and can hold a second card.
@@ -3794,5 +3803,5 @@ Embeddable JS widget that renders Zelta's 402 payment flow inside the partner's 
 
 ---
 
-*Document Version: 7.19.18*
-*Updated: December 3, 2026 (v7.19.18 choose your card)*
+*Document Version: 7.19.19*
+*Updated: December 4, 2026 (v7.19.19 one card request)*

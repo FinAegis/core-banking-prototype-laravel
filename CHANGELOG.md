@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >
 > Entries below describe software changes. Named third-party providers are integration adapters for third-party APIs; no partnership or endorsement implied. Mentions of the Global Currency Unit (GCU) refer to a software demonstration that is not issued, offered or sold to anyone and has no monetary value.
 
+## [7.19.19] - 2026-12-04
+
+**One card request.** A card is requested from Lepo only once.
+
+### Fixed
+- Lepo takes the 1 USD issue fee on every request to open a card, even one it refuses. On 2026-12-03 a refused card was requested once a minute and cost six fees. Now a card is requested once and the attempt is recorded on the card. A refusal stops the top-up at once (`CARD_OPEN_REFUSED`). After an unclear answer only the free card lookup runs for an hour (`CARD_OPEN_UNCLEAR`). A card Lepo was already asked to open, or whose product is no longer offered, takes no new top-up (`ERR_CARDS_030`). The log records Lepo's error code, and `cards:inspect-user` shows the attempt (#1365).
+
 ## [7.19.18] - 2026-12-03
 
 **Choose your card.** A user picks which card to get and can hold a second card.

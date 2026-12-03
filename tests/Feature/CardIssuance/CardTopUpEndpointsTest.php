@@ -189,6 +189,22 @@ it('refuses a card that cannot be topped up', function (): void {
     tuStart($this, tuCard('cancelled'))->assertStatus(409)->assertJsonPath('error.code', 'ERR_CARDS_030');
 });
 
+// Lepo charges the issue fee on each create call, so a card it refused (or
+// whose create answer was unclear) takes no new deposit until an operator looks.
+it('refuses a top-up for a card Lepo was already asked to open', function (string $outcome): void {
+    $card = tuCard();
+    $card->forceFill(['metadata' => ['lepo_create' => ['outcome' => $outcome]]])->save();
+
+    tuStart($this, $card)->assertStatus(409)->assertJsonPath('error.code', 'ERR_CARDS_030');
+})->with(['refused', 'unclear']);
+
+it('refuses a top-up for a card whose product is no longer offered', function (): void {
+    $card = tuCard();
+    $card->forceFill(['product_id' => 'zelta-retired-card'])->save();
+
+    tuStart($this, $card)->assertStatus(409)->assertJsonPath('error.code', 'ERR_CARDS_030');
+});
+
 it('refuses a second open top-up', function (): void {
     $card = tuCard();
     tuStart($this, $card)->assertCreated();

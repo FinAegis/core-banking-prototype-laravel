@@ -214,7 +214,15 @@ final class LepoTopUpPipeline
         if (! $card->isOpenAtProvider()) {
             try {
                 $card = $this->cards->open($card);
-            } catch (CardProviderException | LockTimeoutException) {
+            } catch (CardProviderException $e) {
+                // A refused card is never asked for again; an unclear one is
+                // only looked for (free) until the hour is over.
+                return match ($e->reason()) {
+                    'card_open_refused' => $this->stop($topup, 'CARD_OPEN_REFUSED'),
+                    'card_open_unclear' => $this->retry($topup, 'CARD_OPEN_UNCLEAR', $giveUp),
+                    default             => $this->retry($topup, 'CARD_OPEN_FAILED', $giveUp),
+                };
+            } catch (LockTimeoutException) {
                 return $this->retry($topup, 'CARD_OPEN_FAILED', $giveUp);
             }
 
