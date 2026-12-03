@@ -9,6 +9,7 @@ use App\Domain\CardIssuance\Models\CardFundingAccount;
 use App\Domain\CardIssuance\Models\Cardholder;
 use App\Domain\CardIssuance\Models\CardTopUp;
 use App\Domain\CardIssuance\Models\CardWithdrawal;
+use App\Domain\CardIssuance\Providers\Lepo\LepoCardProduct;
 use App\Models\User;
 use Illuminate\Console\Command;
 
@@ -45,9 +46,9 @@ final class CardsInspectUserCommand extends Command
         $this->line($account === null ? 'No funding account.' : "Funding account {$account->id}: {$account->status}");
 
         $this->table(
-            ['Card', 'Status', 'Last 4', 'Balance (cents)', 'Lepo card'],
+            ['Card', 'Product', 'Status', 'Last 4', 'Balance (cents)', 'Lepo card'],
             Card::query()->where('cardholder_id', $holder->id)->where('issuer', 'lepo')->orderByDesc('created_at')->get()
-                ->map(fn (Card $card): array => [$card->id, $card->status, $card->last4 ?? '-', (string) ($card->balance_cents ?? 0), $card->issuer_card_token ?? '-'])
+                ->map(fn (Card $card): array => [$card->id, $card->product_id ?? LepoCardProduct::defaultId(), $card->status, $card->last4 ?? '-', (string) ($card->balance_cents ?? 0), $card->issuer_card_token ?? '-'])
                 ->all(),
         );
 

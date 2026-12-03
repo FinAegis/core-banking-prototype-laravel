@@ -916,6 +916,23 @@ describe('Lepo card provider', function (): void {
             ->and($checks['cards.lepo']['result'])->toBe('SKIP');
     });
 
+    it('warns when the second card is only partly set', function (): void {
+        opsVerifyEnvAllGoodConfig();
+        config([
+            'cardissuance.default_issuer'                    => 'lepo',
+            'cardissuance.issuers.lepo.api_key'              => 'test-key',
+            'cardissuance.issuers.lepo.webhook_secret'       => 'whsec_test',
+            'cardissuance.issuers.lepo.card_type_id_virtual' => '999',
+            'cardissuance.issuers.lepo.product_2'            => ['id' => 'zelta-second', 'card_type_id' => '', 'name' => 'Second card'],
+        ]);
+        app()->detectEnvironment(fn () => 'production');
+
+        [, $checks] = opsVerifyEnvRun();
+
+        expect($checks['cards.lepo']['result'])->toBe('WARN')
+            ->and($checks['cards.lepo']['detail'])->toContain('LEPO_CARD_PRODUCT_2_TYPE_ID');
+    });
+
     it('warns without a virtual card type id', function (): void {
         opsVerifyEnvAllGoodConfig();
         config([

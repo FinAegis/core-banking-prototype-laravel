@@ -297,31 +297,47 @@ final class LepoTopUpPipeline
     }
 
     /**
-     * The card that takes the money: the top-up's own card while it can, else
-     * the user's current Lepo card. A card frozen by its owner waits; a card
-     * waiting for payment and no card at all stop for an operator.
+     * The card that takes the money. A user may hold more than one card, so
+     * the top-up's own card is the only target while it exists and can still
+     * be used: it loads when active or pending, waits while its owner froze
+     * it, and stops while it waits for payment. Only when that card can no
+     * longer take money (closed, blocked or frozen by support), or the top-up
+     * has none, does the money go to another card, and only when exactly one
+     * other card can take it; with two or more an operator decides.
      *
      * @return array{0: Card|null, 1: string}
      */
     private function loadableCard(CardTopUp $topup): array
     {
         $own = $topup->card_id === null ? null : Card::query()->whereKey($topup->card_id)->first();
-        $candidates = Card::query()
-            ->where('user_id', $topup->user_id)
-            ->where('issuer', 'lepo')
-            ->orderByDesc('created_at')
-            ->get();
         if ($own instanceof Card) {
-            $candidates = $candidates->reject(fn (Card $card): bool => $card->id === $own->id)->prepend($own);
-        }
-
-        foreach ($candidates as $card) {
-            if (in_array($card->status, [Card::STATUS_ACTIVE, Card::STATUS_PENDING], true)) {
-                return [$card, ''];
+            if (in_array($own->status, [Card::STATUS_ACTIVE, Card::STATUS_PENDING], true)) {
+                return [$own, ''];
+            }
+            if ($own->status === Card::STATUS_FROZEN && ! CardStaffFreeze::isHeld((string) $own->issuer_card_token)) {
+                return [null, 'WAIT'];
+            }
+            if ($own->status === Card::STATUS_PAYMENT_REQUIRED) {
+                return [null, 'CARD_PAYMENT_REQUIRED'];
             }
         }
 
-        foreach ($candidates as $card) {
+        $others = Card::query()
+            ->where('user_id', $topup->user_id)
+            ->where('issuer', 'lepo')
+            ->when($own instanceof Card, fn ($query) => $query->whereKeyNot($own?->id))
+            ->orderByDesc('created_at')
+            ->get();
+
+        $usable = $others->filter(fn (Card $card): bool => in_array($card->status, [Card::STATUS_ACTIVE, Card::STATUS_PENDING], true));
+        if ($usable->count() > 1) {
+            return [null, 'CARD_NOT_CHOSEN'];
+        }
+        if ($usable->count() === 1) {
+            return [$usable->first(), ''];
+        }
+
+        foreach ($others as $card) {
             if ($card->status === Card::STATUS_FROZEN && ! CardStaffFreeze::isHeld((string) $card->issuer_card_token)) {
                 return [null, 'WAIT'];
             }

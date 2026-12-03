@@ -388,6 +388,17 @@ class OpsVerifyEnvCommand extends Command
             return;
         }
 
+        $second = array_filter([
+            'LEPO_CARD_PRODUCT_2_ID'      => $this->configString('cardissuance.issuers.lepo.product_2.id'),
+            'LEPO_CARD_PRODUCT_2_NAME'    => $this->configString('cardissuance.issuers.lepo.product_2.name'),
+            'LEPO_CARD_PRODUCT_2_TYPE_ID' => $this->configString('cardissuance.issuers.lepo.product_2.card_type_id'),
+        ], static fn (string $value): bool => $value === '');
+        if (count($second) > 0 && count($second) < 3) {
+            $this->add(self::CATEGORY_CONDITIONAL, 'cards.lepo', self::WARN, sprintf('The second card is only partly set, so it is not offered. Set %s, or clear all LEPO_CARD_PRODUCT_2_* values.', implode(', ', array_keys($second))));
+
+            return;
+        }
+
         $emptyPilot = $enabled
             && (bool) config('cardissuance.providers.lepo_pilot_only', true)
             && CardProviderSelector::listFromConfig('cardissuance.providers.lepo_pilot_users') === [];

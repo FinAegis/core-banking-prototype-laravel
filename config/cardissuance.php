@@ -58,7 +58,7 @@ return [
         'kyc_return_url'   => env('CARD_KYC_RETURN_URL', 'zelta://cards/kyc-done'),
         'kyc_link_minutes' => (int) env('CARD_KYC_LINK_MINUTES', 30),
         // Cards a user may hold at once (cancelled, expired and failed cards
-        // do not count); one card keeps "Add to card" unambiguous.
+        // do not count). Each top-up names its card, so two cards are safe.
         'lepo_max_cards' => (int) env('CARD_LEPO_MAX_CARDS', 1),
         // "Add to card": off until Lepo confirms the money path. Limits are
         // USDC decimal strings; a top-up link waits this long for a deposit.
@@ -170,13 +170,29 @@ return [
             // network fee of "Send to wallet" per network, from the
             // read-only fee-and-quota probe.
             'product' => [
-                'id'              => env('LEPO_CARD_PRODUCT_ID', 'zelta-virtual-visa'),
-                'name'            => env('LEPO_CARD_PRODUCT_NAME', 'Zelta Visa card'),
-                'network'         => env('LEPO_CARD_NETWORK', 'visa'),
-                'form'            => env('LEPO_CARD_FORM', 'virtual'),
-                'phone_wallets'   => env('LEPO_CARD_PHONE_WALLETS', 'google_pay'),
-                'atm'             => (bool) env('LEPO_CARD_ATM', false),
+                'id'            => env('LEPO_CARD_PRODUCT_ID', 'zelta-virtual-visa'),
+                'name'          => env('LEPO_CARD_PRODUCT_NAME', 'Zelta Visa card'),
+                'network'       => env('LEPO_CARD_NETWORK', 'visa'),
+                'form'          => env('LEPO_CARD_FORM', 'virtual'),
+                'phone_wallets' => env('LEPO_CARD_PHONE_WALLETS', 'google_pay'),
+                'atm'           => (bool) env('LEPO_CARD_ATM', false),
+                // Where the card is issued, two letters (for example US).
+                'issued_in'       => env('LEPO_CARD_ISSUED_IN'),
                 'withdrawal_fees' => env('LEPO_WITHDRAWAL_FEES', 'polygon:0.20,arbitrum:0.22'),
+            ],
+            // A second card the user can choose instead of (or next to) the
+            // first. It is offered only when the id, the name and the card
+            // type id are all set; its card type id is partner data like
+            // card_type_id_virtual. "Send to wallet" fees are the same.
+            'product_2' => [
+                'id'            => env('LEPO_CARD_PRODUCT_2_ID'),
+                'card_type_id'  => env('LEPO_CARD_PRODUCT_2_TYPE_ID'),
+                'name'          => env('LEPO_CARD_PRODUCT_2_NAME'),
+                'network'       => env('LEPO_CARD_PRODUCT_2_NETWORK', 'visa'),
+                'form'          => env('LEPO_CARD_PRODUCT_2_FORM', 'virtual'),
+                'phone_wallets' => env('LEPO_CARD_PRODUCT_2_PHONE_WALLETS', ''),
+                'atm'           => (bool) env('LEPO_CARD_PRODUCT_2_ATM', false),
+                'issued_in'     => env('LEPO_CARD_PRODUCT_2_ISSUED_IN'),
             ],
             // Interlace Widget.js for the card-details page (staging:
             // https://staging-static.univisioncard.com/api/sdk/card/1.0.0/index.min.js).

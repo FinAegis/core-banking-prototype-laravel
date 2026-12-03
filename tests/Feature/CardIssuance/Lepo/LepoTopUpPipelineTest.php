@@ -213,6 +213,34 @@ it('loads the user\'s current card when the top-up\'s card was cancelled', funct
     Http::assertSent(fn (Request $r): bool => str_ends_with($r->url(), '/cards/topup') && $r['cardId'] === '999');
 });
 
+it('never loads another card while the top-up\'s own card is frozen by its owner', function (): void {
+    $topup = plTopUp('frozen', '777');
+    $own = $topup->card()->firstOrFail();
+    Card::create(['user_id' => $own->user_id, 'cardholder_id' => $own->cardholder_id, 'funding_account_id' => $own->funding_account_id, 'issuer' => 'lepo',
+        'status'            => 'active', 'issuer_card_token' => '999', 'last4' => '9999', 'network' => 'visa']);
+    plLepo();
+
+    $waiting = app(LepoTopUpPipeline::class)->advance($topup);
+
+    expect($waiting->status)->toBe('deposit_received')->and($waiting->card_id)->toBe($own->id);
+    Http::assertNothingSent();
+});
+
+it('stops for an operator when the top-up\'s card was cancelled and two other cards could take the money', function (): void {
+    $topup = plTopUp('cancelled', '777');
+    $old = $topup->card()->firstOrFail();
+    foreach (['998', '999'] as $token) {
+        Card::create(['user_id' => $old->user_id, 'cardholder_id' => $old->cardholder_id, 'funding_account_id' => $old->funding_account_id, 'issuer' => 'lepo',
+            'status'            => 'active', 'issuer_card_token' => $token, 'last4' => substr($token, -4), 'network' => 'visa']);
+    }
+    plLepo();
+
+    $stopped = app(LepoTopUpPipeline::class)->advance($topup);
+
+    expect($stopped->status)->toBe('needs_attention')->and($stopped->last_error)->toBe('CARD_NOT_CHOSEN')->and($stopped->card_id)->toBe($old->id);
+    Http::assertNothingSent();
+});
+
 it('loads no more than this deposit brought', function (): void {
     $topup = plTopUp('active', '777');
     plLepo(['usd' => '124.90']);

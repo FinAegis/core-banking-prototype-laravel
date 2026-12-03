@@ -159,6 +159,18 @@ it('creates one external top-up per deposit however often it runs', function ():
     expect(CardTopUp::query()->where('provider_deposit_id', 'dep-ext')->count())->toBe(1);
 });
 
+it('puts an external deposit on the user\'s first card when there are two', function (): void {
+    [, $holder, $account] = atHolder();
+    $first = atCard($holder, $account);
+    $first->forceFill(['created_at' => now()->subDay()])->save();
+    atCard($holder, $account, 'active', '999');
+    atLepo([atDeposit('dep-ext', 40.0)]);
+
+    (new AdvanceLepoTopUps('12345'))->handle();
+
+    expect(CardTopUp::query()->where('provider_deposit_id', 'dep-ext')->value('card_id'))->toBe($first->id);
+});
+
 it('records a deposit for a user whose only card is blocked', function (): void {
     [, $holder, $account] = atHolder();
     atCard($holder, $account, 'blocked');
@@ -246,6 +258,16 @@ it('shows a user\'s top-ups to the operator', function (): void {
 
     expect($exit)->toBe(0)
         ->and($output)->toContain($topup->id)->toContain('needs_attention')->toContain('LOAD_UNCLEAR')->toContain('verified');
+});
+
+it('shows the operator which product each card is', function (): void {
+    [, $holder, $account] = atHolder('ops@example.com');
+    atCard($holder, $account)->forceFill(['product_id' => 'zelta-virtual-visa-hk'])->save();
+    atCard($holder, $account, 'pending', null);
+
+    Artisan::call('cards:inspect-user', ['email' => 'ops@example.com']);
+
+    expect(Artisan::output())->toContain('Product')->toContain('zelta-virtual-visa-hk')->toContain('zelta-virtual-visa ');
 });
 
 it('records a deposit in another currency for an operator without converting it', function (): void {

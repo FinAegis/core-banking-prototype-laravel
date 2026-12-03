@@ -590,6 +590,7 @@ it('describes the card product in our own words, provider-neutral', function ():
         'phone_wallets'   => ['google_pay'],
         'works_online'    => true,
         'atm'             => false,
+        'issued_in'       => null,
         'topup_assets'    => ['USDC'],
         'topup_limits'    => ['asset' => 'USDC', 'min' => '5.00', 'max' => '1000.00'],
         'withdrawal_fees' => [
