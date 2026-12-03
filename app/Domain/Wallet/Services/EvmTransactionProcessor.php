@@ -10,6 +10,7 @@ use App\Domain\MobilePayment\Enums\ActivityItemType;
 use App\Domain\MobilePayment\Models\ActivityFeedItem;
 use App\Domain\Wallet\Constants\EvmTokens;
 use App\Domain\Wallet\Models\WalletSendRecord;
+use App\Domain\Wallet\Services\Conversion\ConversionActivity;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
@@ -129,7 +130,14 @@ class EvmTransactionProcessor
             // Keyed per user: each platform party to a transfer gets its own
             // feed row, so a counterparty that registered the other side's
             // address cannot take this user's entry.
-            if ($walletSend === null) {
+            // USDC arriving from one of the user's own conversions is that
+            // conversion's row, not an ordinary receive.
+            $conversion = $isIncoming
+                ? WalletSendRecord::where('tx_hash', $hash)->where('network', $chain)->where('user_id', $userId)->first()
+                : null;
+            if ($conversion instanceof WalletSendRecord && ConversionActivity::isConversion($conversion)) {
+                app(ConversionActivity::class)->record($conversion, $amount);
+            } elseif ($walletSend === null) {
                 ActivityFeedItem::firstOrCreate(
                     ['reference_type' => 'evm_tx', 'reference_id' => self::txHashToReferenceId($chain, $hash), 'user_id' => $userId],
                     [

@@ -176,6 +176,7 @@ class ReceiptService
             ActivityItemType::TRANSFER_IN, ActivityItemType::UNSHIELD => 'Received',
             ActivityItemType::TRANSFER_OUT, ActivityItemType::SHIELD  => 'Sent',
             ActivityItemType::MERCHANT_PAYMENT                        => 'Payment',
+            ActivityItemType::CONVERSION                              => 'Converted',
         };
     }
 

@@ -3254,6 +3254,16 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.19.17 — Receipts and Conversion History (December 2026)
+
+**Theme**: Receipts that read well, and conversions in the history.
+
+### Delivered Features
+- **Receipt:** status and amount first, long transaction ids shortened with a copy button, and a link to the explorer (#1362).
+- **Conversion history:** a conversion is one row in the activity list with what was converted and what was received (#1361).
+
+---
+
 ## Version 7.19.16 — About This Card (December 2026)
 
 **Theme**: The app says what the card is before it is issued.
@@ -3774,5 +3784,5 @@ Embeddable JS widget that renders Zelta's 402 payment flow inside the partner's 
 
 ---
 
-*Document Version: 7.19.16*
-*Updated: December 3, 2026 (v7.19.16 about this card)*
+*Document Version: 7.19.17*
+*Updated: December 3, 2026 (v7.19.17 receipts and conversion history)*

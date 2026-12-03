@@ -14,6 +14,7 @@ enum ActivityItemType: string
     case TRANSFER_OUT = 'transfer_out';
     case SHIELD = 'shield';
     case UNSHIELD = 'unshield';
+    case CONVERSION = 'conversion';
 
     public function label(): string
     {
@@ -23,6 +24,7 @@ enum ActivityItemType: string
             self::TRANSFER_OUT     => 'Sent',
             self::SHIELD           => 'Shield',
             self::UNSHIELD         => 'Unshield',
+            self::CONVERSION       => 'Converted',
         };
     }
 

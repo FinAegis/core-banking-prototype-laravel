@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >
 > Entries below describe software changes. Named third-party providers are integration adapters for third-party APIs; no partnership or endorsement implied. Mentions of the Global Currency Unit (GCU) refer to a software demonstration that is not issued, offered or sold to anyone and has no monetary value.
 
+## [7.19.17] - 2026-12-03
+
+**Receipts and conversion history.** Receipts read well with long transaction ids, and conversions show in the activity list.
+
+### Changed
+- The receipt page and its PDF were redesigned. Status and amount come first. Long transaction ids are shortened in the middle with a Copy button in the browser and shown in full in the PDF, and a link opens the transaction on the network's explorer (#1362).
+
+### Added
+- A token conversion appears in the activity list as one row of type `conversion`, with the USDC received and what was converted (`fromAsset`, `fromAmount`). The amount comes from the transaction receipt. `wallet:backfill-conversion-activity` writes the row for conversions confirmed before this (#1361).
+
 ## [7.19.16] - 2026-12-03
 
 **About this card.** The app describes the card before it is issued.
