@@ -3254,6 +3254,16 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.19.18 — Choose Your Card (December 2026)
+
+**Theme**: A user picks which card to get and can hold a second card.
+
+### Delivered Features
+- **Card products:** onboarding lists every card on offer, and the user picks one when asking for a card (#1363).
+- **Second card:** a user may hold as many cards as the operator allows, and each top-up loads only its own card (#1363).
+
+---
+
 ## Version 7.19.17 — Receipts and Conversion History (December 2026)
 
 **Theme**: Receipts that read well, and conversions in the history.
@@ -3784,5 +3794,5 @@ Embeddable JS widget that renders Zelta's 402 payment flow inside the partner's 
 
 ---
 
-*Document Version: 7.19.17*
-*Updated: December 3, 2026 (v7.19.17 receipts and conversion history)*
+*Document Version: 7.19.18*
+*Updated: December 3, 2026 (v7.19.18 choose your card)*

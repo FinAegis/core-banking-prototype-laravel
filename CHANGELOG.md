@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >
 > Entries below describe software changes. Named third-party providers are integration adapters for third-party APIs; no partnership or endorsement implied. Mentions of the Global Currency Unit (GCU) refer to a software demonstration that is not issued, offered or sold to anyone and has no monetary value.
 
+## [7.19.18] - 2026-12-03
+
+**Choose your card.** A user picks which card to get and can hold a second card.
+
+### Added
+- `GET /api/v1/cards/onboarding` returns `card_products`, every card on offer with the default first, and `can_add_card`. `POST /api/v1/cards/issued` takes an optional `product_id`; a card that is not offered is refused with `ERR_CARDS_048`. Each card shows its `product_id`. The second card is offered only when `LEPO_CARD_PRODUCT_2_ID`, `_NAME` and `_TYPE_ID` are all set, and `CARD_LEPO_MAX_CARDS` sets how many cards a user may hold. `cards:inspect-user` shows each card's product (#1363).
+
+### Fixed
+- With two cards, a top-up loads only its own card. While that card is frozen by its owner the top-up waits. If the card is closed, the money goes to another card only when exactly one other card can take it, and a deposit without a top-up goes to the oldest card (#1363).
+
 ## [7.19.17] - 2026-12-03
 
 **Receipts and conversion history.** Receipts read well with long transaction ids, and conversions show in the activity list.
