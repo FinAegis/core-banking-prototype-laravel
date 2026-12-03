@@ -150,6 +150,14 @@ class ActivityFeedItem extends Model
             $response['toAddress'] = $this->to_address;
         }
 
+        // A conversion names what was converted; amount and asset are what
+        // the user received.
+        if ($this->activity_type === ActivityItemType::CONVERSION) {
+            $metadata = is_array($this->metadata) ? $this->metadata : [];
+            $response['fromAsset'] = (string) ($metadata['from_asset'] ?? '');
+            $response['fromAmount'] = (string) ($metadata['from_amount'] ?? '');
+        }
+
         return $response;
     }
 }

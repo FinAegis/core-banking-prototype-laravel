@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >
 > Entries below describe software changes. Named third-party providers are integration adapters for third-party APIs; no partnership or endorsement implied. Mentions of the Global Currency Unit (GCU) refer to a software demonstration that is not issued, offered or sold to anyone and has no monetary value.
 
+## [Unreleased]
+
+### Added
+- A token conversion appears in the activity list as one row of type `conversion`, with the USDC received and what was converted (`fromAsset`, `fromAmount`). The amount comes from the transaction receipt. `wallet:backfill-conversion-activity` writes the row for conversions confirmed before this (#1361).
+
 ## [7.19.16] - 2026-12-03
 
 **About this card.** The app describes the card before it is issued.

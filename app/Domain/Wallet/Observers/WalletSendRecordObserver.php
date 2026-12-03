@@ -7,6 +7,7 @@ namespace App\Domain\Wallet\Observers;
 use App\Domain\MobilePayment\Enums\ActivityItemType;
 use App\Domain\MobilePayment\Models\ActivityFeedItem;
 use App\Domain\Wallet\Models\WalletSendRecord;
+use App\Domain\Wallet\Services\Conversion\ConversionActivity;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -45,6 +46,17 @@ class WalletSendRecordObserver
 
     private function project(WalletSendRecord $record): void
     {
+        // A token conversion is one "Converted" row, not a send to oneself.
+        if (ConversionActivity::isConversion($record)) {
+            try {
+                ConversionActivity::project($record);
+            } catch (Throwable $e) {
+                Log::warning('WalletSendRecordObserver: conversion projection failed', ['public_id' => $record->public_id, 'error' => $e->getMessage()]);
+            }
+
+            return;
+        }
+
         try {
             ActivityFeedItem::updateOrCreate(
                 [

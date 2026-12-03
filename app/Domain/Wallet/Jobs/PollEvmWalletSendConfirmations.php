@@ -9,6 +9,7 @@ use App\Domain\Relayer\Enums\SupportedNetwork;
 use App\Domain\Relayer\Services\EntryPointNonces;
 use App\Domain\Relayer\Services\PimlicoPaymasterService;
 use App\Domain\Wallet\Models\WalletSendRecord;
+use App\Domain\Wallet\Services\Conversion\ConversionActivity;
 use App\Domain\Wallet\Services\SponsorshipCostTracker;
 use App\Support\SecretRedactor;
 use Illuminate\Bus\Queueable;
@@ -126,6 +127,15 @@ class PollEvmWalletSendConfirmations implements ShouldQueue
 
             if ($feeWei !== null) {
                 $costTracker->recordSpendUsd($record->network, $feeWei);
+            }
+
+            // A conversion shows in the activity list once it is confirmed.
+            if (ConversionActivity::isConversion($record)) {
+                try {
+                    app(ConversionActivity::class)->record($record->fresh() ?? $record);
+                } catch (Throwable $e) {
+                    Log::warning('wallet.conversion activity row not written', ['record' => $record->public_id, 'error' => $e->getMessage()]);
+                }
             }
 
             return;
