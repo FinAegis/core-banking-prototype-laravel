@@ -1,5 +1,11 @@
 <?php
 
+/**
+ * A user picks which card to get: each card the platform offers is a
+ * product with its own neutral id, and the card row keeps the product it
+ * was made from. The provider's card type id stays in configuration.
+ */
+
 declare(strict_types=1);
 
 use App\Domain\CardIssuance\Models\Card;
@@ -12,11 +18,6 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 
-/**
- * A user picks which card to get: each card the platform offers is a
- * product with its own neutral id, and the card row keeps the product it
- * was made from. The provider's card type id stays in configuration.
- */
 beforeEach(function (): void {
     config([
         'cardissuance.issuers.lepo.base_url'             => 'https://lepo.test/api/v2',
