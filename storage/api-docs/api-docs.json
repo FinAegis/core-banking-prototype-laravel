@@ -13784,7 +13784,7 @@
                 "operationId": "v1CardsIssuedIndex",
                 "responses": {
                     "200": {
-                        "description": "Cards: [{id, provider, status, last4, network, currency, balance_cents, expires_at, frozen_by_support, created_at}]"
+                        "description": "Cards: [{id, provider, product_id, status, last4, network, currency, balance_cents, expires_at, frozen_by_support, created_at}]. product_id names the card in card_products of the onboarding state."
                     }
                 },
                 "security": [
@@ -13798,14 +13798,17 @@
                     "Cards"
                 ],
                 "summary": "Get a card",
-                "description": "Creates the user's card. A Lepo card starts as `pending` without a number and opens after the first top-up.",
+                "description": "Creates a card for the user. The optional body field `product_id` picks one of the `card_products` of the onboarding state; without it the default card is made. A Lepo card starts as `pending` without a number and opens after the first top-up.",
                 "operationId": "v1CardsIssuedCreate",
                 "responses": {
                     "201": {
                         "description": "Card created"
                     },
                     "409": {
-                        "description": "ERR_CARDS_024: onboarding step is not ready yet; ERR_CARDS_026: the user already has a card"
+                        "description": "ERR_CARDS_024: onboarding step is not ready yet; ERR_CARDS_026: the user already has as many cards as allowed"
+                    },
+                    "422": {
+                        "description": "ERR_CARDS_048: this card is not offered"
                     }
                 },
                 "security": [
@@ -13972,7 +13975,7 @@
                     "Cards"
                 ],
                 "summary": "Card onboarding state for the current user",
-                "description": "At every step it returns `card_product` {id, name, network (visa|mastercard), form (virtual|physical), currency, phone_wallets, works_online, atm, topup_assets, topup_limits {asset, min, max}, withdrawal_fees [{network, asset, amount}]}: what the card is, in the same shape for every provider (null when cards are not offered; withdrawal_fees is empty while \"Send to wallet\" is off; topup_limits.min is the floor, and the estimate gives the real minimum). It also returns `card_fees` {issuance_fee_cents, monthly_fee_cents, topup_fee_percent}: the one-time card fee and the monthly card fee in US cents, and the card-load fee as a percentage string (\"1.5\" is 1.5 %). It is null when the fees are not known, never a partial object. In the steps kyc and kyc_action_required it returns `kyc_submitted` (true once the identity-check page reported a submission Lepo has not answered). While the identity check runs on the Lepo hosted page, and in the steps kyc_review and funding_pending, the state reads Lepo at most once every 30 seconds and finishes an approval (funding account and deposit addresses), so it moves on soon after Lepo decides. In the steps funding_pending and ready it also returns `card` {id, status, last4} of the current card, or null. `withdrawals_enabled` says whether \"Send to wallet\" (card back to the wallet) is available to this user. Whether cards are available, the provider, the next step (cardholder, kyc, kyc_review, kyc_action_required, kyc_rejected, funding_pending, ready), the identity-check method (hosted_url or sumsub_sdk) and the deposit networks [{network, asset, default}]. In the steps cardholder, kyc and kyc_action_required it also returns `form` {fields, options, prefill}: the whole cardholder form for a new user, or only the questionnaire while the answers can still be corrected. Field names are the request keys and the keys of 422 validation errors.",
+                "description": "At every step it returns `card_products`: every card the user can choose, each {id, name, network (visa|mastercard), form (virtual|physical), currency, phone_wallets, works_online, atm, issued_in (two letters, or null), topup_assets, topup_limits {asset, min, max}, withdrawal_fees [{network, asset, amount}]}, in the same shape for every provider (empty when cards are not offered; withdrawal_fees is empty while \"Send to wallet\" is off; topup_limits.min is the floor, and the estimate gives the real minimum). `card_product` is the default card, the first of card_products (null when cards are not offered); POST /cards/issued makes it when no product_id is sent. `can_add_card` is true in the step ready while the user holds fewer cards than allowed. The fees in card_fees apply to each card. It also returns `card_fees` {issuance_fee_cents, monthly_fee_cents, topup_fee_percent}: the one-time card fee and the monthly card fee in US cents, and the card-load fee as a percentage string (\"1.5\" is 1.5 %). It is null when the fees are not known, never a partial object. In the steps kyc and kyc_action_required it returns `kyc_submitted` (true once the identity-check page reported a submission Lepo has not answered). While the identity check runs on the Lepo hosted page, and in the steps kyc_review and funding_pending, the state reads Lepo at most once every 30 seconds and finishes an approval (funding account and deposit addresses), so it moves on soon after Lepo decides. In the steps funding_pending and ready it also returns `card` {id, status, last4} of the current card, or null. `withdrawals_enabled` says whether \"Send to wallet\" (card back to the wallet) is available to this user. Whether cards are available, the provider, the next step (cardholder, kyc, kyc_review, kyc_action_required, kyc_rejected, funding_pending, ready), the identity-check method (hosted_url or sumsub_sdk) and the deposit networks [{network, asset, default}]. In the steps cardholder, kyc and kyc_action_required it also returns `form` {fields, options, prefill}: the whole cardholder form for a new user, or only the questionnaire while the answers can still be corrected. Field names are the request keys and the keys of 422 validation errors.",
                 "operationId": "v1CardsOnboarding",
                 "responses": {
                     "200": {

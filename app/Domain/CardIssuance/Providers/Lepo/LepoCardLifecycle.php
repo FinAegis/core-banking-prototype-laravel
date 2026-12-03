@@ -51,20 +51,14 @@ final class LepoCardLifecycle
     }
 
     /**
-     * The local card row, before Lepo opens the card.
+     * The local card row, before Lepo opens the card, of the chosen product
+     * (null is the default product).
      */
-    public function createPending(Cardholder $cardholder): Card
+    public function createPending(Cardholder $cardholder, ?string $productId = null): Card
     {
         // One request at a time per user, so two taps cannot pass the limit.
-        return Cache::lock("cards:lepo:create:{$cardholder->user_id}", 10)->block(5, function () use ($cardholder): Card {
-            $limit = max(1, (int) config('cardissuance.providers.lepo_max_cards', 1));
-            $held = Card::query()
-                ->where('user_id', $cardholder->user_id)
-                ->where('issuer', 'lepo')
-                ->whereNotIn('status', Card::CLOSED_STATUSES)
-                ->count();
-
-            if ($held >= $limit) {
+        return Cache::lock("cards:lepo:create:{$cardholder->user_id}", 10)->block(5, function () use ($cardholder, $productId): Card {
+            if (! self::hasRoomFor((int) $cardholder->user_id)) {
                 throw CardProviderException::cardLimit();
             }
 
@@ -73,10 +67,26 @@ final class LepoCardLifecycle
                 'cardholder_id'      => $cardholder->id,
                 'funding_account_id' => $cardholder->fundingAccount()->value('id'),
                 'issuer'             => 'lepo',
+                'product_id'         => $productId ?? LepoCardProduct::defaultId(),
                 'status'             => Card::STATUS_PENDING,
                 'currency'           => 'USD',
             ]);
         });
+    }
+
+    /**
+     * Whether the user holds fewer Lepo cards than allowed. Cancelled,
+     * expired and failed cards do not count.
+     */
+    public static function hasRoomFor(int $userId): bool
+    {
+        $held = Card::query()
+            ->where('user_id', $userId)
+            ->where('issuer', 'lepo')
+            ->whereNotIn('status', Card::CLOSED_STATUSES)
+            ->count();
+
+        return $held < max(1, (int) config('cardissuance.providers.lepo_max_cards', 1));
     }
 
     /**
@@ -102,7 +112,9 @@ final class LepoCardLifecycle
     {
         $cardholder = $this->cardholderOf($card);
         $userId = $this->lepoUserId($cardholder);
-        $cardTypeId = (int) config('cardissuance.issuers.lepo.card_type_id_virtual');
+        // The card type of the card's own product; a product that is no
+        // longer configured never falls back to another card type.
+        $cardTypeId = LepoCardProduct::cardTypeIdFor($card->product_id);
         if ($cardTypeId <= 0) {
             throw CardProviderException::providerUnavailable('lepo', 'NO_CARD_TYPE');
         }

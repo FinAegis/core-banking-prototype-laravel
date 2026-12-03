@@ -162,4 +162,5 @@ return [
     'ERR_CARDS_045' => ['http' => 409, 'description' => 'This wallet address was added recently. You can send money to it after the waiting time.'],
     'ERR_CARDS_046' => ['http' => 409, 'description' => 'This transfer is not waiting for a code.'],
     'ERR_CARDS_047' => ['http' => 429, 'description' => 'Please wait before asking for a new code.'],
+    'ERR_CARDS_048' => ['http' => 422, 'description' => 'This card is not offered.'],
 ];

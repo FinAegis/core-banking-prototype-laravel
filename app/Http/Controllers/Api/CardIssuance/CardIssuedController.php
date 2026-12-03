@@ -11,6 +11,7 @@ use App\Domain\CardIssuance\Providers\CardOnboardingSteps;
 use App\Domain\CardIssuance\Providers\CardProviderException;
 use App\Domain\CardIssuance\Providers\CardProviderSelector;
 use App\Domain\CardIssuance\Providers\Lepo\LepoCardLifecycle;
+use App\Domain\CardIssuance\Providers\Lepo\LepoCardProduct;
 use App\Domain\CardIssuance\Providers\Lepo\LepoThreeDsCodes;
 use App\Domain\CardIssuance\Providers\Lepo\LepoWithdrawals;
 use App\Domain\CardIssuance\Support\PublicLink;
@@ -38,7 +39,7 @@ final class CardIssuedController extends Controller
     }
 
     #[OA\Get(path: '/api/v1/cards/issued', operationId: 'v1CardsIssuedIndex', tags: ['Cards'], summary: 'The user\'s cards', security: [['sanctum' => []]])]
-    #[OA\Response(response: 200, description: 'Cards: [{id, provider, status, last4, network, currency, balance_cents, expires_at, frozen_by_support, created_at}]')]
+    #[OA\Response(response: 200, description: 'Cards: [{id, provider, product_id, status, last4, network, currency, balance_cents, expires_at, frozen_by_support, created_at}]. product_id names the card in card_products of the onboarding state.')]
     public function index(Request $request): JsonResponse
     {
         $user = $this->user($request);
@@ -58,11 +59,12 @@ final class CardIssuedController extends Controller
         operationId: 'v1CardsIssuedCreate',
         tags: ['Cards'],
         summary: 'Get a card',
-        description: 'Creates the user\'s card. A Lepo card starts as `pending` without a number and opens after the first top-up.',
+        description: 'Creates a card for the user. The optional body field `product_id` picks one of the `card_products` of the onboarding state; without it the default card is made. A Lepo card starts as `pending` without a number and opens after the first top-up.',
         security: [['sanctum' => []]],
     )]
     #[OA\Response(response: 201, description: 'Card created')]
-    #[OA\Response(response: 409, description: 'ERR_CARDS_024: onboarding step is not ready yet; ERR_CARDS_026: the user already has a card')]
+    #[OA\Response(response: 409, description: 'ERR_CARDS_024: onboarding step is not ready yet; ERR_CARDS_026: the user already has as many cards as allowed')]
+    #[OA\Response(response: 422, description: 'ERR_CARDS_048: this card is not offered')]
     public function store(Request $request): JsonResponse
     {
         $user = $this->user($request);
@@ -76,6 +78,11 @@ final class CardIssuedController extends Controller
             return $this->delegate('open');
         }
 
+        $productId = $request->input('product_id');
+        if ($productId !== null && ! LepoCardProduct::isOffered($productId)) {
+            return ErrorResponse::make('ERR_CARDS_048');
+        }
+
         $cardholder = Cardholder::query()->where('user_id', $user->id)->where('provider', 'lepo')->first();
         // Card actions need a ready funding account: the app shows "Add to
         // card" next to "Get card", and a top-up needs a deposit address.
@@ -84,7 +91,7 @@ final class CardIssuedController extends Controller
         }
 
         try {
-            $card = $this->cards->createPending($cardholder);
+            $card = $this->cards->createPending($cardholder, is_string($productId) ? $productId : null);
         } catch (CardProviderException $e) {
             return $this->providerError($e);
         }
@@ -236,6 +243,7 @@ final class CardIssuedController extends Controller
         return [
             'id'            => $card->id,
             'provider'      => $card->issuer,
+            'product_id'    => $card->product_id ?? LepoCardProduct::defaultId(),
             'status'        => $card->status,
             'last4'         => $card->last4,
             'network'       => $card->network,

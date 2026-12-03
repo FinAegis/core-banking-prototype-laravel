@@ -67,6 +67,7 @@ class Card extends Model
         'funding_account_id',
         'issuer_card_token',
         'issuer',
+        'product_id',
         'last4',
         'network',
         'status',

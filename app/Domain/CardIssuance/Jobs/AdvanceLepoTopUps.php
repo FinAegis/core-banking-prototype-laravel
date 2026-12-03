@@ -143,11 +143,13 @@ final class AdvanceLepoTopUps implements ShouldQueue, ShouldBeUnique
             return null;
         }
 
+        // A deposit nobody started a top-up for goes to the user's first card
+        // that can still be used, so the rule stays the same with two cards.
         $card = Card::query()
             ->where('cardholder_id', $holder->id)
             ->where('issuer', 'lepo')
             ->whereNotIn('status', [...Card::CLOSED_STATUSES, Card::STATUS_BLOCKED])
-            ->orderByDesc('created_at')
+            ->orderBy('created_at')
             ->first();
 
         $reason = null;
