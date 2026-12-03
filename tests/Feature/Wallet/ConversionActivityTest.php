@@ -55,8 +55,8 @@ it('lists a confirmed conversion with the USDC received and what was converted',
     // MySQL keeps trailing zeros on decimal columns, so amounts compare as numbers.
     expect($items)->toHaveCount(1)
         ->and($items[0])->toMatchArray(['type' => 'conversion', 'asset' => 'USDC', 'status' => 'confirmed', 'fromAsset' => 'pUSD'])
-        ->and(bccomp((string) $items[0]['amount'], '9.999329', 6))->toBe(0)
-        ->and(bccomp((string) $items[0]['fromAmount'], '10', 6))->toBe(0)
+        ->and((float) $items[0]['amount'])->toBe(9.999329)
+        ->and((float) $items[0]['fromAmount'])->toBe(10.0)
         ->and($items[0])->not->toHaveKey('fromAddress');
 });
 
