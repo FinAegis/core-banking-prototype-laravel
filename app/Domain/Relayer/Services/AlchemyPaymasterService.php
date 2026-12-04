@@ -7,6 +7,7 @@ namespace App\Domain\Relayer\Services;
 use App\Domain\Relayer\Enums\SupportedNetwork;
 use App\Domain\Relayer\Exceptions\RpcException;
 use App\Domain\Relayer\ValueObjects\UserOperation;
+use Throwable;
 
 /**
  * Alchemy's Gas Manager, which sponsors sends next to Pimlico, in one of two
@@ -68,9 +69,25 @@ final class AlchemyPaymasterService
      *
      * @return array<string, string>
      */
-    public static function policyHeader(): array
+    public static function policyHeader(?string $policyId = null): array
     {
-        return [self::POLICY_HEADER => self::policyId(self::ESTIMATE_METHOD)];
+        return [self::POLICY_HEADER => $policyId ?? self::policyId(self::ESTIMATE_METHOD)];
+    }
+
+    /**
+     * True when Alchemy refused to pay under the policy (its credits, limits
+     * or rules), as opposed to refusing the operation itself.
+     */
+    public static function isPolicyRefusal(Throwable $e): bool
+    {
+        for ($cause = $e; $cause !== null; $cause = $cause->getPrevious()) {
+            if ($cause instanceof RpcException && $cause->rpcErrorCode !== 0
+                && preg_match('/polic|sponsor|spend|limit|credit|gas manager|insufficient balance/i', $cause->getMessage()) === 1) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -194,7 +211,7 @@ final class AlchemyPaymasterService
         ];
     }
 
-    private static function policyId(string $method): string
+    public static function policyId(string $method = self::ESTIMATE_METHOD): string
     {
         $policyId = config('relayer.alchemy.gas_policy_id');
         if (! is_string($policyId) || trim($policyId) === '') {

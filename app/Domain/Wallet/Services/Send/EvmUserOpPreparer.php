@@ -395,7 +395,7 @@ class EvmUserOpPreparer
                 'chain_id'        => $chainId,
                 'userop_provider' => $sponsored['provider'],
             ] + ($sponsored['provider'] === UserOpProviders::ALCHEMY && AlchemyPaymasterService::bundlerSponsored()
-                ? ['alchemy_sponsorship' => AlchemyPaymasterService::BUNDLER]
+                ? ['alchemy_sponsorship' => AlchemyPaymasterService::BUNDLER, 'alchemy_policy_id' => AlchemyPaymasterService::policyId()]
                 : []) + $metadata,
         ]);
 

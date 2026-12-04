@@ -48,6 +48,16 @@ class PollEvmWalletSendConfirmations implements ShouldQueue
     /** Slack on top of the sponsorship expiry for clock differences between this server and the chain. */
     private const int EXPIRY_MARGIN_SECONDS = 300;
 
+    /**
+     * An operation that Alchemy's bundler pays for has no paymaster and so
+     * no expiry: it could still land later. After this long without a
+     * receipt it goes to a person, never to failed.
+     */
+    private const int BUNDLER_REVIEW_AFTER_SECONDS = 1800;
+
+    /** Alchemy bills bundler-sponsored gas at cost plus 8 per cent. */
+    private const string BUNDLER_SPONSORSHIP_MARKUP = '1.08';
+
     /** Sends with an unknown broadcast outcome are watched this long instead of the usual two hours. */
     private const int UNKNOWN_OUTCOME_WATCH_DAYS = 7;
 
@@ -114,12 +124,14 @@ class PollEvmWalletSendConfirmations implements ShouldQueue
         $txHash = isset($status['tx_hash']) && is_string($status['tx_hash']) ? $status['tx_hash'] : null;
 
         if ($reportedStatus === 'confirmed') {
-            // Sponsorship cost tracking: every userOp send goes through the
-            // Pimlico paymaster, so the gas for a confirmed EVM send was
-            // platform-sponsored — record what it actually cost (wei).
-            $feeWei = $this->resolveSponsoredFeeWei(
-                isset($status['receipt']) && is_array($status['receipt']) ? $status['receipt'] : null
-            );
+            // Sponsorship cost tracking: every userOp send is sponsored (a
+            // Pimlico or Alchemy paymaster, or Alchemy's bundler), so the gas
+            // for a confirmed EVM send was paid by the platform — record what
+            // it actually cost (wei).
+            $receipt = isset($status['receipt']) && is_array($status['receipt']) ? $status['receipt'] : null;
+            $feeWei = self::bundlerSponsored($record)
+                ? $this->resolveBundlerSponsoredFeeWei($receipt)
+                : $this->resolveSponsoredFeeWei($receipt);
 
             $update = [
                 'status'       => WalletSendRecord::STATUS_CONFIRMED,
@@ -185,9 +197,17 @@ class PollEvmWalletSendConfirmations implements ShouldQueue
         /** @var array<string, mixed> $userOp */
         $userOp = is_array($metadata['user_op'] ?? null) ? $metadata['user_op'] : [];
 
-        $deadline = $this->sponsorshipDeadline($record, $userOp);
-        if ($deadline === null || now()->getTimestamp() <= $deadline + self::EXPIRY_MARGIN_SECONDS) {
-            return;
+        $bundlerSponsored = self::bundlerSponsored($record);
+        if ($bundlerSponsored) {
+            $since = ($record->submitted_at ?? $record->created_at)?->getTimestamp() ?? now()->getTimestamp();
+            if (now()->getTimestamp() <= $since + self::BUNDLER_REVIEW_AFTER_SECONDS) {
+                return;
+            }
+        } else {
+            $deadline = $this->sponsorshipDeadline($record, $userOp);
+            if ($deadline === null || now()->getTimestamp() <= $deadline + self::EXPIRY_MARGIN_SECONDS) {
+                return;
+            }
         }
 
         $network = SupportedNetwork::tryFrom((string) $record->network);
@@ -222,6 +242,21 @@ class PollEvmWalletSendConfirmations implements ShouldQueue
                 'network'      => $record->network,
                 'op_nonce'     => $opNonce,
                 'next_nonce'   => $nextNonce,
+            ]);
+
+            return;
+        }
+
+        if ($bundlerSponsored) {
+            // Nothing makes this operation expire, so it may still land.
+            $metadata['submit_review'] = 'bundler_unsettled';
+            $record->update(['metadata' => $metadata]);
+
+            Log::error('PollEvmWalletSendConfirmations: uncertain bundler-paid send needs review, no receipt after half an hour', [
+                'record_id'    => $record->id,
+                'user_op_hash' => $record->user_op_hash,
+                'network'      => $record->network,
+                'op_nonce'     => $opNonce,
             ]);
 
             return;
@@ -314,5 +349,33 @@ class PollEvmWalletSendConfirmations implements ShouldQueue
         }
 
         return null;
+    }
+
+    private static function bundlerSponsored(WalletSendRecord $record): bool
+    {
+        return UserOpProviders::forRecord($record) === UserOpProviders::ALCHEMY
+            && (($record->metadata ?? [])['alchemy_sponsorship'] ?? null) === AlchemyPaymasterService::BUNDLER;
+    }
+
+    /**
+     * What a bundler-paid send cost: the operation's own gas (its receipt
+     * shows a cost of zero, and the bundle's gas covers other operations
+     * too) at the bundle's gas price, plus Alchemy's markup.
+     *
+     * @param array<string, mixed>|null $receipt
+     *
+     * @return numeric-string|null
+     */
+    private function resolveBundlerSponsoredFeeWei(?array $receipt): ?string
+    {
+        $gasUsed = $receipt['gasUsed'] ?? null;
+        $gasPrice = $receipt['effectiveGasPrice'] ?? null;
+        if (! is_int($gasUsed) || $gasUsed <= 0 || ! is_string($gasPrice) || $gasPrice === '') {
+            return null;
+        }
+
+        $wei = bcmul(bcmul((string) $gasUsed, SponsorshipCostTracker::hexToDecimalString($gasPrice), 0), self::BUNDLER_SPONSORSHIP_MARKUP, 0);
+
+        return bccomp($wei, '0', 0) > 0 ? $wei : null;
     }
 }

@@ -72,7 +72,7 @@ class EvmUserOpSubmitter
 
         try {
             $bundlerHash = $this->bundlerSponsored($record)
-                ? $this->alchemy()->submitBundlerSponsored($userOp, $network)
+                ? $this->alchemy()->submitBundlerSponsored($userOp, $network, is_string($metadata['alchemy_policy_id'] ?? null) ? $metadata['alchemy_policy_id'] : null)
                 : $this->bundlerFor($record)->submitUserOperation($userOp, $network);
         } catch (RpcOutcomeUnknownException $e) {
             // The bundler may have accepted the operation although we saw an
@@ -96,7 +96,7 @@ class EvmUserOpSubmitter
             return $record;
         } catch (Throwable $e) {
             $this->noteOutage($record, $e);
-            if ($this->bundlerSponsored($record) && ! UserOpProviders::isOutage($e)) {
+            if ($this->bundlerSponsored($record) && AlchemyPaymasterService::isPolicyRefusal($e)) {
                 // Alchemy checks the policy only now (its credits or limits),
                 // and this signed operation cannot move to another provider,
                 // so the next sends start at the next provider for a while.

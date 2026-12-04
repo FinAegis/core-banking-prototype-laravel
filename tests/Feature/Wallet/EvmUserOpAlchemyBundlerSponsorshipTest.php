@@ -202,3 +202,27 @@ it('fails the send and moves the next sends to Pimlico when Alchemy refuses to p
         ->and(app(UserOpProviders::class)->isDown('alchemy'))->toBeTrue()
         ->and(app(UserOpProviders::class)->order())->toBe(['pimlico', 'alchemy']);
 });
+
+it('keeps Alchemy first when it refuses one operation for its own fault', function (): void {
+    $user = User::factory()->create();
+    bsoFake(fn (Request $r) => Http::response(['jsonrpc' => '2.0', 'id' => 1, 'error' => ['code' => -32500, 'message' => 'AA23 reverted: invalid signature']]));
+
+    $submitted = app(EvmUserOpSubmitter::class)->submit(bsoRecord($user), '0x' . str_repeat('1', 130));
+
+    expect($submitted->status)->toBe(WalletSendRecord::STATUS_FAILED)
+        ->and(app(UserOpProviders::class)->isDown('alchemy'))->toBeFalse();
+});
+
+it('sends under the policy that estimated the operation', function (): void {
+    $user = User::factory()->create();
+    bsoFake(fn (Request $r) => Http::response(bsoMethod($r) === 'eth_sendUserOperation'
+        ? ['jsonrpc' => '2.0', 'id' => 1, 'result' => '0x' . str_repeat('e', 64)]
+        : bsoEstimate()));
+    $prepared = bsoPrepare($user);
+    expect($prepared['record']->metadata['alchemy_policy_id'] ?? null)->toBe(BSO_POLICY);
+
+    config(['relayer.alchemy.gas_policy_id' => 'another-policy']);
+    app(EvmUserOpSubmitter::class)->submit($prepared['record'], '0x' . str_repeat('1', 130));
+
+    Http::assertSent(fn (Request $r): bool => bsoMethod($r) === 'eth_sendUserOperation' && $r->header('x-alchemy-policy-id') === [BSO_POLICY]);
+});

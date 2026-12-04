@@ -36,9 +36,9 @@ final class AlchemyBundlerService implements BundlerInterface
      * bundler pays for under the Gas Manager policy. Alchemy checks the
      * policy here, so a refusal comes back as a JSON-RPC error.
      */
-    public function submitBundlerSponsored(UserOperation $userOp, SupportedNetwork $network): string
+    public function submitBundlerSponsored(UserOperation $userOp, SupportedNetwork $network, ?string $policyId = null): string
     {
-        return $this->send($userOp, $network, AlchemyPaymasterService::policyHeader());
+        return $this->send($userOp, $network, AlchemyPaymasterService::policyHeader($policyId));
     }
 
     /**
