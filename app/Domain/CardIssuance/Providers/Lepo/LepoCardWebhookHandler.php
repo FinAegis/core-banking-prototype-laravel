@@ -67,7 +67,7 @@ final class LepoCardWebhookHandler
         }
 
         CardTransactionUpdated::dispatch((int) $card->user_id, $card->id, $transaction, $card->balance_cents === null ? null : (int) $card->balance_cents);
-        $this->pushes->transactionDeclined($card, $transaction);
+        $this->pushes->transactionUpdated($card, $transaction);
     }
 
     /**
