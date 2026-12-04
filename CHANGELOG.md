@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >
 > Entries below describe software changes. Named third-party providers are integration adapters for third-party APIs; no partnership or endorsement implied. Mentions of the Global Currency Unit (GCU) refer to a software demonstration that is not issued, offered or sold to anyone and has no monetary value.
 
+## [7.19.23] - 2026-12-04
+
+**Card notifications and paid sends.** Card owners get a phone notification for payments, refunds and changes to their card, and Alchemy can pay for EVM sends through its bundler.
+
+### Added
+- Phone notifications for card payments and cash withdrawals (`card.transaction.paid`) and for money back on the card (`card.transaction.refunded`). A payment is announced when it is first seen, and its settlement stays quiet. Fees, top-ups and card unloads send nothing (#1372).
+- Phone notifications when the card is ready (`card.ready`), when support or the card issuer froze, unfroze or closed it (`card.status.changed`), when the card application reaches a step the person acts on (`cards.onboarding.updated`), and 30 days before the card expires (`card.expiring`, daily `cards:notify-expiring`). The owner's own freeze, unfreeze or close sends nothing (#1373).
+- `ALCHEMY_GAS_SPONSORSHIP=bundler` lets Alchemy pay for EVM sends through its Bundler Sponsored Operations: the operation carries zero fees and no paymaster, and the send names the Gas Sponsorship policy in the `x-alchemy-policy-id` header. A refusal at the send fails that send and moves the next sends to the next provider. An uncertain send goes to review after half an hour instead of failing. `ops:verify-env` checks the setting (#1371).
+
 ## [7.19.22] - 2026-12-04
 
 **A fallback for sends.** EVM sends can turn to a second provider when the first one fails.

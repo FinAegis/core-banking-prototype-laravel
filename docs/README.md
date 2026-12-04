@@ -4,7 +4,7 @@
 >
 > Some documents in this repository describe concepts, plans or demo features; none of them describe a licensed service.
 
-This is the documentation for FinAegis, an open-source reference platform for core banking software. It covers the 61 domain modules, the APIs and how to run the platform. The current release is v7.19.22.
+This is the documentation for FinAegis, an open-source reference platform for core banking software. It covers the 61 domain modules, the APIs and how to run the platform. The current release is v7.19.23.
 
 ## Start here
 
@@ -131,9 +131,10 @@ These runbooks are for operators of the hosted Zelta deployment.
 
 ## Platform status
 
-FinAegis is an open-source reference platform. The current release is v7.19.22, from 4 December 2026.
+FinAegis is an open-source reference platform. The current release is v7.19.23, from 4 December 2026.
 
 ### Recent releases
+- **v7.19.23** sends card owners a phone notification for payments, refunds and changes to their card, and lets Alchemy pay for EVM sends through its bundler.
 - **v7.19.22** lets EVM sends turn to a second provider when the first one fails.
 - **v7.19.21** lets card owners set a card PIN, and shows a card top-up in the wallet and in card activity while it is on its way.
 - **v7.19.20** shows the card number on the card details page again, through the card partner's own page.

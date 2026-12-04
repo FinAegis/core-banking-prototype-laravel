@@ -3254,6 +3254,17 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.19.23 — Card Notifications and Paid Sends (December 2026)
+
+**Theme**: Card owners hear about what happens on their card, and Alchemy can pay for sends.
+
+### Added
+- **Card payment notifications:** payments, cash withdrawals and refunds (#1372).
+- **Card status notifications:** the card is ready, frozen, working again, closed or about to expire, and the card application moved a step (#1373).
+- **Bundler-paid sends:** Alchemy's bundler pays for EVM sends under a Gas Sponsorship policy (#1371).
+
+---
+
 ## Version 7.19.22 — A Fallback for Sends (December 2026)
 
 **Theme**: EVM sends keep working when one provider fails.
@@ -3832,5 +3843,5 @@ Embeddable JS widget that renders Zelta's 402 payment flow inside the partner's 
 
 ---
 
-*Document Version: 7.19.22*
-*Updated: December 4, 2026 (v7.19.22 a fallback for sends)*
+*Document Version: 7.19.23*
+*Updated: December 4, 2026 (v7.19.23 card notifications and paid sends)*
