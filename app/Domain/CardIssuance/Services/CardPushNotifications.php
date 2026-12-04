@@ -20,7 +20,12 @@ use Throwable;
  *   completed), never again when it settles;
  * - money back on the card (a refund or a reversal);
  * - a declined card payment, worded from our decline_code;
- * - a card PIN change, sent for every change.
+ * - a card PIN change, sent for every change;
+ * - the card is ready (first active), once per card;
+ * - support or the issuer froze, unfroze or closed the card, never for what
+ *   the owner did in the app;
+ * - the card application moved to a step the person acts on, once per step;
+ * - the card expires within 30 days, once per card.
  *
  * Fees, top-ups, card unloads, zero amounts and state-only records send
  * nothing. Top-ups and transactions are sent once each: a cache claim stops
@@ -37,6 +42,28 @@ final class CardPushNotifications
     public const PAID_TYPE = 'card.transaction.paid';
 
     public const REFUND_TYPE = 'card.transaction.refunded';
+
+    public const READY_TYPE = 'card.ready';
+
+    public const STATUS_TYPE = 'card.status.changed';
+
+    public const ONBOARDING_TYPE = 'cards.onboarding.updated';
+
+    public const EXPIRING_TYPE = 'card.expiring';
+
+    /** Card states in which the card can be used or was usable. */
+    private const OPENED = [Card::STATUS_ACTIVE, Card::STATUS_FROZEN, Card::STATUS_BLOCKED];
+
+    /** Card states before the card was first opened. */
+    private const NOT_YET_OPEN = [Card::STATUS_PENDING, Card::STATUS_PAYMENT_REQUIRED];
+
+    /** The application steps the person acts on, with title and body. */
+    private const ONBOARDING_TEXTS = [
+        'funding_pending'     => ['Your identity is confirmed', 'Your card account is being set up. We will tell you when you can create your card.'],
+        'kyc_action_required' => ['We need a little more from you', 'Open Zelta to finish your identity check for the card.'],
+        'kyc_rejected'        => ['Your card application was not approved', 'Open Zelta to see what you can do next.'],
+        'ready'               => ['You can create your card', 'Your card account is ready. Open Zelta to create your card.'],
+    ];
 
     /** Transaction statuses that mean the money moved or is moving. */
     private const MOVED = ['pending', 'completed'];
@@ -220,6 +247,92 @@ final class CardPushNotifications
     }
 
     /**
+     * A card's state moved. The first opening says the card is ready; a
+     * freeze, unfreeze or close that the owner did not do in the app is
+     * announced. A move the owner made sends nothing.
+     */
+    public function cardStatusChanged(Card $card, string $before, string $after, bool $byOwner): void
+    {
+        if ($before === $after) {
+            return;
+        }
+
+        if ($after === Card::STATUS_ACTIVE && in_array($before, self::NOT_YET_OPEN, true)) {
+            $this->sendOnce($card->user_id, self::READY_TYPE, 'card_id', (string) $card->id, 'Your card is ready', 'You can now pay with your card.', [
+                'type' => self::READY_TYPE, 'card_id' => (string) $card->id,
+            ]);
+
+            return;
+        }
+
+        if ($byOwner || ! in_array($before, self::OPENED, true)) {
+            return;
+        }
+
+        $texts = match (true) {
+            $before === Card::STATUS_ACTIVE && in_array($after, [Card::STATUS_FROZEN, Card::STATUS_BLOCKED], true) => [
+                'Your card was frozen', 'Your card was frozen. Contact support if you have questions.',
+            ],
+            $after === Card::STATUS_ACTIVE    => ['Your card works again', 'You can pay with your card again.'],
+            $after === Card::STATUS_CANCELLED => ['Your card was closed', 'Your card can no longer be used.'],
+            default                           => null,
+        };
+        if ($texts === null) {
+            return;
+        }
+        [$title, $body] = $texts;
+
+        // Two syncs that see the same change at the same moment send it once.
+        if (! Cache::add("cards:push:status:{$card->id}:{$after}", 1, now()->addMinutes(2))) {
+            return;
+        }
+
+        $user = User::query()->find($card->user_id);
+        if (! $user instanceof User) {
+            return;
+        }
+
+        try {
+            $this->push->sendToUser($user, self::STATUS_TYPE, $title, $body, [
+                'type' => self::STATUS_TYPE, 'card_id' => (string) $card->id, 'status' => $after,
+            ]);
+        } catch (Throwable) {
+            // The card already changed; a push that cannot be sent changes nothing.
+        }
+    }
+
+    /**
+     * The card application moved to a step; the steps the person acts on
+     * are announced once each.
+     */
+    public function onboardingStepChanged(int $userId, string $step): void
+    {
+        $texts = self::ONBOARDING_TEXTS[$step] ?? null;
+        if ($texts === null) {
+            return;
+        }
+
+        $this->sendOnce($userId, self::ONBOARDING_TYPE, 'step', $step, $texts[0], $texts[1], [
+            'type' => self::ONBOARDING_TYPE, 'step' => $step,
+        ]);
+    }
+
+    /**
+     * The card expires soon (the daily cards:notify-expiring), once per card.
+     */
+    public function cardExpiring(Card $card): void
+    {
+        if ($card->expires_at === null) {
+            return;
+        }
+
+        $ending = $card->last4 !== null && $card->last4 !== '' ? "Your card ending {$card->last4}" : 'Your card';
+        $this->sendOnce($card->user_id, self::EXPIRING_TYPE, 'card_id', (string) $card->id, 'Your card expires soon', "{$ending} expires on {$card->expires_at->format('j F Y')}.", [
+            'type' => self::EXPIRING_TYPE, 'card_id' => (string) $card->id,
+        ]);
+    }
+
+    /**
      * A positive amount with two decimals, or null.
      */
     private static function amount(mixed $value): ?string
@@ -275,7 +388,7 @@ final class CardPushNotifications
             return;
         }
 
-        if (! Cache::add("cards:push:{$type}:{$id}", 1, now()->addDays(2))) {
+        if (! Cache::add("cards:push:{$type}:{$user->id}:{$id}", 1, now()->addDays(2))) {
             return;
         }
 
