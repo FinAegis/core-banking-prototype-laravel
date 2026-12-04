@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >
 > Entries below describe software changes. Named third-party providers are integration adapters for third-party APIs; no partnership or endorsement implied. Mentions of the Global Currency Unit (GCU) refer to a software demonstration that is not issued, offered or sold to anyone and has no monetary value.
 
+## [7.19.22] - 2026-12-04
+
+**A fallback for sends.** EVM sends can turn to a second provider when the first one fails.
+
+### Added
+- Alchemy as a second provider next to Pimlico. Prepare tries the providers in `WALLET_EVM_USEROP_PROVIDERS` order, and `alchemy,pimlico` makes Alchemy first. A provider that cannot be reached is skipped for 5 minutes. The send keeps the provider that sponsored it, and submit and the confirmation poller use only that provider. Alchemy is used only when `ALCHEMY_GAS_POLICY_ID` and its key are set. `ops:verify-env` checks the list (#1370).
+- A second node per network for reads (`*_RPC_FALLBACK_URL`). It is asked when the main node gives no answer. Sends never go through it (#1370).
+- `php artisan wallet:check-userop-providers` checks both nodes and every provider on every enabled network without sending anything (#1370).
+
+### Fixed
+- The default public Polygon node is now publicnode. polygon-rpc.com refuses requests (#1370).
+
 ## [7.19.21] - 2026-12-04
 
 **Card PIN and top-ups in sight.** Card owners can set a card PIN, and a card top-up shows in the wallet and in card activity while it is on its way.

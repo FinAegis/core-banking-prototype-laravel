@@ -3254,6 +3254,16 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.19.22 — A Fallback for Sends (December 2026)
+
+**Theme**: EVM sends keep working when one provider fails.
+
+### Added
+- **Second send provider:** Alchemy's bundler and Gas Manager next to Pimlico, in either order. The send stays with the provider that sponsored it (#1370).
+- **Second read node:** reads turn to a public node when the main node gives no answer (#1370).
+
+---
+
 ## Version 7.19.21 — Card PIN and Top-ups in Sight (December 2026)
 
 **Theme**: Card owners can set a card PIN, and a top-up shows while it is on its way.
@@ -3822,5 +3832,5 @@ Embeddable JS widget that renders Zelta's 402 payment flow inside the partner's 
 
 ---
 
-*Document Version: 7.19.21*
-*Updated: December 4, 2026 (v7.19.21 card PIN and top-ups in sight)*
+*Document Version: 7.19.22*
+*Updated: December 4, 2026 (v7.19.22 a fallback for sends)*
