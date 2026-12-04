@@ -4,12 +4,20 @@ declare(strict_types=1);
 
 namespace App\Domain\MobilePayment\Services;
 
+use App\Domain\CardIssuance\Services\CardTopUpSends;
 use App\Domain\MobilePayment\Enums\ActivityItemType;
 use App\Domain\MobilePayment\Models\ActivityFeedItem;
 use App\Domain\MobilePayment\Models\PaymentIntent;
 
 class ActivityFeedService
 {
+    private readonly CardTopUpSends $cardTopUps;
+
+    public function __construct(?CardTopUpSends $cardTopUps = null)
+    {
+        $this->cardTopUps = $cardTopUps ?? new CardTopUpSends();
+    }
+
     /**
      * Get paginated activity feed for a user.
      *
@@ -54,8 +62,23 @@ class ActivityFeedService
         $lastItem = $items->last();
         $nextCursor = $hasMore && $lastItem ? $this->encodeCursor($lastItem) : null;
 
+        // A send that topped up one of the user's cards is named after the
+        // card ("Added to card ending 1234"); the app shows `note` as the title.
+        $labels = $this->cardTopUps->labels($userId, $items);
+
         return [
-            'items'       => $items->map(fn (ActivityFeedItem $item) => $item->toApiResponse())->values()->all(),
+            'items' => $items->map(function (ActivityFeedItem $item) use ($labels): array {
+                $response = $item->toApiResponse();
+                $label = $labels[(string) $item->id] ?? null;
+                if ($label !== null) {
+                    $response['note'] = $label['note'];
+                    if ($label['card_id'] !== null) {
+                        $response['metadata'] = ['card_id' => $label['card_id']];
+                    }
+                }
+
+                return $response;
+            })->values()->all(),
             'next_cursor' => $nextCursor,
             'has_more'    => $hasMore,
         ];

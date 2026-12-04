@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >
 > Entries below describe software changes. Named third-party providers are integration adapters for third-party APIs; no partnership or endorsement implied. Mentions of the Global Currency Unit (GCU) refer to a software demonstration that is not issued, offered or sold to anyone and has no monetary value.
 
+## [7.19.21] - 2026-12-04
+
+**Card PIN and top-ups in sight.** Card owners can set a card PIN, and a card top-up shows in the wallet and in card activity while it is on its way.
+
+### Added
+- Set PIN. `PUT /api/v1/cards/issued/{id}/pin` passes a 6-digit PIN to the card partner once. Only the time of the change is kept. The route takes no idempotency key, because the idempotency table keeps a hash of the body. Telescope ignores the path. Every change sends the `card.pin.changed` push. Cards gain `can_set_pin` and `pin_set_at`. The feature is off until `CARD_LEPO_PIN_ENABLED=true` (#1368).
+- A wallet send that tops up a card is named "Added to card ending 1234" in the wallet list and in the transaction detail, with `metadata.card_id`. Card activity starts with the top-ups still on their way, as pending items (#1369).
+
 ## [7.19.20] - 2026-12-04
 
 **Card details shown.** The card details page shows the card number again.
