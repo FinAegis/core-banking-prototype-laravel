@@ -141,6 +141,7 @@ return Application::configure(basePath: is_string($_appBasePath) ? $_appBasePath
             'agent.capability' => App\Http\Middleware\CheckAgentCapability::class,
             // KYC verification gate — blocks financial operations for Level 0 users
             'require.kyc' => App\Http\Middleware\RequireKycVerification::class,
+            'require.ramp.kyc' => App\Http\Middleware\RequireRampIdentityCheck::class,
             // BaaS partner authentication middleware
             'partner.auth' => App\Http\Middleware\PartnerAuthMiddleware::class,
             // Multi-tenancy middleware
