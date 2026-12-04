@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >
 > Entries below describe software changes. Named third-party providers are integration adapters for third-party APIs; no partnership or endorsement implied. Mentions of the Global Currency Unit (GCU) refer to a software demonstration that is not issued, offered or sold to anyone and has no monetary value.
 
+## [7.19.25] - 2026-12-05
+
+**Real prices.** Exchange rates and the cost of paid sends now use market prices instead of the demo's made-up prices. The demo bar on finaegis.org no longer covers the site menu.
+
+### Fixed
+- Exchange rates in production came from the demo mock provider, which has made-up prices such as ETH at 3000 USD. Crypto rates now come from Alchemy's market prices. Other currencies come from the European Central Bank's daily reference rates. The mock runs only on the demo and in tests, and `ops:verify-env` fails when it is on in production. Each stored rate names its source (`alchemy` or `ecb`). A migration that runs only in production deletes the rows the mock wrote (#1382).
+- The MCP `exchange.quote` tool returns a quote again. The MCP `account.balance` tool adds each balance at its rate instead of one to one. The web wallet page prices Polygon as POL (#1382).
+- The counter of money spent on paid sends skipped every Polygon and Solana fee and priced Base and Arbitrum fees at the mock's ETH price. It now uses Alchemy's prices for ETH, POL and SOL. New send records name the Polygon fee asset POL (#1381).
+- The demo bar on finaegis.org covered the site menu, and on a phone it hid the menu button. The bar now stays at the top and the menu sits below it. The "DEMO MODE" corner badge is removed, because it covered the menu buttons (#1380).
+
 ## [7.19.24] - 2026-12-04
 
 **Wallet notifications and one identity check for bank transfers.** The wallet tells people about a failed send, a finished conversion and a sign-in on a new device. Bank transfers need only Bridge's identity check, and sends paid by Alchemy's bundler work on Polygon.

@@ -3254,6 +3254,17 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.19.25 — Real Prices (December 2026)
+
+**Theme**: Rates and costs use market prices, not the demo's made-up ones.
+
+### Fixed
+- **Exchange rates:** crypto from Alchemy's market prices, fiat from the European Central Bank; the mock is for the demo and tests only (#1382).
+- **Gas cost counter:** Polygon, Solana, Base and Arbitrum fees priced at market prices (#1381).
+- **finaegis.org:** the demo bar no longer covers the site menu (#1380).
+
+---
+
 ## Version 7.19.24 — Wallet Notifications and One Identity Check (December 2026)
 
 **Theme**: The wallet tells people what happened, and bank transfers need one identity check.
