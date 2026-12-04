@@ -3254,6 +3254,16 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.19.21 — Card PIN and Top-ups in Sight (December 2026)
+
+**Theme**: Card owners can set a card PIN, and a top-up shows while it is on its way.
+
+### Added
+- **Set PIN:** the owner chooses a 6-digit card PIN, which goes to the card partner once and is never kept. Off until switched on (#1368).
+- **Top-ups in sight:** the wallet names a top-up send after its card, and card activity shows the top-up as pending until the card partner's row arrives (#1369).
+
+---
+
 ## Version 7.19.20 — Card Details Shown (December 2026)
 
 **Theme**: The card details page shows the card number.
@@ -3812,5 +3822,5 @@ Embeddable JS widget that renders Zelta's 402 payment flow inside the partner's 
 
 ---
 
-*Document Version: 7.19.20*
-*Updated: December 4, 2026 (v7.19.20 card details shown)*
+*Document Version: 7.19.21*
+*Updated: December 4, 2026 (v7.19.21 card PIN and top-ups in sight)*
