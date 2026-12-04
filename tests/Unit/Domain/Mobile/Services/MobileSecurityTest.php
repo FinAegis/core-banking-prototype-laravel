@@ -35,7 +35,7 @@ class MobileSecurityTest extends TestCase
     {
         parent::setUp();
 
-        $this->deviceService = new MobileDeviceService();
+        $this->deviceService = app(MobileDeviceService::class);
         $this->biometricService = new BiometricAuthenticationService();
         $this->user = User::factory()->create();
         $this->attacker = User::factory()->create();

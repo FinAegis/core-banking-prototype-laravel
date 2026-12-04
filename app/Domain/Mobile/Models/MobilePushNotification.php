@@ -57,6 +57,8 @@ class MobilePushNotification extends Model
 
     public const TYPE_TRANSACTION_FAILED = 'transaction.failed';
 
+    public const TYPE_TRANSACTION_CONVERTED = 'transaction.converted';
+
     public const TYPE_BALANCE_LOW = 'balance.low';
 
     public const TYPE_KYC_STATUS_CHANGED = 'kyc.status_changed';
@@ -239,6 +241,7 @@ class MobilePushNotification extends Model
             self::TYPE_TRANSACTION_RECEIVED,
             self::TYPE_TRANSACTION_SENT,
             self::TYPE_TRANSACTION_FAILED,
+            self::TYPE_TRANSACTION_CONVERTED,
             self::TYPE_BALANCE_LOW,
             self::TYPE_KYC_STATUS_CHANGED,
             self::TYPE_SECURITY_LOGIN,

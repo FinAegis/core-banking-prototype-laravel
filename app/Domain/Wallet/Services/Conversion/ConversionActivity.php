@@ -10,6 +10,7 @@ use App\Domain\Relayer\Enums\SupportedNetwork;
 use App\Domain\Relayer\Services\EthRpcClient;
 use App\Domain\Wallet\Models\WalletSendRecord;
 use App\Domain\Wallet\Services\EvmTransactionProcessor;
+use App\Domain\Wallet\Services\WalletPushNotifications;
 use Throwable;
 
 /**
@@ -22,8 +23,10 @@ final class ConversionActivity
 {
     private const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 
-    public function __construct(private readonly EthRpcClient $rpc)
-    {
+    public function __construct(
+        private readonly EthRpcClient $rpc,
+        private readonly WalletPushNotifications $pushes,
+    ) {
     }
 
     public static function isConversion(WalletSendRecord $record): bool
@@ -83,7 +86,10 @@ final class ConversionActivity
             ->where(['reference_type' => 'evm_tx', 'reference_id' => EvmTransactionProcessor::txHashToReferenceId($record->network, $txHash), 'user_id' => $record->user_id])
             ->delete();
 
-        return self::project($record);
+        $item = self::project($record);
+        $this->pushes->conversionDone($record, (string) $received);
+
+        return $item;
     }
 
     /**

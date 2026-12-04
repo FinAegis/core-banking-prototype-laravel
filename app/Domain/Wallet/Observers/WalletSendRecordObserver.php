@@ -8,6 +8,7 @@ use App\Domain\MobilePayment\Enums\ActivityItemType;
 use App\Domain\MobilePayment\Models\ActivityFeedItem;
 use App\Domain\Wallet\Models\WalletSendRecord;
 use App\Domain\Wallet\Services\Conversion\ConversionActivity;
+use App\Domain\Wallet\Services\WalletPushNotifications;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -28,6 +29,10 @@ use Throwable;
  */
 class WalletSendRecordObserver
 {
+    public function __construct(private readonly WalletPushNotifications $pushes)
+    {
+    }
+
     public function created(WalletSendRecord $record): void
     {
         $this->project($record);
@@ -39,6 +44,14 @@ class WalletSendRecordObserver
         // redundant write when an unrelated column changes.
         if (! $record->wasChanged(['status', 'tx_hash'])) {
             return;
+        }
+
+        if (
+            $record->wasChanged('status')
+            && $record->status === WalletSendRecord::STATUS_FAILED
+            && $record->getOriginal('status') === WalletSendRecord::STATUS_SUBMITTED
+        ) {
+            $this->pushes->sendFailed($record);
         }
 
         $this->project($record);

@@ -22,6 +22,10 @@ class MobileDeviceService
      */
     private const MAX_DEVICES_PER_USER = 5;
 
+    public function __construct(private readonly SignInPushNotifications $signInPushes)
+    {
+    }
+
     /**
      * Register a new mobile device for a user.
      *
@@ -212,6 +216,8 @@ class MobileDeviceService
             'device_id' => $deviceId,
             'platform'  => $platform,
         ]);
+
+        $this->signInPushes->newDevice($device);
 
         return $device;
     }

@@ -20,7 +20,7 @@ class MobileDeviceServiceTest extends TestCase
     {
         parent::setUp();
 
-        $this->service = new MobileDeviceService();
+        $this->service = app(MobileDeviceService::class);
         $this->user = User::factory()->create();
     }
 
