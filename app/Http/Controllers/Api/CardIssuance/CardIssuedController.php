@@ -15,6 +15,7 @@ use App\Domain\CardIssuance\Providers\Lepo\LepoCardPins;
 use App\Domain\CardIssuance\Providers\Lepo\LepoCardProduct;
 use App\Domain\CardIssuance\Providers\Lepo\LepoThreeDsCodes;
 use App\Domain\CardIssuance\Providers\Lepo\LepoWithdrawals;
+use App\Domain\CardIssuance\Services\CardTopUpSends;
 use App\Domain\CardIssuance\Support\PublicLink;
 use App\Http\Controllers\Controller;
 use App\Models\User;
@@ -36,6 +37,7 @@ final class CardIssuedController extends Controller
     public function __construct(
         private readonly CardProviderSelector $selector,
         private readonly LepoCardLifecycle $cards,
+        private readonly CardTopUpSends $topUpSends,
     ) {
     }
 
@@ -119,19 +121,25 @@ final class CardIssuedController extends Controller
     }
 
     #[OA\Get(path: '/api/v1/cards/issued/{card}/transactions', operationId: 'v1CardsIssuedTransactions', tags: ['Cards'], summary: 'Card transactions (page from 0, limit up to 50)', security: [['sanctum' => []]])]
-    #[OA\Response(response: 200, description: 'Transactions {items: [{id, type (payment|refund|top_up|withdrawal|fee|other), direction (debit|credit), amount (positive, 2 decimals), currency, fee, status (pending|completed|failed|cancelled|unknown), merchant, merchant_country (two letters), occurred_at, provider_type, related_id (the payment a fee or a refund belongs to), local_amount and local_currency (what the merchant charged in its own currency, or null), decline_reason (Lepo\'s own text for a failed payment, for support only), decline_code (only for a failed payment: insufficient_funds|expired|card_frozen|limit_exceeded|merchant_blocked|other)}], has_more, page, total}. The same item arrives as `card.transaction.updated` on the user channel.')]
+    #[OA\Response(response: 200, description: 'Transactions {items: [{id, type (payment|refund|top_up|withdrawal|fee|other), direction (debit|credit), amount (positive, 2 decimals), currency, fee, status (pending|completed|failed|cancelled|unknown), merchant, merchant_country (two letters), occurred_at, provider_type, related_id (the payment a fee or a refund belongs to), local_amount and local_currency (what the merchant charged in its own currency, or null), decline_reason (Lepo\'s own text for a failed payment, for support only), decline_code (only for a failed payment: insufficient_funds|expired|card_frozen|limit_exceeded|merchant_blocked|other)}], has_more, page, total}. The same item arrives as `card.transaction.updated` on the user channel. Page 0 starts with the top-ups still on their way: id "topup:{uuid}", type top_up, status pending, amount and currency as sent (for example 10.00 USDC), fee 0.00, merchant null. Each drops off when its own card row arrives; they are not counted in total.')]
     public function transactions(Request $request, string $card): JsonResponse
     {
         return $this->withCard($request, $card, 'transactions', function (Card $owned) use ($request): JsonResponse {
+            $page = max(0, $request->integer('page', 0));
+            // Top-ups still on their way lead the first page as pending items,
+            // until the card provider's own row replaces them.
+            $pending = $page === 0 ? $this->topUpSends->pendingItems($owned) : [];
+
             if (! $owned->isOpenAtProvider()) {
-                return response()->json(['success' => true, 'data' => ['items' => [], 'has_more' => false, 'total' => 0, 'page' => 0]]);
+                return response()->json(['success' => true, 'data' => ['items' => $pending, 'has_more' => false, 'total' => 0, 'page' => 0]]);
             }
 
-            $page = max(0, $request->integer('page', 0));
+            $list = $this->cards->transactions($owned, $page, max(1, min(50, $request->integer('limit', 20))));
 
             return response()->json(['success' => true, 'data' => [
-                ...$this->cards->transactions($owned, $page, max(1, min(50, $request->integer('limit', 20)))),
-                'page' => $page,
+                ...$list,
+                'items' => [...$pending, ...$list['items']],
+                'page'  => $page,
             ]]);
         });
     }
