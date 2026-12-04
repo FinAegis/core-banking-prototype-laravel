@@ -24,8 +24,10 @@ return [
     */
     'providers' => [
 
+        // Made-up rates for the demo and tests. Off in production unless
+        // EXCHANGE_MOCK_ENABLED says otherwise (ops:verify-env then FAILs).
         'mock' => [
-            'enabled'   => env('EXCHANGE_MOCK_ENABLED', true),
+            'enabled'   => env('EXCHANGE_MOCK_ENABLED', env('APP_ENV', 'production') !== 'production'),
             'name'      => 'Mock Exchange Rate Provider',
             'priority'  => 1,
             'available' => true,
@@ -52,6 +54,23 @@ return [
             'rate_limit' => 250,
             'timeout'    => 30,
             'verify_ssl' => true,
+        ],
+
+        // Crypto (BTC, ETH, POL, SOL, USDC, USDT) to USD from Alchemy's Prices
+        // API with ALCHEMY_API_KEY; to other currencies through the ECB rates.
+        'alchemy' => [
+            'enabled'  => env('EXCHANGE_ALCHEMY_ENABLED', env('APP_ENV', 'production') === 'production'),
+            'class'    => App\Domain\Exchange\Providers\AlchemyPriceProvider::class,
+            'priority' => 70,
+        ],
+
+        // Euro foreign exchange reference rates of the European Central Bank:
+        // free, no key, published once a working day around 16:00 CET.
+        'ecb' => [
+            'enabled'  => env('EXCHANGE_ECB_ENABLED', env('APP_ENV', 'production') === 'production'),
+            'class'    => App\Domain\Exchange\Providers\EcbReferenceRateProvider::class,
+            'url'      => env('EXCHANGE_ECB_URL', 'https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml'),
+            'priority' => 60,
         ],
 
         'coinbase' => [

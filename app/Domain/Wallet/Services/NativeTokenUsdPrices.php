@@ -11,14 +11,15 @@ use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * Market USD prices of the tokens the platform pays sponsored gas in
- * (ETH on Base and Arbitrum, POL on Polygon, SOL on Solana), from Alchemy's
- * Prices API.
+ * Market USD prices of crypto tokens from Alchemy's Prices API: the tokens
+ * the platform pays sponsored gas in (ETH on Base and Arbitrum, POL on
+ * Polygon, SOL on Solana), plus BTC, USDC and USDT for the exchange rate
+ * service (AlchemyPriceProvider).
  *
  * The general exchange-rate service is not used for this: in production it
  * answers from the demo mock provider (ETH fixed at 3000 USD, no POL or SOL).
  *
- * One request fetches all three prices and the answer is kept for ten
+ * One request fetches all the prices and the answer is kept for ten
  * minutes. A failed answer is not kept, a price older than an hour is
  * ignored, and every failure returns null, so cost tracking never blocks a
  * confirmation. The API key is part of the URL and is never logged.
@@ -26,9 +27,17 @@ use Throwable;
 class NativeTokenUsdPrices
 {
     /** @var list<string> */
-    public const array SYMBOLS = ['ETH', 'POL', 'SOL'];
+    public const array SYMBOLS = ['ETH', 'POL', 'SOL', 'BTC', 'USDC', 'USDT'];
 
-    private const string CACHE_KEY = 'wallet:native-token-usd-prices:v1';
+    private const string CACHE_KEY = 'wallet:native-token-usd-prices:v2';
+
+    /**
+     * Whether an Alchemy key is set, so prices can be asked for at all.
+     */
+    public function isConfigured(): bool
+    {
+        return trim((string) config('wallet.sponsorship.usd_prices.alchemy_api_key', '')) !== '';
+    }
 
     /**
      * The USD price of one whole token, or null when it is not known.

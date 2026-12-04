@@ -223,11 +223,10 @@ class AccountBalanceTool implements MCPToolInterface
             $exchangeRate = app(\App\Domain\Asset\Services\ExchangeRateService::class);
 
             $rate = $exchangeRate->getRate($assetCode, 'USD');
-            if (is_numeric($rate)) {
-                return (float) $rate;
-            }
 
-            return 1.0;
+            // No rate: leave the balance out of the total rather than count
+            // it one to one as dollars.
+            return $rate !== null && is_numeric($rate->rate) ? (float) $rate->rate : 0.0;
         } catch (Exception $e) {
             Log::warning("Could not get exchange rate for {$assetCode}", [
                 'error' => $e->getMessage(),

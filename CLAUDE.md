@@ -277,6 +277,7 @@ RAILGUN privacy is **mid-migration** from custodial (v5.6.0 server-side bridge, 
 
 ## Notes
 
+- Exchange rates: production uses `AlchemyPriceProvider` (crypto, via `NativeTokenUsdPrices`) and `EcbReferenceRateProvider` (fiat, ECB daily reference rates); the made-up `MockExchangeRateProvider` is for the demo and tests only (`EXCHANGE_MOCK_ENABLED`, and `ops:verify-env` FAILs if it is on in production). Stored rows carry the answering provider's name as `source`
 - Feature pages: only visible when `SHOW_PROMO_PAGES=true` (demo mode); production shows app landing page only
 - Sitemap: dynamic via `SitemapController`, gated by `SHOW_PROMO_PAGES` — no static sitemap.xml needed
 - GraphQL schemas: must be imported in `graphql/schema.graphql` to be registered with Lighthouse

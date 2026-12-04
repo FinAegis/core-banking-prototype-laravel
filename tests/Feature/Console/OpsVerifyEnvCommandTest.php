@@ -41,6 +41,7 @@ function opsVerifyEnvAllGoodConfig(): void
         ],
         'keymanagement.demo_mode'                 => false,
         'regtech.demo_mode'                       => false,
+        'exchange.providers.mock.enabled'         => false,
         'ai.demo_mode'                            => false,
         'compliance-certification.soc2.demo_mode' => false,
 
@@ -263,6 +264,16 @@ it('exits 0 in production when every check passes', function (): void {
     $this->artisan('ops:verify-env')
         ->expectsOutputToContain('all preflight checks passed')
         ->assertExitCode(0);
+});
+
+it('blocks the deploy in production when exchange rates come from the mock provider', function (): void {
+    opsVerifyEnvAllGoodConfig();
+    config(['exchange.providers.mock.enabled' => true]);
+    app()->detectEnvironment(fn () => 'production');
+
+    $this->artisan('ops:verify-env')
+        ->expectsOutputToContain('exchange.providers.mock.enabled')
+        ->assertExitCode(1);
 });
 
 it('blocks the deploy in production when app.debug is true', function (): void {
