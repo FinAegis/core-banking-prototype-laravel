@@ -41,16 +41,28 @@ final class HostedCardDetailsController extends Controller
         }
 
         try {
-            $token = $this->cards->widgetToken($owned)['token'];
+            $widget = $this->cards->widgetToken($owned);
         } catch (CardProviderException) {
             return $this->page('unavailable', 502);
         }
 
+        // Lepo's own card page, framed: it tells this page how it went by
+        // postMessage to the parentOrigin we name (this page sends no referrer).
+        // Outside local runs the page is only served over https, whatever
+        // the proxy in front tells PHP, and the origin must match exactly.
+        $pageUrl = $widget['page_url'];
+        if ($pageUrl !== null) {
+            $ownOrigin = app()->environment('local', 'testing') ? $request->getSchemeAndHttpHost() : 'https://' . $request->getHttpHost();
+            $pageUrl .= (str_contains($pageUrl, '?') ? '&' : '?') . http_build_query(['parentOrigin' => $ownOrigin]);
+        }
+
         return $this->page('ready', 200, [
-            'token'     => $token,
-            'scriptUrl' => (string) config('cardissuance.issuers.lepo.widget_script_url'),
-            'nonce'     => $nonce,
-            'reportUrl' => route('cards.details.client-error', ['card' => $owned->id], absolute: false),
+            'token'      => $widget['token'],
+            'scriptUrl'  => (string) config('cardissuance.issuers.lepo.widget_script_url'),
+            'pageUrl'    => $pageUrl,
+            'pageOrigin' => $pageUrl === null ? null : self::origin($pageUrl),
+            'nonce'      => $nonce,
+            'reportUrl'  => route('cards.details.client-error', ['card' => $owned->id], absolute: false),
         ]);
     }
 
@@ -96,8 +108,13 @@ final class HostedCardDetailsController extends Controller
         return mb_substr(trim($text), 0, $max);
     }
 
+    private static function origin(string $url): string
+    {
+        return 'https://' . strtolower((string) parse_url($url, PHP_URL_HOST));
+    }
+
     /**
-     * @param  array<string, string>  $data
+     * @param  array<string, string|null>  $data
      */
     private function page(string $state, int $status = 200, array $data = []): Response
     {

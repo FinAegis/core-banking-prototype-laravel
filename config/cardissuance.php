@@ -197,6 +197,9 @@ return [
             // Interlace Widget.js for the card-details page (staging:
             // https://staging-static.univisioncard.com/api/sdk/card/1.0.0/index.min.js).
             'widget_script_url' => env('LEPO_WIDGET_SCRIPT_URL') ?: 'https://static.univisioncard.com/api/sdk/card/1.0.0/index.min.js',
+            // Hosts of Lepo's own card page (widgetUrl), comma-separated, which
+            // the details page frames; empty or any other host uses Widget.js.
+            'widget_page_hosts' => (string) env('LEPO_WIDGET_PAGE_HOSTS', ''),
         ],
     ],
 

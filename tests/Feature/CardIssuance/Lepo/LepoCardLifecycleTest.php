@@ -377,8 +377,23 @@ it('gets a widget token for the card details page', function (): void {
     $card = openLifecycleCard();
     Http::fake(['lepo.test/api/v2/cards/777/widget*' => Http::response(['success' => true, 'widgetToken' => 'widget-token-1', 'expiresIn' => 300])]);
 
-    expect(app(LepoCardLifecycle::class)->widgetToken($card))->toBe(['token' => 'widget-token-1', 'expires_in' => 300]);
+    expect(app(LepoCardLifecycle::class)->widgetToken($card))->toBe(['token' => 'widget-token-1', 'expires_in' => 300, 'page_url' => null]);
 });
+
+it('keeps Lepo\'s hosted card page only on an allowed https host', function (string $widgetUrl, ?string $expected): void {
+    config(['cardissuance.issuers.lepo.widget_page_hosts' => 'card-page.partner.test']);
+    $card = openLifecycleCard();
+    Http::fake(['lepo.test/api/v2/cards/777/widget*' => Http::response(['success' => true, 'widgetToken' => 'widget-token-1', 'widgetUrl' => $widgetUrl])]);
+
+    expect(app(LepoCardLifecycle::class)->widgetToken($card)['page_url'])->toBe($expected);
+})->with([
+    'allowed host'    => ['https://card-page.partner.test/secure-widget?token=abc&provider=interlace', 'https://card-page.partner.test/secure-widget?token=abc&provider=interlace'],
+    'plain http'      => ['http://card-page.partner.test/secure-widget?token=abc', null],
+    'another host'    => ['https://evil.example/secure-widget?token=abc', null],
+    'look-alike host' => ['https://card-page.partner.test.evil.example/secure-widget?token=abc', null],
+    'user info trick' => ['https://card-page.partner.test@evil.example/secure-widget', null],
+    'relative path'   => ['/secure-widget?token=abc', null],
+]);
 
 it('refuses a widget answer without a token', function (): void {
     $card = openLifecycleCard();

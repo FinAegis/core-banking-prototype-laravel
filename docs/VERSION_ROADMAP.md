@@ -3254,6 +3254,15 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.19.20 — Card Details Shown (December 2026)
+
+**Theme**: The card details page shows the card number.
+
+### Fixed
+- **Card details:** the page now frames the card partner's own card page, because Interlace Widget.js on our own page got no card data (#PRNUM).
+
+---
+
 ## Version 7.19.19 — One Card Request (December 2026)
 
 **Theme**: A card is requested from the issuer once.
@@ -3803,5 +3812,5 @@ Embeddable JS widget that renders Zelta's 402 payment flow inside the partner's 
 
 ---
 
-*Document Version: 7.19.19*
-*Updated: December 4, 2026 (v7.19.19 one card request)*
+*Document Version: 7.19.20*
+*Updated: December 4, 2026 (v7.19.20 card details shown)*
