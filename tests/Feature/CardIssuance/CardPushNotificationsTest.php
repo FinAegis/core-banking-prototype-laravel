@@ -179,14 +179,14 @@ function paidTx(array $overrides = []): array
     return array_merge(declinedTx(['status' => 'processing', 'remark' => null]), $overrides);
 }
 
-function lepoCardRead(): void
+function pushCardRead(): void
 {
     Http::fake(['lepo.test/api/v2/cards/777*' => Http::response(['id' => 777, 'status' => 'ACTIVE', 'cardNumber' => '****1234', 'balance' => ['available' => '5.00']])]);
 }
 
 it('tells the owner about a card payment once, and stays quiet when it settles', function (): void {
     $card = pushCard();
-    lepoCardRead();
+    pushCardRead();
 
     app(LepoWebhookRouter::class)->route('card.transaction', paidTx(), 'evt_p1');
     app(LepoWebhookRouter::class)->route('card.transaction', paidTx(['status' => 'closed']), 'evt_p1_settled');
