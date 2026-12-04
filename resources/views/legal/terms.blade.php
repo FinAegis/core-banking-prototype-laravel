@@ -6,7 +6,7 @@
         <div class="bg-gray-50 border-b">
             <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
                 <h1 class="text-4xl font-bold text-gray-900">Terms of Service</h1>
-                <p class="mt-4 text-lg text-gray-600">Last updated: November 25, 2026</p>
+                <p class="mt-4 text-lg text-gray-600">Last updated: December 4, 2026</p>
             </div>
         </div>
 
@@ -88,6 +88,8 @@
                 <ul>
                     <li>Any illegal activities or violation of applicable laws</li>
                     <li>Money laundering, terrorist financing, or other financial crimes</li>
+                    <li>Evading sanctions, or acting for a person or country under sanctions</li>
+                    <li>Acting for another person without their knowledge</li>
                     <li>Fraud, impersonation, or unauthorized access</li>
                     <li>Market manipulation or insider trading</li>
                     <li>Circumventing our security measures or access controls</li>

@@ -6,7 +6,7 @@
         <div class="bg-gray-50 border-b">
             <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
                 <h1 class="text-4xl font-bold text-gray-900">Privacy Policy</h1>
-                <p class="mt-4 text-lg text-gray-600">Last updated: November 23, 2026</p>
+                <p class="mt-4 text-lg text-gray-600">Last updated: December 4, 2026</p>
             </div>
         </div>
 
@@ -20,16 +20,24 @@
 
                 <h2>2. Information We Collect</h2>
                 <h3>2.1 Personal Information</h3>
+                @if($isFinAegisSite)
                 <p>We collect personal information that you provide directly to us, including:</p>
                 <ul>
                     <li><strong>Identity Information:</strong> Full name, date of birth, nationality, government-issued ID</li>
                     <li><strong>Contact Information:</strong> Email address, phone number, physical address</li>
                     <li><strong>Financial Information:</strong> Bank account details, transaction history, source of funds</li>
                     <li><strong>Verification Documents:</strong> Passport, driver's license, utility bills, employment verification</li>
-                    @unless($isFinAegisSite)
-                    <li><strong>Card application details:</strong> When you apply for a virtual card, your name, date of birth, nationality, address, email, phone number, occupation, yearly income, main use of the card, expected monthly spending and identity document issue date</li>
-                    @endunless
                 </ul>
+                @else
+                <p>We keep the following personal information:</p>
+                <ul>
+                    <li><strong>Account:</strong> Your email address, which you use to sign in, and the name on your account.</li>
+                    <li><strong>Wallet:</strong> The public addresses of your wallets and the transactions on them. Your wallet keys stay on your device, and we never see them.</li>
+                    <li><strong>Notifications:</strong> Your device model and the token we use to send notifications to your device.</li>
+                    <li><strong>Card application details:</strong> When you apply for a virtual card, your name, date of birth, nationality, address, email, phone number, occupation, yearly income, main use of the card, expected monthly spending and identity document issue date</li>
+                </ul>
+                <p>We do not collect copies of identity documents. When a partner needs to check your identity for a card or a bank transfer, the partner collects the documents and keeps them under its own privacy notice.</p>
+                @endif
 
                 <h3>2.2 Automatically Collected Information</h3>
                 <p>We automatically collect certain information when you use our Service:</p>
@@ -42,12 +50,19 @@
 
                 <h3>2.3 Information from Third Parties</h3>
                 <p>We may receive information about you from:</p>
+                @if($isFinAegisSite)
                 <ul>
                     <li>Third-party service providers you choose to use</li>
                     <li>Identity verification and KYC service providers</li>
                     <li>Credit bureaus and fraud prevention services</li>
                     <li>Public databases and government registries</li>
                 </ul>
+                @else
+                <ul>
+                    <li>Our card partner and our bank-transfer partner, which tell us whether your identity check passed</li>
+                    <li>Public blockchains, which show the transactions on your wallet addresses</li>
+                </ul>
+                @endif
 
                 <h2>3. How We Use Your Information</h2>
                 <p>We use your information for the following purposes:</p>
@@ -93,6 +108,7 @@
                     <li>Cloud infrastructure providers for data storage</li>
                     <li>Customer support and communication platforms</li>
                     @unless($isFinAegisSite)
+                    <li>Our bank-transfer partner, when you start adding money by bank transfer. It receives your name and email address and runs its own identity check.</li>
                     <li>Our licensed card-issuing partner, the card issuer it works with and the identity-verification service they use, when you apply for or use a virtual card. They receive your card application details and run the identity check under their own privacy notices.</li>
                     @endunless
                 </ul>
@@ -120,8 +136,12 @@
                 <ul>
                     <li><strong>Encryption:</strong> All data is encrypted in transit and at rest using industry-standard algorithms</li>
                     <li><strong>Access Controls:</strong> Strict access controls limit who can view your information</li>
+                    @if($isFinAegisSite)
                     <li><strong>Multi-Factor Authentication:</strong> Required for all sensitive operations</li>
                     <li><strong>Regular Audits:</strong> Security assessments and penetration testing</li>
+                    @else
+                    <li><strong>Device signing:</strong> Every payment from your wallet is signed on your device</li>
+                    @endif
                     <li><strong>Incident Response:</strong> Procedures for detecting and responding to breaches</li>
                 </ul>
 
