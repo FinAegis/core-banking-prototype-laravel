@@ -244,6 +244,12 @@ Schedule::command('cards:lepo-sync-onboarding')
     ->description('Sync waiting Lepo card applicants')
     ->withoutOverlapping();
 
+// Cards - tell owners once when their card expires within 30 days
+Schedule::command('cards:notify-expiring')
+    ->dailyAt('09:00')
+    ->description('Tell card owners whose card expires soon')
+    ->withoutOverlapping();
+
 // Mobile Payment - Expire stale payment intents every minute
 Schedule::job(new App\Domain\MobilePayment\Jobs\ExpireStalePaymentIntents())
     ->everyMinute()

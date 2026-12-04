@@ -11,6 +11,7 @@ use App\Domain\CardIssuance\Models\CardStaffFreeze;
 use App\Domain\CardIssuance\Models\CardTopUp;
 use App\Domain\CardIssuance\Models\CardWithdrawal;
 use App\Domain\CardIssuance\Providers\CardProviderException;
+use App\Domain\CardIssuance\Services\CardPushNotifications;
 use App\Infrastructure\Lepo\LepoApiException;
 use App\Infrastructure\Lepo\LepoClient;
 use Illuminate\Support\Carbon;
@@ -48,8 +49,15 @@ final class LepoCardLifecycle
     public function __construct(
         private readonly LepoClient $client,
         private readonly LepoCardTransactionParser $transactions,
+        private readonly CardPushNotifications $pushes,
     ) {
     }
+
+    /**
+     * How long a freeze, unfreeze or close by the owner keeps the matching
+     * webhook quiet; it may come before or after the card is read again.
+     */
+    private const OWNER_CHANGE_SECONDS = 300;
 
     /**
      * The local card row, before Lepo opens the card, of the chosen product
@@ -223,6 +231,7 @@ final class LepoCardLifecycle
 
         if ($status !== $before) {
             CardStateChanged::dispatch((int) $card->user_id, $card->id, $status, (int) ($card->balance_cents ?? 0));
+            $this->pushes->cardStatusChanged($card, (string) $before, (string) $status, Cache::has(self::ownerChangeKey($card)));
         }
 
         return $card;
@@ -247,6 +256,20 @@ final class LepoCardLifecycle
         }
     }
 
+    /**
+     * The owner is changing the card in the app (directly, or by closing it
+     * after a withdrawal), so the change sends no push.
+     */
+    private function markOwnerChange(Card $card): void
+    {
+        Cache::put(self::ownerChangeKey($card), 1, now()->addSeconds(self::OWNER_CHANGE_SECONDS));
+    }
+
+    private static function ownerChangeKey(Card $card): string
+    {
+        return 'cards:lepo:owner-change:' . $card->id;
+    }
+
     public function refresh(Card $card): Card
     {
         return $this->sync($card, $this->live($card));
@@ -254,6 +277,7 @@ final class LepoCardLifecycle
 
     public function freeze(Card $card): Card
     {
+        $this->markOwnerChange($card);
         $this->call(fn (): array => $this->client->freezeCard($this->token($card), $this->lepoUserId($this->cardholderOf($card))));
 
         return $this->refresh($card);
@@ -261,6 +285,7 @@ final class LepoCardLifecycle
 
     public function unfreeze(Card $card): Card
     {
+        $this->markOwnerChange($card);
         $this->call(fn (): array => $this->client->enableCard($this->token($card), $this->lepoUserId($this->cardholderOf($card))));
 
         return $this->refresh($card);
@@ -272,6 +297,8 @@ final class LepoCardLifecycle
      */
     public function cancel(Card $card): Card
     {
+        $this->markOwnerChange($card);
+
         return $this->underMoneyLock($card, fn (): Card => $this->cancelUnlocked($card->refresh()));
     }
 
@@ -352,6 +379,8 @@ final class LepoCardLifecycle
      */
     public function cancelUnopened(Card $card): Card
     {
+        $this->markOwnerChange($card);
+
         return $this->underMoneyLock($card, function () use ($card): Card {
             $card->refresh();
             if ($card->isOpenAtProvider()) {

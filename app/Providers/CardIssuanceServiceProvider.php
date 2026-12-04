@@ -57,6 +57,12 @@ class CardIssuanceServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // The phone notification for a card application step.
+        \Illuminate\Support\Facades\Event::listen(
+            \App\Domain\CardIssuance\Events\Broadcast\CardOnboardingUpdated::class,
+            \App\Domain\CardIssuance\Listeners\PushCardOnboardingStep::class,
+        );
+
         // GraphQL provisionCard and createCard count on the same per-user
         // card_provision counter as the REST routes
         // (TransactionRateLimitMiddleware::consume() in their resolvers).
