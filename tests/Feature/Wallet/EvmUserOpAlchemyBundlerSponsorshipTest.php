@@ -143,6 +143,10 @@ it('prepares an operation with no paymaster and zero fees, from Alchemy\'s estim
         return bsoMethod($r) === 'eth_estimateUserOperationGas'
             && $r->header('x-alchemy-policy-id') === [BSO_POLICY]
             && $op['paymasterAndData'] === '0x' && $op['maxFeePerGas'] === '0x0' && $op['maxPriorityFeePerGas'] === '0x0'
+            // Zero limits make Alchemy estimate them. With our starting limits it
+            // echoes them back, and its bundler then refuses a verification limit
+            // that is too generous ("efficiency too low", 2026-12-04 on Polygon).
+            && $op['callGasLimit'] === '0x0' && $op['verificationGasLimit'] === '0x0'
             && strlen((string) $op['signature']) === 132;
     });
     Http::assertNotSent(fn (Request $r): bool => bsoMethod($r) === 'alchemy_requestGasAndPaymasterAndData');
@@ -203,15 +207,18 @@ it('fails the send and moves the next sends to Pimlico when Alchemy refuses to p
         ->and(app(UserOpProviders::class)->order())->toBe(['pimlico', 'alchemy']);
 });
 
-it('keeps Alchemy first when it refuses one operation for its own fault', function (): void {
+it('keeps Alchemy first when it refuses one operation for its own fault', function (string $message): void {
     $user = User::factory()->create();
-    bsoFake(fn (Request $r) => Http::response(['jsonrpc' => '2.0', 'id' => 1, 'error' => ['code' => -32500, 'message' => 'AA23 reverted: invalid signature']]));
+    bsoFake(fn (Request $r) => Http::response(['jsonrpc' => '2.0', 'id' => 1, 'error' => ['code' => -32500, 'message' => $message]]));
 
     $submitted = app(EvmUserOpSubmitter::class)->submit(bsoRecord($user), '0x' . str_repeat('1', 130));
 
     expect($submitted->status)->toBe(WalletSendRecord::STATUS_FAILED)
         ->and(app(UserOpProviders::class)->isDown('alchemy'))->toBeFalse();
-});
+})->with([
+    'a bad signature'      => ['AA23 reverted: invalid signature'],
+    'a generous gas limit' => ['Verification gas limit efficiency too low. Required: 0.4, Actual: 0.26916'],
+]);
 
 it('sends under the policy that estimated the operation', function (): void {
     $user = User::factory()->create();

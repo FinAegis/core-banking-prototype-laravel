@@ -82,7 +82,7 @@ final class AlchemyPaymasterService
     {
         for ($cause = $e; $cause !== null; $cause = $cause->getPrevious()) {
             $refusal = $cause instanceof RpcException && $cause->rpcErrorCode !== 0;
-            if ($refusal && preg_match('/polic|sponsor|spend|limit|credit|gas manager|insufficient balance/i', $cause->getMessage()) === 1) {
+            if ($refusal && preg_match('/polic|sponsor|spend|credit|gas manager|insufficient balance/i', $cause->getMessage()) === 1) {
                 return true;
             }
         }
@@ -119,6 +119,11 @@ final class AlchemyPaymasterService
         $op['maxFeePerGas'] = '0x0';
         $op['maxPriorityFeePerGas'] = '0x0';
         $op['preVerificationGas'] = '0x0';
+        // Zero limits make Alchemy estimate them. Given our starting limits it
+        // echoes them back, and its bundler then refuses a verification limit
+        // far above what the operation uses ("efficiency too low").
+        $op['callGasLimit'] = '0x0';
+        $op['verificationGasLimit'] = '0x0';
         if ($op['signature'] === '' || $op['signature'] === '0x') {
             $op['signature'] = self::DUMMY_SIGNATURE;
         }
