@@ -4,10 +4,18 @@ declare(strict_types=1);
 
 namespace App\Domain\MobilePayment\Services;
 
+use App\Domain\CardIssuance\Services\CardTopUpSends;
 use App\Domain\MobilePayment\Models\ActivityFeedItem;
 
 class TransactionDetailService
 {
+    private readonly CardTopUpSends $cardTopUps;
+
+    public function __construct(?CardTopUpSends $cardTopUps = null)
+    {
+        $this->cardTopUps = $cardTopUps ?? new CardTopUpSends();
+    }
+
     /**
      * Get full transaction details for a given activity feed item.
      *
@@ -46,6 +54,15 @@ class TransactionDetailService
 
         if ($item->to_address) {
             $response['toAddress'] = $item->to_address;
+        }
+
+        // Named like in the list: a send that topped up one of the user's cards.
+        $label = $this->cardTopUps->labels($userId, [$item])[(string) $item->id] ?? null;
+        if ($label !== null) {
+            $response['note'] = $label['note'];
+            if ($label['card_id'] !== null) {
+                $response['metadata'] = ['card_id' => $label['card_id']];
+            }
         }
 
         // Fee info from the referenced payment intent

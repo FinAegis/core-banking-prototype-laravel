@@ -266,3 +266,21 @@ it('shows the pending top-up of a card the partner has not opened yet', function
 
     Http::assertNothingSent();
 });
+
+it('names the top-up send in the transaction detail too', function (): void {
+    $user = displayUser();
+    $card = displayCard($user);
+    displayTopUp($card, CardTopUp::STATUS_COMPLETED, '2026-12-04 12:11:32');
+    $send = displaySend($user, DISPLAY_DEPOSIT, '2026-12-04 12:11:34');
+    $other = displaySend($user, '0x' . str_repeat('9', 40), '2026-12-04 12:12:00');
+
+    $this->getJson("/api/v1/wallet/transactions/{$send->id}")
+        ->assertOk()
+        ->assertJsonPath('data.type', ActivityItemType::TRANSFER_OUT->value)
+        ->assertJsonPath('data.note', 'Added to card ending 6129')
+        ->assertJsonPath('data.metadata', ['card_id' => $card->id]);
+
+    $detail = $this->getJson("/api/v1/wallet/transactions/{$other->id}")->assertOk()->json('data');
+    expect($detail)->not->toHaveKey('note')
+        ->and($detail)->not->toHaveKey('metadata');
+});
