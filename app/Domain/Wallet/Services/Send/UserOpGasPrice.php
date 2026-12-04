@@ -6,6 +6,7 @@ namespace App\Domain\Wallet\Services\Send;
 
 use App\Domain\Relayer\Enums\SupportedNetwork;
 use App\Domain\Relayer\Services\EthRpcClient;
+use App\Domain\Wallet\Exceptions\GasPriceAboveCeilingException;
 use RuntimeException;
 use Throwable;
 
@@ -27,12 +28,18 @@ final class UserOpGasPrice
     /**
      * @return array{maxFeePerGas: int, maxPriorityFeePerGas: int}
      *
+     * @param  bool  $failFast  one short try, for a caller with another provider to turn to
+     *
      * @throws RuntimeException when the bundler does not give a usable price
      */
-    public function fast(SupportedNetwork $network): array
+    public function fast(SupportedNetwork $network, bool $failFast = false): array
     {
+        $rpc = $failFast
+            ? $this->rpc->withBudget(1, (int) config('wallet.evm.userop_fail_fast_timeout_seconds', 8))
+            : $this->rpc;
+
         try {
-            $result = $this->rpc->bundlerCall($network, 'pimlico_getUserOperationGasPrice');
+            $result = $rpc->bundlerCall($network, 'pimlico_getUserOperationGasPrice');
         } catch (Throwable $e) {
             throw new RuntimeException("Gas price unavailable for {$network->value}.", 0, $e);
         }
@@ -45,14 +52,23 @@ final class UserOpGasPrice
             throw new RuntimeException("Gas price unavailable for {$network->value}.");
         }
 
-        // A runaway price (a bundler fault or a fee spike) is refused rather
-        // than sponsored. The ceiling is generous for normal spikes.
-        $ceilingGwei = max(1, (int) config('wallet.sponsorship.max_fee_per_gas_gwei', 3000));
-        if (intdiv($maxFee, 1_000_000_000) >= $ceilingGwei) {
-            throw new RuntimeException("Gas price on {$network->value} is above the ceiling of {$ceilingGwei} gwei.");
-        }
+        self::assertBelowCeiling($network, $maxFee);
 
         return ['maxFeePerGas' => $maxFee, 'maxPriorityFeePerGas' => $priority];
+    }
+
+    /**
+     * A runaway price (a bundler fault or a fee spike) is refused rather than
+     * sponsored. The ceiling is generous for normal spikes.
+     *
+     * @throws GasPriceAboveCeilingException
+     */
+    public static function assertBelowCeiling(SupportedNetwork $network, int $maxFeePerGas): void
+    {
+        $ceilingGwei = max(1, (int) config('wallet.sponsorship.max_fee_per_gas_gwei', 3000));
+        if (intdiv($maxFeePerGas, 1_000_000_000) >= $ceilingGwei) {
+            throw new GasPriceAboveCeilingException("Gas price on {$network->value} is above the ceiling of {$ceilingGwei} gwei.");
+        }
     }
 
     private static function hexToInt(mixed $value): ?int

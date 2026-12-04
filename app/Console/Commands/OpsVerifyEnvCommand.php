@@ -8,6 +8,7 @@ use App\Domain\CardIssuance\Providers\CardProviderSelector;
 use App\Domain\CardIssuance\Providers\Lepo\LepoWithdrawals;
 use App\Domain\User\Values\UserRoles;
 use App\Domain\Wallet\Services\Send\SolanaSponsorSigner;
+use App\Domain\Wallet\Services\Send\UserOpProviders;
 use App\Models\User;
 use Illuminate\Console\Command;
 use Illuminate\Foundation\Application;
@@ -553,7 +554,44 @@ class OpsVerifyEnvCommand extends Command
 
         $this->checkPrivacyProviders();
         $this->checkPimlicoBundlerUrl();
+        $this->checkUserOpProviders();
         $this->checkWalletOwnershipVerification();
+    }
+
+    /**
+     * WALLET_EVM_USEROP_PROVIDERS lists who sponsors EVM sends, in order. A
+     * listed provider that is not set up is skipped silently at send time,
+     * so the fallback would not be there when Pimlico fails.
+     */
+    private function checkUserOpProviders(): void
+    {
+        $listed = config('wallet.evm.userop_providers');
+        $names = is_array($listed)
+            ? array_values(array_unique(array_filter(array_map(
+                static fn (mixed $name): string => is_scalar($name) ? strtolower(trim((string) $name)) : '',
+                $listed,
+            ))))
+            : [];
+
+        $unknown = array_diff($names, [UserOpProviders::PIMLICO, UserOpProviders::ALCHEMY]);
+        if ($unknown !== []) {
+            $this->add(self::CATEGORY_CONDITIONAL, 'wallet.evm.userop_providers', self::FAIL, sprintf(
+                'WALLET_EVM_USEROP_PROVIDERS names %s; only pimlico and alchemy are known.',
+                implode(', ', $unknown),
+            ));
+
+            return;
+        }
+
+        if (in_array(UserOpProviders::ALCHEMY, $names, true) && ! UserOpProviders::configured(UserOpProviders::ALCHEMY)) {
+            $this->add(self::CATEGORY_CONDITIONAL, 'wallet.evm.userop_providers', self::FAIL, 'Alchemy is listed in WALLET_EVM_USEROP_PROVIDERS, but ALCHEMY_BUNDLER_API_KEY (or ALCHEMY_API_KEY) or ALCHEMY_GAS_POLICY_ID is empty, so sends have no fallback.');
+
+            return;
+        }
+
+        $this->add(self::CATEGORY_CONDITIONAL, 'wallet.evm.userop_providers', self::PASS, $names === [] || $names === [UserOpProviders::PIMLICO]
+            ? 'EVM sends use Pimlico only, with no fallback.'
+            : 'EVM sends try ' . implode(', then ', $names) . '.');
     }
 
     /**

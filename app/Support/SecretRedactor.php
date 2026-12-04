@@ -38,6 +38,7 @@ final class SecretRedactor
         'relayer.bundler.providers.pimlico.api_key',
         'relayer.bundler.providers.stackup.api_key',
         'relayer.bundler.providers.alchemy.api_key',
+        'relayer.alchemy.api_key',
         'relayer.balance_checking.alchemy_api_key',
         'relayer.balance_checking.infura_project_id',
         // Custom RPC URLs (BALANCE_PROVIDER=custom) often carry a key in

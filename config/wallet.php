@@ -82,6 +82,19 @@ return [
             'trim',
             explode(',', (string) env('WALLET_SEND_EVM_NETWORKS', 'polygon,base,arbitrum')),
         )),
+        // Who sponsors and broadcasts EVM sends, in order. Prepare tries the
+        // next one when one fails; a provider that cannot be reached is
+        // skipped for userop_provider_down_seconds. Alchemy is used only when
+        // ALCHEMY_GAS_POLICY_ID and its key are set (see config/relayer.php).
+        'userop_providers' => array_values(array_filter(array_map(
+            'trim',
+            explode(',', (string) env('WALLET_EVM_USEROP_PROVIDERS', 'pimlico')),
+        ))),
+        'userop_provider_down_seconds' => (int) env('WALLET_EVM_USEROP_PROVIDER_DOWN_SECONDS', 300),
+        // A provider with another one after it gets one try of this many
+        // seconds for its first call (Pimlico's gas price, Alchemy's
+        // sponsorship), so the user does not wait for retries.
+        'userop_fail_fast_timeout_seconds' => (int) env('WALLET_EVM_USEROP_FAIL_FAST_TIMEOUT_SECONDS', 8),
         // Token used to pay sponsorship fee. Must be supported by the paymaster.
         'fee_token' => (string) env('WALLET_SEND_EVM_FEE_TOKEN', 'USDC'),
     ],

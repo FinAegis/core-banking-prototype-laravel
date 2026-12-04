@@ -21,8 +21,10 @@ use App\Domain\Wallet\Services\PrivyAddressRegistrar;
 use App\Domain\Wallet\Services\SmartAccount\SimpleAccountV06;
 use App\Models\User;
 use App\Support\SecretRedactor;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use kornrunner\Keccak;
+use LogicException;
 use Throwable;
 
 /**
@@ -64,6 +66,7 @@ class EvmUserOpPreparer
         private readonly SmartAccountService $smartAccountService,
         private readonly ?SimpleAccountV06 $simpleAccounts = null,
         private readonly ?UserOpGasPrice $gasPrice = null,
+        private readonly ?UserOpProviders $providers = null,
     ) {
     }
 
@@ -245,29 +248,6 @@ class EvmUserOpPreparer
             ? $this->simpleAccounts->nonce($sender, $networkKey)
             : $this->resolveNonce($sender, $networkKey);
 
-        // The bundler's current price; the fixed defaults only remain for
-        // callers without a gas price source (tests, the demo bundler).
-        $fees = $this->gasPrice !== null
-            ? $this->gasPrice->fast($supportedNetwork)
-            : ['maxFeePerGas' => self::DEFAULT_MAX_FEE_PER_GAS, 'maxPriorityFeePerGas' => self::DEFAULT_MAX_PRIORITY_FEE_PER_GAS];
-
-        $unsignedOp = new UserOperation(
-            sender: $sender,
-            nonce: $nonce,
-            initCode: $initCode,
-            callData: $outerCallData,
-            callGasLimit: self::DEFAULT_CALL_GAS_LIMIT,
-            verificationGasLimit: self::DEFAULT_VERIFICATION_GAS_LIMIT,
-            preVerificationGas: self::DEFAULT_PRE_VERIFICATION_GAS,
-            maxFeePerGas: $fees['maxFeePerGas'],
-            maxPriorityFeePerGas: $fees['maxPriorityFeePerGas'],
-            paymasterAndData: '0x',
-            // Our SimpleAccount reverts on an empty signature while gas is
-            // estimated, so the paymaster sees a placeholder of the right
-            // shape. The stored operation is unsigned again below.
-            signature: $owner !== null && $this->simpleAccounts !== null ? SimpleAccountV06::DUMMY_SIGNATURE : '0x',
-        );
-
         // Resolve EntryPoint address from the bundler. For ERC-4337 v0.6 this
         // is constant across chains, but going through the bundler keeps us
         // in sync with the relayer's network config (some chains override
@@ -275,11 +255,74 @@ class EvmUserOpPreparer
         $entryPoint = $this->bundler->getEntryPointAddress($supportedNetwork);
         $chainId = EvmTokens::NETWORK_CHAIN_IDS[$networkKey];
 
-        try {
-            $sponsorship = $this->paymaster->sponsor($unsignedOp, $supportedNetwork, $entryPoint);
-        } catch (Throwable $e) {
-            // Persist a failed record so the caller (controller) can surface a
-            // structured error response without making a second decision tree.
+        // Our SimpleAccount reverts on an empty signature while gas is
+        // estimated, so the paymaster sees a placeholder of the right shape.
+        // The stored operation is unsigned again below.
+        $placeholder = $owner !== null && $this->simpleAccounts !== null ? SimpleAccountV06::DUMMY_SIGNATURE : '0x';
+
+        // The providers in WALLET_EVM_USEROP_PROVIDERS order (UserOpProviders).
+        // Nothing is broadcast here, so trying the next one is safe. One that
+        // cannot be reached is skipped for a while; one that refuses is not.
+        $providers = $this->providers?->order() ?? [UserOpProviders::PIMLICO];
+        $failures = [];
+        $lastError = null;
+        $lastOp = null;
+        $failedAtSponsorship = false;
+        $sponsored = null;
+
+        foreach ($providers as $index => $provider) {
+            $hasNext = $index < count($providers) - 1;
+            $failedAtSponsorship = false;
+
+            try {
+                $fees = $this->startingFees($provider, $supportedNetwork, $hasNext);
+                $lastOp = new UserOperation(
+                    sender: $sender,
+                    nonce: $nonce,
+                    initCode: $initCode,
+                    callData: $outerCallData,
+                    callGasLimit: self::DEFAULT_CALL_GAS_LIMIT,
+                    verificationGasLimit: self::DEFAULT_VERIFICATION_GAS_LIMIT,
+                    preVerificationGas: self::DEFAULT_PRE_VERIFICATION_GAS,
+                    maxFeePerGas: $fees['maxFeePerGas'],
+                    maxPriorityFeePerGas: $fees['maxPriorityFeePerGas'],
+                    paymasterAndData: '0x',
+                    signature: $placeholder,
+                );
+                $failedAtSponsorship = true;
+                $sponsored = [
+                    'provider'    => $provider,
+                    'op'          => $lastOp,
+                    'sponsorship' => $this->sponsorWith($provider, $lastOp, $supportedNetwork, $entryPoint, $hasNext),
+                ];
+
+                break;
+            } catch (Throwable $e) {
+                $lastError = $e;
+                $failures[$provider] = SecretRedactor::message($e);
+
+                if ($this->providers !== null && count($providers) > 1 && UserOpProviders::isOutage($e)) {
+                    $this->providers->markDown($provider);
+                }
+
+                if ($hasNext) {
+                    Log::warning('wallet.prepare: provider failed, trying the next', [
+                        'provider' => $provider,
+                        'network'  => $networkKey,
+                        'error'    => $failures[$provider],
+                    ]);
+                }
+            }
+        }
+
+        if ($sponsored === null) {
+            // As before the fallback: a gas price that cannot be read refuses
+            // the prepare (PREPARE_FAILED), a refused sponsorship fails the
+            // send so the caller gets a structured error.
+            if (! $failedAtSponsorship && $lastError !== null) {
+                throw $lastError;
+            }
+
             $failed = WalletSendRecord::create([
                 'public_id'         => 'pi_send_' . Str::random(20),
                 'user_id'           => $user->id,
@@ -292,11 +335,14 @@ class EvmUserOpPreparer
                 'idempotency_key'   => ($idempotencyKey !== null && $idempotencyKey !== '') ? $idempotencyKey : null,
                 'quote_id'          => $fields['quote_id'],
                 'error_code'        => 'PAYMASTER_REJECTED',
-                'error_message'     => SecretRedactor::message($e),
-                'failed_at'         => now(),
-                'metadata'          => [
-                    'entry_point' => $entryPoint,
-                    'chain_id'    => $chainId,
+                'error_message'     => count($failures) === 1
+                    ? (string) reset($failures)
+                    : implode('; ', array_map(fn (string $name, string $message): string => "{$name}: {$message}", array_keys($failures), $failures)),
+                'failed_at' => now(),
+                'metadata'  => [
+                    'entry_point'     => $entryPoint,
+                    'chain_id'        => $chainId,
+                    'userop_provider' => array_key_last($failures),
                 ] + $metadata,
             ]);
 
@@ -305,13 +351,16 @@ class EvmUserOpPreparer
                 'payload' => [
                     'kind'         => 'userop',
                     'user_op_hash' => '',
-                    'user_op'      => $unsignedOp->toArray(),
+                    'user_op'      => $lastOp?->toArray() ?? [],
                     'entry_point'  => $entryPoint,
                     'chain_id'     => $chainId,
                     'network'      => $networkKey,
                 ],
             ];
         }
+
+        $unsignedOp = $sponsored['op'];
+        $sponsorship = $sponsored['sponsorship'];
 
         $sponsoredOp = $unsignedOp->withGasAndSignature(
             callGasLimit: $sponsorship['callGasLimit'],
@@ -340,9 +389,10 @@ class EvmUserOpPreparer
             'idempotency_key'   => ($idempotencyKey !== null && $idempotencyKey !== '') ? $idempotencyKey : null,
             'quote_id'          => $fields['quote_id'],
             'metadata'          => [
-                'user_op'     => $userOpArray,
-                'entry_point' => $entryPoint,
-                'chain_id'    => $chainId,
+                'user_op'         => $userOpArray,
+                'entry_point'     => $entryPoint,
+                'chain_id'        => $chainId,
+                'userop_provider' => $sponsored['provider'],
             ] + $metadata,
         ]);
 
@@ -357,6 +407,43 @@ class EvmUserOpPreparer
                 'network'      => $networkKey,
             ],
         ];
+    }
+
+    /**
+     * The fees the operation starts with. Pimlico's current "fast" price
+     * (one short try when another provider can take over); Alchemy sets its
+     * own fees when it sponsors, so the defaults are only placeholders there.
+     *
+     * @return array{maxFeePerGas: int, maxPriorityFeePerGas: int}
+     */
+    private function startingFees(string $provider, SupportedNetwork $network, bool $failFast): array
+    {
+        if ($provider === UserOpProviders::PIMLICO && $this->gasPrice !== null) {
+            return $this->gasPrice->fast($network, $failFast);
+        }
+
+        return ['maxFeePerGas' => self::DEFAULT_MAX_FEE_PER_GAS, 'maxPriorityFeePerGas' => self::DEFAULT_MAX_PRIORITY_FEE_PER_GAS];
+    }
+
+    /**
+     * @return array{paymasterAndData: string, callGasLimit: int, verificationGasLimit: int, preVerificationGas: int, maxFeePerGas: int, maxPriorityFeePerGas: int}
+     */
+    private function sponsorWith(string $provider, UserOperation $op, SupportedNetwork $network, string $entryPoint, bool $failFast): array
+    {
+        if ($provider !== UserOpProviders::ALCHEMY) {
+            return $this->paymaster->sponsor($op, $network, $entryPoint);
+        }
+
+        if ($this->providers === null) {
+            throw new LogicException('Alchemy was listed without the provider registry.');
+        }
+
+        // Alchemy's one call is the first one, so a short try leaves time
+        // for the next provider when Alchemy is down.
+        $sponsorship = $this->providers->alchemyPaymaster()->sponsor($op, $network, $entryPoint, $failFast);
+        UserOpGasPrice::assertBelowCeiling($network, $sponsorship['maxFeePerGas']);
+
+        return $sponsorship;
     }
 
     /**

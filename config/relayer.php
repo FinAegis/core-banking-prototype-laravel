@@ -71,35 +71,43 @@ return [
 
     'networks' => [
         'polygon' => [
-            'chain_id'    => 137,
-            'rpc_url'     => env('POLYGON_RPC_URL', 'https://polygon-rpc.com'),
-            'entry_point' => '0x5FF137D4b0FDCD49DcA30c7CF57E578a026d2789',
-            'paymaster'   => env('POLYGON_PAYMASTER_ADDRESS'),
-            'bundler_url' => env('POLYGON_BUNDLER_URL'),
+            'chain_id' => 137,
+            'rpc_url'  => env('POLYGON_RPC_URL', 'https://polygon-rpc.com'),
+            // Asked for reads when rpc_url cannot be reached (an Alchemy outage).
+            'rpc_fallback_url' => env('POLYGON_RPC_FALLBACK_URL', 'https://polygon-bor-rpc.publicnode.com'),
+            'entry_point'      => '0x5FF137D4b0FDCD49DcA30c7CF57E578a026d2789',
+            'paymaster'        => env('POLYGON_PAYMASTER_ADDRESS'),
+            'bundler_url'      => env('POLYGON_BUNDLER_URL'),
         ],
 
         'arbitrum' => [
-            'chain_id'    => 42161,
-            'rpc_url'     => env('ARBITRUM_RPC_URL', 'https://arb1.arbitrum.io/rpc'),
-            'entry_point' => '0x5FF137D4b0FDCD49DcA30c7CF57E578a026d2789',
-            'paymaster'   => env('ARBITRUM_PAYMASTER_ADDRESS'),
-            'bundler_url' => env('ARBITRUM_BUNDLER_URL'),
+            'chain_id' => 42161,
+            'rpc_url'  => env('ARBITRUM_RPC_URL', 'https://arb1.arbitrum.io/rpc'),
+            // Asked for reads when rpc_url cannot be reached (an Alchemy outage).
+            'rpc_fallback_url' => env('ARBITRUM_RPC_FALLBACK_URL', 'https://arb1.arbitrum.io/rpc'),
+            'entry_point'      => '0x5FF137D4b0FDCD49DcA30c7CF57E578a026d2789',
+            'paymaster'        => env('ARBITRUM_PAYMASTER_ADDRESS'),
+            'bundler_url'      => env('ARBITRUM_BUNDLER_URL'),
         ],
 
         'base' => [
-            'chain_id'    => 8453,
-            'rpc_url'     => env('BASE_RPC_URL', 'https://mainnet.base.org'),
-            'entry_point' => '0x5FF137D4b0FDCD49DcA30c7CF57E578a026d2789',
-            'paymaster'   => env('BASE_PAYMASTER_ADDRESS'),
-            'bundler_url' => env('BASE_BUNDLER_URL'),
+            'chain_id' => 8453,
+            'rpc_url'  => env('BASE_RPC_URL', 'https://mainnet.base.org'),
+            // Asked for reads when rpc_url cannot be reached (an Alchemy outage).
+            'rpc_fallback_url' => env('BASE_RPC_FALLBACK_URL', 'https://mainnet.base.org'),
+            'entry_point'      => '0x5FF137D4b0FDCD49DcA30c7CF57E578a026d2789',
+            'paymaster'        => env('BASE_PAYMASTER_ADDRESS'),
+            'bundler_url'      => env('BASE_BUNDLER_URL'),
         ],
 
         'ethereum' => [
-            'chain_id'    => 1,
-            'rpc_url'     => env('ETHEREUM_RPC_URL', 'https://eth.llamarpc.com'),
-            'entry_point' => '0x5FF137D4b0FDCD49DcA30c7CF57E578a026d2789',
-            'paymaster'   => env('ETHEREUM_PAYMASTER_ADDRESS'),
-            'bundler_url' => env('ETHEREUM_BUNDLER_URL'),
+            'chain_id' => 1,
+            'rpc_url'  => env('ETHEREUM_RPC_URL', 'https://eth.llamarpc.com'),
+            // Asked for reads when rpc_url cannot be reached (an Alchemy outage).
+            'rpc_fallback_url' => env('ETHEREUM_RPC_FALLBACK_URL', 'https://eth.llamarpc.com'),
+            'entry_point'      => '0x5FF137D4b0FDCD49DcA30c7CF57E578a026d2789',
+            'paymaster'        => env('ETHEREUM_PAYMASTER_ADDRESS'),
+            'bundler_url'      => env('ETHEREUM_BUNDLER_URL'),
         ],
     ],
 
@@ -183,6 +191,26 @@ return [
         'chain_id'    => (int) env('PIMLICO_CHAIN_ID', 137),
         'timeout'     => (int) env('PIMLICO_TIMEOUT', 15),
         'retry_count' => (int) env('PIMLICO_RETRY_COUNT', 3),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Alchemy fallback for wallet sends (v7.19.22)
+    |--------------------------------------------------------------------------
+    |
+    | Alchemy's bundler and Gas Manager, tried when Pimlico cannot sponsor a
+    | send (wallet.evm.userop_providers). The key must belong to the Alchemy
+    | app that holds the Gas Manager policy, with Polygon, Base and Arbitrum
+    | enabled. The policy's sponsorship expiry must not be longer than
+    | sponsorship_valid_seconds: after that time a send that never reached the
+    | network is reported as failed.
+    |
+    */
+
+    'alchemy' => [
+        'api_key'                   => env('ALCHEMY_BUNDLER_API_KEY', env('ALCHEMY_API_KEY')),
+        'gas_policy_id'             => env('ALCHEMY_GAS_POLICY_ID'),
+        'sponsorship_valid_seconds' => (int) env('ALCHEMY_GAS_SPONSORSHIP_VALID_SECONDS', 600),
     ],
 
     /*
