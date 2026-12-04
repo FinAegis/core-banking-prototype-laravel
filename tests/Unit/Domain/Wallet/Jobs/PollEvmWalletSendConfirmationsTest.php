@@ -383,3 +383,41 @@ it('keeps checking an uncertain send after the two-hour window', function (): vo
 
     expect($record->refresh()->status)->toBe('confirmed');
 });
+
+it('follows an Alchemy send at Alchemy on its own network', function (): void {
+    config(['relayer.alchemy.api_key' => 'test-alchemy-key', 'relayer.alchemy.gas_policy_id' => '69d524a7-e932-4214-8673-dcdcba31bb42']);
+    Illuminate\Support\Facades\Http::fake(['arb-mainnet.g.alchemy.com/v2/*' => Illuminate\Support\Facades\Http::response(['jsonrpc' => '2.0', 'id' => 1, 'result' => [
+        'success' => true, 'actualGasCost' => '0x10',
+        'receipt' => ['transactionHash' => '0xAlchemyTx', 'blockNumber' => '0x10'],
+    ]])]);
+    $record = makeSubmittedRecord('arbitrum', '0xAlchemyOp');
+    $record->metadata = ['userop_provider' => 'alchemy'];
+    $record->save();
+
+    /** @var BundlerInterface&Mockery\MockInterface $pimlico */
+    $pimlico = Mockery::mock(BundlerInterface::class);
+    $pimlico->shouldNotReceive('getUserOperationStatus');
+
+    (new PollEvmWalletSendConfirmations())->handle($pimlico, app(SponsorshipCostTracker::class), null, app(App\Domain\Wallet\Services\Send\UserOpProviders::class));
+
+    expect($record->refresh()->status)->toBe('confirmed')
+        ->and($record->tx_hash)->toBe('0xAlchemyTx');
+    Illuminate\Support\Facades\Http::assertSentCount(1);
+});
+
+it('uses the Alchemy sponsorship validity for an uncertain Alchemy send', function (int $minutes, string $status): void {
+    config(['relayer.alchemy.api_key' => 'test-alchemy-key', 'relayer.alchemy.sponsorship_valid_seconds' => 1200]);
+    Illuminate\Support\Facades\Http::fake(['arb-mainnet.g.alchemy.com/v2/*' => Illuminate\Support\Facades\Http::response(['jsonrpc' => '2.0', 'id' => 1, 'result' => null])]);
+    $record = makeUncertainRecord($minutes);
+    $record->metadata = [...($record->metadata ?? []), 'userop_provider' => 'alchemy'];
+    $record->save();
+    $nonces = nonceReader();
+    $nonces->shouldReceive('sequence')->andReturn(7);
+
+    (new PollEvmWalletSendConfirmations())->handle(pendingBundler(), app(SponsorshipCostTracker::class), $nonces, app(App\Domain\Wallet\Services\Send\UserOpProviders::class));
+
+    expect($record->refresh()->status)->toBe($status);
+})->with([
+    'within the Alchemy validity and margin' => [24, 'submitted'],
+    'past the Alchemy validity and margin'   => [26, 'failed'],
+]);

@@ -52,6 +52,13 @@ abstract class TestCase extends BaseTestCase
         // Set up parallel testing tokens for isolated Redis and cache prefixes
         $this->setUpParallelTesting();
 
+        // No second RPC node in tests. A test that fails its main node on
+        // purpose would otherwise read the live chain through the public
+        // default. Tests of the second node set their own.
+        foreach (array_keys((array) config('relayer.networks', [])) as $network) {
+            config(["relayer.networks.{$network}.rpc_fallback_url" => '']);
+        }
+
         $this->createRoles();
 
         // Only create default users and accounts if the test needs them

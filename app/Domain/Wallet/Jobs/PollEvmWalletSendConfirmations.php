@@ -6,10 +6,12 @@ namespace App\Domain\Wallet\Jobs;
 
 use App\Domain\Relayer\Contracts\BundlerInterface;
 use App\Domain\Relayer\Enums\SupportedNetwork;
+use App\Domain\Relayer\Services\AlchemyPaymasterService;
 use App\Domain\Relayer\Services\EntryPointNonces;
 use App\Domain\Relayer\Services\PimlicoPaymasterService;
 use App\Domain\Wallet\Models\WalletSendRecord;
 use App\Domain\Wallet\Services\Conversion\ConversionActivity;
+use App\Domain\Wallet\Services\Send\UserOpProviders;
 use App\Domain\Wallet\Services\SponsorshipCostTracker;
 use App\Support\SecretRedactor;
 use Illuminate\Bus\Queueable;
@@ -53,6 +55,7 @@ class PollEvmWalletSendConfirmations implements ShouldQueue
         BundlerInterface $bundler,
         SponsorshipCostTracker $costTracker,
         ?EntryPointNonces $nonces = null,
+        ?UserOpProviders $providers = null,
     ): void {
         $records = WalletSendRecord::query()
             ->where('status', WalletSendRecord::STATUS_SUBMITTED)
@@ -70,7 +73,7 @@ class PollEvmWalletSendConfirmations implements ShouldQueue
             ->get();
 
         foreach ($records as $record) {
-            $this->reconcile($bundler, $costTracker, $record, $nonces);
+            $this->reconcile($bundler, $costTracker, $record, $nonces, $providers);
         }
     }
 
@@ -79,13 +82,19 @@ class PollEvmWalletSendConfirmations implements ShouldQueue
         SponsorshipCostTracker $costTracker,
         WalletSendRecord $record,
         ?EntryPointNonces $nonces,
+        ?UserOpProviders $providers,
     ): void {
         if ($record->user_op_hash === null) {
             return;
         }
 
         try {
-            $status = $bundler->getUserOperationStatus((string) $record->user_op_hash);
+            // A send is followed at the provider that broadcast it. Alchemy
+            // is asked on the send's own network only.
+            $network = SupportedNetwork::tryFrom((string) $record->network);
+            $status = UserOpProviders::forRecord($record) === UserOpProviders::ALCHEMY && $providers !== null && $network !== null
+                ? $providers->alchemyBundler()->statusOn($network, (string) $record->user_op_hash)
+                : $bundler->getUserOperationStatus((string) $record->user_op_hash);
         } catch (Throwable $e) {
             Log::warning('PollEvmWalletSendConfirmations: bundler error', [
                 'record_id'    => $record->id,
@@ -240,6 +249,13 @@ class PollEvmWalletSendConfirmations implements ShouldQueue
         $paymasterAndData = is_string($userOp['paymasterAndData'] ?? null) ? $userOp['paymasterAndData'] : '';
         if ($paymasterAndData === '' || $paymasterAndData === '0x') {
             return null;
+        }
+
+        // Alchemy's paymaster data has its own layout; its Gas Manager policy
+        // sets the validity, which ALCHEMY_GAS_SPONSORSHIP_VALID_SECONDS must
+        // not undercut.
+        if (UserOpProviders::forRecord($record) === UserOpProviders::ALCHEMY) {
+            return $record->created_at->getTimestamp() + AlchemyPaymasterService::sponsorshipValidSeconds();
         }
 
         $written = PimlicoPaymasterService::sponsorshipValidUntil($paymasterAndData);

@@ -22,7 +22,7 @@ use Throwable;
  * metadata, attaches the client-supplied signature (personal_sign of the
  * userOpHash by the embedded signer that owns the SimpleAccount, 65 bytes;
  * the account contract verifies it, we only check it is hex), and submits to the
- * Pimlico bundler. The record advances to `submitted`. Confirmation flips
+ * bundler of the provider that sponsored it (Pimlico, or Alchemy as the fallback). The record advances to `submitted`. Confirmation flips
  * (`submitted` → `confirmed` | `failed`) is owned by
  * {@see \App\Domain\Wallet\Jobs\PollEvmWalletSendConfirmations}.
  */
@@ -30,6 +30,7 @@ class EvmUserOpSubmitter
 {
     public function __construct(
         private readonly BundlerInterface $bundler,
+        private readonly ?UserOpProviders $providers = null,
     ) {
     }
 
@@ -68,12 +69,13 @@ class EvmUserOpSubmitter
         $userOp = $this->hydrateUserOp($metadata['user_op'], $signature);
 
         try {
-            $bundlerHash = $this->bundler->submitUserOperation($userOp, $network);
+            $bundlerHash = $this->bundlerFor($record)->submitUserOperation($userOp, $network);
         } catch (RpcOutcomeUnknownException $e) {
             // The bundler may have accepted the operation although we saw an
             // error. Calling it failed could lead the user to send again and
             // pay twice, so it stays submitted under its own hash (the hash
             // the device signed) and the confirmation poller settles it.
+            $this->noteOutage($record, $e);
             $metadata['submit_outcome'] = WalletSendRecord::SUBMIT_OUTCOME_UNKNOWN;
             $metadata['submit_error'] = SecretRedactor::message($e);
             $record->metadata = $metadata;
@@ -89,6 +91,7 @@ class EvmUserOpSubmitter
 
             return $record;
         } catch (Throwable $e) {
+            $this->noteOutage($record, $e);
             $record->status = WalletSendRecord::STATUS_FAILED;
             $record->error_code = 'BUNDLER_REJECTED';
             $record->error_message = SecretRedactor::message($e);
@@ -125,6 +128,35 @@ class EvmUserOpSubmitter
         $record->save();
 
         return $record;
+    }
+
+    /**
+     * A bundler that gave no answer of its own is skipped by the next
+     * prepares for a while, so the user's next try can go to the fallback.
+     * This send stays with its provider.
+     */
+    private function noteOutage(WalletSendRecord $record, Throwable $e): void
+    {
+        if ($this->providers !== null && UserOpProviders::isOutage($e)) {
+            $this->providers->markDown(UserOpProviders::forRecord($record));
+        }
+    }
+
+    /**
+     * The bundler of the provider that sponsored the send: its paymaster
+     * signed the operation and its fees, so the send never moves to another.
+     */
+    private function bundlerFor(WalletSendRecord $record): BundlerInterface
+    {
+        if (UserOpProviders::forRecord($record) !== UserOpProviders::ALCHEMY) {
+            return $this->bundler;
+        }
+
+        if ($this->providers === null) {
+            throw new InvalidSendStateException('This send was sponsored by Alchemy, which is not wired here.');
+        }
+
+        return $this->providers->alchemyBundler();
     }
 
     private function assertSignatureFormat(string $signature): void

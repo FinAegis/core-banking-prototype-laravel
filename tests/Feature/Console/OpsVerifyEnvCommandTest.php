@@ -1098,3 +1098,24 @@ describe('env templates', function (): void {
         expect($template['MCP_WEB_PRIVY_LOGIN'] ?? null)->toBe('true');
     });
 });
+
+it('checks the EVM send providers', function (array $providers, string $key, string $policy, string $result, int $exit): void {
+    opsVerifyEnvAllGoodConfig();
+    config([
+        'wallet.evm.userop_providers'   => $providers,
+        'relayer.alchemy.api_key'       => $key,
+        'relayer.alchemy.gas_policy_id' => $policy,
+    ]);
+    app()->detectEnvironment(fn () => 'production');
+
+    [$exitCode, $checks] = opsVerifyEnvRun();
+
+    expect($checks['wallet.evm.userop_providers']['result'])->toBe($result)
+        ->and($exitCode)->toBe($exit);
+})->with([
+    'Pimlico only'                  => [['pimlico'], '', '', 'PASS', 0],
+    'Alchemy fallback set up'       => [['pimlico', 'alchemy'], 'test-alchemy-key', '69d524a7-e932-4214-8673-dcdcba31bb42', 'PASS', 0],
+    'Alchemy listed without policy' => [['pimlico', 'alchemy'], 'test-alchemy-key', '', 'FAIL', 1],
+    'Alchemy listed without key'    => [['pimlico', 'alchemy'], '', '69d524a7-e932-4214-8673-dcdcba31bb42', 'FAIL', 1],
+    'an unknown provider'           => [['pimlico', 'stackup'], '', '', 'FAIL', 1],
+]);

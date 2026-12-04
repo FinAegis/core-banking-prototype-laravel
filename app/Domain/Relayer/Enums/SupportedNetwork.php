@@ -57,6 +57,17 @@ enum SupportedNetwork: string
     }
 
     /**
+     * A second node for reads, asked when getRpcUrl() cannot be reached.
+     * Empty when none is set.
+     */
+    public function getRpcFallbackUrl(): string
+    {
+        $url = config("relayer.networks.{$this->value}.rpc_fallback_url", '');
+
+        return is_string($url) ? trim($url) : '';
+    }
+
+    /**
      * Get the ERC-4337 EntryPoint contract address for this network.
      *
      * EntryPoint v0.6: 0x5FF137D4b0FDCD49DcA30c7CF57E578a026d2789

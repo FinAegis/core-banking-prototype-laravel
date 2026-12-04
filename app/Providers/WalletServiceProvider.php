@@ -14,7 +14,9 @@ use App\Domain\Wallet\Projectors\BlockchainWalletProjector;
 use App\Domain\Wallet\Services\BlockchainWalletService;
 use App\Domain\Wallet\Services\KeyManagementService;
 use App\Domain\Wallet\Services\Send\EvmUserOpPreparer;
+use App\Domain\Wallet\Services\Send\EvmUserOpSubmitter;
 use App\Domain\Wallet\Services\Send\UserOpGasPrice;
+use App\Domain\Wallet\Services\Send\UserOpProviders;
 use App\Domain\Wallet\Services\SmartAccount\SimpleAccountV06;
 use App\Domain\Wallet\Services\WalletService;
 use Illuminate\Support\ServiceProvider;
@@ -47,6 +49,11 @@ class WalletServiceProvider extends ServiceProvider
             $app->make(SmartAccountService::class),
             $app->make(SimpleAccountV06::class),
             $app->make(UserOpGasPrice::class),
+            $app->make(UserOpProviders::class),
+        ));
+        $this->app->bind(EvmUserOpSubmitter::class, fn ($app): EvmUserOpSubmitter => new EvmUserOpSubmitter(
+            $app->make(BundlerInterface::class),
+            $app->make(UserOpProviders::class),
         ));
     }
 

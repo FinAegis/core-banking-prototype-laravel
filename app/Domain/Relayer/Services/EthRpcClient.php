@@ -34,6 +34,18 @@ class EthRpcClient
      */
     private const array WRITE_METHODS = ['eth_sendUserOperation', 'eth_sendRawTransaction'];
 
+    /**
+     * Alchemy node host per network. Its bundler and Gas Manager answer on
+     * the same URL as the node, with the key in the path.
+     */
+    private const array ALCHEMY_HOSTS = [
+        'polygon'  => 'polygon-mainnet.g.alchemy.com',
+        'arbitrum' => 'arb-mainnet.g.alchemy.com',
+        'optimism' => 'opt-mainnet.g.alchemy.com',
+        'base'     => 'base-mainnet.g.alchemy.com',
+        'ethereum' => 'eth-mainnet.g.alchemy.com',
+    ];
+
     private int $timeout;
 
     private int $retryCount;
@@ -65,7 +77,32 @@ class EthRpcClient
             throw RpcException::connectionFailed($method, "No RPC URL configured for {$network->value}");
         }
 
-        return $this->executeWithRetry($rpcUrl, $method, $params);
+        try {
+            return $this->executeWithRetry($rpcUrl, $method, $params);
+        } catch (RpcException $e) {
+            // A read is asked again at the second node when the first gave
+            // no answer of its own (connection, HTTP error, time-out). A
+            // JSON-RPC error is an answer, and a write is never repeated
+            // elsewhere: the first node may have taken it.
+            $fallback = $network->getRpcFallbackUrl();
+            if (
+                $fallback === ''
+                || $fallback === $rpcUrl
+                || $e->rpcErrorCode !== 0
+                || $e instanceof RpcOutcomeUnknownException
+                || in_array($method, self::WRITE_METHODS, true)
+            ) {
+                throw $e;
+            }
+
+            Log::warning('RPC node cannot be reached, asking the second node', [
+                'network' => $network->value,
+                'method'  => $method,
+                'error'   => SecretRedactor::message($e),
+            ]);
+
+            return $this->executeWithRetry($fallback, $method, $params);
+        }
     }
 
     /**
@@ -94,6 +131,39 @@ class EthRpcClient
         $url = $baseUrl . (str_contains($baseUrl, '?') ? '&' : '?') . 'apikey=' . rawurlencode((string) $apiKey);
 
         return $this->executeWithRetry($url, $method, $params);
+    }
+
+    /**
+     * Make a JSON-RPC call to Alchemy's bundler and Gas Manager endpoint.
+     *
+     * @param  array<int, mixed>  $params
+     * @return mixed The 'result' field from the JSON-RPC response
+     *
+     * @throws RpcException
+     */
+    public function alchemyCall(SupportedNetwork $network, string $method, array $params = []): mixed
+    {
+        $apiKey = config('relayer.alchemy.api_key');
+        if (! is_string($apiKey) || trim($apiKey) === '') {
+            throw RpcException::connectionFailed($method, 'ALCHEMY_BUNDLER_API_KEY not configured');
+        }
+
+        $url = 'https://' . self::ALCHEMY_HOSTS[$network->value] . '/v2/' . rawurlencode(trim($apiKey));
+
+        return $this->executeWithRetry($url, $method, $params);
+    }
+
+    /**
+     * A copy that makes at most $attempts tries of $timeoutSeconds each, for
+     * a call that has somewhere else to go when it fails.
+     */
+    public function withBudget(int $attempts, int $timeoutSeconds): self
+    {
+        $copy = clone $this;
+        $copy->retryCount = max(1, $attempts);
+        $copy->timeout = max(1, $timeoutSeconds);
+
+        return $copy;
     }
 
     /**
