@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 **Card details shown.** The card details page shows the card number again.
 
 ### Fixed
-- The card details page showed no card number. Interlace Widget.js on our own page got no card data from Interlace. The page now shows Lepo's own card page (`widgetUrl` from the same Lepo answer) in a frame. Its host must be listed in `LEPO_WIDGET_PAGE_HOSTS`. The frame's status reaches the app only from that host. Widget.js on our page stays as the fallback when Lepo gives no page (#PRNUM).
+- The card details page showed no card number. Interlace Widget.js on our own page got no card data from Interlace. The page now shows Lepo's own card page (`widgetUrl` from the same Lepo answer) in a frame. Its host must be listed in `LEPO_WIDGET_PAGE_HOSTS`. The frame's status reaches the app only from that host. Widget.js on our page stays as the fallback when Lepo gives no page (#1367).
 
 ## [7.19.19] - 2026-12-04
 

@@ -3259,7 +3259,7 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 **Theme**: The card details page shows the card number.
 
 ### Fixed
-- **Card details:** the page now frames the card partner's own card page, because Interlace Widget.js on our own page got no card data (#PRNUM).
+- **Card details:** the page now frames the card partner's own card page, because Interlace Widget.js on our own page got no card data (#1367).
 
 ---
 
