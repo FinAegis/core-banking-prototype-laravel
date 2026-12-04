@@ -137,7 +137,7 @@
                 <div class="text-center">
                     <div class="inline-flex items-center px-4 py-2 bg-white/10 backdrop-blur-sm rounded-full text-sm mb-6">
                         <span class="w-2 h-2 bg-green-400 rounded-full mr-2 animate-pulse"></span>
-                        <span>Documentation for v7.19.23, with 61 domain modules and more than 1,000 API routes</span>
+                        <span>Documentation for v7.19.24, with 61 domain modules and more than 1,000 API routes</span>
                     </div>
                     <h1 class="text-5xl md:text-7xl font-bold mb-6 bg-clip-text text-transparent bg-gradient-to-r from-white to-blue-200">
                         {{ config('brand.name', 'Zelta') }} developer documentation
@@ -177,8 +177,8 @@
                     <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
                     </svg>
-                    <span class="font-medium">Version 7.19.23 is out.</span>
-                    <span class="ml-2">Card owners get a phone notification for card payments, refunds and changes to their card.</span>
+                    <span class="font-medium">Version 7.19.24 is out.</span>
+                    <span class="ml-2">The wallet sends a phone notification for a failed send, a finished conversion and a sign-in on a new device.</span>
                 </div>
             </div>
         </section>

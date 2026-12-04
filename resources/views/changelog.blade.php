@@ -5,7 +5,7 @@
 @section('seo')
     @include('partials.seo', [
         'title' => 'Changelog | ' . config('brand.name', 'Zelta'),
-        'description' => 'Release history for the ' . config('brand.name') . ' open-source core banking platform. Each entry lists what was added, changed and fixed from v7.0 to v7.19.23.',
+        'description' => 'Release history for the ' . config('brand.name') . ' open-source core banking platform. Each entry lists what was added, changed and fixed from v7.0 to v7.19.24.',
         'keywords' => 'changelog, release notes, updates, ' . config('brand.name', 'Zelta') . ', version history, core banking',
     ])
 
@@ -43,6 +43,20 @@
 
             @php
                 $releases = [
+                    [
+                        'version' => 'v7.19.24',
+                        'date' => 'December 4, 2026',
+                        'label' => 'Wallet',
+                        'label_color' => 'slate',
+                        'badge_color' => 'bg-slate-100 text-slate-700 border-slate-200',
+                        'dot_color' => 'bg-slate-500',
+                        'items' => [
+                            'The wallet sends a phone notification when a send fails after it was submitted, when a conversion is done, and when the account signs in on a new device.',
+                            'Bank transfers need only the identity check of the bank-transfer partner.',
+                            'The privacy policy lists only the data the app keeps.',
+                            'Sends that Alchemy pays for no longer fail with a gas limit error.',
+                        ],
+                    ],
                     [
                         'version' => 'v7.19.23',
                         'date' => 'December 4, 2026',

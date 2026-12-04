@@ -3254,6 +3254,22 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.19.24 — Wallet Notifications and One Identity Check (December 2026)
+
+**Theme**: The wallet tells people what happened, and bank transfers need one identity check.
+
+### Added
+- **Wallet notifications:** a failed send, a finished conversion and a sign-in on a new device (#1378).
+
+### Fixed
+- **Bundler-paid sends:** Alchemy estimates the gas limits itself, so its bundler accepts the send (#1377).
+
+### Changed
+- **Bank transfers:** Bridge's identity check replaces the Ondato check (#1376).
+- **Legal pages:** the Zelta privacy policy lists only the data Zelta keeps (#1375).
+
+---
+
 ## Version 7.19.23 — Card Notifications and Paid Sends (December 2026)
 
 **Theme**: Card owners hear about what happens on their card, and Alchemy can pay for sends.
@@ -3843,5 +3859,5 @@ Embeddable JS widget that renders Zelta's 402 payment flow inside the partner's 
 
 ---
 
-*Document Version: 7.19.23*
-*Updated: December 4, 2026 (v7.19.23 card notifications and paid sends)*
+*Document Version: 7.19.24*
+*Updated: December 4, 2026 (v7.19.24 wallet notifications and one identity check)*
