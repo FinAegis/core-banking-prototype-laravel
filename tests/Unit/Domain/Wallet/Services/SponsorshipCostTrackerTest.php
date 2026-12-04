@@ -2,8 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Domain\Asset\Models\ExchangeRate;
-use App\Domain\Asset\Services\ExchangeRateService;
+use App\Domain\Wallet\Services\NativeTokenUsdPrices;
 use App\Domain\Wallet\Services\SponsorshipCostTracker;
 use Illuminate\Support\Facades\Cache;
 use Tests\TestCase;
@@ -19,20 +18,17 @@ beforeEach(function (): void {
 /**
  * @param numeric-string|null $rate
  *
- * @return ExchangeRateService&Mockery\MockInterface
+ * @return NativeTokenUsdPrices&Mockery\MockInterface
  */
-function mockRateService(?string $rate): ExchangeRateService
+function mockRateService(?string $rate, ?string $symbol = null): NativeTokenUsdPrices
 {
-    /** @var ExchangeRateService&Mockery\MockInterface $service */
-    $service = Mockery::mock(ExchangeRateService::class);
-
-    if ($rate === null) {
-        $service->shouldReceive('getRate')->andReturn(null);
-    } else {
-        $model = new ExchangeRate();
-        $model->rate = $rate;
-        $service->shouldReceive('getRate')->andReturn($model);
+    /** @var NativeTokenUsdPrices&Mockery\MockInterface $service */
+    $service = Mockery::mock(NativeTokenUsdPrices::class);
+    $expectation = $service->shouldReceive('usd');
+    if ($symbol !== null) {
+        $expectation->with($symbol);
     }
+    $expectation->andReturn($rate);
 
     return $service;
 }
@@ -62,12 +58,13 @@ it('computes gasUsed * effectiveGasPrice with bcmath (21000 gas at 1 gwei)', fun
 
 it('maps networks to fee assets and rate symbols', function (): void {
     expect(SponsorshipCostTracker::feeAssetForNetwork('solana'))->toBe('SOL')
-        ->and(SponsorshipCostTracker::feeAssetForNetwork('polygon'))->toBe('MATIC')
+        ->and(SponsorshipCostTracker::feeAssetForNetwork('polygon'))->toBe('POL')
         ->and(SponsorshipCostTracker::feeAssetForNetwork('base'))->toBe('ETH-BASE')
         ->and(SponsorshipCostTracker::feeAssetForNetwork('arbitrum'))->toBe('ETH-ARB')
         ->and(SponsorshipCostTracker::feeAssetForNetwork('ethereum'))->toBe('ETH')
         ->and(SponsorshipCostTracker::feeAssetForNetwork('tron'))->toBeNull()
         ->and(SponsorshipCostTracker::rateSymbolForNetwork('base'))->toBe('ETH')
+        ->and(SponsorshipCostTracker::rateSymbolForNetwork('polygon'))->toBe('POL')
         ->and(SponsorshipCostTracker::feeDecimalsForNetwork('solana'))->toBe(9)
         ->and(SponsorshipCostTracker::feeDecimalsForNetwork('polygon'))->toBe(18);
 });
@@ -78,6 +75,14 @@ it('increments the daily USD budget counter from a Solana fee (5000 lamports at 
     $tracker->recordSpendUsd('solana', '5000');
 
     expect($tracker->todaysSpendUsdMicro())->toBe(1000);
+});
+
+it('prices a Polygon fee in POL (0.0305 POL at $0.066 = 2013 micro-USD)', function (): void {
+    $tracker = new SponsorshipCostTracker(mockRateService('0.066', 'POL'));
+
+    $tracker->recordSpendUsd('polygon', '30500000000000000');
+
+    expect($tracker->todaysSpendUsdMicro())->toBe(2013);
 });
 
 it('rounds dust fees UP to a whole micro-USD so they are never counted as zero', function (): void {

@@ -128,6 +128,15 @@ return [
         // trails in-flight sends slightly — a burst can overshoot the budget,
         // bounded by the count caps above. See SponsorshipCostTracker.
         'daily_budget_usd' => env('WALLET_SPONSORSHIP_DAILY_BUDGET_USD'),
+
+        // USD prices of ETH, POL and SOL for the spend counter, from Alchemy's
+        // Prices API (NativeTokenUsdPrices). No key means no USD is counted.
+        'usd_prices' => [
+            'alchemy_api_key' => env('ALCHEMY_API_KEY'),
+            'base_url'        => env('WALLET_USD_PRICES_URL', 'https://api.g.alchemy.com/prices/v1'),
+            'cache_seconds'   => (int) env('WALLET_USD_PRICES_CACHE_SECONDS', 600),
+            'max_age_seconds' => (int) env('WALLET_USD_PRICES_MAX_AGE_SECONDS', 3600),
+        ],
     ],
 
     /*
