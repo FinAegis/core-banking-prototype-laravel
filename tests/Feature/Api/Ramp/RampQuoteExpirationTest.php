@@ -96,14 +96,8 @@ it('BridgeProvider::getQuotes returns a quote_id in the qt_ format that RampServ
     $user = User::factory()->create(['kyc_status' => 'approved']);
     Sanctum::actingAs($user, ['read', 'write', 'delete']);
 
-    $response = $this->getJson('/api/v1/ramp/quotes?type=on&fiat=USD&amount=100&crypto=USDC')
-        ->assertOk();
-
-    $quoteId = $response->json('data.quotes.0.quote_id');
-    expect($quoteId)->toBeString()->toStartWith('qt_');
-
-    // Round-trip: feed the just-issued quote_id back into createSession.
-    // Bridge createSession requires a customer + VA — provide them:
+    // The ramp routes need Bridge's identity check, and createSession needs
+    // the customer and its virtual account.
     BridgeCustomer::create([
         'user_id'                 => $user->id,
         'bridge_customer_id'      => 'cust_qt_roundtrip',
@@ -113,6 +107,13 @@ it('BridgeProvider::getQuotes returns a quote_id in the qt_ format that RampServ
         'developer_fee_bps'       => 75,
     ]);
 
+    $response = $this->getJson('/api/v1/ramp/quotes?type=on&fiat=USD&amount=100&crypto=USDC')
+        ->assertOk();
+
+    $quoteId = $response->json('data.quotes.0.quote_id');
+    expect($quoteId)->toBeString()->toStartWith('qt_');
+
+    // Round-trip: feed the just-issued quote_id back into createSession.
     $this->postJson('/api/v1/ramp/session', [
         'type'            => 'on',
         'fiat_currency'   => 'USD',

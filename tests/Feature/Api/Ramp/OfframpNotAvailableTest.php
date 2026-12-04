@@ -9,6 +9,7 @@
 
 declare(strict_types=1);
 
+use App\Domain\Compliance\Kyc\Models\BridgeCustomer;
 use App\Domain\Ramp\Exceptions\OfframpNotAvailableException;
 use App\Domain\Ramp\Providers\BridgeProvider;
 use App\Models\User;
@@ -18,7 +19,14 @@ describe('Offramp not available (Bridge v1)', function (): void {
     it('returns 422 OFFRAMP_NOT_AVAILABLE when type=off is requested on the Bridge provider', function (): void {
         config(['ramp.default_provider' => 'bridge']);
 
-        $user = User::factory()->create(['kyc_status' => 'approved']);
+        $user = User::factory()->create();
+        // Bridge approved the identity check, but no virtual account exists yet.
+        BridgeCustomer::create([
+            'user_id'            => $user->id,
+            'bridge_customer_id' => 'cust_offramp_' . $user->id,
+            'kyc_status'         => BridgeCustomer::KYC_APPROVED,
+            'developer_fee_bps'  => BridgeCustomer::DEV_FEE_BPS_FREE,
+        ]);
         Sanctum::actingAs($user, ['read', 'write', 'delete']);
 
         $response = $this->postJson('/api/v1/ramp/session', [
@@ -41,10 +49,17 @@ describe('Offramp not available (Bridge v1)', function (): void {
     it('keeps the onramp path on the Bridge provider unaffected by the offramp mapping', function (): void {
         config(['ramp.default_provider' => 'bridge']);
 
-        $user = User::factory()->create(['kyc_status' => 'approved']);
+        $user = User::factory()->create();
+        // Bridge approved the identity check, but no virtual account exists yet.
+        BridgeCustomer::create([
+            'user_id'            => $user->id,
+            'bridge_customer_id' => 'cust_offramp_' . $user->id,
+            'kyc_status'         => BridgeCustomer::KYC_APPROVED,
+            'developer_fee_bps'  => BridgeCustomer::DEV_FEE_BPS_FREE,
+        ]);
         Sanctum::actingAs($user, ['read', 'write', 'delete']);
 
-        // No bridge_customers row exists, so onramp fails too — but through
+        // No virtual account exists, so onramp fails too — but through
         // the generic SESSION_ERROR (a real precondition failure), proving
         // OFFRAMP_NOT_AVAILABLE is reserved for the type=off contract gap.
         $response = $this->postJson('/api/v1/ramp/session', [

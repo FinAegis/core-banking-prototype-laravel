@@ -355,7 +355,7 @@ Route::prefix('v1/banners')->name('api.v1.banners.')
 
 // v5.13.0 — On/Off Ramp
 Route::prefix('v1/ramp')->name('api.v1.ramp.')
-    ->middleware(['auth:sanctum', 'require.kyc'])
+    ->middleware(['auth:sanctum', 'require.ramp.kyc'])
     ->group(function () {
         Route::get('/supported', [App\Http\Controllers\Api\V1\RampController::class, 'supported'])->middleware('api.rate_limit:query')->name('supported');
         Route::get('/quotes', [App\Http\Controllers\Api\V1\RampController::class, 'quotes'])->middleware('api.rate_limit:query')->name('quotes');
