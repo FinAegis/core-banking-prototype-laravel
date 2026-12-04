@@ -118,6 +118,21 @@ it('shows the demo banner and turns on demo mode in the demo environment', funct
         ->assertHeader('X-Demo-Mode', 'true');
 });
 
+it('keeps the demo banner on screen and moves the fixed site menu below it', function (): void {
+    $this->app = bootApplicationIn('demo');
+
+    $html = (string) $this->get('/__demo-banner-probe')->getContent();
+
+    // The bar stays at the top while scrolling instead of scrolling under the fixed menu.
+    expect($html)->toContain('position: sticky; top: 0')
+        // The public site menu (#main-nav, fixed at the top) starts below the bar.
+        ->and($html)->toContain('#main-nav { top: var(--demo-banner-h, 0px); }')
+        // The bar height is measured, so a bar that wraps on a phone still fits.
+        ->and($html)->toContain("setProperty('--demo-banner-h'")
+        // Closing the bar moves the menu back to the top.
+        ->and($html)->toContain("setProperty('--demo-banner-h', '0px')");
+});
+
 it('shows no demo banner and no demo mode in production', function (): void {
     $this->app = bootApplicationIn('production');
 
