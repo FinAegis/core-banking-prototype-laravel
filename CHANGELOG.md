@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >
 > Entries below describe software changes. Named third-party providers are integration adapters for third-party APIs; no partnership or endorsement implied. Mentions of the Global Currency Unit (GCU) refer to a software demonstration that is not issued, offered or sold to anyone and has no monetary value.
 
+## [7.19.24] - 2026-12-04
+
+**Wallet notifications and one identity check for bank transfers.** The wallet tells people about a failed send, a finished conversion and a sign-in on a new device. Bank transfers need only Bridge's identity check, and sends paid by Alchemy's bundler work on Polygon.
+
+### Added
+- Phone notifications for a send or conversion that failed after it was submitted (`transaction.failed`), for a finished pUSD to USDC conversion (`transaction.converted`), and for a sign-in on a new device, sent to the account's other devices (`security.login`). Each is sent once (#1378).
+
+### Fixed
+- Sends that Alchemy's bundler pays for failed at submit with "verification gas limit efficiency too low". The estimate is now asked with zero gas limits, so Alchemy estimates them instead of echoing our starting limits. That error no longer moves Alchemy behind Pimlico (#1377).
+
+### Changed
+- With `RAMP_PROVIDER=bridge`, the `/api/v1/ramp/*` routes need Bridge's own identity check (`bridge_customers.kyc_status=approved`) instead of the Ondato check. Other ramp providers keep the Ondato check. A refusal stays 403 `ERR_KYC_REQUIRED` (#1376).
+- The Zelta privacy policy lists only the data Zelta keeps, and says that partners collect identity documents. The terms add two prohibited uses: evading sanctions, and acting for another person without their knowledge (#1375).
+
 ## [7.19.23] - 2026-12-04
 
 **Card notifications and paid sends.** Card owners get a phone notification for payments, refunds and changes to their card, and Alchemy can pay for EVM sends through its bundler.
