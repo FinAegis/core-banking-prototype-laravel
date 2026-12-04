@@ -19,6 +19,7 @@
         dt { color: var(--muted); font-size: 14px; }
         dd { margin: 4px 0 0; min-height: 24px; font-family: ui-monospace, Menlo, monospace; font-size: 18px; letter-spacing: 1px; }
         .copy { position: relative; min-width: 64px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; text-align: center; }
+        .card-frame { display: block; width: 100%; height: 380px; margin: 16px 0 24px; border: 0; border-radius: 12px; background: #ffffff; }
         .button { display: inline-block; padding: 12px 20px; border: 0; border-radius: 10px; background: var(--accent); color: var(--accent-fg); font: inherit; font-weight: 600; }
         [hidden] { display: none !important; }
     </style>
@@ -30,11 +31,16 @@
     @if ($state === 'ready')
         <section id="details">
             <p>Your card number, expiry date and security code are shown below. Keep them private.</p>
+            @if ($pageUrl)
+            {{-- Lepo's own card page shows the card data in its frames. --}}
+            <iframe id="card-frame" src="{{ $pageUrl }}" title="Card details" class="card-frame" referrerpolicy="no-referrer"></iframe>
+            @else
             <dl>
                 <div class="row"><div><dt>Card number</dt><dd id="card-pan"></dd></div><div class="copy" id="copy-card-pan">Copy</div></div>
                 <div class="row"><div><dt>Expiry date</dt><dd id="card-exp"></dd></div><div class="copy" id="copy-card-exp">Copy</div></div>
                 <div class="row"><div><dt>Security code</dt><dd id="card-cvv"></dd></div><div class="copy" id="copy-card-cvv">Copy</div></div>
             </dl>
+            @endif
             <p>This link works only once. To see the details again, go back to the app.</p>
             <button type="button" class="button" id="done">Done</button>
         </section>
@@ -42,9 +48,11 @@
             <p>The card details could not be shown right now. Please try again in a few minutes.</p>
         </section>
 
+        @unless ($pageUrl)
         {{-- Interlace Widget.js renders the card data in its own frames; the
              page CSP allows its script and https frames only. --}}
         <script src="{{ $scriptUrl }}" type="text/javascript"></script>
+        @endunless
         <script>
             (function () {
                 var native = window.ReactNativeWebView;
@@ -80,6 +88,22 @@
 
                 document.getElementById('done').addEventListener('click', function () { post({ type: 'closed' }); });
 
+                @if ($pageUrl)
+                var frame = document.getElementById('card-frame');
+                // Lepo's page reports its status to us; anything from
+                // another window or origin is ignored.
+                var pageOrigin = @json($pageOrigin);
+                var settled = false;
+                window.addEventListener('message', function (event) {
+                    if (event.source !== frame.contentWindow || event.origin !== pageOrigin) { return; }
+                    var data = event.data || {};
+                    if (settled || data.type !== 'card-secure-widget-status') { return; }
+                    if (data.status === 'success') { settled = true; post({ type: 'loaded' }); }
+                    if (data.status === 'error') { settled = true; failed(data.message || 'card_page_error'); }
+                });
+                // No status after 45 seconds: the page stays, the cause is logged.
+                window.setTimeout(function () { if (!settled) { settled = true; report('no_status'); } }, 45000);
+                @else
                 if (typeof window.widget === 'undefined' || typeof window.widget.bootstrap !== 'function') {
                     failed('script_not_loaded');
                     return;
@@ -103,6 +127,7 @@
                         onFailure: failed
                     }
                 });
+                @endif
             })();
         </script>
     @else

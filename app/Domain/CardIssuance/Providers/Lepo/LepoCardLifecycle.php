@@ -396,9 +396,13 @@ final class LepoCardLifecycle
     }
 
     /**
-     * A short-lived Interlace Widget.js token for the card-details page.
+     * A short-lived Interlace Widget.js token for the card-details page, and
+     * Lepo's own hosted page that shows the card with it (`widgetUrl`). Lepo's
+     * page runs on Lepo's own host; Widget.js on our own page got no card
+     * data from Interlace (2026-12-03 and 12-04). The page is kept only when
+     * it is on an allowed https host.
      *
-     * @return array{token: string, expires_in: int}
+     * @return array{token: string, expires_in: int, page_url: string|null}
      */
     public function widgetToken(Card $card): array
     {
@@ -411,7 +415,31 @@ final class LepoCardLifecycle
 
         $expiresIn = $response['expiresIn'] ?? 300;
 
-        return ['token' => $token, 'expires_in' => is_numeric($expiresIn) ? (int) $expiresIn : 300];
+        return ['token' => $token, 'expires_in' => is_numeric($expiresIn) ? (int) $expiresIn : 300, 'page_url' => self::widgetPageUrl($response['widgetUrl'] ?? null)];
+    }
+
+    /**
+     * The hosted card page, only on an https host from
+     * cardissuance.issuers.lepo.widget_page_hosts (no user info, no port).
+     */
+    private static function widgetPageUrl(mixed $url): ?string
+    {
+        if (! is_string($url) || $url === '') {
+            return null;
+        }
+
+        $parts = parse_url($url);
+        $allowed = array_filter(array_map('trim', explode(',', strtolower((string) config('cardissuance.issuers.lepo.widget_page_hosts', '')))));
+        if (! is_array($parts)) {
+            return null;
+        }
+        $plainHttps = ($parts['scheme'] ?? '') === 'https' && ! isset($parts['user']) && ! isset($parts['pass']) && ! isset($parts['port']);
+        $allowedHost = in_array(strtolower($parts['host'] ?? ''), $allowed, true);
+        if (! $plainHttps || ! $allowedHost) {
+            return null;
+        }
+
+        return $url;
     }
 
     /**

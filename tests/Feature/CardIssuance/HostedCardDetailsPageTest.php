@@ -65,6 +65,26 @@ it('shows the card with Interlace Widget.js and a fresh token', function (): voi
         ->and($response->headers->get('X-Robots-Tag'))->toBe('noindex, nofollow');
 });
 
+it('shows Lepo\'s hosted card page in a frame when Lepo gives one', function (): void {
+    config(['cardissuance.issuers.lepo.widget_page_hosts' => 'card-page.partner.test']);
+    Http::fake(['lepo.test/api/v2/cards/777/widget*' => Http::response([
+        'success'   => true, 'widgetToken' => 'widget-token-1', 'expiresIn' => 300,
+        'widgetUrl' => 'https://card-page.partner.test/secure-widget?token=widget-token-1&provider=interlace',
+    ])]);
+
+    $response = $this->get(detailsLink(detailsCard()))
+        ->assertOk()
+        ->assertSee('https://card-page.partner.test/secure-widget?token=widget-token-1&provider=interlace&parentOrigin=http%3A%2F%2Flocalhost')
+        // The frame's status reaches the app only from the frame's own origin.
+        ->assertSee('"https:\/\/card-page.partner.test"', false)
+        ->assertSee('card-secure-widget-status', false)
+        ->assertSee('event.origin !== pageOrigin', false)
+        ->assertDontSee('index.min.js', false)
+        ->assertDontSee('widget.bootstrap', false);
+
+    expect((string) $response->headers->get('Content-Security-Policy'))->toContain('frame-src https:');
+});
+
 it('opens a link only once', function (): void {
     Http::fake(['lepo.test/api/v2/cards/777/widget*' => Http::response(['success' => true, 'widgetToken' => 'widget-token-1'])]);
     $card = detailsCard();
