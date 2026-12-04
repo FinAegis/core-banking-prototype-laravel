@@ -26,7 +26,12 @@ function demoModePage(): SymfonyResponse
 it('adds the watermark when show_watermark is on', function (): void {
     config(['demo.mode' => true, 'demo.ui.show_watermark' => true]);
 
-    expect(demoModePage()->getContent())->toContain('demo-indicator');
+    $html = (string) demoModePage()->getContent();
+
+    expect($html)->toContain('body::before')
+        // No corner badge: it covered the site menu buttons, and the demo bar already says it.
+        ->and($html)->not->toContain('demo-indicator')
+        ->and($html)->not->toContain('<div');
 });
 
 it('leaves the page alone when show_watermark is off', function (): void {
@@ -34,6 +39,6 @@ it('leaves the page alone when show_watermark is off', function (): void {
 
     $response = demoModePage();
 
-    expect($response->getContent())->not->toContain('demo-indicator')
+    expect($response->getContent())->not->toContain('body::before')
         ->and($response->headers->get('X-Demo-Mode'))->toBe('true');
 });

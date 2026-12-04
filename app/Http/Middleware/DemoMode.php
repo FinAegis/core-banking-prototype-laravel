@@ -132,7 +132,9 @@ class DemoMode
     }
 
     /**
-     * Add watermark styles to the response.
+     * Add the faint diagonal watermark to the response. There is no corner
+     * badge: it covered the site menu buttons, and the demo bar already says
+     * this is a demo.
      */
     private function addWatermarkStyles(Response $response): void
     {
@@ -161,22 +163,8 @@ class DemoMode
                         color: rgba(255, 255, 255, 0.05);
                     }
                 }
-                
-                .demo-indicator {
-                    position: fixed;
-                    top: 10px;
-                    right: 10px;
-                    background: #f59e0b;
-                    color: white;
-                    padding: 5px 15px;
-                    border-radius: 20px;
-                    font-size: 12px;
-                    font-weight: bold;
-                    z-index: 10000;
-                    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-                }
+
             </style>
-            <div class="demo-indicator">DEMO MODE</div>
         ';
 
         $content = $response->getContent();
