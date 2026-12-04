@@ -421,3 +421,71 @@ it('uses the Alchemy sponsorship validity for an uncertain Alchemy send', functi
     'within the Alchemy validity and margin' => [24, 'submitted'],
     'past the Alchemy validity and margin'   => [26, 'failed'],
 ]);
+
+/*
+ * Sends that Alchemy's bundler pays for (ALCHEMY_GAS_SPONSORSHIP=bundler)
+ * carry no paymaster and zero fees, so they have no sponsorship expiry and
+ * their receipt shows a cost of zero.
+ */
+function makeBundlerSponsoredRecord(int $minutesSinceSubmit, string $status = 'submitted'): WalletSendRecord
+{
+    $record = makeUncertainRecord($minutesSinceSubmit + 1);
+    $record->status = $status;
+    $record->metadata = [
+        'userop_provider'     => 'alchemy',
+        'alchemy_sponsorship' => 'bundler',
+        'submit_outcome'      => 'unknown',
+        'user_op'             => ['sender' => '0x1111111111111111111111111111111111111111', 'nonce' => '0x7', 'paymasterAndData' => '0x', 'maxFeePerGas' => '0x0'],
+    ];
+    $record->submitted_at = now()->subMinutes($minutesSinceSubmit);
+    $record->save();
+
+    return $record;
+}
+
+it('records what a bundler-paid send cost Alchemy, not the whole bundle', function (): void {
+    config(['relayer.alchemy.api_key' => 'test-alchemy-key']);
+    Illuminate\Support\Facades\Http::fake(['arb-mainnet.g.alchemy.com/v2/*' => Illuminate\Support\Facades\Http::response(['jsonrpc' => '2.0', 'id' => 1, 'result' => [
+        'success' => true, 'actualGasCost' => '0x0', 'actualGasUsed' => '0x' . dechex(100_000),
+        'receipt' => ['transactionHash' => '0xBsoTx', 'blockNumber' => '0x10', 'gasUsed' => '0x' . dechex(900_000), 'effectiveGasPrice' => '0x' . dechex(10_000_000)],
+    ]])]);
+    $record = makeBundlerSponsoredRecord(1);
+    $record->metadata = ['userop_provider' => 'alchemy', 'alchemy_sponsorship' => 'bundler'];
+    $record->save();
+
+    (new PollEvmWalletSendConfirmations())->handle(pendingBundler(), app(SponsorshipCostTracker::class), null, app(App\Domain\Wallet\Services\Send\UserOpProviders::class));
+
+    // 100 000 gas × 0.01 gwei, plus Alchemy's 8 per cent.
+    expect($record->refresh()->status)->toBe('confirmed')
+        ->and($record->sponsored_fee_raw)->toBe('1080000000000');
+});
+
+it('keeps waiting on an uncertain bundler-paid send for half an hour', function (): void {
+    config(['relayer.alchemy.api_key' => 'test-alchemy-key']);
+    Illuminate\Support\Facades\Http::fake(['arb-mainnet.g.alchemy.com/v2/*' => Illuminate\Support\Facades\Http::response(['jsonrpc' => '2.0', 'id' => 1, 'result' => null])]);
+    $record = makeBundlerSponsoredRecord(20);
+    $nonces = nonceReader();
+    $nonces->shouldNotReceive('sequence');
+
+    (new PollEvmWalletSendConfirmations())->handle(pendingBundler(), app(SponsorshipCostTracker::class), $nonces, app(App\Domain\Wallet\Services\Send\UserOpProviders::class));
+
+    expect($record->refresh()->status)->toBe('submitted')
+        ->and($record->metadata)->not->toHaveKey('submit_review');
+});
+
+it('leaves an uncertain bundler-paid send for review, never failing it, once half an hour has passed', function (int $nextNonce, string $review): void {
+    config(['relayer.alchemy.api_key' => 'test-alchemy-key']);
+    Illuminate\Support\Facades\Http::fake(['arb-mainnet.g.alchemy.com/v2/*' => Illuminate\Support\Facades\Http::response(['jsonrpc' => '2.0', 'id' => 1, 'result' => null])]);
+    $record = makeBundlerSponsoredRecord(40);
+    $nonces = nonceReader();
+    $nonces->shouldReceive('sequence')->once()->andReturn($nextNonce);
+
+    (new PollEvmWalletSendConfirmations())->handle(pendingBundler(), app(SponsorshipCostTracker::class), $nonces, app(App\Domain\Wallet\Services\Send\UserOpProviders::class));
+    (new PollEvmWalletSendConfirmations())->handle(pendingBundler(), app(SponsorshipCostTracker::class), $nonces, app(App\Domain\Wallet\Services\Send\UserOpProviders::class));
+
+    expect($record->refresh()->status)->toBe('submitted')
+        ->and($record->metadata['submit_review'] ?? null)->toBe($review);
+})->with([
+    'the nonce is still free' => [7, 'bundler_unsettled'],
+    'the nonce was used'      => [8, 'nonce_used_without_receipt'],
+]);

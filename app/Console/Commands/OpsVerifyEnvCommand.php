@@ -589,6 +589,13 @@ class OpsVerifyEnvCommand extends Command
             return;
         }
 
+        $mode = strtolower(trim((string) config('relayer.alchemy.sponsorship', 'paymaster')));
+        if (in_array(UserOpProviders::ALCHEMY, $names, true) && ! in_array($mode, ['paymaster', 'bundler'], true)) {
+            $this->add(self::CATEGORY_CONDITIONAL, 'wallet.evm.userop_providers', self::FAIL, 'ALCHEMY_GAS_SPONSORSHIP must be paymaster or bundler.');
+
+            return;
+        }
+
         $this->add(self::CATEGORY_CONDITIONAL, 'wallet.evm.userop_providers', self::PASS, $names === [] || $names === [UserOpProviders::PIMLICO]
             ? 'EVM sends use Pimlico only, with no fallback.'
             : 'EVM sends try ' . implode(', then ', $names) . '.');

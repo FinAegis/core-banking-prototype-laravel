@@ -28,10 +28,29 @@ final class AlchemyBundlerService implements BundlerInterface
      */
     public function submitUserOperation(UserOperation $userOp, SupportedNetwork $network): string
     {
+        return $this->send($userOp, $network, []);
+    }
+
+    /**
+     * Send an operation with no paymaster and zero fees that Alchemy's
+     * bundler pays for under the Gas Manager policy. Alchemy checks the
+     * policy here, so a refusal comes back as a JSON-RPC error.
+     */
+    public function submitBundlerSponsored(UserOperation $userOp, SupportedNetwork $network, ?string $policyId = null): string
+    {
+        return $this->send($userOp, $network, AlchemyPaymasterService::policyHeader($policyId));
+    }
+
+    /**
+     * @param  array<string, string>  $headers
+     */
+    private function send(UserOperation $userOp, SupportedNetwork $network, array $headers): string
+    {
         $userOpHash = $this->rpcClient->alchemyCall(
             $network,
             'eth_sendUserOperation',
             [$userOp->toArray(), $this->getEntryPointAddress($network)],
+            $headers,
         );
 
         // The bundler received the operation but its answer is unreadable:

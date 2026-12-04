@@ -8,6 +8,7 @@ use App\Domain\Account\Models\BlockchainAddress;
 use App\Domain\Relayer\Contracts\BundlerInterface;
 use App\Domain\Relayer\Contracts\PaymasterInterface;
 use App\Domain\Relayer\Enums\SupportedNetwork;
+use App\Domain\Relayer\Services\AlchemyPaymasterService;
 use App\Domain\Relayer\Services\SmartAccountService;
 use App\Domain\Relayer\ValueObjects\UserOperation;
 use App\Domain\Wallet\Constants\EvmTokens;
@@ -393,7 +394,9 @@ class EvmUserOpPreparer
                 'entry_point'     => $entryPoint,
                 'chain_id'        => $chainId,
                 'userop_provider' => $sponsored['provider'],
-            ] + $metadata,
+            ] + ($sponsored['provider'] === UserOpProviders::ALCHEMY && AlchemyPaymasterService::bundlerSponsored()
+                ? ['alchemy_sponsorship' => AlchemyPaymasterService::BUNDLER, 'alchemy_policy_id' => AlchemyPaymasterService::policyId()]
+                : []) + $metadata,
         ]);
 
         return [
@@ -412,7 +415,8 @@ class EvmUserOpPreparer
     /**
      * The fees the operation starts with. Pimlico's current "fast" price
      * (one short try when another provider can take over); Alchemy sets its
-     * own fees when it sponsors, so the defaults are only placeholders there.
+     * own fees when it signs paymaster data, so the defaults are only
+     * placeholders there, and its bundler pays only for zero fees.
      *
      * @return array{maxFeePerGas: int, maxPriorityFeePerGas: int}
      */
@@ -420,6 +424,10 @@ class EvmUserOpPreparer
     {
         if ($provider === UserOpProviders::PIMLICO && $this->gasPrice !== null) {
             return $this->gasPrice->fast($network, $failFast);
+        }
+
+        if ($provider === UserOpProviders::ALCHEMY && AlchemyPaymasterService::bundlerSponsored()) {
+            return ['maxFeePerGas' => 0, 'maxPriorityFeePerGas' => 0];
         }
 
         return ['maxFeePerGas' => self::DEFAULT_MAX_FEE_PER_GAS, 'maxPriorityFeePerGas' => self::DEFAULT_MAX_PRIORITY_FEE_PER_GAS];
@@ -440,6 +448,10 @@ class EvmUserOpPreparer
 
         // Alchemy's one call is the first one, so a short try leaves time
         // for the next provider when Alchemy is down.
+        if (AlchemyPaymasterService::bundlerSponsored()) {
+            return $this->providers->alchemyPaymaster()->estimateForBundler($op, $network, $entryPoint, $failFast);
+        }
+
         $sponsorship = $this->providers->alchemyPaymaster()->sponsor($op, $network, $entryPoint, $failFast);
         UserOpGasPrice::assertBelowCeiling($network, $sponsorship['maxFeePerGas']);
 
