@@ -80,6 +80,9 @@ return [
         'lepo_withdrawal_daily_max'     => (string) env('CARD_WITHDRAWAL_DAILY_MAX', '2000.00'),
         'lepo_withdrawal_daily_count'   => (int) env('CARD_WITHDRAWAL_DAILY_COUNT', 3),
         'lepo_withdrawal_address_hours' => (int) env('CARD_WITHDRAWAL_NEW_ADDRESS_HOURS', 24),
+        // "Set PIN": the owner chooses a 6-digit card PIN, which we pass to the
+        // card provider and never keep. Off until the first live change works.
+        'lepo_pin_enabled' => (bool) env('CARD_LEPO_PIN_ENABLED', false),
     ],
 
     /*

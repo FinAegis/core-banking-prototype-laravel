@@ -11,6 +11,7 @@ use App\Domain\CardIssuance\Providers\CardOnboardingSteps;
 use App\Domain\CardIssuance\Providers\CardProviderException;
 use App\Domain\CardIssuance\Providers\CardProviderSelector;
 use App\Domain\CardIssuance\Providers\Lepo\LepoCardLifecycle;
+use App\Domain\CardIssuance\Providers\Lepo\LepoCardPins;
 use App\Domain\CardIssuance\Providers\Lepo\LepoCardProduct;
 use App\Domain\CardIssuance\Providers\Lepo\LepoThreeDsCodes;
 use App\Domain\CardIssuance\Providers\Lepo\LepoWithdrawals;
@@ -39,7 +40,7 @@ final class CardIssuedController extends Controller
     }
 
     #[OA\Get(path: '/api/v1/cards/issued', operationId: 'v1CardsIssuedIndex', tags: ['Cards'], summary: 'The user\'s cards', security: [['sanctum' => []]])]
-    #[OA\Response(response: 200, description: 'Cards: [{id, provider, product_id, status, last4, network, currency, balance_cents, expires_at, frozen_by_support, created_at}]. product_id names the card in card_products of the onboarding state.')]
+    #[OA\Response(response: 200, description: 'Cards: [{id, provider, product_id, status, last4, network, currency, balance_cents, expires_at, frozen_by_support, can_set_pin, pin_set_at, created_at}]. product_id names the card in card_products of the onboarding state. can_set_pin says whether "Set PIN" can be offered; pin_set_at is the time of the last PIN change made in Zelta, or null.')]
     public function index(Request $request): JsonResponse
     {
         $user = $this->user($request);
@@ -208,6 +209,57 @@ final class CardIssuedController extends Controller
         });
     }
 
+    #[OA\Put(
+        path: '/api/v1/cards/issued/{card}/pin',
+        operationId: 'v1CardsIssuedSetPin',
+        tags: ['Cards'],
+        summary: 'Set the card PIN',
+        description: 'Body {pin}: 6 digits as a string, with no digit three times in a row and no three digits in a row that go up or down (123, 321, 890 and 098 all count). The PIN goes to the card provider once and is never stored or logged. Send no Idempotency-Key; repeating the same PIN is harmless. At most 5 attempts per card per hour. Returns the card with pin_set_at. Every change sends the card.pin.changed push.',
+        security: [['sanctum' => []]],
+    )]
+    #[OA\Response(response: 200, description: 'Card')]
+    #[OA\Response(response: 409, description: 'ERR_CARDS_024: the card is not open, or it is cancelled or expired')]
+    #[OA\Response(response: 422, description: 'ERR_CARDS_049: the PIN breaks the rules; ERR_CARDS_051: the card provider did not accept the PIN')]
+    #[OA\Response(response: 429, description: 'ERR_CARDS_052: too many PIN attempts this hour')]
+    #[OA\Response(response: 502, description: 'ERR_CARDS_016: the card provider could not be reached; try again')]
+    #[OA\Response(response: 503, description: 'ERR_CARDS_050: setting a PIN is not available yet')]
+    public function pin(Request $request, string $card): JsonResponse
+    {
+        $user = $this->user($request);
+        if ($this->selector->providerFor($user) !== 'lepo' || ! LepoCardPins::enabled()) {
+            return ErrorResponse::make('ERR_CARDS_050');
+        }
+
+        $owned = Str::isUuid($card)
+            ? Card::query()->whereKey($card)->where('user_id', $user->id)->where('issuer', 'lepo')->first()
+            : null;
+        if ($owned === null) {
+            return ErrorResponse::make('ERR_CARDS_015');
+        }
+
+        if (! LepoCardPins::canChange($owned)) {
+            return ErrorResponse::make('ERR_CARDS_024');
+        }
+
+        $pin = $request->input('pin');
+        if (! LepoCardPins::acceptable($pin)) {
+            return ErrorResponse::make('ERR_CARDS_049');
+        }
+
+        try {
+            /** @var string $pin */
+            $updated = app(LepoCardPins::class)->set($owned, $pin);
+        } catch (CardProviderException $e) {
+            return match ($e->reason()) {
+                'pin_refused'      => ErrorResponse::make('ERR_CARDS_051'),
+                'pin_rate_limited' => ErrorResponse::make('ERR_CARDS_052'),
+                default            => ErrorResponse::make('ERR_CARDS_016'),
+            };
+        }
+
+        return response()->json(['success' => true, 'data' => self::present($updated)])->header('Cache-Control', 'no-store');
+    }
+
     #[OA\Get(
         path: '/api/v1/cards/issued/{card}/3ds/code',
         operationId: 'v1CardsIssuedThreeDsCode',
@@ -252,7 +304,11 @@ final class CardIssuedController extends Controller
             'expires_at'    => $card->expires_at?->toIso8601String(),
             // A support or issuer freeze: only staff can lift it (ERR_CARDS_021).
             'frozen_by_support' => $card->isOpenAtProvider() && CardStaffFreeze::isHeld((string) $card->issuer_card_token),
-            'created_at'        => $card->created_at?->toIso8601String(),
+            // "Set PIN": offered while the switch is on and the card is active
+            // or frozen; pin_set_at is the last change made through Zelta.
+            'can_set_pin' => LepoCardPins::available($card),
+            'pin_set_at'  => LepoCardPins::pinSetAt($card),
+            'created_at'  => $card->created_at?->toIso8601String(),
         ];
     }
 

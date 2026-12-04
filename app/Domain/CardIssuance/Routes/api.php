@@ -97,6 +97,10 @@ Route::prefix('v1/cards')->name('api.cards.fincard.')
             Route::get('/{card}/withdrawals/estimate', [CardWithdrawalController::class, 'estimate'])->middleware('api.rate_limit:transaction')->name('withdrawals.estimate');
             Route::get('/{card}/withdrawals', [CardWithdrawalController::class, 'index'])->name('withdrawals.index');
             Route::get('/{card}/withdrawals/{withdrawal}', [CardWithdrawalController::class, 'show'])->name('withdrawals.show');
+            // No Idempotency-Key: the idempotency table keeps a hash of the
+            // body, and a 6-digit PIN can be read back from it. Repeating the
+            // same PIN is harmless, and LepoCardPins limits attempts per card.
+            Route::put('/{card}/pin', [CardIssuedController::class, 'pin'])->middleware('api.rate_limit:mutation')->name('pin');
             Route::middleware(['idempotency.required', 'api.rate_limit:mutation'])->group(function (): void {
                 Route::post('/{card}/freeze', [CardIssuedController::class, 'freeze'])->name('freeze');
                 Route::post('/{card}/unfreeze', [CardIssuedController::class, 'unfreeze'])->name('unfreeze');

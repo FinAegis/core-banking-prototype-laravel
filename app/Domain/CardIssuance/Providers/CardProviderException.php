@@ -86,6 +86,15 @@ final class CardProviderException extends RuntimeException
         return new self('The card provider was asked to open the card and the card has not appeared.', 'card_open_unclear');
     }
 
+    /**
+     * A PIN change that did not happen: pin_refused (the provider refused the
+     * PIN) or pin_rate_limited (too many changes this hour). Never carries the PIN.
+     */
+    public static function pin(string $reason): self
+    {
+        return new self("The PIN change was refused: {$reason}.", $reason);
+    }
+
     public static function providerUnavailable(string $provider, ?string $code): self
     {
         $label = $code !== null && $code !== '' ? " [{$code}]" : '';

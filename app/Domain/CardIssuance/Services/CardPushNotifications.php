@@ -16,9 +16,10 @@ use Throwable;
  * Phone notifications for cards (owner decision 2026-12-02):
  * - a top-up that landed ("Money added to your card");
  * - a top-up that failed or expired ("did not go through");
- * - a declined card payment, worded from our decline_code.
+ * - a declined card payment, worded from our decline_code;
+ * - a card PIN change (owner decision 2026-12-04), sent for every change.
  *
- * Each is sent once per top-up or transaction: a cache claim stops
+ * Top-ups and payments are sent once each: a cache claim stops
  * concurrent repeats, and the stored notification stops later ones. The
  * texts never name the card provider and never carry its free text. A push
  * that cannot be sent never stops the money flow.
@@ -28,6 +29,8 @@ final class CardPushNotifications
     public const TOPUP_TYPE = 'card.topup.updated';
 
     public const DECLINE_TYPE = 'card.transaction.declined';
+
+    public const PIN_TYPE = 'card.pin.changed';
 
     /** Top-up statuses that end without money on the card. */
     private const TOPUP_FAILED = [CardTopUp::STATUS_FAILED, CardTopUp::STATUS_EXPIRED];
@@ -86,6 +89,26 @@ final class CardPushNotifications
         $this->sendOnce($card->user_id, self::DECLINE_TYPE, 'transaction_id', $id, 'Card payment declined', $body, [
             'type' => self::DECLINE_TYPE, 'card_id' => $card->id, 'transaction_id' => $id, 'decline_code' => $code,
         ]);
+    }
+
+    /**
+     * Every PIN change is told to the owner, so a change made by someone else
+     * on an unlocked phone does not go unnoticed. The push never names the PIN.
+     */
+    public function pinChanged(Card $card): void
+    {
+        $user = User::query()->find($card->user_id);
+        if (! $user instanceof User) {
+            return;
+        }
+
+        try {
+            $this->push->sendToUser($user, self::PIN_TYPE, 'Card PIN changed', 'Your card PIN was changed. If this was not you, freeze the card.', [
+                'type' => self::PIN_TYPE, 'card_id' => $card->id,
+            ]);
+        } catch (Throwable) {
+            // The PIN is already changed; a push that cannot be sent changes nothing.
+        }
     }
 
     /**

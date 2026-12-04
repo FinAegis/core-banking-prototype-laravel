@@ -123,6 +123,8 @@ return [
         'api/v1/cards/issued/*/3ds/code',
         // The emailed withdrawal code passes through this request only.
         'api/v1/cards/issued/*/withdrawals/*/confirm',
+        // The card PIN passes through this request only.
+        'api/v1/cards/issued/*/pin',
         'cards/kyc/*',
         'cards/details/*',
     ],

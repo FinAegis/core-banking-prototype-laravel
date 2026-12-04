@@ -276,6 +276,18 @@ final class LepoClient
     }
 
     /**
+     * Sets the card PIN (6 digits, checked by the caller first). The PIN is
+     * only in this request body, which is never logged; a repeat with the same
+     * PIN is harmless, so the call needs no idempotency key.
+     *
+     * @return array<string, mixed>
+     */
+    public function setCardPin(string $cardId, string $userId, string $pin): array
+    {
+        return $this->write('PUT', '/cards/{id}/pin', ['id' => $cardId], ['pin' => $pin], ['userId' => $userId]);
+    }
+
+    /**
      * Unloads US dollars from the card to the user's USD balance at Lepo.
      * Moves money. The idempotency key is sent as a header and stored by the
      * caller before the call; nothing relies on Lepo honouring it.

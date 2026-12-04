@@ -13784,7 +13784,7 @@
                 "operationId": "v1CardsIssuedIndex",
                 "responses": {
                     "200": {
-                        "description": "Cards: [{id, provider, product_id, status, last4, network, currency, balance_cents, expires_at, frozen_by_support, created_at}]. product_id names the card in card_products of the onboarding state."
+                        "description": "Cards: [{id, provider, product_id, status, last4, network, currency, balance_cents, expires_at, frozen_by_support, can_set_pin, pin_set_at, created_at}]. product_id names the card in card_products of the onboarding state. can_set_pin says whether \"Set PIN\" can be offered; pin_set_at is the time of the last PIN change made in Zelta, or null."
                     }
                 },
                 "security": [
@@ -13937,6 +13937,41 @@
                     },
                     "409": {
                         "description": "ERR_CARDS_024: the card is not open yet"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/cards/issued/{card}/pin": {
+            "put": {
+                "tags": [
+                    "Cards"
+                ],
+                "summary": "Set the card PIN",
+                "description": "Body {pin}: 6 digits as a string, with no digit three times in a row and no three digits in a row that go up or down (123, 321, 890 and 098 all count). The PIN goes to the card provider once and is never stored or logged. Send no Idempotency-Key; repeating the same PIN is harmless. At most 5 attempts per card per hour. Returns the card with pin_set_at. Every change sends the card.pin.changed push.",
+                "operationId": "v1CardsIssuedSetPin",
+                "responses": {
+                    "200": {
+                        "description": "Card"
+                    },
+                    "409": {
+                        "description": "ERR_CARDS_024: the card is not open, or it is cancelled or expired"
+                    },
+                    "422": {
+                        "description": "ERR_CARDS_049: the PIN breaks the rules; ERR_CARDS_051: the card provider did not accept the PIN"
+                    },
+                    "429": {
+                        "description": "ERR_CARDS_052: too many PIN attempts this hour"
+                    },
+                    "502": {
+                        "description": "ERR_CARDS_016: the card provider could not be reached; try again"
+                    },
+                    "503": {
+                        "description": "ERR_CARDS_050: setting a PIN is not available yet"
                     }
                 },
                 "security": [

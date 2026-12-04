@@ -163,4 +163,8 @@ return [
     'ERR_CARDS_046' => ['http' => 409, 'description' => 'This transfer is not waiting for a code.'],
     'ERR_CARDS_047' => ['http' => 429, 'description' => 'Please wait before asking for a new code.'],
     'ERR_CARDS_048' => ['http' => 422, 'description' => 'This card is not offered.'],
+    'ERR_CARDS_049' => ['http' => 422, 'description' => 'The PIN must be 6 digits. It cannot have the same digit three times in a row, or three digits in a row that go up or down, such as 123, 890 or 321.'],
+    'ERR_CARDS_050' => ['http' => 503, 'description' => 'Setting a card PIN is not available yet.'],
+    'ERR_CARDS_051' => ['http' => 422, 'description' => 'This PIN was not accepted. Choose another PIN. If it happens again, contact support.'],
+    'ERR_CARDS_052' => ['http' => 429, 'description' => 'You have tried to change the PIN too many times. Try again in an hour.'],
 ];

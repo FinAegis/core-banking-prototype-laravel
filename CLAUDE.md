@@ -214,6 +214,7 @@ Virtual consumer cards. Lepo Finance is the first provider (issuer Interlace, id
 | Calling the production Lepo API | Read-only checks only; there is no sandbox |
 | Withdrawal destination | Server-picked from `blockchain_addresses` (`user_uuid`, Privy `privy_smart_account`, newest; 24 h cool-down) and copied onto the row; a request body with `destination_address`/`address`/`to` is refused (`ERR_CARDS_036`). Never read the address from anywhere but the row after the start |
 | Withdrawal money calls | Unload, exchange, request and confirm each save a UUID key before the call and are never repeated after an unclear answer: reads decide (15 min), else `needs_attention`. A timed-out request needs `cards:resolve-withdrawal resume` (repeats once, same key). The emailed code is never stored, logged or queued; Telescope ignores the confirm path |
+| Card PIN in our systems | Never. `PUT /api/v1/cards/issued/{id}/pin` (`LepoCardPins`, switch `CARD_LEPO_PIN_ENABLED`) passes it to Lepo once. The route has no `idempotency.required` (the idempotency table keeps a hash of the body, and a 6-digit PIN can be read back from it), Telescope ignores the path, and only `metadata.pin_set_at` is kept. Rules: 6 digits, no digit three times in a row, no three digits in a row going up or down (890 and 098 count) |
 | Creating a same-named event | `card.state_changed` already exists for FinCard (`{card_id, status, balance_cents}`); reuse events by name |
 
 ## IAP / Subscriptions (v7.13.0+)
