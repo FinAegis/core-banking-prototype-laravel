@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Domain\Wallet\Services;
 
-use App\Domain\Asset\Services\ExchangeRateService;
 use App\Support\DecimalString;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -28,10 +27,9 @@ use Throwable;
  * pre-send reservation would have to guess the fee (and block sends
  * whenever rates are unavailable).
  *
- * USD conversion goes through the platform's ExchangeRateService
- * (read-only). When no native→USD rate is available the increment is
- * logged and skipped — cost tracking must never block or fail a
- * confirmation path.
+ * USD conversion uses market prices from NativeTokenUsdPrices (Alchemy).
+ * When no native→USD price is available the increment is logged and
+ * skipped — cost tracking must never block or fail a confirmation path.
  */
 class SponsorshipCostTracker
 {
@@ -43,7 +41,7 @@ class SponsorshipCostTracker
     private const string USD_MICRO_FACTOR = '1000000';
 
     public function __construct(
-        private readonly ExchangeRateService $exchangeRates,
+        private readonly NativeTokenUsdPrices $usdPrices,
     ) {
     }
 
@@ -54,7 +52,7 @@ class SponsorshipCostTracker
     {
         return match (strtolower($network)) {
             'solana'   => 'SOL',
-            'polygon'  => 'MATIC',
+            'polygon'  => 'POL',
             'base'     => 'ETH-BASE',
             'arbitrum' => 'ETH-ARB',
             'ethereum' => 'ETH',
@@ -64,7 +62,7 @@ class SponsorshipCostTracker
 
     /**
      * Decimals of the network's native fee unit (lamports → SOL = 9,
-     * wei → ETH/MATIC = 18).
+     * wei → ETH/POL = 18).
      */
     public static function feeDecimalsForNetwork(string $network): int
     {
@@ -78,7 +76,7 @@ class SponsorshipCostTracker
     {
         return match (strtolower($network)) {
             'solana'                       => 'SOL',
-            'polygon'                      => 'MATIC',
+            'polygon'                      => 'POL',
             'base', 'arbitrum', 'ethereum' => 'ETH',
             default                        => null,
         };
@@ -308,26 +306,14 @@ class SponsorshipCostTracker
     private function usdRateFor(string $symbol): ?string
     {
         try {
-            $rate = $this->exchangeRates->getRate($symbol, 'USD');
+            return $this->usdPrices->usd($symbol);
         } catch (Throwable $e) {
-            Log::warning('Sponsored-send cost: exchange rate lookup failed', [
-                'symbol' => $symbol,
-                'error'  => $e->getMessage(),
+            Log::warning('Sponsored-send cost: USD price lookup failed', [
+                'symbol'      => $symbol,
+                'error_class' => $e::class,
             ]);
 
             return null;
         }
-
-        if ($rate === null) {
-            return null;
-        }
-
-        $value = (string) $rate->rate;
-
-        if (! is_numeric($value)) {
-            return null;
-        }
-
-        return bcadd($value, '0', 10);
     }
 }

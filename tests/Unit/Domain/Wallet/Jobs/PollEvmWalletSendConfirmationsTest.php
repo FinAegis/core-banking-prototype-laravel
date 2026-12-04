@@ -190,7 +190,7 @@ it('persists the sponsored fee from the bundler actualGasCost (hex wei → decim
     $record->refresh();
     expect($record->status)->toBe('confirmed')
         ->and($record->sponsored_fee_raw)->toBe('200000000000')
-        ->and($record->sponsored_fee_asset)->toBe('MATIC');
+        ->and($record->sponsored_fee_asset)->toBe('POL');
 });
 
 it('falls back to gasUsed * effectiveGasPrice when actualGasCost is absent', function (): void {
