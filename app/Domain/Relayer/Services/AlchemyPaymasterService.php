@@ -81,8 +81,8 @@ final class AlchemyPaymasterService
     public static function isPolicyRefusal(Throwable $e): bool
     {
         for ($cause = $e; $cause !== null; $cause = $cause->getPrevious()) {
-            if ($cause instanceof RpcException && $cause->rpcErrorCode !== 0
-                && preg_match('/polic|sponsor|spend|limit|credit|gas manager|insufficient balance/i', $cause->getMessage()) === 1) {
+            $refusal = $cause instanceof RpcException && $cause->rpcErrorCode !== 0;
+            if ($refusal && preg_match('/polic|sponsor|spend|limit|credit|gas manager|insufficient balance/i', $cause->getMessage()) === 1) {
                 return true;
             }
         }
