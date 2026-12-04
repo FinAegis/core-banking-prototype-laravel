@@ -22,13 +22,19 @@ beforeEach(function (): void {
 
 const WP_ADDRESS = '0x3b6ae1638c11540f7b86d75b0843506fa9942ea5';
 
+/**
+ * @param  array<string, mixed>  $overrides
+ */
 function wpRecord(User $user, string $status, array $overrides = []): WalletSendRecord
 {
-    return WalletSendRecord::create($overrides + [
+    /** @var array<model-property<WalletSendRecord>, mixed> $attributes */
+    $attributes = $overrides + [
         'public_id'         => 'pi_send_' . Str::random(20), 'user_id' => $user->id, 'network' => 'polygon', 'asset' => 'USDC',
         'amount'            => '5.00000000', 'sender_address' => WP_ADDRESS,
         'recipient_address' => '0x1111111111111111111111111111111111111111', 'status' => $status,
-    ]);
+    ];
+
+    return WalletSendRecord::create($attributes);
 }
 
 /**
