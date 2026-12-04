@@ -7,6 +7,8 @@ namespace App\Domain\Wallet\Services\Send;
 use App\Domain\Relayer\Contracts\BundlerInterface;
 use App\Domain\Relayer\Enums\SupportedNetwork;
 use App\Domain\Relayer\Exceptions\RpcOutcomeUnknownException;
+use App\Domain\Relayer\Services\AlchemyBundlerService;
+use App\Domain\Relayer\Services\AlchemyPaymasterService;
 use App\Domain\Relayer\ValueObjects\UserOperation;
 use App\Domain\Wallet\Exceptions\InvalidSendStateException;
 use App\Domain\Wallet\Exceptions\InvalidSignatureException;
@@ -69,7 +71,9 @@ class EvmUserOpSubmitter
         $userOp = $this->hydrateUserOp($metadata['user_op'], $signature);
 
         try {
-            $bundlerHash = $this->bundlerFor($record)->submitUserOperation($userOp, $network);
+            $bundlerHash = $this->bundlerSponsored($record)
+                ? $this->alchemy()->submitBundlerSponsored($userOp, $network)
+                : $this->bundlerFor($record)->submitUserOperation($userOp, $network);
         } catch (RpcOutcomeUnknownException $e) {
             // The bundler may have accepted the operation although we saw an
             // error. Calling it failed could lead the user to send again and
@@ -92,6 +96,17 @@ class EvmUserOpSubmitter
             return $record;
         } catch (Throwable $e) {
             $this->noteOutage($record, $e);
+            if ($this->bundlerSponsored($record) && ! UserOpProviders::isOutage($e)) {
+                // Alchemy checks the policy only now (its credits or limits),
+                // and this signed operation cannot move to another provider,
+                // so the next sends start at the next provider for a while.
+                $this->providers?->markDown(UserOpProviders::ALCHEMY);
+                Log::warning('EvmUserOpSubmitter: Alchemy refused to pay for a send, next sends start at the next provider', [
+                    'record_id' => $record->id,
+                    'network'   => $record->network,
+                    'error'     => SecretRedactor::message($e),
+                ]);
+            }
             $record->status = WalletSendRecord::STATUS_FAILED;
             $record->error_code = 'BUNDLER_REJECTED';
             $record->error_message = SecretRedactor::message($e);
@@ -152,6 +167,21 @@ class EvmUserOpSubmitter
             return $this->bundler;
         }
 
+        return $this->alchemy();
+    }
+
+    /**
+     * Prepared for Alchemy's bundler to pay (no paymaster, zero fees); the
+     * mode is read from the send, not from today's configuration.
+     */
+    private function bundlerSponsored(WalletSendRecord $record): bool
+    {
+        return UserOpProviders::forRecord($record) === UserOpProviders::ALCHEMY
+            && (($record->metadata ?? [])['alchemy_sponsorship'] ?? null) === AlchemyPaymasterService::BUNDLER;
+    }
+
+    private function alchemy(): AlchemyBundlerService
+    {
         if ($this->providers === null) {
             throw new InvalidSendStateException('This send was sponsored by Alchemy, which is not wired here.');
         }

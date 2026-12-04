@@ -1119,3 +1119,23 @@ it('checks the EVM send providers', function (array $providers, string $key, str
     'Alchemy listed without key'    => [['pimlico', 'alchemy'], '', '69d524a7-e932-4214-8673-dcdcba31bb42', 'FAIL', 1],
     'an unknown provider'           => [['pimlico', 'stackup'], '', '', 'FAIL', 1],
 ]);
+
+it('checks how Alchemy sponsors EVM sends', function (string $mode, string $result, int $exit): void {
+    opsVerifyEnvAllGoodConfig();
+    config([
+        'wallet.evm.userop_providers'   => ['alchemy', 'pimlico'],
+        'relayer.alchemy.api_key'       => 'test-alchemy-key',
+        'relayer.alchemy.gas_policy_id' => '69d524a7-e932-4214-8673-dcdcba31bb42',
+        'relayer.alchemy.sponsorship'   => $mode,
+    ]);
+    app()->detectEnvironment(fn () => 'production');
+
+    [$exitCode, $checks] = opsVerifyEnvRun();
+
+    expect($checks['wallet.evm.userop_providers']['result'])->toBe($result)
+        ->and($exitCode)->toBe($exit);
+})->with([
+    'paymaster data'   => ['paymaster', 'PASS', 0],
+    'the bundler pays' => ['bundler', 'PASS', 0],
+    'an unknown way'   => ['bundle', 'FAIL', 1],
+]);

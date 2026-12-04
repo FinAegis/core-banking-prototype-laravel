@@ -9,16 +9,27 @@ use App\Domain\Relayer\Exceptions\RpcException;
 use App\Domain\Relayer\ValueObjects\UserOperation;
 
 /**
- * Alchemy's Gas Manager, the fallback sponsor for Pimlico.
+ * Alchemy's Gas Manager, which sponsors sends next to Pimlico, in one of two
+ * ways (ALCHEMY_GAS_SPONSORSHIP):
  *
- * alchemy_requestGasAndPaymasterAndData estimates the gas, sets the fees and
- * signs the sponsorship in one call, under the Gas Manager policy
- * (ALCHEMY_GAS_POLICY_ID). For an EntryPoint v0.6 operation it answers with
- * paymasterAndData and the five gas values, like Pimlico's sponsorship.
+ * - paymaster: alchemy_requestGasAndPaymasterAndData estimates the gas, sets
+ *   the fees and signs the sponsorship in one call, under the policy
+ *   (ALCHEMY_GAS_POLICY_ID). It answers with paymasterAndData and the five
+ *   gas values, like Pimlico's sponsorship. Mainnet needs Alchemy's review.
+ * - bundler: the operation carries no paymaster and zero fees, and Alchemy's
+ *   bundler pays its gas when the send names the policy in the
+ *   x-alchemy-policy-id header. Only the gas limits come from Alchemy's
+ *   estimate. Alchemy checks the policy at the send, not here.
  */
 final class AlchemyPaymasterService
 {
     private const string METHOD = 'alchemy_requestGasAndPaymasterAndData';
+
+    private const string ESTIMATE_METHOD = 'eth_estimateUserOperationGas';
+
+    public const string POLICY_HEADER = 'x-alchemy-policy-id';
+
+    public const string BUNDLER = 'bundler';
 
     /**
      * A placeholder ECDSA signature of the right length, for accounts that do
@@ -44,6 +55,87 @@ final class AlchemyPaymasterService
     }
 
     /**
+     * Whether Alchemy sponsors through its bundler (zero fees, no paymaster)
+     * rather than with paymaster data.
+     */
+    public static function bundlerSponsored(): bool
+    {
+        return strtolower(trim((string) config('relayer.alchemy.sponsorship', 'paymaster'))) === self::BUNDLER;
+    }
+
+    /**
+     * The header that asks Alchemy's bundler to pay for an operation.
+     *
+     * @return array<string, string>
+     */
+    public static function policyHeader(): array
+    {
+        return [self::POLICY_HEADER => self::policyId(self::ESTIMATE_METHOD)];
+    }
+
+    /**
+     * Gas limits for an operation that Alchemy's bundler pays for: no
+     * paymaster, zero fees and preVerificationGas, as Alchemy requires. An
+     * estimate that shows fees is not one the bundler will pay, so it is
+     * refused and the next provider can take the send.
+     *
+     * @return array{
+     *   paymasterAndData: string,
+     *   callGasLimit: int,
+     *   verificationGasLimit: int,
+     *   preVerificationGas: int,
+     *   maxFeePerGas: int,
+     *   maxPriorityFeePerGas: int
+     * }
+     *
+     * @throws RpcException when Alchemy refuses or cannot be reached
+     */
+    public function estimateForBundler(UserOperation $userOp, SupportedNetwork $network, string $entryPoint, bool $failFast = false): array
+    {
+        $header = self::policyHeader();
+        $rpc = $failFast
+            ? $this->rpcClient->withBudget(1, (int) config('wallet.evm.userop_fail_fast_timeout_seconds', 8))
+            : $this->rpcClient;
+
+        $op = $userOp->toArray();
+        $op['paymasterAndData'] = '0x';
+        $op['maxFeePerGas'] = '0x0';
+        $op['maxPriorityFeePerGas'] = '0x0';
+        $op['preVerificationGas'] = '0x0';
+        if ($op['signature'] === '' || $op['signature'] === '0x') {
+            $op['signature'] = self::DUMMY_SIGNATURE;
+        }
+
+        $result = $rpc->alchemyCall($network, self::ESTIMATE_METHOD, [$op, $entryPoint], $header);
+
+        $gas = [];
+        foreach (self::GAS_FIELDS as $field) {
+            $value = is_array($result) ? ($result[$field] ?? null) : null;
+            if (! is_string($value) || preg_match('/^0x[0-9a-fA-F]{1,15}$/', $value) !== 1) {
+                throw RpcException::connectionFailed(self::ESTIMATE_METHOD, "Alchemy answered without {$field}");
+            }
+            $gas[$field] = (int) hexdec(substr($value, 2));
+        }
+
+        if ($gas['maxFeePerGas'] !== 0 || $gas['maxPriorityFeePerGas'] !== 0 || $gas['preVerificationGas'] !== 0) {
+            throw RpcException::connectionFailed(self::ESTIMATE_METHOD, 'Alchemy estimated fees, so its bundler would not pay for this operation');
+        }
+
+        if ($gas['callGasLimit'] === 0 || $gas['verificationGasLimit'] === 0) {
+            throw RpcException::connectionFailed(self::ESTIMATE_METHOD, 'Alchemy answered without gas limits');
+        }
+
+        return [
+            'paymasterAndData'     => '0x',
+            'callGasLimit'         => $gas['callGasLimit'],
+            'verificationGasLimit' => $gas['verificationGasLimit'],
+            'preVerificationGas'   => 0,
+            'maxFeePerGas'         => 0,
+            'maxPriorityFeePerGas' => 0,
+        ];
+    }
+
+    /**
      * @return array{
      *   paymasterAndData: string,
      *   callGasLimit: int,
@@ -59,10 +151,7 @@ final class AlchemyPaymasterService
      */
     public function sponsor(UserOperation $userOp, SupportedNetwork $network, string $entryPoint, bool $failFast = false): array
     {
-        $policyId = config('relayer.alchemy.gas_policy_id');
-        if (! is_string($policyId) || trim($policyId) === '') {
-            throw RpcException::connectionFailed(self::METHOD, 'ALCHEMY_GAS_POLICY_ID not configured');
-        }
+        $policyId = self::policyId(self::METHOD);
 
         $rpc = $failFast
             ? $this->rpcClient->withBudget(1, (int) config('wallet.evm.userop_fail_fast_timeout_seconds', 8))
@@ -70,7 +159,7 @@ final class AlchemyPaymasterService
 
         $op = $userOp->toArray();
         $result = $rpc->alchemyCall($network, self::METHOD, [[
-            'policyId'       => trim($policyId),
+            'policyId'       => $policyId,
             'entryPoint'     => $entryPoint,
             'dummySignature' => $userOp->signature !== '' && $userOp->signature !== '0x' ? $userOp->signature : self::DUMMY_SIGNATURE,
             'userOperation'  => [
@@ -103,5 +192,15 @@ final class AlchemyPaymasterService
             'maxFeePerGas'         => $gas['maxFeePerGas'],
             'maxPriorityFeePerGas' => $gas['maxPriorityFeePerGas'],
         ];
+    }
+
+    private static function policyId(string $method): string
+    {
+        $policyId = config('relayer.alchemy.gas_policy_id');
+        if (! is_string($policyId) || trim($policyId) === '') {
+            throw RpcException::connectionFailed($method, 'ALCHEMY_GAS_POLICY_ID not configured');
+        }
+
+        return trim($policyId);
     }
 }

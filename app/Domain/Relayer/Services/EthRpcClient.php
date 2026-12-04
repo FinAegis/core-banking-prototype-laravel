@@ -137,11 +137,12 @@ class EthRpcClient
      * Make a JSON-RPC call to Alchemy's bundler and Gas Manager endpoint.
      *
      * @param  array<int, mixed>  $params
+     * @param  array<string, string>  $headers  e.g. x-alchemy-policy-id for a bundler-sponsored operation
      * @return mixed The 'result' field from the JSON-RPC response
      *
      * @throws RpcException
      */
-    public function alchemyCall(SupportedNetwork $network, string $method, array $params = []): mixed
+    public function alchemyCall(SupportedNetwork $network, string $method, array $params = [], array $headers = []): mixed
     {
         $apiKey = config('relayer.alchemy.api_key');
         if (! is_string($apiKey) || trim($apiKey) === '') {
@@ -150,7 +151,7 @@ class EthRpcClient
 
         $url = 'https://' . self::ALCHEMY_HOSTS[$network->value] . '/v2/' . rawurlencode(trim($apiKey));
 
-        return $this->executeWithRetry($url, $method, $params);
+        return $this->executeWithRetry($url, $method, $params, $headers);
     }
 
     /**
@@ -236,10 +237,11 @@ class EthRpcClient
      * Execute a JSON-RPC call with retry logic.
      *
      * @param  array<int, mixed>  $params
+     * @param  array<string, string>  $headers
      *
      * @throws RpcException
      */
-    private function executeWithRetry(string $url, string $method, array $params): mixed
+    private function executeWithRetry(string $url, string $method, array $params, array $headers = []): mixed
     {
         $payload = [
             'jsonrpc' => '2.0',
@@ -253,7 +255,8 @@ class EthRpcClient
 
         for ($attempt = 1; $attempt <= $this->retryCount; $attempt++) {
             try {
-                $response = Http::timeout($this->timeout)
+                $response = Http::withHeaders($headers)
+                    ->timeout($this->timeout)
                     ->post($url, $payload)
                     ->throw()
                     ->json();

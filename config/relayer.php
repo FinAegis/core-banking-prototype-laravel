@@ -208,8 +208,14 @@ return [
     */
 
     'alchemy' => [
-        'api_key'                   => env('ALCHEMY_BUNDLER_API_KEY', env('ALCHEMY_API_KEY')),
-        'gas_policy_id'             => env('ALCHEMY_GAS_POLICY_ID'),
+        'api_key'       => env('ALCHEMY_BUNDLER_API_KEY', env('ALCHEMY_API_KEY')),
+        'gas_policy_id' => env('ALCHEMY_GAS_POLICY_ID'),
+        // paymaster: Alchemy signs paymaster data (its Onchain Paymaster,
+        // which mainnet teams get only after Alchemy's review). bundler:
+        // Alchemy's bundler pays the gas of an operation with no paymaster
+        // and zero fees, under a Gas Sponsorship policy (Bundler Sponsored
+        // Operations).
+        'sponsorship'               => env('ALCHEMY_GAS_SPONSORSHIP', 'paymaster'),
         'sponsorship_valid_seconds' => (int) env('ALCHEMY_GAS_SPONSORSHIP_VALID_SECONDS', 600),
     ],
 
