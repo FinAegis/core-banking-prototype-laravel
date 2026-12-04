@@ -37,7 +37,7 @@ function alchemyPrices(array $prices): array
     return ['data' => $data];
 }
 
-it('asks Alchemy once for ETH, POL and SOL and returns each USD price', function (): void {
+it('asks Alchemy once for all tokens and returns each USD price', function (): void {
     $now = now()->toIso8601ZuluString();
     Http::fake(['prices.test/*' => Http::response(alchemyPrices([
         'ETH' => ['1530.83', $now], 'POL' => ['0.06621', $now], 'SOL' => ['62.24', $now],
@@ -51,7 +51,8 @@ it('asks Alchemy once for ETH, POL and SOL and returns each USD price', function
 
     Http::assertSentCount(1);
     Http::assertSent(fn (Request $r): bool => str_starts_with($r->url(), 'https://prices.test/prices/v1/test-price-key/tokens/by-symbol?')
-        && str_contains($r->url(), 'symbols=ETH') && str_contains($r->url(), 'symbols=POL') && str_contains($r->url(), 'symbols=SOL'));
+        && str_contains($r->url(), 'symbols=ETH') && str_contains($r->url(), 'symbols=POL') && str_contains($r->url(), 'symbols=SOL')
+        && str_contains($r->url(), 'symbols=BTC') && str_contains($r->url(), 'symbols=USDC') && str_contains($r->url(), 'symbols=USDT'));
 });
 
 it('sends no request and returns null when no Alchemy key is set', function (): void {

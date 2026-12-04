@@ -4,9 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Domain\Account\Models\BlockchainAddress;
 use App\Domain\Account\Models\BlockchainTransaction;
-use App\Domain\Asset\Services\ExchangeRateService;
 use App\Domain\Wallet\Contracts\KeyManagementServiceInterface;
 use App\Domain\Wallet\Contracts\WalletConnectorInterface;
+use App\Domain\Wallet\Services\NativeTokenUsdPrices;
 use App\Models\User;
 use Exception;
 use Illuminate\Http\Request;
@@ -23,7 +23,7 @@ class BlockchainWalletController extends Controller
     public function __construct(
         private WalletConnectorInterface $walletConnector,
         private KeyManagementServiceInterface $keyManagementService,
-        private ExchangeRateService $exchangeRateService
+        private NativeTokenUsdPrices $usdPrices,
     ) {
     }
 
@@ -537,12 +537,10 @@ class BlockchainWalletController extends Controller
 
         foreach ($supportedChains as $chain) {
             $symbol = $chain['symbol'];
-            try {
-                $rate = $this->exchangeRateService->getRate($symbol, 'USD');
-                $rates[$symbol] = $rate ? (float) $rate->rate : null;
-            } catch (Exception) {
-                $rates[$symbol] = null;
-            }
+            // Market prices from Alchemy. MATIC was renamed POL; BNB has no
+            // price source, so it shows no USD value rather than a made-up one.
+            $price = $this->usdPrices->usd($symbol === 'MATIC' ? 'POL' : $symbol);
+            $rates[$symbol] = $price === null ? null : (float) $price;
         }
 
         return $rates;

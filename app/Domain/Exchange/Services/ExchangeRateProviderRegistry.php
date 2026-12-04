@@ -32,7 +32,9 @@ class ExchangeRateProviderRegistry
         }
 
         $this->providers[$name] = $provider;
-        $this->priorities[$name] = 100; // Default priority
+        // The provider's own priority (higher is tried first); 100 for a
+        // provider that does not say.
+        $this->priorities[$name] = $provider instanceof IExchangeRateProvider ? $provider->getPriority() : 100;
 
         // Set as default if it's the first one
         if ($this->defaultProvider === null) {
@@ -129,13 +131,26 @@ class ExchangeRateProviderRegistry
      */
     public function getRate(string $fromCurrency, string $toCurrency): ?BigDecimal
     {
+        $quote = $this->getRateQuote($fromCurrency, $toCurrency);
+
+        return $quote === null ? null : BigDecimal::of((string) $quote->rate);
+    }
+
+    /**
+     * Quote from the first available provider that supports the pair,
+     * trying providers by priority (highest first). The quote carries the
+     * answering provider's name.
+     *
+     * @throws RateProviderException when no registered provider supports the pair
+     */
+    public function getRateQuote(string $fromCurrency, string $toCurrency): ?ExchangeRateQuote
+    {
         $availableProviders = $this->findByCurrencyPair($fromCurrency, $toCurrency);
 
         if (empty($availableProviders)) {
             throw new RateProviderException("No providers available for currency pair {$fromCurrency}/{$toCurrency}");
         }
 
-        // Sort by priority and try each one
         $sorted = collect($availableProviders)
             ->sortByDesc(fn ($provider, $name) => $this->priorities[$name] ?? 0);
 
@@ -143,24 +158,35 @@ class ExchangeRateProviderRegistry
 
         foreach ($sorted as $name => $provider) {
             try {
-                if ($provider->isAvailable()) {
-                    $quote = $provider->getRate($fromCurrency, $toCurrency);
-                    if ($quote instanceof ExchangeRateQuote) {
-                        return BigDecimal::of((string) $quote->rate);
-                    } elseif ($quote instanceof BigDecimal) {
-                        return $quote;
-                    } else {
-                        return BigDecimal::of((string) $quote);
-                    }
+                if (! $provider->isAvailable()) {
+                    continue;
                 }
+
+                $quote = $provider->getRate($fromCurrency, $toCurrency);
+
+                if ($quote instanceof ExchangeRateQuote) {
+                    return $quote;
+                }
+
+                $value = (float) (string) $quote;
+
+                return new ExchangeRateQuote(
+                    fromCurrency: $fromCurrency,
+                    toCurrency: $toCurrency,
+                    rate: $value,
+                    bid: $value,
+                    ask: $value,
+                    provider: (string) $name,
+                    timestamp: now(),
+                );
             } catch (Exception $e) {
                 $lastException = $e;
                 Log::warning(
                     "Provider {$name} failed to get rate",
                     [
-                    'error' => $e->getMessage(),
-                    'from'  => $fromCurrency,
-                    'to'    => $toCurrency,
+                        'error' => $e->getMessage(),
+                        'from'  => $fromCurrency,
+                        'to'    => $toCurrency,
                     ]
                 );
             }
@@ -170,7 +196,7 @@ class ExchangeRateProviderRegistry
             Log::error(
                 "Failed to get rate from any provider for {$fromCurrency}/{$toCurrency}",
                 [
-                'error' => $lastException->getMessage(),
+                    'error' => $lastException->getMessage(),
                 ]
             );
         }

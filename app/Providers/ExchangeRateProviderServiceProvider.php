@@ -65,13 +65,15 @@ class ExchangeRateProviderServiceProvider extends ServiceProvider
             $providerClass = $config['class'] ?? null;
 
             if ($providerClass && class_exists($providerClass)) {
-                $provider = new $providerClass($config);
-                $registry->register($name, $provider);
+                $registry->register($name, $this->app->make($providerClass, ['config' => $config]));
             }
         }
 
         // Set default provider
-        if ($default = config('exchange.default_provider')) {
+        // The configured default may be switched off (the mock in
+        // production); then the first registered provider stays the default.
+        $default = config('exchange.default_provider');
+        if (is_string($default) && $default !== '' && $registry->has($default)) {
             $registry->setDefault($default);
         }
 

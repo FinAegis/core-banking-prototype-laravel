@@ -254,6 +254,7 @@ class OpsVerifyEnvCommand extends Command
         $this->checkDemoFeatureToggles();
 
         $this->requireFalse(self::CATEGORY_BYPASSES, 'keymanagement.demo_mode', 'KEY_MANAGEMENT_DEMO_MODE resolves to true (config default is true) — a simulated HSM signs in place of the real cloud HSM. Set KEY_MANAGEMENT_DEMO_MODE=false explicitly.');
+        $this->requireFalse(self::CATEGORY_BYPASSES, 'exchange.providers.mock.enabled', 'EXCHANGE_MOCK_ENABLED is true — exchange rates come from the demo mock provider (made-up prices such as ETH at 3000 USD). Remove it; production uses the Alchemy and ECB providers.');
         $this->requireFalse(self::CATEGORY_BYPASSES, 'regtech.demo_mode', 'REGTECH_DEMO_MODE resolves to true (config default is true) — regulatory filings/screening run in demo mode. Set REGTECH_DEMO_MODE=false explicitly.');
         $this->requireFalse(self::CATEGORY_BYPASSES, 'ai.demo_mode', 'AI_DEMO_MODE is true — AI services return canned demo output. Remove it or set AI_DEMO_MODE=false (off is the production default).');
         $this->requireFalse(self::CATEGORY_BYPASSES, 'compliance-certification.soc2.demo_mode', 'SOC2_DEMO_MODE=true — the SOC 2 evidence endpoint returns fabricated audit data stamped as production (collectEvidence() also throws in prod). Set SOC2_DEMO_MODE=false.');

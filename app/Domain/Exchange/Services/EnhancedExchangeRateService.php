@@ -7,7 +7,6 @@ namespace App\Domain\Exchange\Services;
 use App\Domain\Asset\Models\ExchangeRate;
 use App\Domain\Asset\Services\ExchangeRateService;
 use App\Domain\Exchange\ValueObjects\ExchangeRateQuote;
-use Brick\Math\RoundingMode;
 use DateTimeInterface;
 use Exception;
 use Illuminate\Support\Facades\DB;
@@ -36,8 +35,8 @@ class EnhancedExchangeRateService extends ExchangeRateService
                 ->where('is_active', true)
                 ->first();
 
-            if ($exchangeRate && $exchangeRate->created_at->diffInMinutes(now()) <= 5) {
-                return $rate;
+            if ($rate !== null && $exchangeRate && $exchangeRate->created_at->diffInMinutes(now()) <= 5) {
+                return (float) $rate->rate;
             }
         } catch (Exception $e) {
             Log::debug("No valid rate in database for {$from}/{$to}");
@@ -46,7 +45,7 @@ class EnhancedExchangeRateService extends ExchangeRateService
         // Fallback to external providers
         $exchangeRate = $this->fetchAndStoreRate($from, $to);
 
-        return $exchangeRate ? $exchangeRate->rate : throw new Exception('Failed to fetch exchange rate');
+        return $exchangeRate ? (float) $exchangeRate->rate : throw new Exception('Failed to fetch exchange rate');
     }
 
     /**
@@ -55,33 +54,22 @@ class EnhancedExchangeRateService extends ExchangeRateService
     public function fetchAndStoreRate(string $fromAsset, string $toAsset): ?ExchangeRate
     {
         try {
-            $rate = $this->providerRegistry->getRate($fromAsset, $toAsset);
+            $quote = $this->providerRegistry->getRateQuote($fromAsset, $toAsset);
 
-            if ($rate === null) {
+            if ($quote === null) {
                 return null;
             }
 
-            // Create a quote object from the rate
-            $rateValue = (float) $rate->toScale(8, RoundingMode::HALF_UP)->__toString();
-            $quote = new ExchangeRateQuote(
-                fromCurrency: $fromAsset,
-                toCurrency: $toAsset,
-                rate: $rateValue,
-                bid: $rateValue * 0.999, // 0.1% spread
-                ask: $rateValue * 1.001, // 0.1% spread
-                provider: 'registry',
-                timestamp: now()
-            );
-
-            // Store in database
+            // Stored with the answering provider's name (alchemy, ecb, mock)
+            // as the source, so rows can be traced to where they came from.
             return $this->storeQuote($quote);
         } catch (Exception $e) {
             Log::error(
                 'Failed to fetch exchange rate',
                 [
-                'from'  => $fromAsset,
-                'to'    => $toAsset,
-                'error' => $e->getMessage(),
+                    'from'  => $fromAsset,
+                    'to'    => $toAsset,
+                    'error' => $e->getMessage(),
                 ]
             );
 
@@ -94,25 +82,12 @@ class EnhancedExchangeRateService extends ExchangeRateService
      */
     public function fetchRateAsFloat(string $from, string $to): float
     {
-        $rate = $this->providerRegistry->getRate($from, $to);
+        $quote = $this->providerRegistry->getRateQuote($from, $to);
 
-        if ($rate === null) {
+        if ($quote === null) {
             throw new Exception("Failed to fetch exchange rate for {$from}/{$to}");
         }
 
-        // Create a quote object from the rate
-        $rateValue = (float) $rate->toScale(8, RoundingMode::HALF_UP)->__toString();
-        $quote = new ExchangeRateQuote(
-            fromCurrency: $from,
-            toCurrency: $to,
-            rate: $rateValue,
-            bid: $rateValue * 0.999, // 0.1% spread
-            ask: $rateValue * 1.001, // 0.1% spread
-            provider: 'registry',
-            timestamp: now()
-        );
-
-        // Store in database
         $this->storeQuote($quote);
 
         return $quote->rate;

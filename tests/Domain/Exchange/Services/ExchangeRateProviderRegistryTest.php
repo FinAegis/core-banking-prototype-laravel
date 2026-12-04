@@ -176,3 +176,24 @@ it('clears default when removing default provider', function () {
     expect(fn () => $this->registry->getDefault())
         ->toThrow(RateProviderException::class);
 });
+
+it('tries the provider with the higher priority first', function () {
+    $low = Mockery::mock(App\Domain\Exchange\Contracts\IExchangeRateProvider::class);
+    $low->shouldReceive('getPriority')->andReturn(1);
+    $low->shouldReceive('supportsPair')->andReturn(true);
+    $low->shouldReceive('isAvailable')->andReturn(true);
+    $low->shouldReceive('getRate')->never();
+    $high = Mockery::mock(App\Domain\Exchange\Contracts\IExchangeRateProvider::class);
+    $high->shouldReceive('getPriority')->andReturn(70);
+    $high->shouldReceive('supportsPair')->andReturn(true);
+    $high->shouldReceive('isAvailable')->andReturn(true);
+    $high->shouldReceive('getRate')->andReturn(new App\Domain\Exchange\ValueObjects\ExchangeRateQuote('ETH', 'USD', 1530.83, 1530.0, 1531.0, 'alchemy', now()));
+
+    $this->registry->register('low', $low);
+    $this->registry->register('high', $high);
+
+    $quote = $this->registry->getRateQuote('ETH', 'USD');
+
+    expect($quote?->provider)->toBe('alchemy')
+        ->and((string) $this->registry->getRate('ETH', 'USD'))->toBe('1530.83');
+});
