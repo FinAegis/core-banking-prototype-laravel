@@ -5,7 +5,7 @@
 @section('seo')
     @include('partials.seo', [
         'title' => 'Changelog | ' . config('brand.name', 'Zelta'),
-        'description' => 'Release history for the ' . config('brand.name') . ' open-source core banking platform. Each entry lists what was added, changed and fixed from v7.0 to v7.19.22.',
+        'description' => 'Release history for the ' . config('brand.name') . ' open-source core banking platform. Each entry lists what was added, changed and fixed from v7.0 to v7.19.23.',
         'keywords' => 'changelog, release notes, updates, ' . config('brand.name', 'Zelta') . ', version history, core banking',
     ])
 
@@ -43,6 +43,19 @@
 
             @php
                 $releases = [
+                    [
+                        'version' => 'v7.19.23',
+                        'date' => 'December 4, 2026',
+                        'label' => 'Cards',
+                        'label_color' => 'slate',
+                        'badge_color' => 'bg-slate-100 text-slate-700 border-slate-200',
+                        'dot_color' => 'bg-slate-500',
+                        'items' => [
+                            'Card owners get a phone notification for card payments, cash withdrawals and refunds.',
+                            'Card owners hear when their card is ready, frozen, working again, closed or about to expire, and when their card application moves a step.',
+                            'Alchemy can pay for sends on Polygon, Base and Arbitrum through its bundler.',
+                        ],
+                    ],
                     [
                         'version' => 'v7.19.22',
                         'date' => 'December 4, 2026',
