@@ -3254,6 +3254,15 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.19.26 — Card Pilot in the Admin Panel (December 2026)
+
+**Theme**: Operators manage card pilot users without editing server settings.
+
+### Added
+- **Card pilot:** "Enable cards" and "Disable cards" in Admin → System → Users, and `cards:pilot list|add|remove|import-env`; each change is audited (#1384).
+
+---
+
 ## Version 7.19.25 — Real Prices (December 2026)
 
 **Theme**: Rates and costs use market prices, not the demo's made-up ones.

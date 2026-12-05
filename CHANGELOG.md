@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >
 > Entries below describe software changes. Named third-party providers are integration adapters for third-party APIs; no partnership or endorsement implied. Mentions of the Global Currency Unit (GCU) refer to a software demonstration that is not issued, offered or sold to anyone and has no monetary value.
 
+## [7.19.26] - 2026-12-05
+
+**Card pilot without server edits.** Operators can switch cards on or off for a user in the admin panel or with one command. They no longer edit the server settings.
+
+### Added
+- Admin → System → Users has the actions "Enable cards" and "Disable cards", a "Card pilot" column and an "In the card pilot" filter. The command `php artisan cards:pilot list|add|remove|import-env --operator-email=<admin>` does the same from the shell. The users are kept in the new `user_feature_grants` table, and each change writes an audit row that names the operator. The `CARD_PROVIDER_LEPO_PILOT_USERS` setting still works, and `cards:pilot import-env` copies it into the database (#1384).
+
 ## [7.19.25] - 2026-12-05
 
 **Real prices.** Exchange rates and the cost of paid sends now use market prices instead of the demo's made-up prices. The demo bar on finaegis.org no longer covers the site menu.
