@@ -218,6 +218,7 @@ class GdprService
         'user_activities'              => self::EXCL_LEGACY,
         'user_bank_preferences'        => self::EXCL_LEGACY,
         'user_fee_tiers'               => 'Fee-tier assignment; no personal data beyond the user FK.',
+        'user_feature_grants'          => 'Operator-granted feature access (the card pilot): feature name, the operator who granted it and an optional note. No personal data beyond the user FK; rows are deleted with the user (cascade).',
         'user_products'                => self::EXCL_LEGACY,
         'user_profiles'                => self::EXCL_LEGACY,
         'verification_payments'        => self::EXCL_LEGACY,
