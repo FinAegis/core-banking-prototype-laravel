@@ -232,6 +232,16 @@ class User extends Authenticatable implements FilamentUser
     }
 
     /**
+     * Features an operator switched on for this user, such as the card pilot.
+     *
+     * @return HasMany<\App\Domain\AccountProvisioning\Models\FeatureGrant, $this>
+     */
+    public function featureGrants(): HasMany
+    {
+        return $this->hasMany(\App\Domain\AccountProvisioning\Models\FeatureGrant::class);
+    }
+
+    /**
      * Resolve the user's effective KYC level as an integer, applying any
      * active AccountFlag override. When no flag override is present, the
      * real `kyc_level` ENUM column (none/basic/enhanced/full) is mapped

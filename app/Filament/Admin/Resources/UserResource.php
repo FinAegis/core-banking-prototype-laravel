@@ -2,13 +2,19 @@
 
 namespace App\Filament\Admin\Resources;
 
+use App\Domain\AccountProvisioning\Enums\GrantedFeature;
+use App\Domain\AccountProvisioning\Models\FeatureGrant;
+use App\Domain\AccountProvisioning\Services\FeatureGrants;
+use App\Domain\CardIssuance\Providers\CardProviderSelector;
 use App\Filament\Admin\Resources\UserResource\Pages;
 use App\Models\User;
 use Filament\Forms;
 use Filament\Forms\Form;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 class UserResource extends Resource
 {
@@ -70,6 +76,11 @@ class UserResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(
+                fn (Builder $query): Builder => $query->withExists([
+                    'featureGrants as card_pilot' => self::onlyCardGrants(...),
+                ])
+            )
             ->columns(
                 [
                     Tables\Columns\TextColumn::make('uuid')
@@ -78,6 +89,11 @@ class UserResource extends Resource
                         ->searchable(),
                     Tables\Columns\TextColumn::make('email')
                         ->searchable(),
+                    Tables\Columns\IconColumn::make('card_pilot')
+                        ->label('Card pilot')
+                        ->boolean()
+                        ->tooltip('Yes when cards were switched on here or with cards:pilot. Users named only in the server setting show as no.')
+                        ->visible(fn (): bool => self::cardsOffered()),
                     Tables\Columns\TextColumn::make('email_verified_at')
                         ->dateTime()
                         ->sortable(),
@@ -110,12 +126,17 @@ class UserResource extends Resource
             )
             ->filters(
                 [
-                    //
+                    Tables\Filters\Filter::make('card_pilot')
+                        ->label('In the card pilot')
+                        ->query(self::onlyUsersWithCards(...))
+                        ->visible(fn (): bool => self::cardsOffered()),
                 ]
             )
             ->actions(
                 [
                     Tables\Actions\EditAction::make(),
+                    self::enableCardsAction(),
+                    self::disableCardsAction(),
                 ]
             )
             ->bulkActions(
@@ -127,6 +148,115 @@ class UserResource extends Resource
                     ),
                 ]
             );
+    }
+
+    /**
+     * Puts the user in the card pilot (user_feature_grants), with an audit row.
+     */
+    private static function enableCardsAction(): Tables\Actions\Action
+    {
+        return Tables\Actions\Action::make('enableCards')
+            ->label('Enable cards')
+            ->icon('heroicon-o-credit-card')
+            ->color('success')
+            ->visible(fn (User $record): bool => self::cardsOffered() && ! self::hasCards($record))
+            ->modalHeading(fn (User $record): string => "Enable cards for {$record->email}?")
+            ->modalDescription('The user can then apply for a card and top it up in the app.')
+            ->form([
+                Forms\Components\TextInput::make('note')
+                    ->label('Why (optional)')
+                    ->maxLength(255),
+            ])
+            ->action(function (User $record, array $data): void {
+                $operator = auth()->user();
+                if (! $operator instanceof User) {
+                    return;
+                }
+
+                $note = isset($data['note']) && is_string($data['note']) ? $data['note'] : null;
+                $added = app(FeatureGrants::class)->grant($record, GrantedFeature::Cards, $operator, $note, 'admin');
+
+                Notification::make()
+                    ->title($added ? "Cards are on for {$record->email}." : "{$record->email} already has cards.")
+                    ->success()
+                    ->send();
+            });
+    }
+
+    /**
+     * Takes the user out of the card pilot. A card already issued keeps working.
+     */
+    private static function disableCardsAction(): Tables\Actions\Action
+    {
+        return Tables\Actions\Action::make('disableCards')
+            ->label('Disable cards')
+            ->icon('heroicon-o-no-symbol')
+            ->color('danger')
+            ->visible(fn (User $record): bool => self::cardsOffered() && self::hasCards($record))
+            ->requiresConfirmation()
+            ->modalHeading(fn (User $record): string => "Disable cards for {$record->email}?")
+            ->modalDescription('The user can no longer apply for a card, top it up or withdraw from it. A card already issued is not closed.')
+            ->action(function (User $record): void {
+                $operator = auth()->user();
+                if (! $operator instanceof User) {
+                    return;
+                }
+
+                app(FeatureGrants::class)->revoke($record, GrantedFeature::Cards, $operator, 'admin');
+
+                if (CardProviderSelector::onLepoPilotSetting($record)) {
+                    Notification::make()
+                        ->title("Cards stay on for {$record->email}.")
+                        ->body('The server setting CARD_PROVIDER_LEPO_PILOT_USERS still lists this user. Remove the user there too.')
+                        ->warning()
+                        ->send();
+
+                    return;
+                }
+
+                Notification::make()->title("Cards are off for {$record->email}.")->success()->send();
+            });
+    }
+
+    /**
+     * Uses the card_pilot flag the table query loads; asks the database when
+     * the record came from elsewhere.
+     */
+    private static function hasCards(User $record): bool
+    {
+        if (array_key_exists('card_pilot', $record->getAttributes())) {
+            return (bool) $record->getAttribute('card_pilot');
+        }
+
+        return app(FeatureGrants::class)->has($record, GrantedFeature::Cards);
+    }
+
+    /**
+     * Filament fills filter arguments by name, so the parameter must be $query.
+     *
+     * @param  Builder<User>  $query
+     * @return Builder<User>
+     */
+    private static function onlyUsersWithCards(Builder $query): Builder
+    {
+        return $query->whereHas('featureGrants', self::onlyCardGrants(...));
+    }
+
+    /**
+     * @param  Builder<FeatureGrant>  $grants
+     * @return Builder<FeatureGrant>
+     */
+    private static function onlyCardGrants(Builder $grants): Builder
+    {
+        return $grants->where('feature', GrantedFeature::Cards->value);
+    }
+
+    /**
+     * The card switches show only where Lepo cards are on.
+     */
+    private static function cardsOffered(): bool
+    {
+        return in_array('lepo', CardProviderSelector::listFromConfig('cardissuance.providers.enabled'), true);
     }
 
     public static function getRelations(): array
