@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >
 > Entries below describe software changes. Named third-party providers are integration adapters for third-party APIs; no partnership or endorsement implied. Mentions of the Global Currency Unit (GCU) refer to a software demonstration that is not issued, offered or sold to anyone and has no monetary value.
 
+## [7.19.27] - 2026-12-05
+
+**Card sends that finish.** A send from a card to the wallet is now refused up front when it would be under the card provider's minimum, and the reconciliation reports page in the admin panel works again.
+
+### Fixed
+- Lepo refuses a USDC withdrawal under 10 USDC, but our estimate allowed sends from 0.72 USD. A smaller "send everything" took the money off the card and then stopped. The estimate's minimum now gives at least `LEPO_WITHDRAWAL_MIN_USDC` (default 10) after the conversion fee, and a smaller "send everything" is refused before anything moves (#1386).
+- An unload answer without amounts no longer stops the send. Lepo's card unload record and the card balance decide instead. Only the answer's amount fields are logged (#1386).
+- Admin → Banking → Reconciliation Reports answered with a server error. It now lists the daily reports, and their duration is no longer negative (#1386).
+
 ## [7.19.26] - 2026-12-05
 
 **Card pilot without server edits.** Operators can switch cards on or off for a user in the admin panel or with one command. They no longer edit the server settings.

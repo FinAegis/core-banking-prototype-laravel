@@ -3254,6 +3254,16 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.19.27 — Card Sends That Finish (December 2026)
+
+**Theme**: Card sends respect the card provider's minimum; the reconciliation page works.
+
+### Fixed
+- **Card sends:** the estimate keeps sends at or above Lepo's 10 USDC minimum; an unload answer without amounts is checked against Lepo's records (#1386).
+- **Admin:** the reconciliation reports page no longer answers with a server error (#1386).
+
+---
+
 ## Version 7.19.26 — Card Pilot in the Admin Panel (December 2026)
 
 **Theme**: Operators manage card pilot users without editing server settings.
