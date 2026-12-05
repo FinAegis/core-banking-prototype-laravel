@@ -16,6 +16,7 @@ use App\Infrastructure\Lepo\LepoClient;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -184,8 +185,19 @@ final class LepoWithdrawalPipeline
         // a fee or a partial unload is carried forward, never more than sent.
         $requested = Amounts::parse($answer['requestedAmount'] ?? null, 2);
         $net = Amounts::parse($answer['netAmount'] ?? $answer['actualAmount'] ?? null, 2);
-        if ($requested === null || bccomp($requested, $amount, 2) !== 0 || $net === null || bccomp($net, '0', 2) !== 1 || bccomp($net, $amount, 2) === 1) {
+        if (($requested !== null && bccomp($requested, $amount, 2) !== 0) || ($net !== null && bccomp($net, $amount, 2) === 1)) {
+            Log::error('Card unload answer does not match the request', ['withdrawal_id' => $withdrawal->id, 'answer' => self::unloadSummary($answer)]);
             $this->withdrawals->stop($withdrawal, 'UNLOAD_AMOUNT_MISMATCH');
+
+            return;
+        }
+        // A 200 without the amounts (or with 0 while Lepo still processes it)
+        // says the unload was taken, not what it moved: the card_unload record
+        // and the card balance decide, as after a timeout.
+        if ($requested === null || $net === null || bccomp($net, '0', 2) !== 1) {
+            Log::warning('Card unload answer incomplete', ['withdrawal_id' => $withdrawal->id, 'answer' => self::unloadSummary($answer)]);
+            WithdrawalJournal::record($withdrawal, WithdrawalJournal::ACTOR_JOB, 'call_finished', ['note' => 'unload answer without amounts; checking the records']);
+            $this->reconcileUnload($withdrawal);
 
             return;
         }
@@ -222,6 +234,25 @@ final class LepoWithdrawalPipeline
         }
 
         $this->withdrawals->stop($withdrawal, 'UNLOAD_UNCLEAR');
+    }
+
+    /**
+     * The amount fields of an unload answer, for the log. Nothing else of the
+     * answer (card ids, balances, audit data) is kept.
+     *
+     * @param  array<string, mixed>  $answer
+     * @return array<string, mixed>
+     */
+    private static function unloadSummary(array $answer): array
+    {
+        $summary = [];
+        foreach (['success', 'requestedAmount', 'actualAmount', 'netAmount', 'fee', 'currency', 'status', 'errorCode'] as $field) {
+            if (array_key_exists($field, $answer) && (is_scalar($answer[$field]) || $answer[$field] === null)) {
+                $summary[$field] = $answer[$field];
+            }
+        }
+
+        return $summary;
     }
 
     /**
@@ -422,6 +453,12 @@ final class LepoWithdrawalPipeline
 
         if (bccomp($fee, $usdc, 6) >= 0) {
             $this->withdrawals->stop($withdrawal, 'BELOW_WITHDRAWAL_FEE');
+
+            return;
+        }
+        // Lepo refuses a request under its minimum (INVALID_CRYPTO_WITHDRAWAL_REQUEST).
+        if (bccomp($usdc, LepoWithdrawals::providerMinimumUsdc(), 6) === -1) {
+            $this->withdrawals->stop($withdrawal, 'BELOW_PROVIDER_MINIMUM');
 
             return;
         }

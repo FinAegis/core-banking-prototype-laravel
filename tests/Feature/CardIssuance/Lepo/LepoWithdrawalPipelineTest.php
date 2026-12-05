@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 
@@ -229,6 +230,48 @@ it('cancels when the unload is refused and the balance is unchanged, and stops w
     'unchanged' => ['62.10', 'cancelled'],
     'changed'   => ['30.00', 'needs_attention'],
 ]);
+
+it('checks the transaction list when the unload answer leaves out the net amount', function (array $answer): void {
+    $w = pwWithdrawal();
+    $log = Log::spy();
+    pwLepo([
+        'unload'       => Http::response($answer),
+        'transactions' => Http::response(['data' => [['id' => 97793, 'type' => 'card_unload', 'amount' => 50.0, 'currency' => 'USD', 'status' => 'closed', 'cardId' => 777, 'feeAmount' => null]]]),
+    ]);
+
+    $w = pwRun($w);
+
+    expect($w->status)->toBe('awaiting_code')->and($w->unloaded_cents)->toBe(5000)->and($w->provider_unload_id)->toBe('97793');
+    expect(pwCalls('/cards/unload-card'))->toBe(1);
+    $log->shouldHaveReceived('warning')->withArgs(fn (string $message, array $context): bool => $message === 'Card unload answer incomplete'
+        && array_key_exists('status', $context['answer']) && ! array_key_exists('balanceAfter', $context['answer']))->once();
+})->with([
+    'no net amount' => [['success' => true, 'requestedAmount' => 50.0, 'fee' => 0, 'status' => 'PENDING', 'balanceAfter' => ['availableBalance' => 12.1]]],
+    'net amount 0'  => [['success' => true, 'requestedAmount' => 50.0, 'netAmount' => 0, 'actualAmount' => 0, 'status' => 'PENDING']],
+    'no amounts'    => [['success' => true, 'status' => 'COMPLETED']],
+]);
+
+it('stops when the unload answer has no net amount and the reads do not show it', function (): void {
+    $w = pwWithdrawal(['unload_requested_at' => now()->subMinutes(20), 'step_started_at' => now()->subMinutes(20)]);
+    pwLepo([
+        'unload' => Http::response(['success' => true, 'requestedAmount' => 50.0, 'status' => 'PENDING']),
+        'card'   => Http::response(['id' => 777, 'status' => 'ACTIVE', 'balance' => ['available' => '62.10', 'pending' => '0', 'frozen' => '0']]),
+    ]);
+
+    expect(pwRun($w)->status)->not->toBe('converting');
+    expect(pwCalls('/quantum-usd-to-crypto-exchange'))->toBe(0);
+});
+
+it('stops before the withdrawal request when the USDC is below the card provider minimum', function (): void {
+    config(['cardissuance.providers.lepo_withdrawal_provider_min_usdc' => '10']);
+    $w = pwWithdrawal(['amount' => '9.85', 'status' => 'converting', 'unloaded_cents' => 985, 'unloaded_at' => now(), 'usdc_amount' => '9.840150', 'exchanged_at' => now()]);
+    pwLepo();
+
+    $w = pwRun($w);
+
+    expect($w->status)->toBe('needs_attention')->and($w->last_error)->toBe('BELOW_PROVIDER_MINIMUM');
+    expect(pwCalls('/transfers/withdrawals/crypto'))->toBe(0);
+});
 
 it('stops on an unload amount mismatch', function (): void {
     $w = pwWithdrawal();
