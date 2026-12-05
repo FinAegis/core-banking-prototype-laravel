@@ -122,6 +122,17 @@ final class LepoWithdrawals
     }
 
     /**
+     * The smallest USDC withdrawal Lepo accepts (its withdrawals/validate
+     * answers AMOUNT_TOO_SMALL below it). 0 turns the check off.
+     *
+     * @return numeric-string
+     */
+    public static function providerMinimumUsdc(): string
+    {
+        return Amounts::parse((string) config('cardissuance.providers.lepo_withdrawal_provider_min_usdc', '10'), 6) ?? '10';
+    }
+
+    /**
      * @return numeric-string
      */
     public static function maximum(): string
@@ -642,7 +653,8 @@ final class LepoWithdrawals
         }
 
         $fee = Amounts::parse($leg['fee'] ?? null, 8) ?? '0';
-        if (in_array(strtoupper((string) ($leg['feeCurrency'] ?? 'USD')), ['USDC', 'USDT'], true)) {
+        $feeInUsdc = in_array(strtoupper((string) ($leg['feeCurrency'] ?? 'USD')), ['USDC', 'USDT'], true);
+        if ($feeInUsdc) {
             $usdc = bcsub(Amounts::down(bcmul($amount, $rate, 12), 6), Amounts::up($fee, 6), 6);
             $conversionFeeCents = Amounts::centsUp(bcdiv($fee, $rate, 12));
         } else {
@@ -663,7 +675,16 @@ final class LepoWithdrawals
             $rest = bcadd(bcadd(bcadd(self::EXCHANGE_MINIMUM, Amounts::fromCents($conversionFeeCents), 2), Amounts::up($withdrawalFee, 2), 2), '0.01', 2);
             $minimum = Amounts::min($minimum, $rest, 2);
         }
-        if (bccomp($receive, '0', 2) !== 1) {
+        // Lepo refuses a withdrawal under its own minimum (10 USDC), so the
+        // dollars must give at least that much USDC after the conversion fee.
+        $providerMinimum = self::providerMinimumUsdc();
+        if (bccomp($providerMinimum, '0', 6) === 1) {
+            $dollars = $feeInUsdc
+                ? bcdiv(bcadd($providerMinimum, Amounts::up($fee, 6), 6), $rate, 8)
+                : bcadd(bcdiv($providerMinimum, $rate, 8), Amounts::fromCents($conversionFeeCents), 8);
+            $minimum = Amounts::max($minimum, Amounts::up($dollars, 2), 2);
+        }
+        if (bccomp($receive, '0', 2) !== 1 || bccomp($usdc, $providerMinimum, 6) === -1) {
             throw WithdrawalRefused::because('ERR_CARDS_035', ['min_amount' => $minimum, 'max_amount' => self::maximum()]);
         }
 

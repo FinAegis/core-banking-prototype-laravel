@@ -55,7 +55,7 @@ class DailyReconciliationService
 
             $this->reconciliationResults['end_time'] = now();
             $this->reconciliationResults['duration_minutes'] =
-                $this->reconciliationResults['end_time']->diffInMinutes($this->reconciliationResults['start_time']);
+                $this->reconciliationResults['start_time']->diffInMinutes($this->reconciliationResults['end_time']);
             $this->reconciliationResults['status'] = 'completed';
 
             // Step 4: Generate reconciliation report

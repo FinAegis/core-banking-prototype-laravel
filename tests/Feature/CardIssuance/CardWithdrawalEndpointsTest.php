@@ -27,22 +27,24 @@ const WD_ADDRESS = '0x1111111111111111111111111111111111111111';
 
 beforeEach(function (): void {
     config([
-        'cache.default'                                        => 'array',
-        'cardissuance.issuers.lepo.base_url'                   => 'https://lepo.test/api/v2',
-        'cardissuance.issuers.lepo.api_key'                    => 'test-key',
-        'cardissuance.providers.enabled'                       => 'lepo',
-        'cardissuance.providers.default'                       => 'lepo',
-        'cardissuance.providers.lepo_pilot_only'               => false,
-        'cardissuance.providers.lepo_deposit_networks'         => 'arbitrum,polygon',
-        'cardissuance.providers.lepo_topups_enabled'           => true,
-        'cardissuance.providers.lepo_withdrawals_enabled'      => true,
-        'cardissuance.providers.lepo_withdrawal_networks'      => 'arbitrum,polygon',
-        'cardissuance.providers.lepo_withdrawal_chain_codes'   => 'arbitrum:ARB,polygon:MATIC',
-        'cardissuance.providers.lepo_withdrawal_min'           => '5.00',
-        'cardissuance.providers.lepo_withdrawal_max'           => '1000.00',
-        'cardissuance.providers.lepo_withdrawal_daily_max'     => '2000.00',
-        'cardissuance.providers.lepo_withdrawal_daily_count'   => 3,
-        'cardissuance.providers.lepo_withdrawal_address_hours' => 24,
+        'cache.default'                                      => 'array',
+        'cardissuance.issuers.lepo.base_url'                 => 'https://lepo.test/api/v2',
+        'cardissuance.issuers.lepo.api_key'                  => 'test-key',
+        'cardissuance.providers.enabled'                     => 'lepo',
+        'cardissuance.providers.default'                     => 'lepo',
+        'cardissuance.providers.lepo_pilot_only'             => false,
+        'cardissuance.providers.lepo_deposit_networks'       => 'arbitrum,polygon',
+        'cardissuance.providers.lepo_topups_enabled'         => true,
+        'cardissuance.providers.lepo_withdrawals_enabled'    => true,
+        'cardissuance.providers.lepo_withdrawal_networks'    => 'arbitrum,polygon',
+        'cardissuance.providers.lepo_withdrawal_chain_codes' => 'arbitrum:ARB,polygon:MATIC',
+        'cardissuance.providers.lepo_withdrawal_min'         => '5.00',
+        // Lepo's own minimum has its own tests below.
+        'cardissuance.providers.lepo_withdrawal_provider_min_usdc' => '0',
+        'cardissuance.providers.lepo_withdrawal_max'               => '1000.00',
+        'cardissuance.providers.lepo_withdrawal_daily_max'         => '2000.00',
+        'cardissuance.providers.lepo_withdrawal_daily_count'       => 3,
+        'cardissuance.providers.lepo_withdrawal_address_hours'     => 24,
     ]);
     Http::preventStrayRequests();
     Bus::fake([AdvanceLepoWithdrawals::class]);
@@ -453,6 +455,31 @@ it('does not count a cancelled withdrawal against the daily limits', function ()
 });
 
 // ─── Estimate ──────────────────────────────────────────────────────────────
+
+it('raises the minimum to what gives the card provider its minimum USDC', function (string $feeCurrency, string $minimum): void {
+    config(['cardissuance.providers.lepo_withdrawal_provider_min_usdc' => '10']);
+    $card = wdCard();
+    wdLepo(['fee_currency' => $feeCurrency]);
+
+    $this->getJson("/api/v1/cards/issued/{$card->id}/withdrawals/estimate?amount=50.00&network=arbitrum")->assertOk()->assertJsonPath('data.min_amount', $minimum);
+})->with([
+    // 10 / 0.998 = 10.02004 dollars of USDC, plus the 0.25 dollar fee, rounded up.
+    'fee in dollars' => ['USD', '10.28'],
+    // (10 + 0.25) / 0.998 = 10.27054, rounded up.
+    'fee in USDC' => ['USDC', '10.28'],
+]);
+
+it('refuses to send the whole card when it gives less than the card provider minimum', function (): void {
+    config(['cardissuance.providers.lepo_withdrawal_provider_min_usdc' => '10']);
+    $card = wdCard();
+    wdLepo(['available' => '9.85']);
+
+    $this->getJson("/api/v1/cards/issued/{$card->id}/withdrawals/estimate?all=1&network=arbitrum")->assertStatus(422)
+        ->assertJsonPath('error.code', 'ERR_CARDS_035')->assertJsonPath('error.min_amount', '10.28');
+    wdStart($this, $card, ['withdraw_all' => true, 'close_card' => true, 'network' => 'arbitrum'])->assertStatus(422)
+        ->assertJsonPath('error.code', 'ERR_CARDS_035')->assertJsonPath('error.min_amount', '10.28');
+    expect(CardWithdrawal::query()->count())->toBe(0);
+});
 
 it('estimates with a fee in US dollars, to the cent', function (): void {
     // Set the clock before the card exists: wdCard() dates the address two
