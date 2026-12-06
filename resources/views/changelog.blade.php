@@ -5,7 +5,7 @@
 @section('seo')
     @include('partials.seo', [
         'title' => 'Changelog | ' . config('brand.name', 'Zelta'),
-        'description' => 'Release history for the ' . config('brand.name') . ' open-source core banking platform. Each entry lists what was added, changed and fixed from v7.0 to v7.19.28.',
+        'description' => 'Release history for the ' . config('brand.name') . ' open-source core banking platform. Each entry lists what was added, changed and fixed from v7.0 to v7.19.29.',
         'keywords' => 'changelog, release notes, updates, ' . config('brand.name', 'Zelta') . ', version history, core banking',
     ])
 
@@ -43,6 +43,19 @@
 
             @php
                 $releases = [
+                    [
+                        'version' => 'v7.19.29',
+                        'date' => 'December 6, 2026',
+                        'label' => 'Fixes',
+                        'label_color' => 'slate',
+                        'badge_color' => 'bg-slate-100 text-slate-700 border-slate-200',
+                        'dot_color' => 'bg-slate-500',
+                        'items' => [
+                            'The MCP server works again for AI agents that sign in with a real account.',
+                            'Agent search and GraphQL merchant queries no longer fail.',
+                            'Pages on the API subdomains answer "not found" instead of failing.',
+                        ],
+                    ],
                     [
                         'version' => 'v7.19.28',
                         'date' => 'December 6, 2026',

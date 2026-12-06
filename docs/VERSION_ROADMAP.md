@@ -3254,6 +3254,16 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.19.29 — Fewer Server Errors (December 2026)
+
+**Theme**: The MCP server works with a real sign-in, and pages that failed now answer properly.
+
+### Fixed
+- **MCP:** calls with a real OAuth token no longer fail (#1390).
+- **Agent protocol, GraphQL merchants, subdomain pages and ramp webhooks:** no more server errors (#1390).
+
+---
+
 ## Version 7.19.28 — Real Dollar Values in the Wallet (December 2026)
 
 **Theme**: The wallet app shows what every token is worth.
