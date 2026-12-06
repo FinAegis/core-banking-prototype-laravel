@@ -481,7 +481,7 @@ class AgentAuthenticationServiceTest extends TestCase
     }
 
     #[Test]
-    public function it_refuses_did_auth_without_a_nonce()
+    public function it_refuses_did_auth_without_a_nonce(): void
     {
         $did = 'did:agent:test:nonce-less';
         $this->agentWithValidSignatures($did);
@@ -494,7 +494,7 @@ class AgentAuthenticationServiceTest extends TestCase
     }
 
     #[Test]
-    public function it_accepts_a_nonce_only_once()
+    public function it_accepts_a_nonce_only_once(): void
     {
         $did = 'did:agent:test:replay';
         $this->agentWithValidSignatures($did);
@@ -508,7 +508,7 @@ class AgentAuthenticationServiceTest extends TestCase
     }
 
     #[Test]
-    public function it_refuses_a_nonce_issued_for_another_did()
+    public function it_refuses_a_nonce_issued_for_another_did(): void
     {
         $did = 'did:agent:test:victim';
         $this->agentWithValidSignatures($did);
@@ -520,7 +520,7 @@ class AgentAuthenticationServiceTest extends TestCase
     }
 
     #[Test]
-    public function it_refuses_a_signed_challenge_that_was_not_issued_with_the_nonce()
+    public function it_refuses_a_signed_challenge_that_was_not_issued_with_the_nonce(): void
     {
         $did = 'did:agent:test:old-capture';
         $this->agentWithValidSignatures($did);

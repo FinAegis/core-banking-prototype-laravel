@@ -21,6 +21,7 @@ use App\Domain\X402\Services\X402SettlementService;
 use Illuminate\Support\Facades\Event;
 use Mockery;
 use Mockery\MockInterface;
+use RuntimeException;
 use Tests\TestCase;
 
 class SettlementServiceTest extends TestCase
@@ -286,7 +287,7 @@ class SettlementServiceTest extends TestCase
         $this->facilitator->shouldReceive('settle')->andReturnUsing(function () use ($payment): never {
             X402Payment::whereKey($payment->id)->update(['status' => 'settled', 'transaction_hash' => '0xother']);
 
-            throw new \RuntimeException('facilitator timeout');
+            throw new RuntimeException('facilitator timeout');
         });
 
         try {

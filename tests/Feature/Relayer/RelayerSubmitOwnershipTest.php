@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-use App\Domain\Relayer\Contracts\BundlerInterface;
 use App\Domain\Account\Models\BlockchainAddress;
+use App\Domain\Relayer\Contracts\BundlerInterface;
 use App\Models\User;
 use Laravel\Sanctum\Sanctum;
 use Mockery\MockInterface;

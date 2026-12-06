@@ -133,8 +133,10 @@ class SponsorshipRequestValidator
             throw SponsorshipRequestRejectedException::senderNotOwned();
         }
 
-        if ($this->findOwnedSmartAccount($user, $sender, $networkKey) === null
-            && ! $this->ownsWalletAddress($user, $sender, $networkKey)) {
+        $owned = $this->findOwnedSmartAccount($user, $sender, $networkKey) !== null
+            || $this->ownsWalletAddress($user, $sender, $networkKey);
+
+        if (! $owned) {
             throw SponsorshipRequestRejectedException::senderNotOwned();
         }
 

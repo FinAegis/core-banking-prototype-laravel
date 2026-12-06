@@ -188,12 +188,14 @@ class LoanController extends Controller
         }
 
         // The payment must cover the whole scheduled instalment.
-        $scheduledTotal = bcadd(
-            bcadd((string) $scheduledPayment['principal'], '0', 2),
-            bcadd((string) $scheduledPayment['interest'], '0', 2),
-            2
-        );
-        if (bccomp(bcadd((string) $validated['amount'], '0', 2), $scheduledTotal, 2) !== 0) {
+        $principal = (string) $scheduledPayment['principal'];
+        $interest = (string) $scheduledPayment['interest'];
+        $paid = (string) $validated['amount'];
+        if (! is_numeric($principal) || ! is_numeric($interest) || ! is_numeric($paid)) {
+            return response()->json(['error' => 'Invalid payment amount'], 422);
+        }
+        $scheduledTotal = bcadd($principal, $interest, 2);
+        if (bccomp($paid, $scheduledTotal, 2) !== 0) {
             return response()->json(
                 [
                     'error'           => 'PAYMENT_AMOUNT_MISMATCH',
@@ -205,7 +207,7 @@ class LoanController extends Controller
         }
 
         // Each instalment can be paid once.
-        if (LoanRepayment::where('loan_id', $loan->id)->where('payment_number', $validated['payment_number'])->exists()) {
+        if (LoanRepayment::where('loan_id', (string) $id)->where('payment_number', $validated['payment_number'])->exists()) {
             return response()->json(
                 [
                     'error'   => 'PAYMENT_ALREADY_RECORDED',

@@ -566,7 +566,7 @@ class AgentWalletServiceTest extends TestCase
     }
 
     #[Test]
-    public function it_refuses_a_zero_or_negative_transfer_and_moves_no_money()
+    public function it_refuses_a_zero_or_negative_transfer_and_moves_no_money(): void
     {
         [$from, $to] = $this->twoUsdWallets(100.00);
 
@@ -583,7 +583,7 @@ class AgentWalletServiceTest extends TestCase
     }
 
     #[Test]
-    public function it_refuses_a_transfer_the_balance_covers_but_not_with_the_fee()
+    public function it_refuses_a_transfer_the_balance_covers_but_not_with_the_fee(): void
     {
         [$from, $to] = $this->twoUsdWallets(100.00);
 
@@ -599,7 +599,7 @@ class AgentWalletServiceTest extends TestCase
     }
 
     #[Test]
-    public function it_records_the_sender_debit_in_the_wallet_event_stream()
+    public function it_records_the_sender_debit_in_the_wallet_event_stream(): void
     {
         [$from, $to] = $this->twoUsdWallets(1000.00);
 

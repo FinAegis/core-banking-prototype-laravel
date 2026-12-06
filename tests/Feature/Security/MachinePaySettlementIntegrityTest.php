@@ -72,8 +72,8 @@ function mppX402Credential(MppChallenge $challenge): MppCredential
 
 beforeEach(function (): void {
     config([
-        'x402.server.pay_to'          => MPP_SERVER_PAY_TO,
-        'x402.server.default_network' => 'eip155:8453',
+        'x402.server.pay_to'           => MPP_SERVER_PAY_TO,
+        'x402.server.default_network'  => 'eip155:8453',
         'x402.assets.eip155:8453.USDC' => '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
     ]);
 });

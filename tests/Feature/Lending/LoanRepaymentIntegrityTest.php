@@ -29,9 +29,16 @@ function activeLoanFor(User $borrower): array
     return [$loanId, $first];
 }
 
+/**
+ * @param array<string, mixed> $payment
+ */
 function scheduledTotal(array $payment): string
 {
-    return bcadd((string) $payment['principal'], (string) $payment['interest'], 2);
+    $principal = (string) $payment['principal'];
+    $interest = (string) $payment['interest'];
+    assert(is_numeric($principal) && is_numeric($interest));
+
+    return bcadd($principal, $interest, 2);
 }
 
 beforeEach(function (): void {
@@ -61,7 +68,10 @@ it('records the scheduled payment once and refuses the same payment number again
     $this->postJson("/api/lending/loans/{$loanId}/payments", ['amount' => $amount, 'payment_number' => 1])
         ->assertStatus(422);
 
-    expect(bccomp((string) Loan::findOrFail($loanId)->total_principal_paid, (string) $first['principal'], 2))->toBe(0);
+    $paidPrincipal = (string) Loan::findOrFail($loanId)->total_principal_paid;
+    $scheduledPrincipal = (string) $first['principal'];
+    assert(is_numeric($paidPrincipal) && is_numeric($scheduledPrincipal));
+    expect(bccomp($paidPrincipal, $scheduledPrincipal, 2))->toBe(0);
 });
 
 it('refuses repayments outside demo mode, because the API takes no money from the borrower', function (): void {
