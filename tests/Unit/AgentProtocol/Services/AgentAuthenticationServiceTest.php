@@ -291,18 +291,14 @@ class AgentAuthenticationServiceTest extends TestCase
     {
         // Arrange
         $did = 'did:agent:test:alice';
-        $challenge = 'test-challenge';
         $signature = 'test-signature';
-        $nonce = 'test-nonce';
+        ['challenge' => $challenge, 'nonce' => $nonce] = $this->service->generateChallenge($did);
 
         // Create agent
         $agent = Agent::factory()->create([
             'did'    => $did,
             'status' => 'active',
         ]);
-
-        // Store nonce in cache
-        Cache::put('agent_auth:nonce:' . $nonce, ['did' => $did], 300);
 
         // Mock DID resolution
         $this->didService->shouldReceive('resolveDID')
@@ -329,8 +325,8 @@ class AgentAuthenticationServiceTest extends TestCase
     {
         // Arrange
         $did = 'did:agent:test:alice';
-        $challenge = 'test-challenge';
         $signature = 'invalid-signature';
+        ['challenge' => $challenge, 'nonce' => $nonce] = $this->service->generateChallenge($did);
 
         // Create agent
         Agent::factory()->create([
@@ -349,7 +345,7 @@ class AgentAuthenticationServiceTest extends TestCase
             ->andReturn(false);
 
         // Act
-        $result = $this->service->authenticateWithDID($did, $signature, $challenge);
+        $result = $this->service->authenticateWithDID($did, $signature, $challenge, $nonce);
 
         // Assert
         $this->assertFalse($result['success']);
@@ -361,8 +357,8 @@ class AgentAuthenticationServiceTest extends TestCase
     {
         // Arrange
         $did = 'did:agent:test:unknown';
-        $challenge = 'test-challenge';
         $signature = 'test-signature';
+        ['challenge' => $challenge, 'nonce' => $nonce] = $this->service->generateChallenge($did);
 
         // Mock DID resolution
         $this->didService->shouldReceive('resolveDID')
@@ -370,7 +366,7 @@ class AgentAuthenticationServiceTest extends TestCase
             ->andReturn(['id' => $did, 'publicKey' => 'test-key']);
 
         // Act
-        $result = $this->service->authenticateWithDID($did, $signature, $challenge);
+        $result = $this->service->authenticateWithDID($did, $signature, $challenge, $nonce);
 
         // Assert
         $this->assertFalse($result['success']);
@@ -393,8 +389,10 @@ class AgentAuthenticationServiceTest extends TestCase
             ->with($did)
             ->andReturn(['id' => $did, 'publicKey' => 'test-key']);
 
+        ['challenge' => $challenge, 'nonce' => $nonce] = $this->service->generateChallenge($did);
+
         // Act
-        $result = $this->service->authenticateWithDID($did, 'signature', 'challenge');
+        $result = $this->service->authenticateWithDID($did, 'signature', $challenge, $nonce);
 
         // Assert
         $this->assertFalse($result['success']);
@@ -470,5 +468,67 @@ class AgentAuthenticationServiceTest extends TestCase
         // Assert
         $key->refresh();
         $this->assertNotNull($key->last_used_at);
+    }
+
+    /**
+     * An active agent whose DID resolves and whose signatures all verify.
+     */
+    private function agentWithValidSignatures(string $did): void
+    {
+        Agent::factory()->create(['did' => $did, 'status' => 'active']);
+        $this->didService->shouldReceive('resolveDID')->andReturn(['id' => $did, 'publicKey' => 'test-key']);
+        $this->didService->shouldReceive('verifyDIDSignature')->andReturn(true);
+    }
+
+    #[Test]
+    public function it_refuses_did_auth_without_a_nonce()
+    {
+        $did = 'did:agent:test:nonce-less';
+        $this->agentWithValidSignatures($did);
+        ['challenge' => $challenge] = $this->service->generateChallenge($did);
+
+        $result = $this->service->authenticateWithDID($did, 'captured-signature', $challenge);
+
+        $this->assertFalse($result['success']);
+        $this->assertNull($result['session_token']);
+    }
+
+    #[Test]
+    public function it_accepts_a_nonce_only_once()
+    {
+        $did = 'did:agent:test:replay';
+        $this->agentWithValidSignatures($did);
+        ['challenge' => $challenge, 'nonce' => $nonce] = $this->service->generateChallenge($did);
+
+        $first = $this->service->authenticateWithDID($did, 'signature', $challenge, $nonce);
+        $replay = $this->service->authenticateWithDID($did, 'signature', $challenge, $nonce);
+
+        $this->assertTrue($first['success']);
+        $this->assertFalse($replay['success']);
+    }
+
+    #[Test]
+    public function it_refuses_a_nonce_issued_for_another_did()
+    {
+        $did = 'did:agent:test:victim';
+        $this->agentWithValidSignatures($did);
+        ['challenge' => $challenge, 'nonce' => $nonce] = $this->service->generateChallenge('did:agent:test:someone-else');
+
+        $result = $this->service->authenticateWithDID($did, 'signature', $challenge, $nonce);
+
+        $this->assertFalse($result['success']);
+    }
+
+    #[Test]
+    public function it_refuses_a_signed_challenge_that_was_not_issued_with_the_nonce()
+    {
+        $did = 'did:agent:test:old-capture';
+        $this->agentWithValidSignatures($did);
+        ['nonce' => $nonce] = $this->service->generateChallenge($did);
+
+        // A signature captured earlier over another challenge, sent with a fresh nonce.
+        $result = $this->service->authenticateWithDID($did, 'captured-signature', 'an-old-challenge', $nonce);
+
+        $this->assertFalse($result['success']);
     }
 }

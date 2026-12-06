@@ -53,8 +53,14 @@ class AgentAuthenticationService
         ?string $nonce = null
     ): array {
         try {
-            // Validate nonce if provided (replay protection)
-            if ($nonce !== null && ! $this->validateNonce($nonce)) {
+            // Replay protection: every DID sign-in needs a nonce from the
+            // challenge endpoint. It is used up here, before anything else,
+            // and must belong to this DID and to the exact challenge signed.
+            if ($nonce === null || $nonce === '') {
+                return $this->authFailure('A nonce from the challenge endpoint is required');
+            }
+
+            if (! $this->claimNonce($nonce, $did, $challenge)) {
                 return $this->authFailure('Invalid or expired nonce');
             }
 
@@ -86,11 +92,6 @@ class AgentAuthenticationService
                 $this->logAuthAttempt($did, 'did_signature', false, 'Invalid signature');
 
                 return $this->authFailure('Invalid signature');
-            }
-
-            // Mark nonce as used
-            if ($nonce !== null) {
-                $this->consumeNonce($nonce);
             }
 
             // Create session
@@ -326,10 +327,10 @@ class AgentAuthenticationService
             'action'    => 'authenticate',
         ]) ?: '');
 
-        // Store nonce for validation
+        // Store nonce for validation, bound to the DID and the exact challenge
         Cache::put(
             self::CACHE_PREFIX . 'nonce:' . $nonce,
-            ['did' => $did, 'created_at' => now()->toIso8601String()],
+            ['did' => $did, 'challenge' => $challenge, 'created_at' => now()->toIso8601String()],
             now()->addMinutes(self::NONCE_TTL_MINUTES)
         );
 
@@ -453,19 +454,23 @@ class AgentAuthenticationService
     }
 
     /**
-     * Validate a nonce hasn't been used.
+     * Use up a nonce. Only the call that deletes it may use it, so two
+     * requests with the same nonce cannot both pass. The nonce must have
+     * been issued for this DID together with this exact challenge.
      */
-    private function validateNonce(string $nonce): bool
+    private function claimNonce(string $nonce, string $did, string $challenge): bool
     {
-        return Cache::has(self::CACHE_PREFIX . 'nonce:' . $nonce);
-    }
+        $key = self::CACHE_PREFIX . 'nonce:' . $nonce;
+        $issued = Cache::get($key);
 
-    /**
-     * Mark a nonce as consumed.
-     */
-    private function consumeNonce(string $nonce): void
-    {
-        Cache::forget(self::CACHE_PREFIX . 'nonce:' . $nonce);
+        if (! is_array($issued) || ! Cache::forget($key)) {
+            return false;
+        }
+
+        return is_string($issued['did'] ?? null)
+            && is_string($issued['challenge'] ?? null)
+            && hash_equals($issued['did'], $did)
+            && hash_equals($issued['challenge'], $challenge);
     }
 
     /**
