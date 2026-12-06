@@ -9,6 +9,8 @@ use App\Domain\Relayer\Enums\SupportedNetwork;
 use App\Domain\Relayer\Models\SmartAccount;
 use App\Domain\Relayer\Services\SmartAccountService;
 use App\Domain\Relayer\Services\WalletBalanceService;
+use App\Domain\Wallet\Constants\SolanaCacheKeys;
+use App\Domain\Wallet\Services\NativeTokenUsdPrices;
 use App\Domain\Wallet\Services\PrivyAddressRegistrar;
 use App\Domain\Wallet\Services\Send\EvmUserOpPreparer;
 use App\Domain\Wallet\Services\Send\EvmUserOpSubmitter;
@@ -19,6 +21,7 @@ use App\Http\Controllers\Api\Wallet\MobileWalletController;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Tests\Traits\CreatesSolanaTestTables;
 use Tests\UnitTestCase;
 
@@ -36,6 +39,8 @@ beforeEach(function (): void {
     $this->evmUserOpSubmitter = Mockery::mock(EvmUserOpSubmitter::class);
     $this->sponsorshipCostTracker = Mockery::mock(SponsorshipCostTracker::class);
     $this->sponsorshipCostTracker->shouldReceive('isDailyBudgetExhausted')->andReturn(false);
+    $this->usdPrices = Mockery::mock(NativeTokenUsdPrices::class);
+    $this->usdPrices->shouldReceive('usd')->andReturnNull()->byDefault();
 });
 
 function makeWalletController($test): MobileWalletController
@@ -51,6 +56,7 @@ function makeWalletController($test): MobileWalletController
         $test->evmUserOpPreparer,
         $test->evmUserOpSubmitter,
         $test->sponsorshipCostTracker,
+        $test->usdPrices,
     );
 }
 
@@ -245,6 +251,100 @@ describe('MobileWalletController balances', function (): void {
         $data = makeWalletController($this)->balances($request)->getData(true);
 
         expect($data['data'])->toBe([]);
+    });
+});
+
+describe('MobileWalletController USD values', function (): void {
+    beforeEach(function (): void {
+        config(['cache.default' => 'array']);
+        $this->createSolanaTestTables();
+        $this->smartAccountService->shouldReceive('getUserAccounts')->andReturn(new Collection([]));
+        $this->smartAccountService->shouldReceive('getSupportedNetworks')->andReturn(['polygon']);
+    });
+
+    afterEach(function (): void {
+        $this->dropSolanaTestTables();
+    });
+
+    it('values WETH at the ETH price and WBTC at the BTC price', function (): void {
+        $request = walletUserRequest('/api/v1/wallet/balances');
+        seedPrivyEvmRows($request, '0x742d35cc6634c0532925a3b844bc454e4438f44e', ['polygon']);
+        $this->balanceService->shouldReceive('isTokenSupported')->andReturn(true);
+        $this->balanceService->shouldReceive('getBalance')->andReturnUsing(fn (string $a, string $token): string => [
+            'USDC' => '10', 'USDT' => '0', 'WETH' => '0.5', 'WBTC' => '0.01',
+        ][$token]);
+        $this->usdPrices->shouldReceive('usd')->with('ETH')->andReturn('2000.123');
+        $this->usdPrices->shouldReceive('usd')->with('BTC')->andReturn('90000');
+
+        $values = collect(makeWalletController($this)->balances($request)->getData(true)['data'])
+            ->pluck('usd_value', 'token')->all();
+
+        expect($values)->toEqual(['USDC' => 10.0, 'USDT' => 0.0, 'WETH' => 1000.06, 'WBTC' => 900.0]);
+    });
+
+    it('shows 0 USD for a token whose market price is unknown', function (): void {
+        $request = walletUserRequest('/api/v1/wallet/balances');
+        seedPrivyEvmRows($request, '0x742d35cc6634c0532925a3b844bc454e4438f44e', ['polygon']);
+        $this->balanceService->shouldReceive('isTokenSupported')->andReturnUsing(fn (string $t): bool => $t === 'WETH');
+        $this->balanceService->shouldReceive('getBalance')->andReturn('0.5');
+
+        $data = makeWalletController($this)->balances($request)->getData(true)['data'];
+
+        expect($data[0]['token'])->toBe('WETH')
+            ->and($data[0]['usd_value'])->toEqual(0.0);
+    });
+
+    it('does not ask for a price when the balance is zero', function (): void {
+        $request = walletUserRequest('/api/v1/wallet/balances');
+        seedPrivyEvmRows($request, '0x742d35cc6634c0532925a3b844bc454e4438f44e', ['polygon']);
+        $this->balanceService->shouldReceive('isTokenSupported')->andReturnUsing(fn (string $t): bool => $t === 'WETH');
+        $this->balanceService->shouldReceive('getBalance')->andReturn('0');
+        $this->usdPrices->shouldNotReceive('usd');
+
+        $data = makeWalletController($this)->balances($request)->getData(true)['data'];
+
+        expect($data[0]['usd_value'])->toEqual(0.0);
+    });
+
+    it('values native SOL at the SOL price', function (): void {
+        $request = walletUserRequest('/api/v1/wallet/balances');
+        $solana = 'So1anaTestAddre55111111111111111111111111111';
+        $user = $request->user();
+        if (! $user instanceof User) {
+            throw new RuntimeException('Test setup did not produce a user.');
+        }
+        BlockchainAddress::create([
+            'user_uuid'  => $user->uuid,
+            'chain'      => 'solana',
+            'address'    => $solana,
+            'public_key' => $solana,
+            'is_active'  => true,
+        ]);
+        Cache::put(SolanaCacheKeys::balances($solana), [], 120);
+        Cache::put(SolanaCacheKeys::balance($solana), '2500000000', 120);
+        $this->usdPrices->shouldReceive('usd')->with('SOL')->andReturn('62.24');
+
+        $data = makeWalletController($this)->balances($request)->getData(true)['data'];
+
+        $sol = collect($data)->firstWhere('token', 'SOL');
+        expect($sol['balance'])->toBe('2.500000000')
+            ->and($sol['usd_value'])->toBe(155.6);
+    });
+
+    it('adds the market value of WETH to the state total', function (): void {
+        $request = walletUserRequest('/api/v1/wallet/state');
+        seedPrivyEvmRows($request, '0x742d35cc6634c0532925a3b844bc454e4438f44e', ['polygon']);
+        $this->balanceService->shouldReceive('isTokenSupported')
+            ->andReturnUsing(fn (string $t): bool => in_array($t, ['USDC', 'WETH'], true));
+        $this->balanceService->shouldReceive('getBalance')->andReturnUsing(fn (string $a, string $token): string => [
+            'USDC' => '7.25', 'WETH' => '0.5',
+        ][$token]);
+        $this->usdPrices->shouldReceive('usd')->with('ETH')->andReturn('2000');
+
+        $data = makeWalletController($this)->state($request)->getData(true)['data'];
+
+        expect(collect($data['balances'])->firstWhere('token', 'WETH')['usd_value'])->toEqual(1000.0)
+            ->and($data['total_usd_value'])->toBe(1007.25);
     });
 });
 

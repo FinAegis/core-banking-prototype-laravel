@@ -28,6 +28,7 @@ use App\Domain\Wallet\Factories\BlockchainConnectorFactory;
 use App\Domain\Wallet\Models\WalletSendRecord;
 use App\Domain\Wallet\Services\Conversion\ConversionException;
 use App\Domain\Wallet\Services\Conversion\PusdConversion;
+use App\Domain\Wallet\Services\NativeTokenUsdPrices;
 use App\Domain\Wallet\Services\PrivyAddressRegistrar;
 use App\Domain\Wallet\Services\Send\EvmUserOpPreparer;
 use App\Domain\Wallet\Services\Send\EvmUserOpSubmitter;
@@ -62,8 +63,17 @@ class MobileWalletController extends Controller
         private readonly EvmUserOpPreparer $evmUserOpPreparer,
         private readonly EvmUserOpSubmitter $evmUserOpSubmitter,
         private readonly SponsorshipCostTracker $sponsorshipCostTracker,
+        private readonly NativeTokenUsdPrices $usdPrices,
     ) {
     }
+
+    /**
+     * Market prices already looked up in this request, by symbol, so a
+     * token held on several networks asks the price service once.
+     *
+     * @var array<string, numeric-string|null>
+     */
+    private array $usdPriceMemo = [];
 
     /**
      * Get supported token list with network and decimals info.
@@ -171,7 +181,6 @@ class MobileWalletController extends Controller
 
         $balances = [];
         $supportedTokens = ['USDC', 'USDT', 'WETH', 'WBTC'];
-        $stablecoins = ['USDC', 'USDT'];
 
         foreach ($accounts as $account) {
             $networkStr = $account['network'];
@@ -189,9 +198,7 @@ class MobileWalletController extends Controller
                         $token,
                         $network,
                     );
-                    $usdValue = in_array($token, $stablecoins, true)
-                        ? (float) $balance
-                        : 0.0;
+                    $usdValue = $this->usdValue($token, $balance);
                     $balances[] = [
                         'token'             => $token,
                         'network'           => $networkStr,
@@ -291,7 +298,6 @@ class MobileWalletController extends Controller
         $balances = [];
         $totalUsdValue = 0.0;
         $supportedTokens = ['USDC', 'USDT', 'WETH', 'WBTC'];
-        $stablecoins = ['USDC', 'USDT'];
 
         foreach ($accounts as $account) {
             $networkStr = $account['network'];
@@ -312,9 +318,7 @@ class MobileWalletController extends Controller
                         $token,
                         $network,
                     );
-                    $usdValue = in_array($token, $stablecoins, true)
-                        ? (float) $balance
-                        : 0.0;
+                    $usdValue = $this->usdValue($token, $balance);
                     $totalUsdValue += $usdValue;
                     $balances[] = [
                         'token'     => $token,
@@ -1346,7 +1350,7 @@ class MobileWalletController extends Controller
                     'token'     => 'SOL',
                     'network'   => 'solana',
                     'balance'   => $solFormatted,
-                    'usd_value' => 0.0, // SOL price not tracked
+                    'usd_value' => $this->usdValue('SOL', $solFormatted),
                 ];
             }
         } catch (Throwable) {
@@ -1354,6 +1358,38 @@ class MobileWalletController extends Controller
         }
 
         return $balances;
+    }
+
+    /**
+     * The USD value of a balance in whole tokens. USDC and USDT count one to
+     * one. WETH is valued at the ETH price, WBTC at the BTC price and SOL at
+     * the SOL price, all from Alchemy (NativeTokenUsdPrices). When a price is
+     * not known the value is 0, so the app never shows a made-up number. A
+     * zero balance never asks for a price.
+     */
+    private function usdValue(string $token, string $balance): float
+    {
+        if (! is_numeric($balance) || bccomp($balance, '0', 18) <= 0) {
+            return 0.0;
+        }
+
+        if (in_array($token, ['USDC', 'USDT'], true)) {
+            return (float) $balance;
+        }
+
+        $symbol = match ($token) {
+            'WETH'  => 'ETH',
+            'WBTC'  => 'BTC',
+            default => $token,
+        };
+
+        if (! array_key_exists($symbol, $this->usdPriceMemo)) {
+            $this->usdPriceMemo[$symbol] = $this->usdPrices->usd($symbol);
+        }
+
+        $price = $this->usdPriceMemo[$symbol];
+
+        return $price === null ? 0.0 : round((float) bcmul($balance, $price, 8), 2);
     }
 
     /**
