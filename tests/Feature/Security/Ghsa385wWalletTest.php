@@ -1038,6 +1038,10 @@ describe('C43 generic sponsorship spend', function (): void {
 
 describe('C16 busy watched address', function (): void {
     it('stops the per-transaction push once an address is over its hourly budget but still records every transfer', function (): void {
+        // The budget is counted per clock hour. Freeze the time mid-hour, so a
+        // run that crosses the hour (it failed in CI at 18:00:00) cannot reset
+        // the count between the four transfers.
+        $this->travelTo(now()->utc()->startOfHour()->addMinutes(30));
         config(['wallet.address_registration.inbound_side_effects_per_address_per_hour' => 2]);
         $user = User::factory()->create();
         $watched = ghsa385wSolana();

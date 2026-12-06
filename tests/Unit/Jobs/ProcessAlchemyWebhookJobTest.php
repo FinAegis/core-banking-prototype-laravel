@@ -280,6 +280,9 @@ it('records but does not push past the hourly budget of a busy address', functio
     // A watched address with abnormal traffic (someone else's busy wallet
     // registered as a signer) must not cost a push and a broadcast per
     // transfer. Past the budget the transfer is still mirrored.
+    // The budget is counted per clock hour, so freeze the time mid-hour: a run
+    // across the hour would reset the count between the transfers.
+    $this->travelTo(now()->utc()->startOfHour()->addMinutes(30));
     config([
         'cache.default'                                                         => 'array',
         'wallet.address_registration.inbound_side_effects_per_address_per_hour' => 2,
