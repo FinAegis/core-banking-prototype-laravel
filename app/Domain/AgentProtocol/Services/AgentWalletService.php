@@ -159,6 +159,10 @@ class AgentWalletService implements WalletOperationInterface
         string $currency,
         array $metadata = []
     ): array {
+        if (! is_finite($amount) || $amount <= 0) {
+            throw new InvalidArgumentException('Transfer amount must be positive');
+        }
+
         DB::beginTransaction();
 
         try {
@@ -183,15 +187,15 @@ class AgentWalletService implements WalletOperationInterface
                 $toAmount = round($amount * $rate, 2);
             }
 
-            // Check sufficient balance
-            if ($fromWallet->available_balance < $fromAmount) {
-                throw new InvalidArgumentException('Insufficient balance for transfer');
-            }
-
             // Calculate fees using config-based rates
             $feeType = $this->determineFeeType($fromWallet->currency, $toWallet->currency);
             $feeRates = $this->getTransactionFeeRates();
             $feeAmount = round($amount * ($feeRates[$feeType] ?? 0.01), 2);
+
+            // The sender pays the amount and the fee, so both must be covered
+            if ($fromWallet->available_balance < $fromAmount + $feeAmount) {
+                throw new InvalidArgumentException('Insufficient balance for transfer');
+            }
 
             // Create transaction aggregate
             $transactionId = 'trans_' . Str::uuid()->toString();
@@ -512,9 +516,10 @@ class AgentWalletService implements WalletOperationInterface
                 amount: $amount,
                 metadata: ['type' => 'internal_transfer']
             );
-        } else {
-            // For negative amounts (withdrawals), we don't have a direct method
-            // This would need to be handled through the transaction aggregate
+        } elseif ($amount < 0) {
+            // Record the debit in the wallet's own event stream, so the
+            // events and the read model never disagree about the balance.
+            $aggregate->debit(-$amount, 'internal_transfer');
         }
 
         $aggregate->persist();

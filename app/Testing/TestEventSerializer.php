@@ -71,6 +71,8 @@ class TestEventSerializer implements EventSerializer
                         $value = new DateTimeImmutable($value);
                     } elseif ($typeName === DateTime::class) {
                         $value = new DateTime($value);
+                    } elseif (is_array($value) && ! function_exists('hydrate') && method_exists($typeName, 'fromArray')) {
+                        $value = $typeName::fromArray($value);
                     } elseif (is_array($value) && function_exists('hydrate')) {
                         // Handle DataObject hydration
                         try {

@@ -553,4 +553,60 @@ class AgentWalletServiceTest extends TestCase
         // Receiver: 0 + (300 * 3) = 900
         $this->assertEquals(900.00, $wallet2->available_balance);
     }
+
+    /**
+     * @return array{0: AgentWallet, 1: AgentWallet}
+     */
+    private function twoUsdWallets(float $senderBalance): array
+    {
+        return [
+            $this->service->createWallet(agentId: $this->agentId1, currency: 'USD', initialBalance: $senderBalance),
+            $this->service->createWallet(agentId: $this->agentId2, currency: 'USD', initialBalance: 0.0),
+        ];
+    }
+
+    #[Test]
+    public function it_refuses_a_zero_or_negative_transfer_and_moves_no_money()
+    {
+        [$from, $to] = $this->twoUsdWallets(100.00);
+
+        foreach ([0.0, -50.0] as $amount) {
+            try {
+                $this->service->transfer($from->wallet_id, $to->wallet_id, $amount, 'USD');
+                $this->fail("A transfer of {$amount} was accepted");
+            } catch (InvalidArgumentException) {
+            }
+        }
+
+        $this->assertEquals(100.00, $from->fresh()?->available_balance);
+        $this->assertEquals(0.00, $to->fresh()?->available_balance);
+    }
+
+    #[Test]
+    public function it_refuses_a_transfer_the_balance_covers_but_not_with_the_fee()
+    {
+        [$from, $to] = $this->twoUsdWallets(100.00);
+
+        try {
+            // 100 plus the 1% fee is 101, more than the wallet holds.
+            $this->service->transfer($from->wallet_id, $to->wallet_id, 100.00, 'USD');
+            $this->fail('A transfer the fee could not be paid for was accepted');
+        } catch (InvalidArgumentException) {
+        }
+
+        $this->assertEquals(100.00, $from->fresh()?->available_balance);
+        $this->assertEquals(0.00, $to->fresh()?->available_balance);
+    }
+
+    #[Test]
+    public function it_records_the_sender_debit_in_the_wallet_event_stream()
+    {
+        [$from, $to] = $this->twoUsdWallets(1000.00);
+
+        $this->service->transfer($from->wallet_id, $to->wallet_id, 300.00, 'USD');
+
+        // 1000 - 300 - 3 (fee) = 697, in the read model and in the events.
+        $this->assertEquals(697.00, $from->fresh()?->available_balance);
+        $this->assertEqualsWithDelta(697.00, AgentWalletAggregate::retrieve($from->wallet_id)->getBalance(), 0.001);
+    }
 }

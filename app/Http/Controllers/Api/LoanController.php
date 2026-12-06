@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Domain\Lending\Aggregates\Loan as LoanAggregate;
 use App\Domain\Lending\Models\Loan;
+use App\Domain\Lending\Models\LoanRepayment;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -170,6 +171,47 @@ class LoanController extends Controller
                     'error' => 'Invalid payment number',
                 ],
                 400
+            );
+        }
+
+        // This endpoint records a repayment but takes no money from the
+        // borrower. Outside demo mode it would let a borrower clear a loan
+        // for free, so it is refused until a real debit is wired in.
+        if (! config('demo.mode', false) && ! config('demo.sandbox.enabled', false)) {
+            return response()->json(
+                [
+                    'error'   => 'LOAN_REPAYMENT_UNAVAILABLE',
+                    'message' => 'Loan repayments are not available through the API.',
+                ],
+                503
+            );
+        }
+
+        // The payment must cover the whole scheduled instalment.
+        $scheduledTotal = bcadd(
+            bcadd((string) $scheduledPayment['principal'], '0', 2),
+            bcadd((string) $scheduledPayment['interest'], '0', 2),
+            2
+        );
+        if (bccomp(bcadd((string) $validated['amount'], '0', 2), $scheduledTotal, 2) !== 0) {
+            return response()->json(
+                [
+                    'error'           => 'PAYMENT_AMOUNT_MISMATCH',
+                    'message'         => 'The payment must equal the scheduled instalment.',
+                    'expected_amount' => $scheduledTotal,
+                ],
+                422
+            );
+        }
+
+        // Each instalment can be paid once.
+        if (LoanRepayment::where('loan_id', $loan->id)->where('payment_number', $validated['payment_number'])->exists()) {
+            return response()->json(
+                [
+                    'error'   => 'PAYMENT_ALREADY_RECORDED',
+                    'message' => 'This instalment has already been paid.',
+                ],
+                422
             );
         }
 

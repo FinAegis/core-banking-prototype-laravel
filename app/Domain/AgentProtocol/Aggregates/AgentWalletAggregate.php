@@ -184,6 +184,30 @@ class AgentWalletAggregate extends AggregateRoot
         return $this;
     }
 
+    /**
+     * Take money out of the wallet. The caller has already checked the
+     * balance under a row lock on the read model.
+     *
+     * @param array<string, mixed> $metadata
+     */
+    public function debit(float $amount, string $reason, array $metadata = []): self
+    {
+        if ($amount <= 0) {
+            throw new InvalidArgumentException('Debit amount must be positive');
+        }
+
+        $this->recordThat(new WalletBalanceUpdated(
+            walletId: $this->walletId,
+            previousBalance: $this->balance,
+            newBalance: $this->balance - $amount,
+            change: -$amount,
+            reason: 'debit: ' . $reason,
+            metadata: $metadata
+        ));
+
+        return $this;
+    }
+
     public function holdFunds(float $amount, string $reason, array $metadata = []): self
     {
         if ($amount <= 0) {

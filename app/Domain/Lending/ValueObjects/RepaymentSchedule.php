@@ -66,6 +66,14 @@ class RepaymentSchedule
         return null;
     }
 
+    /**
+     * @param array<int, array<string, mixed>> $payments
+     */
+    public static function fromArray(array $payments): self
+    {
+        return new self($payments);
+    }
+
     public function toArray(): array
     {
         return $this->payments;
