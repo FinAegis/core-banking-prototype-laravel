@@ -8,12 +8,14 @@ use App\Domain\MachinePay\Contracts\PaymentRailInterface;
 use App\Domain\MachinePay\DataObjects\MppCredential;
 use App\Domain\MachinePay\DataObjects\MppReceipt;
 use App\Domain\MachinePay\Enums\PaymentRail;
+use App\Domain\MachinePay\Exceptions\MppSettlementException;
 use App\Domain\X402\Contracts\FacilitatorClientInterface;
 use App\Domain\X402\DataObjects\PaymentPayload;
 use App\Domain\X402\DataObjects\PaymentRequirements;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use RuntimeException;
+use Throwable;
 
 /**
  * MPP rail adapter that settles payments via x402 (Coinbase facilitator).
@@ -31,7 +33,7 @@ class X402RailAdapter implements PaymentRailInterface
     public function processPayment(MppCredential $credential, array $context = []): MppReceipt
     {
         $x402Payload = $this->extractX402Payload($credential);
-        $x402Requirements = $this->extractX402Requirements($credential, $context);
+        $x402Requirements = $this->serverRequirements($context);
 
         // Verify via facilitator
         $verifyResult = $this->facilitator->verify($x402Payload, $x402Requirements);
@@ -58,7 +60,7 @@ class X402RailAdapter implements PaymentRailInterface
 
         Log::info('x402 Rail: Payment settled', [
             'challenge_id' => $credential->challengeId,
-            'tx_hash'      => $settleResult->transactionHash ?? 'none',
+            'tx_hash'      => $settleResult->transaction !== '' ? $settleResult->transaction : 'none',
             'success'      => $settleResult->success,
         ]);
 
@@ -66,7 +68,7 @@ class X402RailAdapter implements PaymentRailInterface
             receiptId: 'rcpt_x402_' . Str::random(16),
             challengeId: $credential->challengeId,
             rail: PaymentRail::X402_USDC->value,
-            settlementReference: $settleResult->transactionHash ?? ('x402_' . Str::random(16)),
+            settlementReference: $settleResult->transaction !== '' ? $settleResult->transaction : ('x402_' . Str::random(16)),
             settledAt: gmdate('c'),
             amountCents: (int) ($context['amount_cents'] ?? 0),
             currency: (string) ($context['currency'] ?? 'USDC'),
@@ -74,18 +76,25 @@ class X402RailAdapter implements PaymentRailInterface
         );
     }
 
+    /**
+     * Check that the credential carries a well-formed x402 payload.
+     *
+     * The real check runs in processPayment(), against the price and address
+     * the server sets. Requirements sent by the client are never trusted.
+     */
     public function verifyPayment(MppCredential $credential): bool
     {
-        if (! isset($credential->proofOfPayment['x402_payload'], $credential->proofOfPayment['x402_requirements'])) {
+        if (! isset($credential->proofOfPayment['x402_payload'])) {
             return false;
         }
 
-        $x402Payload = $this->extractX402Payload($credential);
-        $x402Requirements = $this->extractX402Requirements($credential, []);
+        try {
+            $this->extractX402Payload($credential);
+        } catch (Throwable) {
+            return false;
+        }
 
-        $result = $this->facilitator->verify($x402Payload, $x402Requirements);
-
-        return $result->isValid;
+        return true;
     }
 
     public function refund(string $settlementReference, int $amountCents): bool
@@ -124,21 +133,30 @@ class X402RailAdapter implements PaymentRailInterface
     }
 
     /**
-     * Extract x402 PaymentRequirements from MPP credential or context.
+     * Build the payment requirements from the server's own settings and the
+     * challenge amount. The client cannot choose the price, network or payee.
      *
      * @param array<string, mixed> $context
      */
-    private function extractX402Requirements(MppCredential $credential, array $context): PaymentRequirements
+    private function serverRequirements(array $context): PaymentRequirements
     {
-        /** @var array<string, mixed> $reqData */
-        $reqData = $credential->proofOfPayment['x402_requirements']
-            ?? $context['x402_requirements']
-            ?? [];
+        $payTo = (string) config('x402.server.pay_to', '');
+        $network = (string) config('x402.server.default_network', 'eip155:8453');
+        $asset = (string) config("x402.assets.{$network}.USDC", '');
+        $amountCents = (int) ($context['amount_cents'] ?? 0);
 
-        if ($reqData === []) {
-            throw new RuntimeException('MPP credential missing x402_requirements');
+        if ($payTo === '' || $asset === '' || $amountCents <= 0) {
+            throw MppSettlementException::settlementFailed('', 'x402 rail is not configured for this payment.');
         }
 
-        return PaymentRequirements::fromArray($reqData);
+        return new PaymentRequirements(
+            scheme: 'exact',
+            network: $network,
+            asset: $asset,
+            // USDC has 6 decimals: one cent is 10,000 atomic units.
+            amount: bcmul((string) $amountCents, '10000', 0),
+            payTo: $payTo,
+            maxTimeoutSeconds: (int) config('x402.server.max_timeout_seconds', 60),
+        );
     }
 }

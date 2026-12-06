@@ -110,6 +110,15 @@ class MppSettlementService
                     'challenge_id' => $challenge->id,
                 ]);
 
+                // A rail reports a refused or failed payment as a receipt with
+                // a non-success status. That is a failure, never a settlement.
+                if (! $receipt->isSuccess()) {
+                    throw MppSettlementException::settlementFailed(
+                        $receipt->settlementReference,
+                        "The {$credential->rail} rail did not settle the payment.",
+                    );
+                }
+
                 $payment->update([
                     'status'               => MppSettlementStatus::SETTLED->value,
                     'settlement_reference' => $receipt->settlementReference,
