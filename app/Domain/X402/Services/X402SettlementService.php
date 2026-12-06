@@ -37,8 +37,30 @@ class X402SettlementService
         // Record payment attempt (with idempotency check)
         $payment = $this->recordPaymentAttempt($payload, $requirements, $config);
 
+        // Claim the payment before settling it: only the request that moves it
+        // from pending to verified may call the facilitator. A concurrent copy
+        // of the same payload sees it in progress and never settles it again.
+        $claimed = X402Payment::whereKey($payment->id)
+            ->where('status', SettlementStatus::PENDING->value)
+            ->update(['status' => SettlementStatus::VERIFIED->value, 'verified_at' => now()]) === 1;
+        $payment->refresh();
+
+        if (! $claimed && $payment->status === SettlementStatus::VERIFIED) {
+            Log::info('x402: Payment is already being settled by another request', [
+                'payment_id' => $payment->id,
+            ]);
+
+            return new SettleResponse(
+                success: false,
+                errorReason: 'settlement_in_progress',
+                errorMessage: 'This payment is already being settled.',
+                payer: $payment->payer_address,
+                network: $payment->network,
+            );
+        }
+
         // If this is a duplicate (already settled/failed), return early
-        if (! $payment->wasRecentlyCreated && ! $payment->isPending()) {
+        if (! $claimed) {
             Log::info('x402: Duplicate payment detected, returning existing result', [
                 'payment_id' => $payment->id,
                 'status'     => $payment->status->value,
@@ -95,7 +117,7 @@ class X402SettlementService
                 ? $e->getMessage()
                 : 'An internal error occurred during settlement.';
 
-            $payment->markFailed('settlement_exception', $safeMessage);
+            $this->markFailedUnlessSettled($payment, 'settlement_exception', $safeMessage);
 
             Event::dispatch(new X402PaymentFailed(
                 paymentId: $payment->id,
@@ -160,11 +182,27 @@ class X402SettlementService
                 $payment->save();
             }
         } else {
-            $payment->markFailed(
+            $this->markFailedUnlessSettled(
+                $payment,
                 $result->errorReason ?? 'settlement_failed',
                 $result->errorMessage ?? 'Settlement was not successful',
             );
         }
+    }
+
+    /**
+     * Record a failure, but never over a payment that has already settled.
+     */
+    private function markFailedUnlessSettled(X402Payment $payment, string $reason, string $message): void
+    {
+        X402Payment::whereKey($payment->id)
+            ->where('status', '!=', SettlementStatus::SETTLED->value)
+            ->update([
+                'status'        => SettlementStatus::FAILED->value,
+                'error_reason'  => $reason,
+                'error_message' => $message,
+            ]);
+        $payment->refresh();
     }
 
     /**

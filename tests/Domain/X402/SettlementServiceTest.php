@@ -247,4 +247,53 @@ class SettlementServiceTest extends TestCase
         $payment = X402Payment::firstOrFail();
         $this->assertSame('0xPermit2Payer', $payment->payer_address);
     }
+
+    private function existingPayment(string $status): X402Payment
+    {
+        return X402Payment::create([
+            'payload_hash'    => hash('sha256', json_encode($this->payload->toArray(), JSON_THROW_ON_ERROR)),
+            'payer_address'   => '0xPayer',
+            'pay_to_address'  => '0xRecipient',
+            'amount'          => '10000',
+            'network'         => 'eip155:8453',
+            'asset'           => '0xUSDC',
+            'scheme'          => 'exact',
+            'status'          => $status,
+            'endpoint_method' => 'GET',
+            'endpoint_path'   => '/api/v1/premium/data',
+            'payment_payload' => $this->payload->toArray(),
+        ]);
+    }
+
+    public function test_a_payment_already_being_settled_is_not_settled_a_second_time(): void
+    {
+        $this->existingPayment('verified');
+
+        $this->facilitator->shouldNotReceive('settle');
+
+        $result = $this->service->settle($this->payload, $this->config);
+
+        $this->assertFalse($result->success);
+        $this->assertSame('settlement_in_progress', $result->errorReason);
+    }
+
+    public function test_a_settled_payment_is_never_turned_into_a_failed_one(): void
+    {
+        $payment = $this->existingPayment('pending');
+
+        // Another request settles the same payment while this one is still
+        // talking to the facilitator, and then this call fails.
+        $this->facilitator->shouldReceive('settle')->andReturnUsing(function () use ($payment): never {
+            X402Payment::whereKey($payment->id)->update(['status' => 'settled', 'transaction_hash' => '0xother']);
+
+            throw new \RuntimeException('facilitator timeout');
+        });
+
+        try {
+            $this->service->settle($this->payload, $this->config);
+        } catch (X402SettlementException) {
+        }
+
+        $this->assertSame('settled', $payment->fresh()?->status->value);
+    }
 }
