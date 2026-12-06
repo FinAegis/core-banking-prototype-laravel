@@ -189,7 +189,7 @@ class AgentIdentityController extends Controller
                 capability: $validated['capability'] ?? null,
                 type: $validated['type'] ?? null,
                 status: $validated['status'] ?? 'active',
-                limit: $validated['limit'] ?? 20
+                limit: (int) ($validated['limit'] ?? 20)
             );
 
             return response()->json([

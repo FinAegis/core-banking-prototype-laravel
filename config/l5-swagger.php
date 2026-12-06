@@ -8,12 +8,14 @@ return [
                 'title' => 'FinAegis Core Banking API',
             ],
 
-            'routes' => [
-                /*
-                 * Route for accessing api documentation interface
-                 */
-                'api' => 'api/documentation',
-            ],
+            /*
+             * No 'routes' key here on purpose. The documentation pages are
+             * registered in routes/web.php, so they exist only on the main
+             * domain and need a sign-in in production. The package keeps only
+             * the default OAuth2 callback route, which its page links to. It
+             * no longer registers its own /api/documentation, which was
+             * reachable on the API subdomains and failed there.
+             */
             'paths' => [
                 /*
                  * Edit to include full URL in ui for assets

@@ -37,7 +37,16 @@ class RampWebhookController extends Controller
     #[OA\Response(response: 500, description: 'Processing error')]
     public function handle(Request $request, string $provider): JsonResponse
     {
-        $providerInstance = $this->registry->resolve($provider);
+        try {
+            $providerInstance = $this->registry->resolve($provider);
+        } catch (RuntimeException $e) {
+            // A provider that is not set up here (Onramper without a key, the
+            // mock provider in production) throws while it is built. It gets
+            // the same answer as an unknown provider instead of a 500.
+            Log::info('Ramp webhook for a provider that is not set up here', ['provider' => $provider]);
+            $providerInstance = null;
+        }
+
         if (! $providerInstance) {
             return response()->json([
                 'error' => ['code' => 'UNKNOWN_PROVIDER', 'message' => "Unknown ramp provider: {$provider}"],

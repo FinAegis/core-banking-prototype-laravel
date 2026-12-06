@@ -140,7 +140,7 @@ return Application::configure(basePath: is_string($_appBasePath) ? $_appBasePath
             'agent.scope'      => App\Http\Middleware\CheckAgentScope::class,
             'agent.capability' => App\Http\Middleware\CheckAgentCapability::class,
             // KYC verification gate — blocks financial operations for Level 0 users
-            'require.kyc' => App\Http\Middleware\RequireKycVerification::class,
+            'require.kyc'      => App\Http\Middleware\RequireKycVerification::class,
             'require.ramp.kyc' => App\Http\Middleware\RequireRampIdentityCheck::class,
             // BaaS partner authentication middleware
             'partner.auth' => App\Http\Middleware\PartnerAuthMiddleware::class,
@@ -227,6 +227,9 @@ return Application::configure(basePath: is_string($_appBasePath) ? $_appBasePath
 
         // An account with an unverified email cannot use signed-in pages
         // (including the OAuth consent) while AUTH_REQUIRE_VERIFIED_EMAIL is on.
+        // Web pages exist only on the main domain; the API subdomains answer 404.
+        $middleware->prependToGroup('web', App\Http\Middleware\RefuseWebPagesOnServiceSubdomains::class);
+
         $middleware->appendToGroup('web', App\Http\Middleware\EnsureVerifiedEmail::class);
 
         // Refuses the Fortify password login, two-factor step and password
@@ -288,6 +291,14 @@ return Application::configure(basePath: is_string($_appBasePath) ? $_appBasePath
 
             return $response;
         });
+
+        // Passport's token guard reports every bearer token it refuses
+        // (expired, revoked, made up) before answering 401. A refusal of the
+        // client's token is not our error; OAuth server errors stay reported.
+        $exceptions->dontReportWhen(
+            static fn (Throwable $e): bool => $e instanceof League\OAuth2\Server\Exception\OAuthServerException
+                && $e->getHttpStatusCode() < 500
+        );
 
         // Don't report certain exceptions in demo environment
         $exceptions->dontReport([

@@ -544,7 +544,7 @@ class AgentPaymentController extends Controller
                 $did,
                 $validated['status'] ?? null,
                 $validated['type'] ?? 'all',
-                $validated['limit'] ?? 20
+                (int) ($validated['limit'] ?? 20)
             );
 
             return response()->json([

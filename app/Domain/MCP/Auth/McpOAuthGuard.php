@@ -8,6 +8,8 @@ use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Laravel\Passport\AccessToken;
+use Laravel\Passport\Passport;
 use Laravel\Passport\Token;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -21,18 +23,18 @@ final class McpOAuthGuard
         }
 
         $user = Auth::guard('api')->user();
-        if ($user === null || ! is_callable([$user, 'token'])) {
+        if ($user === null || ! method_exists($user, 'currentAccessToken')) {
             return $this->unauthenticated();
         }
 
-        // Passport's `api` guard returns a user with the resolved access token
-        // attached via HasApiTokens::withAccessToken(). `token()` returns the
-        // concrete `Token` model — we need a `Token` (not just any
-        // ScopeAuthorizable) so we can check `revoked` and forward the model
-        // to downstream MCP handlers.
-        /** @var Token|null $token */
-        $token = $user->token();
-        if (! $token instanceof Token || $token->revoked) {
+        // Passport 13's `api` guard attaches an AccessToken (built from the
+        // validated bearer token) through withAccessToken(). The User model
+        // uses Sanctum's HasApiTokens, which has currentAccessToken() but no
+        // token(); is_callable() was true only through Eloquent's __call, so
+        // calling token() failed with a 500. We need the stored Token model to
+        // check `revoked` and to hand it to the MCP handlers.
+        $token = $this->storedToken($user->currentAccessToken());
+        if ($token === null || $token->revoked) {
             return $this->unauthenticated();
         }
 
@@ -62,6 +64,29 @@ final class McpOAuthGuard
         Auth::shouldUse('api');
 
         return $next($request);
+    }
+
+    /**
+     * The stored Passport token behind what the guard attached to the user.
+     */
+    private function storedToken(mixed $accessToken): ?Token
+    {
+        if ($accessToken instanceof Token) {
+            return $accessToken;
+        }
+
+        if (! $accessToken instanceof AccessToken) {
+            return null;
+        }
+
+        $id = $accessToken->oauth_access_token_id ?? null;
+        if (! is_string($id) || $id === '') {
+            return null;
+        }
+
+        $token = Passport::token()->newQuery()->find($id);
+
+        return $token instanceof Token ? $token : null;
     }
 
     private function unauthenticated(): JsonResponse
