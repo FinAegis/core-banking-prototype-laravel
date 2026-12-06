@@ -3,9 +3,9 @@ type Merchant @model(class: "App\\Domain\\Commerce\\Models\\Merchant") {
     public_id: String!
     display_name: String!
     icon_url: String
-    accepted_assets: String
-    accepted_networks: String
-    status: String!
+    accepted_assets: [String!]
+    accepted_networks: [String!]
+    status: String! @method(name: "statusValue")
     terminal_id: String
     created_at: DateTime!
     updated_at: DateTime!
@@ -65,8 +65,8 @@ extend type Query @module(name: "Commerce") {
 input SubmitMerchantApplicationInput {
     display_name: String!
     icon_url: String
-    accepted_assets: String
-    accepted_networks: String
+    accepted_assets: [String!]
+    accepted_networks: [String!]
     terminal_id: String
 }
 

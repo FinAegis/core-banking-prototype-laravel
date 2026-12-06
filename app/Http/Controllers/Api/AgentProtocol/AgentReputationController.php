@@ -338,7 +338,7 @@ class AgentReputationController extends Controller
             // In a real implementation, this would query the event store for history
             $history = $this->agentRegistryService->getAgentReputationHistory(
                 $agent['agent_id'],
-                $validated['limit'] ?? 20
+                (int) ($validated['limit'] ?? 20)
             );
 
             return response()->json([
@@ -389,7 +389,7 @@ class AgentReputationController extends Controller
 
         try {
             $leaderboard = $this->agentRegistryService->getReputationLeaderboard(
-                $validated['limit'] ?? 10,
+                (int) ($validated['limit'] ?? 10),
                 $validated['capability'] ?? null
             );
 

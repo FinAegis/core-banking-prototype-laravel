@@ -273,7 +273,11 @@ class HyperSwitchWebhookController extends Controller
                 return true;
             }
 
-            Log::error('HyperSwitch: HYPERSWITCH_WEBHOOK_SECRET is not set; webhook refused');
+            // While HyperSwitch is off the refusal is expected (scanners hit
+            // this URL), so only a switched-on setup without a secret is an error.
+            if ((bool) config('hyperswitch.enabled', false)) {
+                Log::error('HyperSwitch: HYPERSWITCH_WEBHOOK_SECRET is not set; webhook refused');
+            }
 
             return false;
         }

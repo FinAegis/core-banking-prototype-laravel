@@ -31,6 +31,30 @@ it('returns 404 for an unknown provider name', function () {
     $response->assertJsonPath('error.code', 'UNKNOWN_PROVIDER');
 });
 
+it('returns 404 for a provider that is not set up on this server', function () {
+    // Onramper without an API key throws while it is being built. That used to
+    // escape the controller as a server error on every scanner request.
+    config(['ramp.providers.onramper.api_key' => '']);
+
+    $response = $this->postJson('/api/v1/ramp/webhook/onramper', []);
+
+    $response->assertStatus(404);
+    $response->assertJsonPath('error.code', 'UNKNOWN_PROVIDER');
+});
+
+it('returns 404 for the mock provider in production', function () {
+    app()->detectEnvironment(fn () => 'production');
+
+    try {
+        $response = $this->postJson('/api/v1/ramp/webhook/mock', []);
+    } finally {
+        app()->detectEnvironment(fn () => 'testing');
+    }
+
+    $response->assertStatus(404);
+    $response->assertJsonPath('error.code', 'UNKNOWN_PROVIDER');
+});
+
 it('returns 400 when the Stripe signature is invalid', function () {
     $response = $this->call(
         'POST',

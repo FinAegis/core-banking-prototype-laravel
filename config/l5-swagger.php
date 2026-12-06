@@ -10,9 +10,11 @@ return [
 
             'routes' => [
                 /*
-                 * Route for accessing api documentation interface
+                 * The documentation pages are registered in routes/web.php, so
+                 * they exist only on the main domain and need a sign-in in
+                 * production. The package does not register its own copy,
+                 * which was reachable on the API subdomains and failed there.
                  */
-                'api' => 'api/documentation',
             ],
             'paths' => [
                 /*

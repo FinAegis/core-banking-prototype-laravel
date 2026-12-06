@@ -155,6 +155,8 @@ Packagist sources the three PHP packages from **split-mirror repos**, not the mo
 | Float-money in catalog amounts | Saga converts major→minor via `bcmath`; never `(int)($amount * 100)` |
 | Stale tool count in dev portal | `developers/mcp-tools.blade.php` — keep in sync with `config('mcp.tools')` count |
 | Connectors Directory rejects "missing tool annotations" | Every catalog entry needs a `title`; `tools/list` derives `readOnlyHint`/`destructiveHint`/`idempotentHint` from `is_write` automatically (`JsonRpcRouter::handleToolsList`) |
+| `Call to undefined method User::token()` on POST /mcp | `User` uses Sanctum's `HasApiTokens`, and Passport 13's guard attaches an `AccessToken` through `withAccessToken()`. Read it with `currentAccessToken()` and load the stored `Token` by `oauth_access_token_id` (`McpOAuthGuard::storedToken`). `is_callable([$user, 'token'])` is always true through Eloquent's `__call` |
+| Web page 500 on api./mcp./x402./mpp. subdomains | Those hosts load API routes only, but packages register web pages (Fortify `/login`). `RefuseWebPagesOnServiceSubdomains` answers 404 for the whole `web` group there; the L5-Swagger pages are registered only in `routes/web.php` |
 
 ## Wallet Send (v7.12.0+)
 
