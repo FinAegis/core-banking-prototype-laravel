@@ -56,6 +56,14 @@ class Merchant extends Model
         return $this->hasMany(MerchantWalletAddress::class);
     }
 
+    /**
+     * The status as text, for the GraphQL `status` field.
+     */
+    public function statusValue(): string
+    {
+        return $this->status->value;
+    }
+
     public function acceptsAsset(string $asset): bool
     {
         return in_array($asset, $this->accepted_assets ?? [], true);

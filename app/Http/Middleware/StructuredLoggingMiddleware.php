@@ -44,7 +44,13 @@ class StructuredLoggingMiddleware
         // Add request ID to response
         $response->headers->set('X-Request-ID', $requestId);
 
-        $logLevel = $statusCode >= 500 ? 'error' : 'debug';
+        // A 503 means a service is switched off (for example SMS_ENABLED=false)
+        // or the site is in maintenance: worth a warning, not an error.
+        $logLevel = match (true) {
+            $statusCode === 503 => 'warning',
+            $statusCode >= 500  => 'error',
+            default             => 'debug',
+        };
 
         Log::log($logLevel, 'Request completed', [
             'method'      => $request->method(),

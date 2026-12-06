@@ -3,13 +3,53 @@
 declare(strict_types=1);
 
 use App\Domain\MCP\Auth\McpOAuthGuard;
+use App\Models\User;
 use Illuminate\Contracts\Auth\Guard;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
+use Laravel\Passport\AccessToken;
 use Laravel\Passport\Token;
 use Tests\TestCase;
 
 uses(TestCase::class);
+
+/**
+ * A user as Passport 13's `api` guard returns it: the stored token row plus
+ * the user carrying an AccessToken built from the validated bearer token.
+ * The User model uses Sanctum's HasApiTokens, so it has no token() method.
+ *
+ * @param list<string> $scopes
+ *
+ * @return array{0: Mockery\MockInterface, 1: Token}
+ */
+function mcpUserWithToken(array $scopes, bool $revoked = false): array
+{
+    $user = User::factory()->create();
+    $token = new Token();
+    $token->forceFill([
+        'id'        => Str::random(40),
+        'user_id'   => $user->id,
+        'client_id' => (string) Str::uuid(),
+        'scopes'    => $scopes,
+        'revoked'   => $revoked,
+    ])->save();
+
+    // Passport's guard calls $user->withAccessToken(AccessToken::fromPsrRequest(...)),
+    // so currentAccessToken() returns this AccessToken. A partial mock of the
+    // real User keeps every other method real: a call to the missing token()
+    // still fails the way it did in production.
+    $passportToken = new AccessToken([
+        'oauth_access_token_id' => $token->id,
+        'oauth_client_id'       => $token->client_id,
+        'oauth_user_id'         => (string) $user->id,
+        'oauth_scopes'          => $scopes,
+    ]);
+    $user = Mockery::mock($user)->makePartial();
+    $user->shouldReceive('currentAccessToken')->andReturn($passportToken);
+
+    return [$user, $token];
+}
 
 it('returns 401 with WWW-Authenticate Bearer + resource_metadata header when no token', function () {
     $guard = new McpOAuthGuard();
@@ -61,12 +101,7 @@ it('returns 401 when bearer is present but Passport guard cannot resolve a user'
 });
 
 it('returns 401 when the resolved Passport token is revoked', function () {
-    $token = new Token();
-    $token->revoked = true;
-    $token->scopes = ['accounts:read'];
-
-    $user = Mockery::mock();
-    $user->shouldReceive('token')->andReturn($token);
+    [$user, $token] = mcpUserWithToken(['accounts:read'], revoked: true);
 
     /** @var Guard&Mockery\MockInterface $apiGuard */
     $apiGuard = Mockery::mock(Guard::class);
@@ -86,12 +121,7 @@ it('returns 401 when the resolved Passport token is revoked', function () {
 });
 
 it('lets the request through with a valid token and attaches the token to the request', function () {
-    $token = new Token();
-    $token->revoked = false;
-    $token->scopes = ['accounts:read', 'payments:write'];
-
-    $user = Mockery::mock();
-    $user->shouldReceive('token')->andReturn($token);
+    [$user, $token] = mcpUserWithToken(['accounts:read', 'payments:write']);
 
     /** @var Guard&Mockery\MockInterface $apiGuard */
     $apiGuard = Mockery::mock(Guard::class);
@@ -113,16 +143,11 @@ it('lets the request through with a valid token and attaches the token to the re
     /** @var array<string, mixed> $payload */
     $payload = (array) ($response instanceof Illuminate\Http\JsonResponse ? $response->getData(true) : []);
     expect($payload['token_attached'] ?? false)->toBeTrue();
-    expect($request->attributes->get('mcp.token'))->toBe($token);
+    expect($request->attributes->get('mcp.token')?->id)->toBe($token->id);
 });
 
 it('lets the request through when a required scope is satisfied by the token', function () {
-    $token = new Token();
-    $token->revoked = false;
-    $token->scopes = ['accounts:read', 'payments:write'];
-
-    $user = Mockery::mock();
-    $user->shouldReceive('token')->andReturn($token);
+    [$user, $token] = mcpUserWithToken(['accounts:read', 'payments:write']);
 
     /** @var Guard&Mockery\MockInterface $apiGuard */
     $apiGuard = Mockery::mock(Guard::class);
@@ -139,7 +164,7 @@ it('lets the request through when a required scope is satisfied by the token', f
     $response = $guard->handle($request, fn () => response('OK'), 'payments:write');
 
     expect($response->getStatusCode())->toBe(200);
-    expect($request->attributes->get('mcp.token'))->toBe($token);
+    expect($request->attributes->get('mcp.token')?->id)->toBe($token->id);
 });
 
 it('strips quote-break characters from the WWW-Authenticate resource_metadata URL', function () {
@@ -156,12 +181,7 @@ it('strips quote-break characters from the WWW-Authenticate resource_metadata UR
 });
 
 it('returns 403 with INSUFFICIENT_SCOPE when the token lacks the required scope', function () {
-    $token = new Token();
-    $token->revoked = false;
-    $token->scopes = ['accounts:read'];
-
-    $user = Mockery::mock();
-    $user->shouldReceive('token')->andReturn($token);
+    [$user, $token] = mcpUserWithToken(['accounts:read']);
 
     /** @var Guard&Mockery\MockInterface $apiGuard */
     $apiGuard = Mockery::mock(Guard::class);
@@ -192,4 +212,21 @@ it('returns 403 with INSUFFICIENT_SCOPE when the token lacks the required scope'
     expect($data['granted'] ?? null)->toBe(['accounts:read']);
     expect(array_key_exists('id', $body))->toBeTrue();
     expect($body['id'])->toBeNull();
+});
+
+it('returns 401 when the access token row no longer exists', function () {
+    [$user, $token] = mcpUserWithToken(['accounts:read']);
+    $token->delete();
+
+    /** @var Guard&Mockery\MockInterface $apiGuard */
+    $apiGuard = Mockery::mock(Guard::class);
+    $apiGuard->shouldReceive('user')->andReturn($user);
+    Auth::shouldReceive('guard')->with('api')->andReturn($apiGuard);
+
+    $request = Request::create('/mcp', 'POST');
+    $request->headers->set('Authorization', 'Bearer deleted-token');
+
+    $response = (new McpOAuthGuard())->handle($request, fn () => response('OK'));
+
+    expect($response->getStatusCode())->toBe(401);
 });
