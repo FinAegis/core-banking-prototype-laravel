@@ -3254,6 +3254,15 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.19.28 — Real Dollar Values in the Wallet (December 2026)
+
+**Theme**: The wallet app shows what every token is worth.
+
+### Fixed
+- **Wallet balances:** WETH, WBTC and SOL are valued at Alchemy's ETH, BTC and SOL prices instead of 0 (#1388).
+
+---
+
 ## Version 7.19.27 — Card Sends That Finish (December 2026)
 
 **Theme**: Card sends respect the card provider's minimum; the reconciliation page works.
