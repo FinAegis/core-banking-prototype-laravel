@@ -14,7 +14,9 @@ use InvalidArgumentException;
  *   1. ComputeBudget::SetComputeUnitLimit
  *   2. ComputeBudget::SetComputeUnitPrice
  *   3. (optional) AssociatedTokenAccount::Create — when the recipient ATA is missing
- *   4. SplToken::Transfer (NOT TransferChecked — keeping this minimal)
+ *   4. SplToken::TransferChecked: source, mint, destination, authority,
+ *      with the amount and the mint's decimals, so the app can check the
+ *      token it signs for from the instruction itself
  *
  * The legacy message format is documented at
  * https://docs.solana.com/developing/programming-model/transactions and uses
@@ -72,9 +74,13 @@ class SolanaTransferBuilder
         string $recentBlockhashBase58,
         bool $createRecipientAta,
         ?string $feePayerPubkeyBase58 = null,
+        int $decimals = 6,
     ): array {
         if ($amountAtomic <= 0) {
             throw new InvalidArgumentException('amountAtomic must be positive');
+        }
+        if ($decimals < 0 || $decimals > 255) {
+            throw new InvalidArgumentException('decimals must fit in one byte');
         }
 
         $senderRaw = $this->decodePubkey($senderPubkeyBase58, 'sender');
@@ -111,12 +117,13 @@ class SolanaTransferBuilder
         }
         $nonSignerWritable = [$senderAtaRaw, $recipientAtaRaw];
 
-        // Readonly non-signers — collect uniquely. Recipient pubkey is only needed when we create
-        // their ATA (it's a passenger account on the create-ATA instruction). Mint same.
+        // Readonly non-signers — collect uniquely. The mint is always present:
+        // TransferChecked names it. The recipient pubkey is only needed when
+        // we create their ATA (a passenger account on the create-ATA instruction).
         $nonSignerReadonly = [];
+        $nonSignerReadonly[] = $mintRaw;
         if ($createRecipientAta) {
             $nonSignerReadonly[] = $recipientRaw;
-            $nonSignerReadonly[] = $mintRaw;
             $nonSignerReadonly[] = $systemProgramRaw;
             $nonSignerReadonly[] = $rentSysvarRaw;
             $nonSignerReadonly[] = $assocProgramRaw;
@@ -169,16 +176,17 @@ class SolanaTransferBuilder
             );
         }
 
-        // SplToken::Transfer accounts: [source, destination, authority]
+        // SplToken::TransferChecked accounts: [source, mint, destination, authority]
         $transferAccounts = [
             $accountIndex[$senderAtaRaw],
+            $accountIndex[$mintRaw],
             $accountIndex[$recipientAtaRaw],
             $accountIndex[$senderRaw],
         ];
         $instructions[] = $this->encodeInstruction(
             $accountIndex[$tokenProgramRaw],
             $transferAccounts,
-            $this->encodeSplTransferData($amountAtomic),
+            $this->encodeSplTransferCheckedData($amountAtomic, $decimals),
         );
 
         $numRequiredSignatures = count($signerWritable) + count($signerReadonly);
@@ -219,6 +227,7 @@ class SolanaTransferBuilder
         string $recentBlockhashBase58,
         bool $createRecipientAta,
         ?string $feePayerPubkeyBase58 = null,
+        int $decimals = 6,
     ): array {
         return $this->buildSplTransfer(
             $senderPubkeyBase58,
@@ -228,6 +237,7 @@ class SolanaTransferBuilder
             $recentBlockhashBase58,
             $createRecipientAta,
             $feePayerPubkeyBase58,
+            $decimals,
         );
     }
 
@@ -451,10 +461,10 @@ class SolanaTransferBuilder
         return chr(0x03) . $this->packU64Le($microLamports);
     }
 
-    private function encodeSplTransferData(int $amount): string
+    private function encodeSplTransferCheckedData(int $amount, int $decimals): string
     {
-        // discriminator 0x03 (Transfer) + u64 LE amount
-        return chr(0x03) . $this->packU64Le($amount);
+        // discriminator 0x0c (TransferChecked) + u64 LE amount + u8 decimals
+        return chr(0x0c) . $this->packU64Le($amount) . chr($decimals);
     }
 
     /**

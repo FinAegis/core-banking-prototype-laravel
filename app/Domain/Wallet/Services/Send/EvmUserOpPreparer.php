@@ -47,6 +47,9 @@ use Throwable;
  */
 class EvmUserOpPreparer
 {
+    /** The ERC-4337 EntryPoint version every operation is built for. */
+    public const ENTRY_POINT_VERSION = '0.6';
+
     /**
      * Default gas params used as a starting point before sponsorship returns
      * adjusted values. Pimlico's `pm_sponsorUserOperation` overwrites these.
@@ -81,8 +84,10 @@ class EvmUserOpPreparer
      *     user_op_hash: string,
      *     user_op: array<string, string>,
      *     entry_point: string,
+     *     entry_point_version: string,
      *     chain_id: int,
-     *     network: string
+     *     network: string,
+     *     smart_account: array{implementation: string, factory: string, salt: int, owner: string}|null
      *   }
      * }
      */
@@ -158,7 +163,7 @@ class EvmUserOpPreparer
      *
      * @param  array{asset: string, amount: string, recipient_address: string}  $fields
      * @param  array<string, mixed>  $metadata  must contain a non-empty 'kind'
-     * @return array{record: WalletSendRecord, payload: array{kind: string, user_op_hash: string, user_op: array<string, string>, entry_point: string, chain_id: int, network: string}}
+     * @return array{record: WalletSendRecord, payload: array{kind: string, user_op_hash: string, user_op: array<string, string>, entry_point: string, entry_point_version: string, chain_id: int, network: string, smart_account: array{implementation: string, factory: string, salt: int, owner: string}|null}}
      *
      * @throws IdempotencyConflictException  the key was used for another operation
      */
@@ -209,7 +214,7 @@ class EvmUserOpPreparer
      *
      * @param  array{asset: string, amount: string, recipient_address: string, quote_id: string|null}  $fields
      * @param  array<string, mixed>  $metadata
-     * @return array{record: WalletSendRecord, payload: array{kind: string, user_op_hash: string, user_op: array<string, string>, entry_point: string, chain_id: int, network: string}}
+     * @return array{record: WalletSendRecord, payload: array{kind: string, user_op_hash: string, user_op: array<string, string>, entry_point: string, entry_point_version: string, chain_id: int, network: string, smart_account: array{implementation: string, factory: string, salt: int, owner: string}|null}}
      */
     private function sponsorAndRecord(
         User $user,
@@ -341,21 +346,24 @@ class EvmUserOpPreparer
                     : implode('; ', array_map(fn (string $name, string $message): string => "{$name}: {$message}", array_keys($failures), $failures)),
                 'failed_at' => now(),
                 'metadata'  => [
-                    'entry_point'     => $entryPoint,
-                    'chain_id'        => $chainId,
-                    'userop_provider' => array_key_last($failures),
+                    'entry_point'         => $entryPoint,
+                    'chain_id'            => $chainId,
+                    'userop_provider'     => array_key_last($failures),
+                    'smart_account_owner' => $owner,
                 ] + $metadata,
             ]);
 
             return [
                 'record'  => $failed,
                 'payload' => [
-                    'kind'         => 'userop',
-                    'user_op_hash' => '',
-                    'user_op'      => $lastOp?->toArray() ?? [],
-                    'entry_point'  => $entryPoint,
-                    'chain_id'     => $chainId,
-                    'network'      => $networkKey,
+                    'kind'                => 'userop',
+                    'user_op_hash'        => '',
+                    'user_op'             => $lastOp?->toArray() ?? [],
+                    'entry_point'         => $entryPoint,
+                    'entry_point_version' => self::ENTRY_POINT_VERSION,
+                    'chain_id'            => $chainId,
+                    'network'             => $networkKey,
+                    'smart_account'       => self::smartAccountInfo($owner),
                 ],
             ];
         }
@@ -390,10 +398,11 @@ class EvmUserOpPreparer
             'idempotency_key'   => ($idempotencyKey !== null && $idempotencyKey !== '') ? $idempotencyKey : null,
             'quote_id'          => $fields['quote_id'],
             'metadata'          => [
-                'user_op'         => $userOpArray,
-                'entry_point'     => $entryPoint,
-                'chain_id'        => $chainId,
-                'userop_provider' => $sponsored['provider'],
+                'user_op'             => $userOpArray,
+                'entry_point'         => $entryPoint,
+                'chain_id'            => $chainId,
+                'userop_provider'     => $sponsored['provider'],
+                'smart_account_owner' => $owner,
             ] + ($sponsored['provider'] === UserOpProviders::ALCHEMY && AlchemyPaymasterService::bundlerSponsored()
                 ? ['alchemy_sponsorship' => AlchemyPaymasterService::BUNDLER, 'alchemy_policy_id' => AlchemyPaymasterService::policyId()]
                 : []) + $metadata,
@@ -402,12 +411,14 @@ class EvmUserOpPreparer
         return [
             'record'  => $record,
             'payload' => [
-                'kind'         => 'userop',
-                'user_op_hash' => $userOpHash,
-                'user_op'      => $userOpArray,
-                'entry_point'  => $entryPoint,
-                'chain_id'     => $chainId,
-                'network'      => $networkKey,
+                'kind'                => 'userop',
+                'user_op_hash'        => $userOpHash,
+                'user_op'             => $userOpArray,
+                'entry_point'         => $entryPoint,
+                'entry_point_version' => self::ENTRY_POINT_VERSION,
+                'chain_id'            => $chainId,
+                'network'             => $networkKey,
+                'smart_account'       => self::smartAccountInfo($owner),
             ],
         ];
     }
@@ -467,8 +478,10 @@ class EvmUserOpPreparer
      *   user_op_hash: string,
      *   user_op: array<string, string>,
      *   entry_point: string,
+     *   entry_point_version: string,
      *   chain_id: int,
-     *   network: string
+     *   network: string,
+     *   smart_account: array{implementation: string, factory: string, salt: int, owner: string}|null
      * }
      */
     private function payloadFromRecord(WalletSendRecord $record): array
@@ -479,12 +492,36 @@ class EvmUserOpPreparer
         $userOp = is_array($metadata['user_op'] ?? null) ? $metadata['user_op'] : [];
 
         return [
-            'kind'         => 'userop',
-            'user_op_hash' => (string) ($record->user_op_hash ?? ''),
-            'user_op'      => $userOp,
-            'entry_point'  => (string) ($metadata['entry_point'] ?? EvmTokens::ENTRY_POINT_V06),
-            'chain_id'     => (int) ($metadata['chain_id'] ?? 0),
-            'network'      => $record->network,
+            'kind'                => 'userop',
+            'user_op_hash'        => (string) ($record->user_op_hash ?? ''),
+            'user_op'             => $userOp,
+            'entry_point'         => (string) ($metadata['entry_point'] ?? EvmTokens::ENTRY_POINT_V06),
+            'entry_point_version' => self::ENTRY_POINT_VERSION,
+            'chain_id'            => (int) ($metadata['chain_id'] ?? 0),
+            'network'             => $record->network,
+            'smart_account'       => self::smartAccountInfo(is_string($metadata['smart_account_owner'] ?? null) ? $metadata['smart_account_owner'] : null),
+        ];
+    }
+
+    /**
+     * The account the operation is sent from, so the app can cross-check it.
+     * The app recomputes the address from its own pinned factory,
+     * implementation and proxy code; these values are for display and
+     * comparison only. Null for an account that is not our SimpleAccount.
+     *
+     * @return array{implementation: string, factory: string, salt: int, owner: string}|null
+     */
+    private static function smartAccountInfo(?string $owner): ?array
+    {
+        if ($owner === null) {
+            return null;
+        }
+
+        return [
+            'implementation' => 'SimpleAccountV06',
+            'factory'        => SimpleAccountV06::FACTORY,
+            'salt'           => SimpleAccountV06::SALT,
+            'owner'          => strtolower($owner),
         ];
     }
 

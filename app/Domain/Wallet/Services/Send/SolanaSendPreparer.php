@@ -56,7 +56,9 @@ class SolanaSendPreparer
      *     message_bytes_base64: string,
      *     recent_blockhash: string,
      *     last_valid_block_height: int,
-     *     network: string
+     *     network: string,
+     *     sponsored: bool,
+     *     fee_payer: string|null
      *   }
      * }
      */
@@ -122,6 +124,7 @@ class SolanaSendPreparer
             $recentBlockhash,
             false, // ATA detection deferred; v1 assumes recipient ATA exists for stablecoins
             $feePayer,
+            $decimals,
         );
 
         $messageBytes = $built['message'];
@@ -160,6 +163,8 @@ class SolanaSendPreparer
                 'recent_blockhash'        => $recentBlockhash,
                 'last_valid_block_height' => $lastValidBlockHeight,
                 'network'                 => 'solana',
+                'sponsored'               => $feePayer !== null,
+                'fee_payer'               => $feePayer,
             ],
         ];
     }
@@ -170,12 +175,15 @@ class SolanaSendPreparer
      *   message_bytes_base64: string,
      *   recent_blockhash: string,
      *   last_valid_block_height: int,
-     *   network: string
+     *   network: string,
+     *   sponsored: bool,
+     *   fee_payer: string|null
      * }
      */
     private function payloadFromRecord(WalletSendRecord $record): array
     {
         $metadata = $record->metadata ?? [];
+        $feePayer = is_string($metadata['fee_payer'] ?? null) && $metadata['fee_payer'] !== '' ? $metadata['fee_payer'] : null;
 
         return [
             'kind'                    => 'solana_tx',
@@ -183,6 +191,8 @@ class SolanaSendPreparer
             'recent_blockhash'        => (string) ($metadata['recent_blockhash'] ?? ''),
             'last_valid_block_height' => (int) ($metadata['last_valid_block_height'] ?? 0),
             'network'                 => 'solana',
+            'sponsored'               => (bool) ($metadata['sponsored'] ?? false),
+            'fee_payer'               => $feePayer,
         ];
     }
 

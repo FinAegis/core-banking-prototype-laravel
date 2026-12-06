@@ -249,7 +249,9 @@ it('marks the record un-sponsored when no sponsor key is configured', function (
 
     $metadata = $result['record']->metadata ?? [];
     expect($metadata['sponsored'])->toBeFalse()
-        ->and($metadata['fee_payer'])->toBeNull();
+        ->and($metadata['fee_payer'])->toBeNull()
+        ->and($result['payload']['sponsored'])->toBeFalse()
+        ->and($result['payload']['fee_payer'])->toBeNull();
 });
 
 it('builds a sponsored two-signer message when a sponsor key is configured', function (): void {
@@ -271,7 +273,14 @@ it('builds a sponsored two-signer message when a sponsor key is configured', fun
 
     $metadata = $result['record']->metadata ?? [];
     expect($metadata['sponsored'])->toBeTrue()
-        ->and($metadata['fee_payer'])->toBe($sponsorPublic);
+        ->and($metadata['fee_payer'])->toBe($sponsorPublic)
+        ->and($result['payload']['sponsored'])->toBeTrue()
+        ->and($result['payload']['fee_payer'])->toBe($sponsorPublic);
+
+    // A replay of the same intent tells the app the same fee payer.
+    $replay = (new ReflectionMethod(SolanaSendPreparer::class, 'payloadFromRecord'))->invoke($preparer, $result['record']);
+    expect($replay['sponsored'])->toBeTrue()
+        ->and($replay['fee_payer'])->toBe($sponsorPublic);
 
     // The persisted message must be a two-signer message with the sponsor at index 0.
     $message = (string) base64_decode((string) $metadata['message_bytes_base64'], true);

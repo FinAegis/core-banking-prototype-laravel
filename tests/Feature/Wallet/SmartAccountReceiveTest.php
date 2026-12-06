@@ -209,6 +209,22 @@ it('builds the first send from the smart account with its init code, and the has
     expect($result['payload']['user_op_hash'])->toBe('0xb305d67b23c975797272eeb74c3dad67d13189fc364c901054a20e8c3ec3a9e9')
         ->and($result['payload']['user_op']['signature'])->toBe('0x')
         ->and($result['payload']['user_op']['initCode'])->toBe(app(SimpleAccountV06::class)->initCode(SA_SIGNER));
+
+    // The app checks what it signs: the payload names the EntryPoint version
+    // and the account, and a replay of the same intent says the same.
+    $expectedAccount = [
+        'implementation' => 'SimpleAccountV06',
+        'factory'        => SimpleAccountV06::FACTORY,
+        'salt'           => 0,
+        'owner'          => strtolower(SA_SIGNER),
+    ];
+    expect($result['payload']['entry_point_version'])->toBe('0.6')
+        ->and($result['payload']['smart_account'])->toBe($expectedAccount);
+
+    $replay = (new ReflectionMethod(EvmUserOpPreparer::class, 'payloadFromRecord'))->invoke($preparer, $result['record']);
+    expect($replay['entry_point_version'])->toBe('0.6')
+        ->and($replay['smart_account'])->toBe($expectedAccount)
+        ->and($replay['user_op_hash'])->toBe($result['payload']['user_op_hash']);
 });
 
 it('sends from a deployed smart account without init code and with its on-chain nonce', function (): void {

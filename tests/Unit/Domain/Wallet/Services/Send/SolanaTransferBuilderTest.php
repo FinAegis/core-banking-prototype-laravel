@@ -131,26 +131,79 @@ test('SPL transfer message contains compute-budget instructions before transfer'
     expect($message)->toContain($unitPriceData);
 });
 
-test('SPL transfer instruction encodes 0x03 discriminator and 8-byte LE amount', function (): void {
+/**
+ * Split a legacy message into its account keys and instructions.
+ *
+ * @return array{keys: list<string>, instructions: list<array{program: string, accounts: list<string>, data: string}>}
+ */
+function parseSolanaMessage(string $message): array
+{
+    $pos = 3;
+    $keyCount = ord($message[$pos++]);
+    $keys = [];
+    for ($i = 0; $i < $keyCount; $i++) {
+        $keys[] = Base58::encode(substr($message, $pos, 32));
+        $pos += 32;
+    }
+    $pos += 32; // recent blockhash
+    $ixCount = ord($message[$pos++]);
+    $instructions = [];
+    for ($i = 0; $i < $ixCount; $i++) {
+        $program = $keys[ord($message[$pos++])];
+        $accountCount = ord($message[$pos++]);
+        $accounts = [];
+        for ($j = 0; $j < $accountCount; $j++) {
+            $accounts[] = $keys[ord($message[$pos++])];
+        }
+        $dataLength = ord($message[$pos++]);
+        $instructions[] = ['program' => $program, 'accounts' => $accounts, 'data' => substr($message, $pos, $dataLength)];
+        $pos += $dataLength;
+    }
+
+    return ['keys' => $keys, 'instructions' => $instructions];
+}
+
+it('moves the token with one TransferChecked that names the mint and its decimals', function (bool $sponsored, bool $createAta): void {
     $sender = SolanaAddressHelper::deriveForUser(2, 'k');
     $recipient = makePubkey('recipient-2');
-    $blockhash = Base58::encode(random_bytes(32));
+    $feePayer = makePubkey('sponsor');
     $amount = 12_345_678;
+    $builder = new SolanaTransferBuilder();
 
-    $built = (new SolanaTransferBuilder())->buildSplTransfer(
+    $built = $builder->buildSplTransfer(
         $sender,
         $recipient,
         USDC_MINT,
         $amount,
-        $blockhash,
-        false,
+        Base58::encode(random_bytes(32)),
+        $createAta,
+        $sponsored ? $feePayer : null,
+        6,
     );
 
-    // Transfer discriminator + LE amount (9 bytes total) must appear in the message.
-    $transferData = chr(0x03) . pack('P', $amount);
+    $parsed = parseSolanaMessage($built['message']);
+    $programs = array_column($parsed['instructions'], 'program');
+    $expectedPrograms = array_merge(
+        [SolanaTransferBuilder::COMPUTE_BUDGET_PROGRAM_ID, SolanaTransferBuilder::COMPUTE_BUDGET_PROGRAM_ID],
+        $createAta ? [SolanaTransferBuilder::ASSOCIATED_TOKEN_PROGRAM_ID] : [],
+        [SolanaTransferBuilder::TOKEN_PROGRAM_ID],
+    );
+    $transfer = $parsed['instructions'][count($parsed['instructions']) - 1];
 
-    expect($built['message'])->toContain($transferData);
-});
+    expect($programs)->toBe($expectedPrograms)
+        ->and($parsed['keys'][0])->toBe($sponsored ? $feePayer : $sender)
+        ->and($transfer['accounts'])->toBe([
+            $builder->deriveAssociatedTokenAccountAddress($sender, USDC_MINT),
+            USDC_MINT,
+            $builder->deriveAssociatedTokenAccountAddress($recipient, USDC_MINT),
+            $sender,
+        ])
+        ->and($transfer['data'])->toBe(chr(0x0c) . pack('P', $amount) . chr(6));
+})->with([
+    'sender pays, recipient account exists'   => [false, false],
+    'sponsored, recipient account exists'     => [true, false],
+    'sponsored, recipient account is created' => [true, true],
+]);
 
 test('without createRecipientAta the message excludes associated-token-program', function (): void {
     $sender = SolanaAddressHelper::deriveForUser(3, 'k');
@@ -215,8 +268,9 @@ test('account list ordering: header has 1 required signature and 0 readonly sign
 
     expect($numRequiredSignatures)->toBe(1)
         ->and($numReadonlySigned)->toBe(0)
-        // No-create branch: token program + compute-budget program = 2 readonly non-signers.
-        ->and($numReadonlyUnsigned)->toBe(2);
+        // No-create branch: mint (named by TransferChecked) + token program
+        // + compute-budget program = 3 readonly non-signers.
+        ->and($numReadonlyUnsigned)->toBe(3);
 });
 
 test('account list ordering: with createATA, readonly-unsigned count grows', function (): void {
