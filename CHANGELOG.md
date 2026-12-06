@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >
 > Entries below describe software changes. Named third-party providers are integration adapters for third-party APIs; no partnership or endorsement implied. Mentions of the Global Currency Unit (GCU) refer to a software demonstration that is not issued, offered or sold to anyone and has no monetary value.
 
+## [7.19.28] - 2026-12-06
+
+**Real dollar values in the wallet.** The app now shows what WETH, WBTC and SOL are worth.
+
+### Fixed
+- The wallet balance answers sent a dollar value of 0 for WETH, WBTC and native SOL. The home total, the wallet rows and the send screen left them out. They are now valued with Alchemy's market prices: WETH at the ETH price, WBTC at the BTC price and SOL at the SOL price. When a price is not known, the value stays 0 (#1388).
+
 ## [7.19.27] - 2026-12-05
 
 **Card sends that finish.** A send from a card to the wallet is now refused up front when it would be under the card provider's minimum, and the reconciliation reports page in the admin panel works again.
