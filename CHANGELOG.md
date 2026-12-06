@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >
 > Entries below describe software changes. Named third-party providers are integration adapters for third-party APIs; no partnership or endorsement implied. Mentions of the Global Currency Unit (GCU) refer to a software demonstration that is not issued, offered or sold to anyone and has no monetary value.
 
+## [7.19.29] - 2026-12-06
+
+**Fewer server errors.** The MCP server works again with a real sign-in, and several pages that answered with a server error now answer properly.
+
+### Fixed
+- Every MCP call with a real OAuth token answered with a server error since the Passport 13 upgrade. The guard now reads the token Passport attaches to the user (#1390).
+- Agent search, the reputation leaderboard, reputation history and agent payments answered with a server error when the page size came in the query string (#1390).
+- GraphQL merchant queries always failed. Accepted assets and networks are now lists, and the status is plain text (#1390).
+- Web pages on the api., mcp., x402. and mpp. subdomains, such as the sign-in page, answered with a server error. They now answer "not found" (#1390).
+- Ramp webhooks for a provider that is not set up on the server answered with a server error. They now answer "not found" (#1390).
+
+### Changed
+- A 503 from a switched-off service is logged as a warning. A refused client OAuth token is no longer reported. A missing HyperSwitch webhook secret is an error only while HyperSwitch is on (#1390).
+
 ## [7.19.28] - 2026-12-06
 
 **Real dollar values in the wallet.** The app now shows what WETH, WBTC and SOL are worth.
