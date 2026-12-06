@@ -7,11 +7,14 @@ namespace App\Http\Controllers\Api\Relayer;
 use App\Domain\Relayer\Contracts\BundlerInterface;
 use App\Domain\Relayer\Enums\SupportedNetwork;
 use App\Domain\Relayer\Exceptions\RpcException;
+use App\Domain\Relayer\Exceptions\SponsorshipRequestRejectedException;
 use App\Domain\Relayer\Services\EthRpcClient;
 use App\Domain\Relayer\Services\GasStationService;
 use App\Domain\Relayer\Services\SmartAccountService;
+use App\Domain\Relayer\Services\SponsorshipRequestValidator;
 use App\Domain\Relayer\ValueObjects\UserOperation;
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use App\Support\SecretRedactor;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -25,6 +28,7 @@ class MobileRelayerController extends Controller
         private readonly GasStationService $gasStation,
         private readonly SmartAccountService $smartAccountService,
         private readonly BundlerInterface $bundler,
+        private readonly SponsorshipRequestValidator $senderCheck,
         private readonly ?EthRpcClient $rpcClient = null,
     ) {
     }
@@ -354,6 +358,25 @@ class MobileRelayerController extends Controller
 
         $opData = $request->input('user_op');
         $signature = $request->input('signature');
+
+        // Only the caller's own smart account or wallet address, and only on a
+        // network that is switched on for sends.
+        $user = $request->user();
+        if (! $user instanceof User) {
+            return response()->json(['success' => false, 'error' => ['code' => 'UNAUTHENTICATED', 'message' => 'Sign in first.']], 401);
+        }
+
+        try {
+            $this->senderCheck->assertSenderOwnedOnEnabledNetwork($user, (string) ($opData['sender'] ?? ''), $network->value);
+        } catch (SponsorshipRequestRejectedException $e) {
+            return response()->json([
+                'success' => false,
+                'error'   => [
+                    'code'    => $e->errorCode,
+                    'message' => $e->getMessage(),
+                ],
+            ], $e->httpStatusCode);
+        }
 
         try {
             $userOp = new UserOperation(

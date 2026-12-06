@@ -106,22 +106,36 @@ class SponsorshipRequestValidator
         $this->assertEnabled();
 
         $networkKey = strtolower(trim($networkKey));
+        $network = $this->assertSenderOwnedOnEnabledNetwork($user, $sender, $networkKey);
+        $smartAccount = $this->findOwnedSmartAccount($user, $sender, $networkKey);
+
+        $this->assertAllowedCallData($callData, $networkKey);
+
+        if ($initCode !== null && $initCode !== '' && strtolower($initCode) !== '0x') {
+            $this->assertOwnInitCode($smartAccount, $initCode, $networkKey);
+        }
+
+        return $network;
+    }
+
+    /**
+     * Require the network to be switched on for sends and the sender to be a
+     * smart account or wallet address registered to this user on it.
+     *
+     * @throws SponsorshipRequestRejectedException
+     */
+    public function assertSenderOwnedOnEnabledNetwork(User $user, string $sender, string $networkKey): SupportedNetwork
+    {
+        $networkKey = strtolower(trim($networkKey));
         $network = $this->resolveNetwork($networkKey);
 
         if (preg_match('/^0x[a-fA-F0-9]{40}$/', $sender) !== 1) {
             throw SponsorshipRequestRejectedException::senderNotOwned();
         }
 
-        $smartAccount = $this->findOwnedSmartAccount($user, $sender, $networkKey);
-
-        if ($smartAccount === null && ! $this->ownsWalletAddress($user, $sender, $networkKey)) {
+        if ($this->findOwnedSmartAccount($user, $sender, $networkKey) === null
+            && ! $this->ownsWalletAddress($user, $sender, $networkKey)) {
             throw SponsorshipRequestRejectedException::senderNotOwned();
-        }
-
-        $this->assertAllowedCallData($callData, $networkKey);
-
-        if ($initCode !== null && $initCode !== '' && strtolower($initCode) !== '0x') {
-            $this->assertOwnInitCode($smartAccount, $initCode, $networkKey);
         }
 
         return $network;

@@ -6,6 +6,7 @@ use App\Domain\Relayer\Contracts\BundlerInterface;
 use App\Domain\Relayer\Enums\SupportedNetwork;
 use App\Domain\Relayer\Services\GasStationService;
 use App\Domain\Relayer\Services\SmartAccountService;
+use App\Domain\Relayer\Services\SponsorshipRequestValidator;
 use App\Http\Controllers\Api\Relayer\MobileRelayerController;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -17,6 +18,9 @@ beforeEach(function (): void {
     $this->gasStation = Mockery::mock(GasStationService::class);
     $this->smartAccountService = Mockery::mock(SmartAccountService::class);
     $this->bundler = Mockery::mock(BundlerInterface::class);
+    // Sender ownership is covered by tests/Feature/Relayer/RelayerSubmitOwnershipTest.
+    $this->senderCheck = Mockery::mock(SponsorshipRequestValidator::class);
+    $this->senderCheck->shouldReceive('assertSenderOwnedOnEnabledNetwork')->andReturn(SupportedNetwork::POLYGON);
 });
 
 function makeRelayerController($test): MobileRelayerController
@@ -25,6 +29,7 @@ function makeRelayerController($test): MobileRelayerController
         $test->gasStation,
         $test->smartAccountService,
         $test->bundler,
+        $test->senderCheck,
     );
 }
 
