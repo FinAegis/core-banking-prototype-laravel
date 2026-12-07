@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 use App\Domain\Privacy\Models\RailgunWallet;
 use App\Models\User;
+use Illuminate\Support\Facades\Schema;
 use Laravel\Sanctum\Sanctum;
 
 // Phase 1 of the non-custodial RAILGUN migration: the device creates the 0zk
 // wallet locally and registers only its PUBLIC address with the backend (for
 // activity-feed mirroring / push / scan hints). The server NEVER receives or
-// stores seed material — encrypted_mnemonic stays null for registered wallets.
+// stores seed material. Phase 3 dropped the old encrypted_mnemonic column.
 
 // bech32m-shaped public RAILGUN address (no secret); length 114 ≤ column max 128.
 function validRailgunAddress(): string
@@ -35,7 +36,8 @@ it('registers a non-custodial wallet and stores NO seed material', function () {
 
     $wallet = RailgunWallet::where('railgun_address', validRailgunAddress())->firstOrFail();
     expect($wallet->user_id)->toBe($this->user->id)
-        ->and($wallet->getAttributes()['encrypted_mnemonic'] ?? null)->toBeNull(); // raw column — no server-held seed
+        ->and($wallet->getAttributes())->not->toHaveKey('encrypted_mnemonic')
+        ->and(Schema::hasColumn('railgun_wallets', 'encrypted_mnemonic'))->toBeFalse(); // no server-held seed
 });
 
 it('is idempotent — re-registering updates the network without duplicating', function () {

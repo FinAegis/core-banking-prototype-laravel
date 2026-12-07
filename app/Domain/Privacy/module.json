@@ -2,7 +2,7 @@
     "$schema": "https://finaegis.io/schemas/module.json",
     "name": "finaegis/privacy",
     "version": "1.2.0",
-    "description": "ZK-KYC, Proof of Innocence, Merkle trees, delegated proofs, selective disclosure, SRS manifests",
+    "description": "ZK-KYC, Proof of Innocence, Merkle trees, selective disclosure, SRS manifests, non-custodial RAILGUN support services",
     "type": "optional",
     "dependencies": {
         "required": {
@@ -24,10 +24,6 @@
             "ZkKycVerified",
             "ZkKycVerificationFailed",
             "ProofOfInnocenceGenerated",
-            "DelegatedProofRequested",
-            "DelegatedProofCompleted",
-            "DelegatedProofFailed",
-            "DelegatedProofProgress",
             "MerkleRootUpdated"
         ],
         "commands": []

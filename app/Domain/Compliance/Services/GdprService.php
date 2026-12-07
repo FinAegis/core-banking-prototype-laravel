@@ -169,7 +169,6 @@ class GdprService
         'customer_risk_profiles'       => 'AML/CTF risk-scoring record retained under Art. 17(3)(b) statutory retention.',
         'data_transfer_logs'           => self::EXCL_SECURITY,
         'defi_positions'               => self::EXCL_LEGACY,
-        'delegated_proof_jobs'         => self::EXCL_LEGACY,
         'device_fingerprints'          => self::EXCL_SECURITY,
         'exports'                      => self::EXCL_EPHEMERAL,
         'fincard_accounts'             => self::EXCL_FINANCIAL,
@@ -1187,7 +1186,7 @@ class GdprService
 
         // railgun_wallets: the 0zk address is a persistent pseudonymous identity
         // tied to the user; no funded custodial wallets exist. Delete on erasure
-        // to sever the identifier (any legacy encrypted_mnemonic goes with it).
+        // to sever the identifier.
         RailgunWallet::where('user_id', $user->id)->delete();
     }
 

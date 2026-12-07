@@ -48,12 +48,11 @@ it('exports and erases blockchain transactions and railgun wallets', function ()
     ]);
 
     DB::table('railgun_wallets')->insert([
-        'id'                 => (string) Str::uuid(),
-        'user_id'            => $user->id,
-        'railgun_address'    => '0zk-test-' . $user->id,
-        'encrypted_mnemonic' => null,
-        'created_at'         => now(),
-        'updated_at'         => now(),
+        'id'              => (string) Str::uuid(),
+        'user_id'         => $user->id,
+        'railgun_address' => '0zk-test-' . $user->id,
+        'created_at'      => now(),
+        'updated_at'      => now(),
     ]);
 
     $service = app(GdprService::class);

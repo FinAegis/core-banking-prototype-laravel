@@ -5,13 +5,8 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\Privacy;
 
 use App\Domain\Privacy\Contracts\MerkleTreeServiceInterface;
-use App\Domain\Privacy\Events\Broadcast\PrivacyBalanceUpdated;
-use App\Domain\Privacy\Events\Broadcast\PrivacyOperationCompleted;
 use App\Domain\Privacy\Exceptions\CommitmentNotFoundException;
-use App\Domain\Privacy\Models\DelegatedProofJob;
-use App\Domain\Privacy\Services\DelegatedProofService;
-use App\Domain\Privacy\Services\ProofOfInnocenceService;
-use App\Domain\Privacy\Services\RailgunPrivacyService;
+use App\Domain\Privacy\Models\PrivacyTransaction;
 use App\Domain\Privacy\Services\SrsManifestService;
 use App\Http\Controllers\Controller;
 use App\Models\User;
@@ -35,23 +30,7 @@ class PrivacyController extends Controller
     public function __construct(
         private readonly MerkleTreeServiceInterface $merkleService,
         private readonly SrsManifestService $srsManifestService,
-        private readonly DelegatedProofService $delegatedProofService,
-        private readonly ProofOfInnocenceService $proofOfInnocenceService,
-        private readonly ?RailgunPrivacyService $railgunService = null,
     ) {
-    }
-
-    private function isRailgunMode(): bool
-    {
-        return $this->railgunService !== null
-            && config('privacy.zk.provider') === 'railgun';
-    }
-
-    private function railgun(): RailgunPrivacyService
-    {
-        assert($this->railgunService !== null);
-
-        return $this->railgunService;
     }
 
     /**
@@ -582,23 +561,9 @@ class PrivacyController extends Controller
     )]
     public function getShieldedBalances(Request $request): JsonResponse
     {
-        /** @var User $user */
-        $user = $request->user();
-
-        if ($this->isRailgunMode()) {
-            $network = $request->query('network');
-            $balances = $this->railgun()->getShieldedBalances(
-                $user,
-                is_string($network) ? $network : null,
-            );
-
-            return response()->json([
-                'success' => true,
-                'data'    => $balances,
-            ]);
-        }
-
-        // Demo fallback
+        // The server holds no viewing key, so it cannot see shielded balances.
+        // The device decrypts its own balances. This endpoint returns zero
+        // placeholders so the app can build its screens against it.
         $networks = $this->merkleService->getSupportedNetworks();
         $balances = [];
 
@@ -667,18 +632,7 @@ class PrivacyController extends Controller
     )]
     public function getTotalShieldedBalance(Request $request): JsonResponse
     {
-        if ($this->isRailgunMode()) {
-            /** @var User $user */
-            $user = $request->user();
-            $data = $this->railgun()->getTotalShieldedBalance($user);
-
-            return response()->json([
-                'success' => true,
-                'data'    => $data,
-            ]);
-        }
-
-        // Demo fallback
+        // Placeholder, see getShieldedBalances(): the device holds the viewing key.
         return response()->json([
             'success' => true,
             'data'    => [
@@ -719,430 +673,15 @@ class PrivacyController extends Controller
         $user = $request->user();
         $limit = min((int) $request->query('limit', '20'), 100);
 
-        $jobs = DelegatedProofJob::where('user_id', $user->id)
+        $transactions = PrivacyTransaction::query()
+            ->forUser($user->id)
             ->orderByDesc('created_at')
-            ->limit($limit)
+            ->limit(max($limit, 1))
             ->get();
 
         return response()->json([
             'success' => true,
-            'data'    => $jobs->map(fn (DelegatedProofJob $job) => $job->toApiResponse()),
-        ]);
-    }
-
-    /**
-     * Shield tokens (create shielded notes).
-     */
-    #[OA\Post(
-        path: '/api/v1/privacy/shield',
-        operationId: 'shieldTokens',
-        tags: ['Privacy'],
-        summary: 'Shield tokens into the privacy pool',
-        security: [['sanctum' => []]],
-        requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(required: ['amount', 'token', 'network'], properties: [
-        new OA\Property(property: 'amount', type: 'string', example: '100.00'),
-        new OA\Property(property: 'token', type: 'string', example: 'USDC'),
-        new OA\Property(property: 'network', type: 'string', example: 'polygon'),
-        new OA\Property(property: 'encrypted_inputs', type: 'string'),
-        ]))
-    )]
-    #[OA\Response(
-        response: 201,
-        description: 'Shield operation initiated'
-    )]
-    #[OA\Response(
-        response: 401,
-        description: 'Unauthenticated'
-    )]
-    #[OA\Response(
-        response: 422,
-        description: 'Validation error'
-    )]
-    public function shield(Request $request): JsonResponse
-    {
-        $validated = $request->validate([
-            'amount'           => 'required|string',
-            'token'            => 'required|string',
-            'network'          => 'required|string',
-            'encrypted_inputs' => 'nullable|string',
-        ]);
-
-        /** @var User $user */
-        $user = $request->user();
-
-        if ($this->isRailgunMode()) {
-            $result = $this->railgun()->shield(
-                $user,
-                $validated['token'],
-                $validated['amount'],
-                $validated['network'],
-            );
-
-            PrivacyOperationCompleted::dispatch(
-                userId: $user->id,
-                operation: 'shield',
-                token: $validated['token'],
-                amount: $validated['amount'],
-                network: $validated['network'],
-                status: 'completed',
-            );
-            PrivacyBalanceUpdated::dispatch($user->id, $validated['network']);
-
-            return response()->json([
-                'success' => true,
-                'data'    => $result,
-            ], 201);
-        }
-
-        // Demo fallback: delegated proof
-        $job = $this->delegatedProofService->requestProof(
-            $user,
-            'shield_1_1',
-            $validated['network'],
-            ['amount' => $validated['amount'], 'token' => $validated['token']],
-            $validated['encrypted_inputs'] ?? '',
-        );
-
-        PrivacyOperationCompleted::dispatch(
-            userId: $user->id,
-            operation: 'shield',
-            token: $validated['token'],
-            amount: $validated['amount'],
-            network: $validated['network'],
-            status: 'pending',
-        );
-
-        return response()->json([
-            'success' => true,
-            'data'    => $job->toApiResponse(),
-        ], 201);
-    }
-
-    /**
-     * Unshield tokens (withdraw from privacy pool).
-     */
-    #[OA\Post(
-        path: '/api/v1/privacy/unshield',
-        operationId: 'unshieldTokens',
-        tags: ['Privacy'],
-        summary: 'Unshield tokens from the privacy pool',
-        security: [['sanctum' => []]],
-        requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(required: ['amount', 'token', 'network', 'recipient'], properties: [
-        new OA\Property(property: 'amount', type: 'string', example: '50.00'),
-        new OA\Property(property: 'token', type: 'string', example: 'USDC'),
-        new OA\Property(property: 'network', type: 'string', example: 'polygon'),
-        new OA\Property(property: 'recipient', type: 'string', example: '0x1234...'),
-        new OA\Property(property: 'encrypted_inputs', type: 'string'),
-        ]))
-    )]
-    #[OA\Response(
-        response: 201,
-        description: 'Unshield operation initiated'
-    )]
-    #[OA\Response(
-        response: 401,
-        description: 'Unauthenticated'
-    )]
-    #[OA\Response(
-        response: 422,
-        description: 'Validation error'
-    )]
-    public function unshield(Request $request): JsonResponse
-    {
-        $validated = $request->validate([
-            'amount'           => 'required|string',
-            'token'            => 'required|string',
-            'network'          => 'required|string',
-            'recipient'        => 'required|string',
-            'encrypted_inputs' => 'nullable|string',
-        ]);
-
-        /** @var User $user */
-        $user = $request->user();
-
-        if ($this->isRailgunMode()) {
-            $result = $this->railgun()->unshield(
-                $user,
-                $validated['recipient'],
-                $validated['token'],
-                $validated['amount'],
-                $validated['network'],
-            );
-
-            PrivacyOperationCompleted::dispatch(
-                userId: $user->id,
-                operation: 'unshield',
-                token: $validated['token'],
-                amount: $validated['amount'],
-                network: $validated['network'],
-                status: 'completed',
-            );
-            PrivacyBalanceUpdated::dispatch($user->id, $validated['network']);
-
-            return response()->json([
-                'success' => true,
-                'data'    => $result,
-            ], 201);
-        }
-
-        // Demo fallback: delegated proof
-        $job = $this->delegatedProofService->requestProof(
-            $user,
-            'unshield_2_1',
-            $validated['network'],
-            [
-                'amount'    => $validated['amount'],
-                'token'     => $validated['token'],
-                'recipient' => $validated['recipient'],
-            ],
-            $validated['encrypted_inputs'] ?? '',
-        );
-
-        PrivacyOperationCompleted::dispatch(
-            userId: $user->id,
-            operation: 'unshield',
-            token: $validated['token'],
-            amount: $validated['amount'],
-            network: $validated['network'],
-            status: 'pending',
-        );
-
-        return response()->json([
-            'success' => true,
-            'data'    => $job->toApiResponse(),
-        ], 201);
-    }
-
-    /**
-     * Private transfer within the privacy pool.
-     */
-    #[OA\Post(
-        path: '/api/v1/privacy/transfer',
-        operationId: 'privateTransfer',
-        tags: ['Privacy'],
-        summary: 'Transfer tokens privately within the pool',
-        security: [['sanctum' => []]],
-        requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(required: ['amount', 'token', 'network'], properties: [
-        new OA\Property(property: 'amount', type: 'string', example: '25.00'),
-        new OA\Property(property: 'token', type: 'string', example: 'USDC'),
-        new OA\Property(property: 'network', type: 'string', example: 'polygon'),
-        new OA\Property(property: 'recipient_commitment', type: 'string'),
-        new OA\Property(property: 'encrypted_inputs', type: 'string'),
-        ]))
-    )]
-    #[OA\Response(
-        response: 201,
-        description: 'Private transfer initiated'
-    )]
-    #[OA\Response(
-        response: 401,
-        description: 'Unauthenticated'
-    )]
-    #[OA\Response(
-        response: 422,
-        description: 'Validation error'
-    )]
-    public function privateTransfer(Request $request): JsonResponse
-    {
-        $validated = $request->validate([
-            'amount'               => 'required|string',
-            'token'                => 'required|string',
-            'network'              => 'required|string',
-            'recipient_commitment' => 'nullable|string',
-            'encrypted_inputs'     => 'nullable|string',
-        ]);
-
-        /** @var User $user */
-        $user = $request->user();
-
-        if ($this->isRailgunMode()) {
-            $result = $this->railgun()->privateTransfer(
-                $user,
-                $validated['recipient_commitment'] ?? '',
-                $validated['token'],
-                $validated['amount'],
-                $validated['network'],
-            );
-
-            PrivacyOperationCompleted::dispatch(
-                userId: $user->id,
-                operation: 'transfer',
-                token: $validated['token'],
-                amount: $validated['amount'],
-                network: $validated['network'],
-                status: 'completed',
-            );
-            PrivacyBalanceUpdated::dispatch($user->id, $validated['network']);
-
-            return response()->json([
-                'success' => true,
-                'data'    => $result,
-            ], 201);
-        }
-
-        // Demo fallback: delegated proof
-        $job = $this->delegatedProofService->requestProof(
-            $user,
-            'transfer_2_2',
-            $validated['network'],
-            [
-                'amount'               => $validated['amount'],
-                'token'                => $validated['token'],
-                'recipient_commitment' => $validated['recipient_commitment'] ?? '',
-            ],
-            $validated['encrypted_inputs'] ?? '',
-        );
-
-        PrivacyOperationCompleted::dispatch(
-            userId: $user->id,
-            operation: 'transfer',
-            token: $validated['token'],
-            amount: $validated['amount'],
-            network: $validated['network'],
-            status: 'pending',
-        );
-
-        return response()->json([
-            'success' => true,
-            'data'    => $job->toApiResponse(),
-        ], 201);
-    }
-
-    /**
-     * Get the viewing key for the authenticated user.
-     */
-    #[OA\Get(
-        path: '/api/v1/privacy/viewing-key',
-        operationId: 'getViewingKey',
-        tags: ['Privacy'],
-        summary: 'Get the user\'s viewing key for decrypting shielded notes',
-        security: [['sanctum' => []]]
-    )]
-    #[OA\Response(
-        response: 200,
-        description: 'Viewing key',
-        content: new OA\JsonContent(properties: [
-        new OA\Property(property: 'success', type: 'boolean', example: true),
-        new OA\Property(property: 'data', type: 'object', properties: [
-        new OA\Property(property: 'viewing_key', type: 'string'),
-        new OA\Property(property: 'created_at', type: 'string', format: 'date-time'),
-        ]),
-        ])
-    )]
-    #[OA\Response(
-        response: 401,
-        description: 'Unauthenticated'
-    )]
-    public function getViewingKey(Request $request): JsonResponse
-    {
-        /** @var User $user */
-        $user = $request->user();
-
-        $viewingKey = $this->isRailgunMode()
-            ? $this->railgun()->getViewingKey($user)
-            : '0x' . hash('sha256', 'viewing_key_' . $user->id);
-
-        return response()->json([
-            'success' => true,
-            'data'    => [
-                'viewing_key' => $viewingKey,
-                'created_at'  => $user->created_at?->toIso8601String() ?? now()->toIso8601String(),
-            ],
-        ]);
-    }
-
-    /**
-     * Generate a proof of innocence.
-     */
-    #[OA\Post(
-        path: '/api/v1/privacy/proof-of-innocence',
-        operationId: 'generateProofOfInnocence',
-        tags: ['Privacy'],
-        summary: 'Generate a proof that funds are not from sanctioned sources',
-        security: [['sanctum' => []]],
-        requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(properties: [
-        new OA\Property(property: 'transaction_hashes', type: 'array', items: new OA\Items(type: 'string')),
-        new OA\Property(property: 'sanctions_list_root', type: 'string'),
-        ]))
-    )]
-    #[OA\Response(
-        response: 201,
-        description: 'Proof generated'
-    )]
-    #[OA\Response(
-        response: 401,
-        description: 'Unauthenticated'
-    )]
-    public function generateProofOfInnocence(Request $request): JsonResponse
-    {
-        $validated = $request->validate([
-            'transaction_hashes'   => 'nullable|array',
-            'transaction_hashes.*' => 'string',
-            'sanctions_list_root'  => 'nullable|string',
-        ]);
-
-        /** @var User $user */
-        $user = $request->user();
-
-        $proof = $this->proofOfInnocenceService->generateSanctionsClearanceProof(
-            (string) $user->id,
-            $validated['transaction_hashes'] ?? [],
-            $validated['sanctions_list_root'] ?? '0x' . str_repeat('0', 64),
-        );
-
-        return response()->json([
-            'success' => true,
-            'data'    => [
-                'proof_id'   => $proof->getProofHash(),
-                'proof_type' => 'sanctions_clearance',
-                'status'     => 'completed',
-                'valid'      => true,
-                'expires_at' => $proof->expiresAt->format('c'),
-                'created_at' => now()->toIso8601String(),
-            ],
-        ], 201);
-    }
-
-    /**
-     * Verify a proof of innocence.
-     */
-    #[OA\Get(
-        path: '/api/v1/privacy/proof-of-innocence/{proofId}/verify',
-        operationId: 'verifyProofOfInnocence',
-        tags: ['Privacy'],
-        summary: 'Verify a proof of innocence',
-        security: [['sanctum' => []]],
-        parameters: [
-        new OA\Parameter(name: 'proofId', in: 'path', required: true, schema: new OA\Schema(type: 'string')),
-        ]
-    )]
-    #[OA\Response(
-        response: 200,
-        description: 'Verification result',
-        content: new OA\JsonContent(properties: [
-        new OA\Property(property: 'success', type: 'boolean', example: true),
-        new OA\Property(property: 'data', type: 'object', properties: [
-        new OA\Property(property: 'proof_id', type: 'string'),
-        new OA\Property(property: 'valid', type: 'boolean'),
-        new OA\Property(property: 'reason', type: 'string', nullable: true),
-        ]),
-        ])
-    )]
-    #[OA\Response(
-        response: 401,
-        description: 'Unauthenticated'
-    )]
-    public function verifyProofOfInnocence(Request $request, string $proofId): JsonResponse
-    {
-        // Demo implementation — in production would look up proof from store
-        return response()->json([
-            'success' => true,
-            'data'    => [
-                'proof_id'    => $proofId,
-                'valid'       => true,
-                'reason'      => null,
-                'verified_at' => now()->toIso8601String(),
-            ],
+            'data'    => $transactions->map(fn (PrivacyTransaction $tx) => $tx->toApiResponse())->values(),
         ]);
     }
 
@@ -1247,7 +786,7 @@ class PrivacyController extends Controller
         path: '/api/v1/privacy/transaction-calldata/{txHash}',
         operationId: 'getTransactionCalldata',
         tags: ['Privacy'],
-        summary: 'Get persisted calldata for a privacy transaction',
+        summary: 'Get demo calldata for a privacy transaction',
         security: [['sanctum' => []]],
         parameters: [
         new OA\Parameter(name: 'txHash', in: 'path', required: true, schema: new OA\Schema(type: 'string')),
@@ -1258,35 +797,13 @@ class PrivacyController extends Controller
         description: 'Transaction calldata retrieved'
     )]
     #[OA\Response(
-        response: 404,
-        description: 'Transaction not found'
-    )]
-    #[OA\Response(
         response: 401,
         description: 'Unauthenticated'
     )]
     public function getTransactionCalldata(Request $request, string $txHash): JsonResponse
     {
-        /** @var User $user */
-        $user = $request->user();
-
-        if ($this->isRailgunMode()) {
-            $tx = $this->railgun()->getTransactionCalldata($user, $txHash);
-
-            if ($tx === null) {
-                return response()->json([
-                    'success' => false,
-                    'error'   => 'Transaction not found.',
-                ], 404);
-            }
-
-            return response()->json([
-                'success' => true,
-                'data'    => $tx->toApiResponse(),
-            ]);
-        }
-
-        // Demo mode: return a synthetic response
+        // Demo response. The server no longer builds calldata for private
+        // transactions: the device builds and proves them itself.
         return response()->json([
             'success' => true,
             'data'    => [
@@ -1328,10 +845,6 @@ class PrivacyController extends Controller
         description: 'Transaction hash updated'
     )]
     #[OA\Response(
-        response: 404,
-        description: 'Transaction not found'
-    )]
-    #[OA\Response(
         response: 401,
         description: 'Unauthenticated'
     )]
@@ -1341,34 +854,11 @@ class PrivacyController extends Controller
     )]
     public function updateTransactionHash(Request $request, string $transactionId): JsonResponse
     {
-        $validated = $request->validate([
+        $request->validate([
             'tx_hash' => 'required|string|max:66',
         ]);
 
-        /** @var User $user */
-        $user = $request->user();
-
-        if ($this->isRailgunMode()) {
-            $updated = $this->railgun()->updateTransactionHash(
-                $user,
-                $transactionId,
-                $validated['tx_hash'],
-            );
-
-            if (! $updated) {
-                return response()->json([
-                    'success' => false,
-                    'error'   => 'Transaction not found.',
-                ], 404);
-            }
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Transaction hash updated.',
-            ]);
-        }
-
-        // Demo mode: always succeed
+        // Demo response: always succeeds.
         return response()->json([
             'success' => true,
             'message' => 'Transaction hash updated.',

@@ -11,9 +11,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * Cached shielded balance model.
  *
- * Stores a local cache of the user's shielded token balances per network,
- * synced from the RAILGUN bridge service. The bridge queries balances from
- * the on-chain privacy pool state.
+ * Stores shielded token balances per user and network. The removed custodial
+ * RAILGUN bridge used to fill this table. Today only the reviewer-account
+ * seeder writes it, because the device decrypts real balances itself.
  *
  * @property int $id
  * @property int $user_id

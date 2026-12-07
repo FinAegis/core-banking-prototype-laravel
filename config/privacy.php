@@ -13,7 +13,9 @@ return [
     */
 
     'zk' => [
-        // Default provider for ZK proofs
+        // Provider for ZK proofs. Only 'demo' is supported. The server-side
+        // 'railgun' provider was removed in Phase 3 of the non-custodial
+        // RAILGUN migration, and ops:verify-env fails when it is still set.
         'provider' => env('ZK_PROVIDER', 'demo'),
 
         // Proof validity duration in days
@@ -202,7 +204,8 @@ return [
     */
 
     'merkle' => [
-        // Default provider for Merkle tree operations
+        // Provider for Merkle tree operations: 'demo' or 'production'.
+        // The 'railgun' provider was removed with the server-side bridge.
         'provider' => env('MERKLE_PROVIDER', 'demo'),
 
         // Hash algorithm for Merkle tree: 'sha3-256' or 'poseidon'
@@ -224,32 +227,6 @@ return [
             'arbitrum' => env('MERKLE_POOL_ARBITRUM'),
             'bsc'      => env('MERKLE_POOL_BSC'),
         ],
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
-    | Delegated Proof Generation (v2.6.0)
-    |--------------------------------------------------------------------------
-    |
-    | Server-side ZK proof generation for low-end mobile devices.
-    |
-    */
-
-    'delegated_proving' => [
-        // Enable delegated proof generation
-        'enabled' => env('DELEGATED_PROVING_ENABLED', true),
-
-        // Maximum pending jobs per user
-        'max_queue_size' => env('DELEGATED_PROVING_MAX_QUEUE', 100),
-
-        // Job timeout in seconds
-        'timeout_seconds' => env('DELEGATED_PROVING_TIMEOUT', 300),
-
-        // Minimum device RAM to recommend client-side proving (MB)
-        'min_device_ram_mb' => 2048,
-
-        // Queue name for proof generation jobs
-        'queue_name' => env('DELEGATED_PROVING_QUEUE', 'proofs'),
     ],
 
     /*
@@ -294,17 +271,15 @@ return [
     | RAILGUN Privacy Protocol Integration
     |--------------------------------------------------------------------------
     |
-    | Configuration for the RAILGUN SDK bridge service.
-    | The bridge is a Node.js process wrapping @railgun-community/wallet.
+    | RAILGUN is non-custodial. The device runs the RAILGUN engine and holds
+    | every key. The backend only serves support services: wallet
+    | registration, the engine configuration and the RPC proxy.
     | Supported chains: Ethereum, Polygon, Arbitrum, BSC (NOT Base).
     |
     */
 
     'railgun' => [
-        'bridge_url'     => env('RAILGUN_BRIDGE_URL', 'http://127.0.0.1:3100'),
-        'bridge_secret'  => env('RAILGUN_BRIDGE_SECRET'),
-        'bridge_timeout' => (int) env('RAILGUN_BRIDGE_TIMEOUT', 30),
-        'networks'       => ['ethereum', 'polygon', 'arbitrum', 'bsc'],
+        'networks' => ['ethereum', 'polygon', 'arbitrum', 'bsc'],
 
         /*
         | Non-custodial on-device engine bootstrap (Phase 1).
