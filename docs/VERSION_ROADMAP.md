@@ -3254,6 +3254,19 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.19.32 — Solana Sends to New Receivers (December 2026)
+
+**Theme**: A Solana send reaches someone who never held the token, and the quote shows only what the sender pays.
+
+### Fixed
+- **Solana new receivers:** prepare opens the receiver's token account in the same transaction, paid by the sponsor (#1398).
+- **Send quote:** the fee is what the sender pays, which is nothing today (#1398).
+
+### Security
+- **Sponsor cap:** at most 5 new receiver accounts per person and 200 in total per day (#1398).
+
+---
+
 ## Version 7.19.31 — Non-Custodial Privacy and Cleaner Activity (December 2026)
 
 **Theme**: The server no longer holds any RAILGUN key, and each EVM send shows once.

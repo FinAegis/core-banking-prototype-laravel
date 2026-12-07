@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >
 > Entries below describe software changes. Named third-party providers are integration adapters for third-party APIs; no partnership or endorsement implied. Mentions of the Global Currency Unit (GCU) refer to a software demonstration that is not issued, offered or sold to anyone and has no monetary value.
 
+## [7.19.32] - 2026-12-07
+
+### Fixed
+- A Solana send to someone who never held the token no longer fails. Prepare checks whether the receiver has a token account for it and, when there is none, first opens one in the same transaction. The sponsor pays its rent, about 0.002 SOL (#1398).
+- The send quote no longer shows a network fee nobody pays, because Zelta pays the network fee. `fee`, the new `fee_usd` and `total` show what the sender pays, which today is nothing on top of the amount (#1398).
+
+### Security
+- The receiver can close such an account and keep its rent, so the sponsor opens at most 5 per person and 200 in total per UTC day. Above that, prepare answers 429 `NEW_RECEIVER_LIMIT_REACHED`. `WALLET_SOLANA_NEW_RECEIVER_PER_USER_DAILY` and `WALLET_SOLANA_NEW_RECEIVER_GLOBAL_DAILY` change the limits (#1398).
+
 ## [7.19.31] - 2026-12-07
 
 ### Fixed
