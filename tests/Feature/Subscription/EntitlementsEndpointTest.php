@@ -249,3 +249,32 @@ it('accepts the app plan names and the older ones on a Stripe plan change', func
         'Idempotency-Key' => 'change-plan:none:pro_weekly:xxxxxx',
     ])->assertStatus(422);
 });
+
+it('gives a paused subscription without a period end its pause date, and no record when there is neither', function (): void {
+    // The app drops a record whose current_period_ends_at is not a string:
+    // a paused person would then be sent to the paywall.
+    $user = User::factory()->create();
+    $pausedUntil = now()->addMonth()->startOfSecond();
+    iapRowFor($user, [
+        'store'                  => 'google',
+        'status'                 => 'paused',
+        'current_period_ends_at' => null,
+        'paused_until'           => $pausedUntil,
+    ]);
+    Sanctum::actingAs($user, ['read', 'write', 'delete']);
+
+    $data = $this->getJson('/api/v1/subscription/me')->assertOk()->json('data');
+    expect($data['status'])->toBe('paused')
+        ->and($data['current_period_ends_at'])->toBe($pausedUntil->toIso8601String());
+
+    $other = User::factory()->create();
+    iapRowFor($other, [
+        'store'                  => 'google',
+        'status'                 => 'paused',
+        'current_period_ends_at' => null,
+        'paused_until'           => null,
+    ]);
+    Sanctum::actingAs($other, ['read', 'write', 'delete']);
+
+    $this->getJson('/api/v1/subscription/me')->assertOk()->assertExactJson(['data' => null]);
+});

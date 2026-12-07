@@ -212,19 +212,26 @@ final class SubscriptionProjection
             return null;
         }
 
-        $periodEnd = $sub->current_period_ends_at;
+        // The app drops a record without a period end. A paused row may have
+        // none (Pro rows always do: givesPro() needs one), so it falls back to
+        // the date the pause ends; with neither there is no record.
+        $periodEnd = $sub->current_period_ends_at
+            ?? ($status === 'paused' ? $sub->paused_until : null);
+        if ($periodEnd === null) {
+            return null;
+        }
 
         return [
             'id'                      => (string) $sub->id,
             'plan'                    => $plan,
             'status'                  => $status,
             'source'                  => $sub->store === IapSubscription::STORE_APPLE ? 'apple_iap' : 'google_play',
-            'current_period_ends_at'  => $periodEnd?->toIso8601String(),
+            'current_period_ends_at'  => $periodEnd->toIso8601String(),
             'cancelled_at_period_end' => $cancelled,
             'paused_until'            => $sub->paused_until?->toIso8601String(),
             // While a renewal payment failed, the store keeps Pro until the
             // period end it reports (Google moves it to the end of grace).
-            'grace_end_date' => $status === 'payment_failed_in_grace' ? $periodEnd?->toIso8601String() : null,
+            'grace_end_date' => $status === 'payment_failed_in_grace' ? $periodEnd->toIso8601String() : null,
             'trial_ends_at'  => $sub->trial_ends_at?->toIso8601String(),
         ];
     }
