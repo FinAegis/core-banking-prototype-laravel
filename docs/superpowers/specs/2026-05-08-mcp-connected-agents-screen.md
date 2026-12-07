@@ -1,5 +1,7 @@
 # Spec: Connected AI agents screen
 
+> **Status on 7 December 2026:** This screen has not been built yet.
+
 **Status:** Ready for implementation. Draft scoped to backend + mobile work; web UI is a follow-up.
 
 ## Context

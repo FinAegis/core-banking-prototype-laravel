@@ -1,5 +1,7 @@
 # MCP Public Server Implementation Plan
 
+> **Status on 7 December 2026:** This plan shipped in v7.11.0. The checkboxes below were not ticked during the work.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Stand up a public, OAuth-2.1-protected, Anthropic-spec MCP server at `https://mcp.zelta.app/mcp` that wraps the existing internal MCP tool framework so external agents (Claude Desktop, Cursor, Continue.dev, partners) can connect.

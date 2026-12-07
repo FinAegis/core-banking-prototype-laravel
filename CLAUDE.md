@@ -283,6 +283,7 @@ RAILGUN privacy is **mid-migration** from custodial (v5.6.0 server-side bridge, 
 
 - Exchange rates: production uses `AlchemyPriceProvider` (crypto, via `NativeTokenUsdPrices`) and `EcbReferenceRateProvider` (fiat, ECB daily reference rates); the made-up `MockExchangeRateProvider` is for the demo and tests only (`EXCHANGE_MOCK_ENABLED`, and `ops:verify-env` FAILs if it is on in production). Stored rows carry the answering provider's name as `source`
 - Feature pages: only visible when `SHOW_PROMO_PAGES=true` (demo mode); production shows app landing page only
+- Protocol subdomains: use single-level names (`x402.zelta.app`, `mpp.zelta.app`), proxied in Cloudflare. Cloudflare's standard certificate does not cover `x402.api.zelta.app`, and serving that name unproxied exposes the server IP. The app routes any host starting with `x402.` or `mpp.`
 - Sitemap: dynamic via `SitemapController`, gated by `SHOW_PROMO_PAGES` — no static sitemap.xml needed
 - GraphQL schemas: must be imported in `graphql/schema.graphql` to be registered with Lighthouse
 - DeFi connectors: use `UsesDeFiConfig` trait for shared `resolveTokenAddress()`/`getRpcUrl()` methods

@@ -45,7 +45,7 @@ Zelta is the hosted non-custodial wallet built on FinAegis. Its production site 
 - **Spend limit enforcement** per card token
 - **Payment intent service** for mobile payments
 - **Webhook signature verification** for Stripe, Coinbase, Paysera, Santander, Open Banking and Marqeta (HMAC-SHA256/SHA512), and for the newer providers listed in their own sections (Bridge, Lepo, FinCard, Apple, Google Play, HyperSwitch, Helius and Alchemy)
-- **Protocol subdomains**: `x402.api.*` / `mpp.api.*` auto-apply payment middleware
+- **Protocol subdomains**: `x402.*` and `mpp.*` (for example `x402.zelta.app`) auto-apply payment middleware. Two-level names such as `x402.api.zelta.app` are not covered by Cloudflare's standard certificate, so they are not used.
 - **WebSocket paid channels**: `ws.payment` middleware for subscription-based channel access
 - **Idempotency middleware** with cache-based deduplication and atomic locking
 

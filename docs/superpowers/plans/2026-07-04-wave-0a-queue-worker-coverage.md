@@ -1,5 +1,7 @@
 # Wave 0A — Queue-Worker Coverage Implementation Plan
 
+> **Status on 7 December 2026:** This plan shipped in #1164. The checkboxes below were not ticked during the work.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Ensure every queue application code dispatches to has a consuming worker in production, and add a CI guard so it can never silently regress — fixing the live defect where transaction/security push notifications, real-time broadcasts, outbound webhooks, and fraud scans queue forever with no worker.

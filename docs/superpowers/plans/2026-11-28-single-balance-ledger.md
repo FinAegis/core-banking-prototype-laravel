@@ -1,5 +1,7 @@
 # Single Balance Ledger Implementation Plan
 
+> **Status on 7 December 2026:** This plan shipped in v7.19.0 (#1298). The checkboxes below were not ticked during the work.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Every change to a custodial balance goes through one service. The service records it on the account's own event stream (the 2024 Larabank design: the aggregate is the truth), and in the same tenant transaction it updates the `account_balances` projection, writes the history and records the posting reference exactly once.

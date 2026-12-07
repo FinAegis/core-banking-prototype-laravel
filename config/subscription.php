@@ -67,7 +67,7 @@ return [
         'apple_jws_verification_bypass' => (bool) env('APPLE_JWS_VERIFICATION_BYPASS', false),
 
         'apple' => [
-            'bundle_id' => (string) env('APPLE_BUNDLE_ID', 'app.zelta'),
+            'bundle_id' => (string) env('APPLE_BUNDLE_ID', 'com.zelta.wallet'),
             // Apple App Store Server Notifications V2 + StoreKit 2 receipts
             // are JWS-signed; the verification key is Apple's certificate
             // chain, not an env secret. The verifier pins the root CA by
@@ -99,7 +99,7 @@ return [
         ],
 
         'google' => [
-            'package_name' => (string) env('GOOGLE_PACKAGE_NAME', 'app.zelta'),
+            'package_name' => (string) env('GOOGLE_PACKAGE_NAME', 'com.zelta.wallet'),
             // Path to the service account JSON key file (recommended for
             // production — keep outside webroot).
             'service_account_path' => env('GOOGLE_PLAY_SERVICE_ACCOUNT_PATH', null),

@@ -281,7 +281,7 @@ final class GooglePlayReceiptVerifier
         return new GoogleVerifiedSubscription(
             purchaseToken: $purchaseToken,
             productId: $productId,
-            packageName: $packageName === '' ? 'app.zelta' : $packageName,
+            packageName: $packageName === '' ? 'com.zelta.wallet' : $packageName,
             subscriptionResourceId: 'synthetic-' . hash('sha256', $purchaseToken),
             obfuscatedAccountId: null,
             amountSmallestUnit: 4_990_000, // 4.99 EUR in micros

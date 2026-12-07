@@ -1,5 +1,7 @@
 # Multi-Connection Test Infrastructure Implementation Plan
 
+> **Status on 7 December 2026:** This plan shipped. The suite lives in `tests/MultiConnection/` and is a required check. The checkboxes below were not ticked during the work.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Ship a `tests/MultiConnection/` test category that runs against real MySQL with the `UsesTenantConnection` testing carve-out disabled, so tests exercise the production multi-session topology and catch the class of bug PR #960 fixed.

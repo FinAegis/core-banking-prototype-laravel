@@ -1,5 +1,7 @@
 # Feature Completeness v6.8–v6.12 Implementation Plan
 
+> **Status on 7 December 2026:** This plan shipped in v6.8.0 to v6.12.0. The checkboxes below were not ticked during the work.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Complete 5 remaining phases of the production readiness roadmap, shipping as v6.8.0 through v6.12.0.
