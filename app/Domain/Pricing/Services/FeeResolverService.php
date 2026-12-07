@@ -68,7 +68,12 @@ final class FeeResolverService
      */
     public function flush(User $user): void
     {
-        Cache::forget('fee_tier:user:' . $user->id);
+        $this->flushUserId((int) $user->id);
+    }
+
+    public function flushUserId(int $userId): void
+    {
+        Cache::forget('fee_tier:user:' . $userId);
     }
 
     // ──────────────────────────────────────────────────────────────────────

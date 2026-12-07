@@ -69,7 +69,9 @@ final class IapSubscription extends Model
     public const STATUS_REFUNDED = 'refunded';
 
     /**
-     * "Alive" statuses where the user retains Pro entitlement.
+     * Statuses of a subscription the store still holds open (one per user,
+     * enforced by uniq_iap_active_per_user). Not all of them give Pro: see
+     * PRO_STATUSES and givesPro().
      *
      * @var array<int, string>
      */
@@ -79,6 +81,19 @@ final class IapSubscription extends Model
         self::STATUS_PAST_DUE,
         self::STATUS_GRACE_PERIOD,
         self::STATUS_PAUSED,
+    ];
+
+    /**
+     * Statuses that give Pro while the period end is ahead (the grace end
+     * for grace_period). past_due (a failed renewal outside a grace period)
+     * and paused (also Google's on hold) give none.
+     *
+     * @var array<int, string>
+     */
+    public const PRO_STATUSES = [
+        self::STATUS_ACTIVE,
+        self::STATUS_TRIALING,
+        self::STATUS_GRACE_PERIOD,
     ];
 
     protected $table = 'iap_subscriptions';
@@ -112,6 +127,17 @@ final class IapSubscription extends Model
         'last_notification_type',
         'last_event_id',
     ];
+
+    /**
+     * True while the subscription gives Pro: a Pro status and a period end
+     * (the grace end in a grace period) still ahead. A subscription whose
+     * end passed without a store notification gives none.
+     */
+    public function givesPro(): bool
+    {
+        return in_array($this->status, self::PRO_STATUSES, true)
+            && $this->current_period_ends_at?->isFuture() === true;
+    }
 
     /**
      * @return array<string, string>

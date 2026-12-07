@@ -25,6 +25,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Subscription\Webhooks;
 
+use App\Domain\Subscription\Events\SubscriptionTierChanged;
 use App\Domain\Subscription\Iap\GooglePlayReceiptVerifier;
 use App\Domain\Subscription\Iap\GoogleVerifiedSubscription;
 use App\Domain\Subscription\Iap\IapReceiptPseudonymiser;
@@ -42,6 +43,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -233,8 +235,8 @@ final class GooglePlayWebhookController
                 'cancel_at_period_end'       => false,
                 'last_notification_type'     => 'SUBSCRIPTION_PURCHASED',
             ]),
-            5 => $sub->fill([ // SUBSCRIPTION_ON_HOLD
-                'status'                 => IapSubscription::STATUS_PAST_DUE,
+            5 => $sub->fill([ // SUBSCRIPTION_ON_HOLD — no Pro, shown as paused
+                'status'                 => IapSubscription::STATUS_PAUSED,
                 'last_notification_type' => 'SUBSCRIPTION_ON_HOLD',
             ]),
             6 => $sub->fill([ // SUBSCRIPTION_IN_GRACE_PERIOD — keep active
@@ -285,6 +287,7 @@ final class GooglePlayWebhookController
 
         $sub->last_event_id = $messageId;
         $sub->save();
+        Event::dispatch(new SubscriptionTierChanged(userId: (int) $sub->user_id, source: 'google_play.rtdn_' . $notificationType));
 
         $this->appendEvent($sub, 'GoogleSubscription_' . $notificationType, [
             'notificationType' => $notificationType,

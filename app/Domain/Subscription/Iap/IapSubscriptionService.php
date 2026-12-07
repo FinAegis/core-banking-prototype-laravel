@@ -20,6 +20,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Subscription\Iap;
 
+use App\Domain\Subscription\Events\SubscriptionTierChanged;
 use App\Domain\Subscription\Models\IapReceipt;
 use App\Domain\Subscription\Models\IapSubscription;
 use App\Domain\Subscription\Models\IapSubscriptionEvent;
@@ -32,6 +33,7 @@ use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Throwable;
@@ -203,6 +205,11 @@ final class IapSubscriptionService
 
                     return $this->persistGoogle($verified, $user, $plan, $input, $remoteIp, $userAgent);
                 });
+
+                if (isset($result['success'])) {
+                    // The fee tier cache and the Bridge developer fee follow.
+                    Event::dispatch(new SubscriptionTierChanged(userId: (int) $user->id, source: 'iap.verify'));
+                }
 
                 return $result;
             } catch (QueryException $e) {
@@ -421,8 +428,8 @@ final class IapSubscriptionService
         $isResubscribe = false;
         $revoked = $verified->revocationDate !== null;
 
-        if ($existing === null && $revoked) {
-            // Refunded or revoked by Apple: it gives nothing.
+        if ($existing === null && ($revoked || $verified->expiresDate?->isFuture() !== true)) {
+            // Refunded or revoked by Apple, or already ended: it gives nothing.
             return [
                 'code'    => 'ERR_SUB_002',
                 'context' => [
@@ -731,8 +738,9 @@ final class IapSubscriptionService
             'SUBSCRIPTION_STATE_ACTIVE',
             'SUBSCRIPTION_STATE_CANCELED'        => IapSubscription::STATUS_ACTIVE,
             'SUBSCRIPTION_STATE_IN_GRACE_PERIOD' => IapSubscription::STATUS_GRACE_PERIOD,
-            'SUBSCRIPTION_STATE_ON_HOLD'         => IapSubscription::STATUS_PAST_DUE,
-            'SUBSCRIPTION_STATE_PAUSED'          => IapSubscription::STATUS_PAUSED,
+            // On hold (payment failed after grace) gives no Pro, like paused.
+            'SUBSCRIPTION_STATE_ON_HOLD',
+            'SUBSCRIPTION_STATE_PAUSED' => IapSubscription::STATUS_PAUSED,
             default                              => IapSubscription::STATUS_EXPIRED,
         };
     }

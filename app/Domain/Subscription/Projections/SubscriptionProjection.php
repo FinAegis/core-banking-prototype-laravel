@@ -137,9 +137,10 @@ final class SubscriptionProjection
      */
     public function entitlements(User $user): array
     {
-        $record = $this->record($user);
         $legacy = $this->for($user);
-        $isPro = $record !== null || $legacy['tier'] === 'pro';
+        $isPro = $legacy['tier'] === 'pro';
+        // A paused subscription shows a record but gives no Pro.
+        $record = $isPro ? $this->record($user) : null;
 
         return [
             'version'  => 1,
@@ -177,8 +178,9 @@ final class SubscriptionProjection
     }
 
     /**
-     * The record of one store subscription row, or null when the row gives
-     * no Pro (not alive) or its plan cannot be told.
+     * The record of one store subscription row: paused when paused (or on
+     * hold), else only while the row gives Pro (IapSubscription::givesPro);
+     * null otherwise or when its plan cannot be told.
      *
      * @return array{
      *     id: string,
@@ -195,13 +197,13 @@ final class SubscriptionProjection
     public function recordForIap(IapSubscription $sub): ?array
     {
         $cancelled = (bool) $sub->cancel_at_period_end;
-        $status = match ($sub->status) {
-            IapSubscription::STATUS_ACTIVE,
-            IapSubscription::STATUS_TRIALING => $cancelled ? 'cancelled_at_period_end' : 'active',
-            IapSubscription::STATUS_PAUSED   => 'paused',
-            IapSubscription::STATUS_PAST_DUE,
-            IapSubscription::STATUS_GRACE_PERIOD => 'payment_failed_in_grace',
-            default                              => null,
+        $givesPro = $sub->givesPro();
+        $status = match (true) {
+            $sub->status === IapSubscription::STATUS_PAUSED       => 'paused',
+            ! $givesPro                                           => null,
+            $sub->status === IapSubscription::STATUS_GRACE_PERIOD => 'payment_failed_in_grace',
+            $cancelled                                            => 'cancelled_at_period_end',
+            default                                               => 'active',
         };
         $plan = $this->wirePlanForIap($sub);
 
@@ -221,9 +223,7 @@ final class SubscriptionProjection
             'paused_until'            => $sub->paused_until?->toIso8601String(),
             // While a renewal payment failed, the store keeps Pro until the
             // period end it reports (Google moves it to the end of grace).
-            'grace_end_date' => $status === 'payment_failed_in_grace' && $periodEnd?->isFuture() === true
-                ? $periodEnd->toIso8601String()
-                : null,
+            'grace_end_date' => $status === 'payment_failed_in_grace' ? $periodEnd?->toIso8601String() : null,
             'trial_ends_at' => $sub->trial_ends_at?->toIso8601String(),
         ];
     }
@@ -353,7 +353,8 @@ final class SubscriptionProjection
         /** @var IapSubscription|null $sub */
         $sub = IapSubscription::query()
             ->where('user_id', $user->id)
-            ->whereIn('status', IapSubscription::ALIVE_STATUSES)
+            ->whereIn('status', IapSubscription::PRO_STATUSES)
+            ->where('current_period_ends_at', '>', now())
             ->orderByDesc('current_period_ends_at')
             ->first();
 
@@ -456,16 +457,31 @@ final class SubscriptionProjection
         ];
     }
 
+    /**
+     * The store row the record shows: the one giving Pro, else a paused one
+     * (shown as paused, with no Pro).
+     */
     private function liveIapRow(User $user): ?IapSubscription
     {
         /** @var IapSubscription|null $sub */
         $sub = IapSubscription::query()
             ->where('user_id', $user->id)
-            ->whereIn('status', IapSubscription::ALIVE_STATUSES)
+            ->whereIn('status', IapSubscription::PRO_STATUSES)
+            ->where('current_period_ends_at', '>', now())
             ->orderByDesc('current_period_ends_at')
             ->first();
+        if ($sub !== null) {
+            return $sub;
+        }
 
-        return $sub;
+        /** @var IapSubscription|null $paused */
+        $paused = IapSubscription::query()
+            ->where('user_id', $user->id)
+            ->where('status', IapSubscription::STATUS_PAUSED)
+            ->orderByDesc('updated_at')
+            ->first();
+
+        return $paused;
     }
 
     private function currentPeriodEnd(CashierSubscription $subscription): ?Carbon

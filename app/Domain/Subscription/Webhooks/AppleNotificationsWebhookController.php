@@ -173,7 +173,7 @@ final class AppleNotificationsWebhookController
             'SUBSCRIBED'                => $this->onSubscribed($payload, $subtype, $notificationUuid),
             'DID_RENEW'                 => $this->onDidRenew($payload, $notificationUuid),
             'DID_CHANGE_RENEWAL_STATUS' => $this->onDidChangeRenewalStatus($payload, $subtype, $notificationUuid),
-            'DID_FAIL_TO_RENEW'         => $this->onDidFailToRenew($payload, $notificationUuid),
+            'DID_FAIL_TO_RENEW'         => $this->onDidFailToRenew($payload, $subtype, $notificationUuid),
             'GRACE_PERIOD_EXPIRED'      => $this->onGracePeriodExpired($payload, $notificationUuid),
             'EXPIRED'                   => $this->onExpired($payload, $notificationUuid),
             'REFUND'                    => $this->onRefund($payload, $notificationUuid),
@@ -424,7 +424,7 @@ final class AppleNotificationsWebhookController
     /**
      * @param array<string, mixed> $payload
      */
-    private function onDidFailToRenew(array $payload, string $notificationUuid): void
+    private function onDidFailToRenew(array $payload, string $subtype, string $notificationUuid): void
     {
         $tx = $this->transactionInfo($payload);
         $originalTransactionId = (string) ($tx['originalTransactionId'] ?? '');
@@ -437,12 +437,26 @@ final class AppleNotificationsWebhookController
             return;
         }
 
-        $sub->status = IapSubscription::STATUS_PAST_DUE;
-        $sub->last_notification_type = 'DID_FAIL_TO_RENEW';
+        // With a billing grace period (subtype GRACE_PERIOD) Apple keeps
+        // access until gracePeriodExpiresDate, which becomes the period end.
+        // Without one there is no access while Apple retries the payment.
+        $data = (array) ($payload['data'] ?? []);
+        $renewal = (array) ($data['renewalInfo'] ?? []);
+        $graceEnd = $this->parseAppleEpochMillis($renewal['gracePeriodExpiresDate'] ?? null);
+        if ($subtype === 'GRACE_PERIOD' && $graceEnd !== null) {
+            $sub->status = IapSubscription::STATUS_GRACE_PERIOD;
+            if ($sub->current_period_ends_at === null || $graceEnd->gt($sub->current_period_ends_at)) {
+                $sub->current_period_ends_at = $graceEnd;
+            }
+        } else {
+            $sub->status = IapSubscription::STATUS_PAST_DUE;
+        }
+        $sub->last_notification_type = $subtype !== '' ? 'DID_FAIL_TO_RENEW.' . $subtype : 'DID_FAIL_TO_RENEW';
         $sub->last_event_id = $notificationUuid;
         $sub->save();
 
         $this->appendEvent($sub, 'AppleSubscriptionDidFailToRenew', $tx);
+        $this->dispatchTierChange($sub, 'apple_iap.did_fail_to_renew');
 
         // Slice 4 owns the grace_period_started cue dispatch (see
         // SubscriptionWebhookController::onAppleDidFailToRenew which we
