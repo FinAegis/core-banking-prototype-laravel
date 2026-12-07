@@ -265,6 +265,8 @@ return [
     'feature_states' => [
         'identity_verification' => (string) env('FEATURE_IDENTITY_VERIFICATION', ''),
         'bank_transfers'        => (string) env('FEATURE_BANK_TRANSFERS', ''),
+        // The sale of Zelta Pro: "live" sells it from PRICING_STARTS_AT on.
+        'zelta_pro' => (string) env('FEATURE_ZELTA_PRO', 'hidden'),
     ],
 
     'feature_preview_user_ids' => array_values(array_unique(array_filter(
