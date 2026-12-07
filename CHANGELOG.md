@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- An EVM send no longer shows twice in the activity list. A sponsored send gets its transaction hash only when it is confirmed, and the deposit webhook for the same transfer could arrive first and add a second row. The send's own row now replaces that row once the hash is known. `php artisan wallet:dedupe-send-activity` removes the old duplicates; it only counts them unless `--apply` is given.
+
 ### Removed
 - The custodial RAILGUN path is gone. This is Phase 3 of the move to non-custodial privacy, in which the device holds every key and proves every transaction itself.
 - The server no longer derives a RAILGUN seed, creates RAILGUN wallets, builds shield, unshield or transfer transactions, or generates proofs. The bridge client, the server-side prover, the delegated proof service, its job, events, admin page and GraphQL queries were removed.

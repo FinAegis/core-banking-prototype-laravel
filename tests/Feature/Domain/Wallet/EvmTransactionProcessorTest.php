@@ -199,3 +199,72 @@ it('skips the duplicate feed item when a wallet send already owns the outbound t
         // ...but no duplicate `evm_tx` feed item — the wallet send owns the feed entry.
         ->and(ActivityFeedItem::where('reference_type', 'evm_tx')->count())->toBe(0);
 });
+
+it('keeps one feed row when the webhook mirrors a send before the send has its tx hash', function (): void {
+    createWalletSendRecordsTable();
+
+    // A sponsored user operation gets its bundle tx hash only when the poller
+    // confirms it. The Alchemy webhook for the same transfer can come first.
+    $record = WalletSendRecord::create([
+        'public_id'         => 'pi_send_evmrace',
+        'user_id'           => $this->user->id,
+        'network'           => 'polygon',
+        'asset'             => 'USDC',
+        'amount'            => '1.00000000',
+        'sender_address'    => EVM_WALLET,
+        'recipient_address' => EVM_COUNTERPARTY,
+        'status'            => 'submitted',
+        'submitted_at'      => now(),
+    ]);
+
+    (new EvmTransactionProcessor())->processActivity(
+        EVM_WALLET,
+        $this->bcAddress,
+        $this->user->id,
+        'polygon',
+        evmActivity('0xACE0FBA5E', EVM_WALLET, EVM_COUNTERPARTY, '0xf4240'),
+    );
+
+    $record->update(['status' => 'confirmed', 'tx_hash' => '0xace0fba5e', 'confirmed_at' => now()]);
+
+    $rows = ActivityFeedItem::where('user_id', $this->user->id)->get();
+    expect($rows)->toHaveCount(1)
+        ->and($rows->first()->reference_type)->toBe(WalletSendRecord::class)
+        ->and($rows->first()->status)->toBe('confirmed')
+        // The audit row stays.
+        ->and(BlockchainTransaction::where('tx_hash', '0xace0fba5e')->exists())->toBeTrue();
+});
+
+it('leaves the other party\'s mirrored row alone when a send gets its tx hash', function (): void {
+    createWalletSendRecordsTable();
+    $other = User::factory()->create();
+    ActivityFeedItem::create([
+        'user_id'        => $other->id,
+        'activity_type'  => App\Domain\MobilePayment\Enums\ActivityItemType::TRANSFER_IN,
+        'amount'         => '1.00000000',
+        'asset'          => 'USDC',
+        'network'        => 'polygon',
+        'status'         => 'confirmed',
+        'protected'      => false,
+        'from_address'   => EVM_WALLET,
+        'to_address'     => EVM_COUNTERPARTY,
+        'occurred_at'    => now(),
+        'reference_type' => 'evm_tx',
+        'reference_id'   => EvmTransactionProcessor::txHashToReferenceId('polygon', '0xace0fba5e'),
+        'metadata'       => ['tx_hash' => '0xace0fba5e'],
+    ]);
+
+    WalletSendRecord::create([
+        'public_id'         => 'pi_send_evmother',
+        'user_id'           => $this->user->id,
+        'network'           => 'polygon',
+        'asset'             => 'USDC',
+        'amount'            => '1.00000000',
+        'sender_address'    => EVM_WALLET,
+        'recipient_address' => EVM_COUNTERPARTY,
+        'status'            => 'submitted',
+        'submitted_at'      => now(),
+    ])->update(['status' => 'confirmed', 'tx_hash' => '0xace0fba5e']);
+
+    expect(ActivityFeedItem::where('user_id', $other->id)->where('reference_type', 'evm_tx')->count())->toBe(1);
+});
