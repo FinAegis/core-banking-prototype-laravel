@@ -4,7 +4,7 @@
 >
 > Some documents in this repository describe concepts, plans or demo features; none of them describe a licensed service.
 
-This is the documentation for FinAegis, an open-source reference platform for core banking software. It covers the 61 domain modules, the APIs and how to run the platform. The current release is v7.19.29.
+This is the documentation for FinAegis, an open-source reference platform for core banking software. It covers the 61 domain modules, the APIs and how to run the platform. The current release is v7.19.30.
 
 ## Start here
 
@@ -131,9 +131,10 @@ These runbooks are for operators of the hosted Zelta deployment.
 
 ## Platform status
 
-FinAegis is an open-source reference platform. The current release is v7.19.29, from 6 December 2026.
+FinAegis is an open-source reference platform. The current release is v7.19.30, from 7 December 2026.
 
 ### Recent releases
+- **v7.19.30** closes seven security findings from an outside researcher and fixes Solana sends that failed for some users.
 - **v7.19.29** makes the MCP server work again with a real sign-in and fixes several pages that answered with a server error.
 - **v7.19.28** shows the dollar value of WETH, WBTC and SOL in the wallet app, using real market prices.
 - **v7.19.27** keeps card sends to the wallet above the card provider's 10 USDC minimum and fixes the reconciliation reports page in the admin panel.

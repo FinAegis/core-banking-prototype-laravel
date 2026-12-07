@@ -3254,6 +3254,21 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.19.30 — Security Fixes and Working Solana Sends (December 2026)
+
+**Theme**: Seven reported security findings are closed, and Solana sends work for every user.
+
+### Security
+- **Machine payments, x402, agent sign-in, agent wallets, loan repayments and the relayer:** seven findings from an outside researcher are fixed.
+
+### Fixed
+- **Solana sends:** the token account address now matches Solana's rule (#1393).
+
+### Changed
+- **Wallet prepare:** the answer tells the app enough to check what it signs.
+
+---
+
 ## Version 7.19.29 — Fewer Server Errors (December 2026)
 
 **Theme**: The MCP server works with a real sign-in, and pages that failed now answer properly.

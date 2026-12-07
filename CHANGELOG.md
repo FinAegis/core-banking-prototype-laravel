@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >
 > Entries below describe software changes. Named third-party providers are integration adapters for third-party APIs; no partnership or endorsement implied. Mentions of the Global Currency Unit (GCU) refer to a software demonstration that is not issued, offered or sold to anyone and has no monetary value.
 
+## [7.19.30] - 2026-12-07
+
+**Security fixes and working Solana sends.** This release closes seven security findings that an outside researcher reported, and it fixes Solana sends that failed for some users.
+
+### Security
+- A machine payment is no longer marked as settled when the payment rail reports a failure.
+- An x402 payment made through the machine payment rail is priced and addressed by the server, not by the client.
+- An x402 payment is claimed before it is settled, so two requests cannot settle it twice, and a settled payment is never marked as failed.
+- Agent sign-in with a DID needs a single-use nonce bound to that DID and to the signed challenge.
+- An agent wallet transfer checks the amount and the fee together and takes the money from the sender's balance.
+- A loan repayment must match its instalment and is accepted once. Outside demo mode the repayment endpoint is switched off.
+- The relayer submits only the caller's own smart account, and only on a network where sends are switched on.
+
+### Fixed
+- Solana sends failed for about four owners in ten, because the token account address was worked out with a stricter curve check than Solana uses (#1393).
+
+### Changed
+- The wallet prepare answer names the EntryPoint version and the smart account for EVM sends, and the fee payer for Solana sends, so the app can check what it signs. The Solana token move is now TransferChecked, which names the token and its decimals.
+
 ## [7.19.29] - 2026-12-06
 
 **Fewer server errors.** The MCP server works again with a real sign-in, and several pages that answered with a server error now answer properly.
