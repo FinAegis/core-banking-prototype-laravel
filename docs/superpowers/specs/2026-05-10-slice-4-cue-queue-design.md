@@ -1,5 +1,7 @@
 # Plan B v1.3.0 — Slice 4: Cue Queue Infrastructure (Backend-Q8)
 
+> **Status on 7 December 2026:** This slice was merged in May 2026. The Apple grace-period handler is still a stub.
+
 **Date:** 2026-05-10
 **Author:** Backend Architect
 **Status:** Implemented in v7.13.0 (`/api/v1/me/pending-cues`).

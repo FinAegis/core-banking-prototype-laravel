@@ -1,5 +1,7 @@
 # Alchemy Solana Migration Implementation Plan
 
+> **Status on 7 December 2026:** This plan has not started. Solana monitoring still runs on Helius.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Consolidate Solana monitoring from Helius to Alchemy — one provider, one dashboard, one API key for all chains.

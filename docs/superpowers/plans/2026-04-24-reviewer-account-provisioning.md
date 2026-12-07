@@ -1,5 +1,7 @@
 # Reviewer/Demo Account Provisioning Implementation Plan
 
+> **Status on 7 December 2026:** This plan shipped. The `account:*-reviewer` commands are live. The checkboxes below were not ticked during the work.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Ship a general-purpose account-provisioning domain that lets operators seed app-store reviewer accounts (and future personas) with scoped, auditable, reversible security bypasses.

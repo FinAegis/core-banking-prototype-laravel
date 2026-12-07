@@ -1,5 +1,7 @@
 # Plan B v1.3.0 — Slice 5: Card Waitlist Deposit
 
+> **Status on 7 December 2026:** This slice was merged in May 2026. The card waitlist deposit is switched off in production.
+
 **Date:** 2026-05-10
 **Author:** Backend Architect
 **Status:** Implemented in v7.13.0 (`/api/v1/cards/waitlist/deposit`).

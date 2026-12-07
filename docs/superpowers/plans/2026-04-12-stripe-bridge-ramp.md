@@ -1,5 +1,7 @@
 # Stripe Bridge Ramp Integration Implementation Plan
 
+> **Status on 7 December 2026:** This plan was replaced. The fiat ramp uses Bridge.xyz directly, as described in ADR-0005, and shipped in v7.15.0.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Fix the latent bugs in the existing Stripe Bridge ramp scaffolding and widen the `RampProviderInterface` abstraction so Stripe Crypto Onramp works correctly against real traffic, while benefiting every ramp provider (Onramper, Mock, future).

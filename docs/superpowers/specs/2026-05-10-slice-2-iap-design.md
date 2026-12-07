@@ -1,5 +1,7 @@
 # Plan B v1.3.0 — Slice 2: IAP (Apple App Store + Google Play)
 
+> **Status on 7 December 2026:** This slice was merged in May 2026. In-app subscriptions are not sold in production yet: the app keeps Pro switched off until an entitlements endpoint exists.
+
 **Date:** 2026-05-10
 **Author:** Backend Architect
 **Status:** Spec — revised with grilling pass corrections (Revision 2, 2026-05-11)
