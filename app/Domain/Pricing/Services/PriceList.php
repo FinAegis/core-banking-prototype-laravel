@@ -35,7 +35,7 @@ final class PriceList
      */
     public function current(): array
     {
-        $partnerPercent = self::percent(bcmul(LepoCardFees::topUpFeeFraction(), '100', 8));
+        $partnerPercent = self::round2(bcmul(LepoCardFees::topUpFeeFraction(), '100', 8));
         $partnerMonthly = bcdiv((string) LepoCardFees::monthlyFeeCents(), '100', 2);
 
         return [
@@ -82,6 +82,7 @@ final class PriceList
     }
 
     /**
+     * @param  numeric-string  $partnerPercent  rounded to two decimals
      * @return array<string, int|string|null>
      */
     private function plan(string $plan, string $partnerPercent, string $partnerMonthly): array
@@ -89,7 +90,7 @@ final class PriceList
         /** @var array<string, mixed> $config */
         $config = (array) config("pricing.price_list.{$plan}", []);
 
-        $zeltaPercent = self::percent(self::numeric($config['zelta_topup_percent'] ?? null, "{$plan}.zelta_topup_percent"));
+        $zeltaPercent = self::round2(self::numeric($config['zelta_topup_percent'] ?? null, "{$plan}.zelta_topup_percent"));
 
         $monthly = $plan === 'pro'
             ? self::money(self::numeric($config['card_monthly_fee'] ?? null, 'pro.card_monthly_fee'))
@@ -103,7 +104,7 @@ final class PriceList
             'card_price'               => self::money(self::numeric($config['card_price'] ?? null, "{$plan}.card_price")),
             'card_monthly_fee'         => $monthly,
             'topup_fee_percent'        => self::percent(bcadd($partnerPercent, $zeltaPercent, 2)),
-            'topup_partner_percent'    => $partnerPercent,
+            'topup_partner_percent'    => self::percent($partnerPercent),
             'bank_fee_percent'         => self::percent(self::numeric($config['bank_fee_percent'] ?? null, "{$plan}.bank_fee_percent")),
         ];
     }
@@ -115,7 +116,7 @@ final class PriceList
      */
     public static function money(string $amount): string
     {
-        return bcadd($amount, '0.005', 2);
+        return self::round2($amount);
     }
 
     /**
@@ -127,12 +128,23 @@ final class PriceList
      */
     public static function percent(string $percent): string
     {
-        $rounded = bcadd($percent, '0.005', 2);
+        $rounded = self::round2($percent);
         if (bccomp($rounded, '100', 2) !== -1) {
             throw new InvalidArgumentException("Percent {$percent} is not below 100.");
         }
 
         return str_ends_with($rounded, '0') ? substr($rounded, 0, -1) : $rounded;
+    }
+
+    /**
+     * Half up to two decimals, for non-negative values.
+     *
+     * @param  numeric-string  $value
+     * @return numeric-string
+     */
+    private static function round2(string $value): string
+    {
+        return bcadd($value, '0.005', 2);
     }
 
     /**
