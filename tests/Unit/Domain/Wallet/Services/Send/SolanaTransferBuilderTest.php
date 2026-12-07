@@ -54,6 +54,44 @@ it('produces a deterministic 32-byte off-curve PDA for ATA derivation', function
     expect($isOnCurve)->toBeFalse();
 });
 
+const USDT_MINT_ATA = 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB';
+
+/*
+ * Solana skips a bump only when the hash decompresses to an ed25519 point
+ * (curve25519-dalek decompress, no subgroup check). The expected addresses
+ * come from an independent implementation of that rule, which matched real
+ * mainnet USDC token accounts, including ones with a bump below 255.
+ */
+it('derives the associated token account Solana uses, whatever the bump', function (string $owner, string $mint, string $expected): void {
+    expect((new SolanaTransferBuilder())->deriveAssociatedTokenAccountAddress($owner, $mint))->toBe($expected);
+})->with([
+    'reported owner, USDC, bump 246' => ['9ErTftTtRGW35SnVekStWot3FBHdYUv2KmMZoed1pzg7', USDC_MINT, 'DDase87eENpB4giBUZHHXtKvHupNNgCRTd3ohswmLzPx'],
+    'USDC vector 0, bump 253'        => ['F4BXU83Kq5Jehv9EvdMiMSuXUvmJpPefjokk18xjveke', USDC_MINT, '2c29PmN5pMPfpVif5y2Dyyj8bQ4VZSJaVSK4gJumF5K3'],
+    'USDC vector 1, bump 255'        => ['Dt54QxrxYuNcoM5bSYfmkfAnUoDQW6u7VJsALxtM3Epn', USDC_MINT, '4J5wGkckeG192Y2wwGgCo1EtSYeE3KZMQjYrLLLcSvmW'],
+    'USDC vector 2, bump 253'        => ['9T1RGeojznaDYxicCTBF4e4x2EJtgZuN3pvfJwVEpF67', USDC_MINT, 'CpZLU68rcDK1QefKTvrabFvZzSzt8y2nJ97Jan5cLbjq'],
+    'USDC vector 3, bump 255'        => ['4mbCtx5wZjLFDmqtPDxyA8iseUg2tqLG8cKvoUxbcW1F', USDC_MINT, 'HjweNdonvBdsz8EJakkVJZjwphCJBYuYyWSdWRn6MBu6'],
+    'USDC vector 4, bump 254'        => ['5PWnVjLUMLsjj7d42bX5D3ut5KCC14dE6wNZuZHkVEPx', USDC_MINT, '9CnBoroRTTwHrdgmEPKGk2HE9fHCzbjK2VkabjNfEvSb'],
+    'USDC vector 5, bump 254'        => ['BTxQmVPMhnyqSiEtTSW8ENcTLSxGTsvAXpzbuiGy5w1t', USDC_MINT, '99GjkiuLdio28HcudkjFazn7itcBxSW6vFuq9YZSGH8G'],
+    'USDC vector 6, bump 254'        => ['FswNEj3z7hYWESJowzrDC7sffSPR8re1Lim5JY3a6Xuv', USDC_MINT, '8tqGJqD7f2C2yUkzizBuoaJurRKBASfxAkS1bs8xTb1R'],
+    'USDC vector 7, bump 254'        => ['GmwGf8AobGRj4yX1qcWGzH1NxBrTTgRY7j3cxUERxp1n', USDC_MINT, 'DiWJK9D1jd9AurfZq8uawA8gBGKg6Qi9YPf5M2CGktCC'],
+    'USDC vector 8, bump 255'        => ['GDaddSKnZ3EnADf2BAtf8MULa3fJRSu2a1ieZpjqcAUN', USDC_MINT, 'J6aWt6bD38hwtsRkboUB1mPUCyhuhgGxZjHN2fGwa8cJ'],
+    'USDC vector 9, bump 255'        => ['2JJw1mwLkinj7RnqPQxS8iJSH5W2iomsiaUH4JF9cJh6', USDC_MINT, '8wNT9YNo1CqTH2xmCikBMN4aPJr7xo48keUajVc3naq5'],
+    'USDC vector 10, bump 255'       => ['8QqzZ6fUGqzaMJwvjiLCdXc7iUfyLkG8Se4go5Tp6XbC', USDC_MINT, 'GcXmTxG5TouRAeCvktFoqgpXqPjPTNoPPxkm7ZWfz6yc'],
+    'USDC vector 11, bump 255'       => ['EG8BUE5FrCLDWiq2nCWrrpYpW9zKeZVgXkQQZTMyyHMf', USDC_MINT, 'DYmf5tVHFWDy1PMVc7CwESYYEn9rVduLRoWiq9jb45vA'],
+    'USDT vector 0, bump 255'        => ['F4BXU83Kq5Jehv9EvdMiMSuXUvmJpPefjokk18xjveke', USDT_MINT_ATA, '7KwhygDLyqNCeR4wFTr2aGa6T49vJEwBdP1qqc8a2CJ3'],
+    'USDT vector 1, bump 250'        => ['Dt54QxrxYuNcoM5bSYfmkfAnUoDQW6u7VJsALxtM3Epn', USDT_MINT_ATA, 'wwGjSzPu1wGbaCmvicSseNVVS4c9cW9mzZS7NXyUNoW'],
+    'USDT vector 2, bump 255'        => ['9T1RGeojznaDYxicCTBF4e4x2EJtgZuN3pvfJwVEpF67', USDT_MINT_ATA, '9RT52EkLwR6a1DxVjRYYFwy7qrS96MsdpmTai8v4Prvx'],
+    'USDT vector 3, bump 253'        => ['4mbCtx5wZjLFDmqtPDxyA8iseUg2tqLG8cKvoUxbcW1F', USDT_MINT_ATA, 'AsCTZbHqaKSbsP3hk2WU1dm2pUh2gZ59kD3Yckutc1gu'],
+    'USDT vector 4, bump 254'        => ['5PWnVjLUMLsjj7d42bX5D3ut5KCC14dE6wNZuZHkVEPx', USDT_MINT_ATA, 'TtugUgxC9hsvvKGk3wvCgVZkdYTCZtoAwWnPFazVWFT'],
+    'USDT vector 5, bump 255'        => ['BTxQmVPMhnyqSiEtTSW8ENcTLSxGTsvAXpzbuiGy5w1t', USDT_MINT_ATA, '83QvxCNhowZ6dk6gSeWYCpSoPL5AXsxqxkzztmnTQcwi'],
+    'USDT vector 6, bump 253'        => ['FswNEj3z7hYWESJowzrDC7sffSPR8re1Lim5JY3a6Xuv', USDT_MINT_ATA, 'H1UBDvx6k54NYnX7KMNRn1KfW6FZcvrkRxLWDBxMd1UX'],
+    'USDT vector 7, bump 251'        => ['GmwGf8AobGRj4yX1qcWGzH1NxBrTTgRY7j3cxUERxp1n', USDT_MINT_ATA, 'HCbuCHVcgQsgnhah8CBgrqRwd55VuYTVG8YAzyFh8Gic'],
+    'USDT vector 8, bump 254'        => ['GDaddSKnZ3EnADf2BAtf8MULa3fJRSu2a1ieZpjqcAUN', USDT_MINT_ATA, 'DV51LUtTCgQTGRiwqGTJmLeNnu7VQBfz6DPgR9wLLQYE'],
+    'USDT vector 9, bump 255'        => ['2JJw1mwLkinj7RnqPQxS8iJSH5W2iomsiaUH4JF9cJh6', USDT_MINT_ATA, 'BU4Tu5Wcqy9uZtVpAM88ehV7wWa6nu4nNFqknAfss1uw'],
+    'USDT vector 10, bump 252'       => ['8QqzZ6fUGqzaMJwvjiLCdXc7iUfyLkG8Se4go5Tp6XbC', USDT_MINT_ATA, 'AqafuHv8GQdrxMP7mUhDMQr1JybYgpaSZrmvu9VGtCVT'],
+    'USDT vector 11, bump 253'       => ['EG8BUE5FrCLDWiq2nCWrrpYpW9zKeZVgXkQQZTMyyHMf', USDT_MINT_ATA, '3f9Pa3oughW8RiUjyegLvdhwdW5rPFZUTutR6K77HZ5R'],
+]);
+
 test('different owners produce different ATAs for same mint', function (): void {
     $a = makePubkey('owner-A');
     $b = makePubkey('owner-B');
