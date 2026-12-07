@@ -66,6 +66,58 @@
                 }
             }
         },
+        "/api/v1/pricing": {
+            "get": {
+                "tags": [
+                    "Pricing"
+                ],
+                "summary": "Public price list for the free plan and Zelta Pro",
+                "description": "The prices the app shows, in US dollars. Money fields are decimal strings with two decimals (\"0.20\"); percent fields are strings with one or two decimals (\"2.0\", \"1.75\"). free_transfers_per_month is null when transfers are unlimited. topup_fee_percent is what the person pays on a card top-up; topup_partner_percent is the card partner's share of it. starts_at is the day the prices and the sale of Zelta Pro start (ISO 8601), or null when no date is set. Public; Cache-Control allows ten minutes.",
+                "operationId": "v1PricingPriceList",
+                "responses": {
+                    "200": {
+                        "description": "Price list",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "version": {
+                                                    "type": "integer",
+                                                    "example": 1
+                                                },
+                                                "currency": {
+                                                    "type": "string",
+                                                    "example": "USD"
+                                                },
+                                                "free": {
+                                                    "$ref": "#/components/schemas/PriceListPlan"
+                                                },
+                                                "pro": {
+                                                    "$ref": "#/components/schemas/PriceListPlan"
+                                                },
+                                                "starts_at": {
+                                                    "type": "string",
+                                                    "format": "date-time",
+                                                    "nullable": true,
+                                                    "example": null
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded"
+                    }
+                }
+            }
+        },
         "/api/v1/subscription/iap/verify": {
             "post": {
                 "tags": [
@@ -57808,6 +57860,40 @@
     },
     "components": {
         "schemas": {
+            "PriceListPlan": {
+                "type": "object",
+                "properties": {
+                    "free_transfers_per_month": {
+                        "type": "integer",
+                        "nullable": true,
+                        "example": 10
+                    },
+                    "transfer_fee": {
+                        "type": "string",
+                        "example": "0.20"
+                    },
+                    "card_price": {
+                        "type": "string",
+                        "example": "5.00"
+                    },
+                    "card_monthly_fee": {
+                        "type": "string",
+                        "example": "1.00"
+                    },
+                    "topup_fee_percent": {
+                        "type": "string",
+                        "example": "2.0"
+                    },
+                    "topup_partner_percent": {
+                        "type": "string",
+                        "example": "1.5"
+                    },
+                    "bank_fee_percent": {
+                        "type": "string",
+                        "example": "1.0"
+                    }
+                }
+            },
             "AIMessage": {
                 "type": "object",
                 "title": "AI Message",
@@ -63209,6 +63295,10 @@
         {
             "name": "Lepo Webhooks",
             "description": "Lepo Webhooks"
+        },
+        {
+            "name": "Pricing",
+            "description": "Pricing"
         },
         {
             "name": "Subscription",

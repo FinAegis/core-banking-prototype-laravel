@@ -248,6 +248,11 @@ Route::prefix('v1/subscription')->name('api.v1.subscription.')
         });
     });
 
+// Public price list for the app's paywall and fee lines (no sign-in).
+Route::get('v1/pricing', App\Domain\Pricing\Http\Controllers\PriceListController::class)
+    ->middleware('throttle:60,1')
+    ->name('api.v1.pricing.list');
+
 // Plan B Slice 3 — Pricing quote endpoints.
 // POST /api/v1/pricing/quote — idempotency.required is DECIDED (OD-1): both
 //   the idempotency.required middleware and the entity-key dedup coexist per Q2.1.

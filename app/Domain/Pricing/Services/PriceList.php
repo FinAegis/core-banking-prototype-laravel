@@ -1,0 +1,150 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Pricing\Services;
+
+use App\Domain\CardIssuance\Providers\Lepo\LepoCardFees;
+use Illuminate\Support\Carbon;
+use InvalidArgumentException;
+use Throwable;
+
+/**
+ * The public price list the app renders its paywall and fee lines from
+ * (GET /api/v1/pricing). Zelta's own prices come from config/pricing.php
+ * (`price_list`); the card partner's monthly fee and its share of a top-up
+ * come from config/cardissuance.php, so a change there needs no change here.
+ *
+ * Money is a decimal string with exactly two decimals ("0.20"). Percents are
+ * percent strings with one or two decimals ("2.0", "1.75"). The app drops the
+ * whole list when one field does not match its patterns, so every value is
+ * rounded here (half up) before it is sent. All arithmetic is bcmath.
+ */
+final class PriceList
+{
+    public const VERSION = 1;
+
+    /**
+     * @return array{
+     *     version: int,
+     *     currency: string,
+     *     free: array<string, int|string|null>,
+     *     pro: array<string, int|string|null>,
+     *     starts_at: string|null
+     * }
+     */
+    public function current(): array
+    {
+        $partnerPercent = self::percent(bcmul(LepoCardFees::topUpFeeFraction(), '100', 8));
+        $partnerMonthly = bcdiv((string) LepoCardFees::monthlyFeeCents(), '100', 2);
+
+        return [
+            'version'   => self::VERSION,
+            'currency'  => 'USD',
+            'free'      => $this->plan('free', $partnerPercent, $partnerMonthly),
+            'pro'       => $this->plan('pro', $partnerPercent, $partnerMonthly),
+            'starts_at' => $this->startsAt()?->toIso8601String(),
+        ];
+    }
+
+    /**
+     * The configured start date of the new prices and of the sale of Zelta
+     * Pro, or null when none is set or the value is not a date.
+     */
+    public function startsAt(): ?Carbon
+    {
+        $raw = config('pricing.price_list.starts_at');
+        if (! is_string($raw) || trim($raw) === '') {
+            return null;
+        }
+
+        try {
+            return Carbon::parse(trim($raw))->utc();
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * True when no start date is set or it has passed. A value that is set
+     * but is not a date counts as not started, so a typo never starts a sale.
+     */
+    public function hasStarted(): bool
+    {
+        $raw = config('pricing.price_list.starts_at');
+        if (! is_string($raw) || trim($raw) === '') {
+            return true;
+        }
+
+        $startsAt = $this->startsAt();
+
+        return $startsAt !== null && ! $startsAt->isFuture();
+    }
+
+    /**
+     * @return array<string, int|string|null>
+     */
+    private function plan(string $plan, string $partnerPercent, string $partnerMonthly): array
+    {
+        /** @var array<string, mixed> $config */
+        $config = (array) config("pricing.price_list.{$plan}", []);
+
+        $zeltaPercent = self::percent(self::numeric($config['zelta_topup_percent'] ?? null, "{$plan}.zelta_topup_percent"));
+
+        $monthly = $plan === 'pro'
+            ? self::money(self::numeric($config['card_monthly_fee'] ?? null, 'pro.card_monthly_fee'))
+            : $partnerMonthly;
+
+        $freeTransfers = $config['free_transfers_per_month'] ?? null;
+
+        return [
+            'free_transfers_per_month' => is_numeric($freeTransfers) ? max(0, (int) $freeTransfers) : null,
+            'transfer_fee'             => self::money(self::numeric($config['transfer_fee'] ?? null, "{$plan}.transfer_fee")),
+            'card_price'               => self::money(self::numeric($config['card_price'] ?? null, "{$plan}.card_price")),
+            'card_monthly_fee'         => $monthly,
+            'topup_fee_percent'        => self::percent(bcadd($partnerPercent, $zeltaPercent, 2)),
+            'topup_partner_percent'    => $partnerPercent,
+            'bank_fee_percent'         => self::percent(self::numeric($config['bank_fee_percent'] ?? null, "{$plan}.bank_fee_percent")),
+        ];
+    }
+
+    /**
+     * A non-negative amount, rounded half up to the cent: "0.2" -> "0.20".
+     *
+     * @param  numeric-string  $amount
+     */
+    public static function money(string $amount): string
+    {
+        return bcadd($amount, '0.005', 2);
+    }
+
+    /**
+     * A non-negative percent below 100, rounded half up to two decimals and
+     * written with one or two decimals: "2" -> "2.0", "1.50" -> "1.5",
+     * "1.2345" -> "1.23".
+     *
+     * @param  numeric-string  $percent
+     */
+    public static function percent(string $percent): string
+    {
+        $rounded = bcadd($percent, '0.005', 2);
+        if (bccomp($rounded, '100', 2) !== -1) {
+            throw new InvalidArgumentException("Percent {$percent} is not below 100.");
+        }
+
+        return str_ends_with($rounded, '0') ? substr($rounded, 0, -1) : $rounded;
+    }
+
+    /**
+     * @return numeric-string
+     */
+    private static function numeric(mixed $value, string $key): string
+    {
+        $text = is_string($value) || is_int($value) ? trim((string) $value) : '';
+        if (preg_match('/^\d+(\.\d+)?$/', $text) !== 1 || ! is_numeric($text)) {
+            throw new InvalidArgumentException("pricing.price_list.{$key} must be a non-negative decimal.");
+        }
+
+        return $text;
+    }
+}
