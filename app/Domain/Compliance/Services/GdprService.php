@@ -169,6 +169,7 @@ class GdprService
         'customer_risk_profiles'       => 'AML/CTF risk-scoring record retained under Art. 17(3)(b) statutory retention.',
         'data_transfer_logs'           => self::EXCL_SECURITY,
         'defi_positions'               => self::EXCL_LEGACY,
+        'delegated_proof_jobs'         => self::EXCL_LEGACY,
         'device_fingerprints'          => self::EXCL_SECURITY,
         'exports'                      => self::EXCL_EPHEMERAL,
         'fincard_accounts'             => self::EXCL_FINANCIAL,
