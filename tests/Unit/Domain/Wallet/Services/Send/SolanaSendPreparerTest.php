@@ -287,3 +287,31 @@ it('builds a sponsored two-signer message when a sponsor key is configured', fun
     expect(ord($message[0]))->toBe(2)
         ->and(substr($message, 4, 32))->toBe(Base58::decode($sponsorPublic));
 });
+
+it('creates the receiver token account only when it does not exist yet', function (?array $accountInfo, int $instructionCount): void {
+    $user = User::factory()->create();
+    $sender = makeSendPubkey('preparer-ata-sender');
+    $recipient = makeSendPubkey('preparer-ata-recipient');
+    $builder = new SolanaTransferBuilder();
+
+    /** @var HeliusRpcClient&MockInterface $rpc */
+    $rpc = Mockery::mock(HeliusRpcClient::class);
+    $rpc->shouldReceive('getLatestBlockhash')->once()
+        ->andReturn(['blockhash' => Base58::encode(random_bytes(32)), 'lastValidBlockHeight' => 1]);
+    $rpc->shouldReceive('getAccountInfo')->once()
+        ->with($builder->deriveAssociatedTokenAccountAddress($recipient, SEND_USDC_MINT))
+        ->andReturn($accountInfo);
+
+    $result = (new SolanaSendPreparer($rpc, $builder, new SolanaSponsorSigner()))
+        ->prepare($user, $sender, $recipient, 'USDC', '1', idempotencyKey: null, quoteId: null);
+
+    $message = base64_decode($result['payload']['message_bytes_base64']);
+    $pos = 3;
+    $keyCount = ord($message[$pos]);
+    $pos += 1 + 32 * $keyCount + 32;
+
+    expect(ord($message[$pos]))->toBe($instructionCount);
+})->with([
+    'receiver has no USDC account' => [null, 4],
+    'receiver already has one'     => [['owner' => SolanaTransferBuilder::TOKEN_PROGRAM_ID, 'lamports' => 2039280, 'data' => []], 3],
+]);

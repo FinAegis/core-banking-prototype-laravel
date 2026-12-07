@@ -241,9 +241,9 @@ test('with createRecipientAta the message includes associated-token-program befo
     $assocProgramRaw = Base58::decode(SolanaTransferBuilder::ASSOCIATED_TOKEN_PROGRAM_ID);
     expect($message)->toContain($assocProgramRaw);
 
-    // ATA passenger accounts (system program, rent sysvar) should also be present.
+    // The system program rides along; the rent sysvar is no longer needed.
     expect($message)->toContain(Base58::decode(SolanaTransferBuilder::SYSTEM_PROGRAM_ID));
-    expect($message)->toContain(Base58::decode(SolanaTransferBuilder::SYSVAR_RENT_ID));
+    expect($message)->not->toContain(Base58::decode(SolanaTransferBuilder::SYSVAR_RENT_ID));
 });
 
 test('account list ordering: header has 1 required signature and 0 readonly signers', function (): void {
@@ -288,9 +288,9 @@ test('account list ordering: with createATA, readonly-unsigned count grows', fun
     );
 
     $numReadonlyUnsigned = ord($built['message'][2]);
-    // With createATA we additionally need: recipient pubkey, mint, system_program, rent, assoc_token_program
-    // → 5 + previous 2 (token + compute) = 7.
-    expect($numReadonlyUnsigned)->toBe(7);
+    // With createATA we additionally need: recipient pubkey, system_program, assoc_token_program
+    // → mint + those 3 + token + compute = 6.
+    expect($numReadonlyUnsigned)->toBe(6);
 });
 
 test('first account key in the message is the signer (sender pubkey)', function (): void {
@@ -476,3 +476,29 @@ test('sponsored: serializeWithSignatures prepends shortvec(2) + both signatures 
 it('rejects an empty signature list passed to serializeWithSignatures', function (): void {
     (new SolanaTransferBuilder())->serializeWithSignatures('message-bytes', []);
 })->throws(InvalidArgumentException::class);
+
+it('creates the receiver token account with the six accounts the wallet app checks, paid by the sponsor', function (): void {
+    $sender = SolanaAddressHelper::deriveForUser(31, 'k');
+    $recipient = makePubkey('recipient-31');
+    $sponsor = makePubkey('sponsor-31');
+    $builder = new SolanaTransferBuilder();
+
+    $built = $builder->buildSplTransfer($sender, $recipient, USDC_MINT, 1_000_000, Base58::encode(random_bytes(32)), true, $sponsor, 6);
+    $parsed = parseSolanaMessage($built['message']);
+    $create = $parsed['instructions'][2];
+
+    // The Zelta app accepts exactly [payer, receiver ATA, receiver, mint,
+    // system program, token program] with empty data (the plain create).
+    expect(count($parsed['instructions']))->toBe(4)
+        ->and($create['program'])->toBe(SolanaTransferBuilder::ASSOCIATED_TOKEN_PROGRAM_ID)
+        ->and($create['accounts'])->toBe([
+            $sponsor,
+            $builder->deriveAssociatedTokenAccountAddress($recipient, USDC_MINT),
+            $recipient,
+            USDC_MINT,
+            SolanaTransferBuilder::SYSTEM_PROGRAM_ID,
+            SolanaTransferBuilder::TOKEN_PROGRAM_ID,
+        ])
+        ->and($create['data'])->toBe('')
+        ->and($parsed['keys'])->not->toContain(SolanaTransferBuilder::SYSVAR_RENT_ID);
+});

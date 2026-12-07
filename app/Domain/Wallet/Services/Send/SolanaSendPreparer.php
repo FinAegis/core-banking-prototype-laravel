@@ -11,8 +11,10 @@ use App\Domain\Wallet\Exceptions\InvalidAssetException;
 use App\Domain\Wallet\Helpers\Crypto\Base58;
 use App\Domain\Wallet\Models\WalletSendRecord;
 use App\Models\User;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use Throwable;
 
 /**
  * Step 1 of the non-custodial Solana send flow.
@@ -122,7 +124,7 @@ class SolanaSendPreparer
             $mint,
             $atomicAmount,
             $recentBlockhash,
-            false, // ATA detection deferred; v1 assumes recipient ATA exists for stablecoins
+            $this->recipientNeedsTokenAccount($recipientAddressBase58, $mint),
             $feePayer,
             $decimals,
         );
@@ -316,5 +318,27 @@ class SolanaSendPreparer
         }
 
         return (int) $scaled;
+    }
+
+    /**
+     * A receiver who never held this token has no token account, and a plain
+     * transfer to them fails. Then the message first creates that account,
+     * paid by the sponsor. When the lookup itself fails, the account is
+     * assumed to exist, which is how sends behaved before.
+     */
+    private function recipientNeedsTokenAccount(string $recipientBase58, string $mintBase58): bool
+    {
+        $ata = $this->builder->deriveAssociatedTokenAccountAddress($recipientBase58, $mintBase58);
+
+        try {
+            return $this->rpc->getAccountInfo($ata) === null;
+        } catch (Throwable $e) {
+            Log::warning('SolanaSendPreparer: token account lookup failed, assuming it exists', [
+                'ata'   => $ata,
+                'error' => $e->getMessage(),
+            ]);
+
+            return false;
+        }
     }
 }

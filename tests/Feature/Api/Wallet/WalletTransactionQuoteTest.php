@@ -72,6 +72,25 @@ class WalletTransactionQuoteTest extends TestCase
             ->assertJsonPath('data.network', 'TRON');
     }
 
+    public function test_transaction_quote_shows_only_what_the_sender_pays(): void
+    {
+        // Network fees are paid by Zelta (sponsored), and there is no service
+        // fee yet, so the person pays nothing on top of the amount. The app
+        // shows fee_usd, so a made-up gas estimate there would be untrue.
+        $response = $this->withToken($this->token)
+            ->postJson('/api/v1/wallet/transactions/quote', [
+                'to'      => '0x1111111111111111111111111111111111111111',
+                'network' => 'polygon',
+                'asset'   => 'USDC',
+                'amount'  => '12.5',
+            ]);
+
+        $response->assertOk()
+            ->assertJsonPath('data.fee', '0.000000')
+            ->assertJsonPath('data.fee_usd', '0.00')
+            ->assertJsonPath('data.total', '12.500000');
+    }
+
     public function test_transaction_quote_fails_with_invalid_address(): void
     {
         $response = $this->withToken($this->token)

@@ -55694,10 +55694,18 @@
                                                     "type": "string"
                                                 },
                                                 "fee": {
-                                                    "type": "string"
+                                                    "type": "string",
+                                                    "description": "What the sender pays on top of the amount, in the sent asset. Network fees are paid by Zelta.",
+                                                    "example": "0.000000"
+                                                },
+                                                "fee_usd": {
+                                                    "type": "string",
+                                                    "description": "The same fee in US dollars",
+                                                    "example": "0.00"
                                                 },
                                                 "total": {
-                                                    "type": "string"
+                                                    "type": "string",
+                                                    "description": "Amount plus fee"
                                                 },
                                                 "expires_at": {
                                                     "type": "string",

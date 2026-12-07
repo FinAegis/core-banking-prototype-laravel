@@ -90,7 +90,11 @@ class WalletTransferService
     /**
      * Get a transaction quote with recipient address validation.
      *
-     * @return array{quote_id: string, to: string, amount: string, asset: string, network: string, fee: string, total: string, expires_at: string}
+     * fee and fee_usd are what the sender pays on top of the amount. Network
+     * fees are sponsored by Zelta and there is no service fee yet, so both
+     * are zero; total is the amount plus that fee.
+     *
+     * @return array{quote_id: string, to: string, amount: string, asset: string, network: string, fee: string, fee_usd: string, total: string, expires_at: string}
      */
     public function getTransactionQuote(string $to, string $network, string $asset, string $amount): array
     {
@@ -103,8 +107,12 @@ class WalletTransferService
             throw new InvalidArgumentException('Invalid recipient address: ' . ($validation['error'] ?? 'unknown error'));
         }
 
-        $gasCostUsd = $paymentNetwork->averageGasCostUsd();
-        $total = (float) $amount + $gasCostUsd;
+        if (! is_numeric($amount) || preg_match('/^\d+(\.\d+)?$/', $amount) !== 1) {
+            throw new InvalidArgumentException('Amount must be a plain decimal number');
+        }
+
+        $fee = '0';
+        $total = bcadd($amount, $fee, 6);
 
         return [
             'quote_id'   => 'quote_' . Str::random(20),
@@ -112,8 +120,9 @@ class WalletTransferService
             'amount'     => $amount,
             'asset'      => $paymentAsset->value,
             'network'    => $paymentNetwork->value,
-            'fee'        => number_format($gasCostUsd, 6),
-            'total'      => number_format($total, 6),
+            'fee'        => bcadd($fee, '0', 6),
+            'fee_usd'    => bcadd($fee, '0', 2),
+            'total'      => $total,
             'expires_at' => now()->addMinutes(5)->toIso8601String(),
         ];
     }

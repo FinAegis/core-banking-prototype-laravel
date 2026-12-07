@@ -97,7 +97,6 @@ class SolanaTransferBuilder
         $tokenProgramRaw = Base58::decode(self::TOKEN_PROGRAM_ID);
         $assocProgramRaw = Base58::decode(self::ASSOCIATED_TOKEN_PROGRAM_ID);
         $systemProgramRaw = Base58::decode(self::SYSTEM_PROGRAM_ID);
-        $rentSysvarRaw = Base58::decode(self::SYSVAR_RENT_ID);
         $computeBudgetRaw = Base58::decode(self::COMPUTE_BUDGET_PROGRAM_ID);
 
         $senderAtaRaw = $this->deriveAssociatedTokenAccount($senderRaw, $mintRaw, $tokenProgramRaw, $assocProgramRaw);
@@ -125,7 +124,6 @@ class SolanaTransferBuilder
         if ($createRecipientAta) {
             $nonSignerReadonly[] = $recipientRaw;
             $nonSignerReadonly[] = $systemProgramRaw;
-            $nonSignerReadonly[] = $rentSysvarRaw;
             $nonSignerReadonly[] = $assocProgramRaw;
         }
         // Token program is referenced by the transfer instruction.
@@ -156,7 +154,9 @@ class SolanaTransferBuilder
         if ($createRecipientAta) {
             // CreateAssociatedTokenAccount accounts:
             //   [funder (signer, writable), ata (writable), owner (readonly),
-            //    mint (readonly), system_program, token_program, rent_sysvar]
+            //    mint (readonly), system_program, token_program]
+            // The associated token program no longer needs the rent sysvar,
+            // and the Zelta app's signing check accepts exactly these six.
             // The funder must be signer + writable; when sponsored the sender
             // is signer-readonly, so the fee payer funds the rent instead.
             $funderRaw = $sponsored ? $feePayerRaw : $senderRaw;
@@ -167,7 +167,6 @@ class SolanaTransferBuilder
                 $accountIndex[$mintRaw],
                 $accountIndex[$systemProgramRaw],
                 $accountIndex[$tokenProgramRaw],
-                $accountIndex[$rentSysvarRaw],
             ];
             $instructions[] = $this->encodeInstruction(
                 $accountIndex[$assocProgramRaw],
