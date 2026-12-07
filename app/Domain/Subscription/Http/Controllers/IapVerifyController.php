@@ -20,6 +20,7 @@ namespace App\Domain\Subscription\Http\Controllers;
 use App\Domain\Subscription\Http\Requests\IapVerifyRequest;
 use App\Domain\Subscription\Iap\IapSubscriptionService;
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\IdempotencyKey;
 use App\Models\User;
 use App\Support\ErrorResponse;
 use Illuminate\Http\JsonResponse;
@@ -136,6 +137,10 @@ final class IapVerifyController extends Controller
             $response = ErrorResponse::make($result['code'], null, $context);
             if ($response->getStatusCode() === 503) {
                 $response->headers->set('Retry-After', '30');
+            }
+            if (($result['noStore'] ?? false) === true) {
+                // two_stores_active changes once the other subscription ends.
+                $response->headers->set(IdempotencyKey::SKIP_STORE_HEADER, '1');
             }
 
             return $response;

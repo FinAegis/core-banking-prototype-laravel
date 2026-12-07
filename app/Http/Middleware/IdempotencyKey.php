@@ -49,6 +49,14 @@ final class IdempotencyKey
     /** Headers we round-trip on a cached replay. */
     private const REPLAYED_HEADERS = ['content-type'];
 
+    /**
+     * A controller sets this response header when its answer must not be
+     * kept for replay (it can change for the same request, such as a
+     * conflict with another subscription the user may end). The middleware
+     * removes it before the response is sent.
+     */
+    public const SKIP_STORE_HEADER = 'X-Idempotency-Skip-Store';
+
     public function handle(Request $request, Closure $next): Response
     {
         if (! in_array($request->method(), self::MUTATING_METHODS, true)) {
@@ -112,8 +120,11 @@ final class IdempotencyKey
 
         // Phase 3 — persist on 2xx-4xx success. 5xx means non-deterministic
         // failure; let the next attempt run fresh.
+        $skipStore = $response->headers->has(self::SKIP_STORE_HEADER);
+        $response->headers->remove(self::SKIP_STORE_HEADER);
+
         $status = $response->getStatusCode();
-        if ($status >= 200 && $status < 500) {
+        if (! $skipStore && $status >= 200 && $status < 500) {
             $this->persistResponse($userId, $key, $bodyHash, $response);
             $response->headers->set('X-Idempotency-Key', $key);
             $response->headers->set('X-Idempotency-Replayed', 'false');

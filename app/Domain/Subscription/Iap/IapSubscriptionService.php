@@ -79,7 +79,7 @@ final class IapSubscriptionService
      *     }|null
      * } $input
      *
-     * @return array{code?: string, context?: array<string, mixed>, success?: array<string, mixed>}
+     * @return array{code?: string, noStore?: bool, context?: array<string, mixed>, success?: array<string, mixed>}
      */
     public function verify(User $user, array $input, ?string $remoteIp = null, ?string $userAgent = null): array
     {
@@ -176,51 +176,67 @@ final class IapSubscriptionService
             ];
         }
 
-        // 6. Multi-store conflict gate (deltas Q6): an active Stripe or
-        // other-store subscription → ERR_SUB_002 kind=two_stores_active.
-        $opposingStore = $platform === 'apple_iap' ? 'google' : 'apple';
-        $otherActive = $this->projection->hasActiveProSubscription($user, source: 'stripe')
-            || $this->projection->hasActiveProSubscription($user, source: $opposingStore);
-        if ($otherActive) {
-            return $this->twoStoresActive($user, $platform);
-        }
+        // 6-7. The multi-store gate, then persist + outbox + consent in one
+        // transaction. Two verifies of one purchase can race past the gate
+        // and both insert; the loser hits a unique index. The other
+        // request's row is committed by then, so one more pass finds it and
+        // answers like any repeat (200 with the stored record). Only a live
+        // subscription from the other store or Stripe is a conflict.
+        for ($attempt = 1; ; $attempt++) {
+            if ($this->otherSourceActive($user, $platform)) {
+                return $this->twoStoresActive($user, $platform);
+            }
 
-        // 7. Persist + outbox + consent in one transaction.
-        try {
-            /** @var array{code?: string, context?: array<string, mixed>, success?: array<string, mixed>} $result */
-            $result = DB::transaction(function () use (
-                $verified,
-                $user,
-                $plan,
-                $input,
-                $remoteIp,
-                $userAgent
-            ) {
-                if ($verified instanceof AppleVerifiedTransaction) {
-                    return $this->persistApple($verified, $user, $plan, $input, $remoteIp, $userAgent);
+            try {
+                /** @var array{code?: string, context?: array<string, mixed>, success?: array<string, mixed>} $result */
+                $result = DB::transaction(function () use (
+                    $verified,
+                    $user,
+                    $plan,
+                    $input,
+                    $remoteIp,
+                    $userAgent
+                ) {
+                    if ($verified instanceof AppleVerifiedTransaction) {
+                        return $this->persistApple($verified, $user, $plan, $input, $remoteIp, $userAgent);
+                    }
+
+                    return $this->persistGoogle($verified, $user, $plan, $input, $remoteIp, $userAgent);
+                });
+
+                return $result;
+            } catch (QueryException $e) {
+                if (! $this->isDuplicateKeyError($e)) {
+                    throw $e;
                 }
 
-                return $this->persistGoogle($verified, $user, $plan, $input, $remoteIp, $userAgent);
-            });
-        } catch (QueryException $e) {
-            // Unique-index collision against `uniq_iap_active_per_user`: the
-            // user already has another live store subscription (a race the
-            // gate above could not see). Nothing was stored, so the answer
-            // must not be a 2xx.
-            if ($this->isDuplicateKeyError($e)) {
-                Log::warning('iap.verify.duplicate_active_sub_race', [
+                Log::warning('iap.verify.duplicate_insert_race', [
                     'user_id'  => $user->id,
                     'platform' => $platform,
+                    'attempt'  => $attempt,
                     'error'    => $e->getMessage(),
                 ]);
 
-                return $this->twoStoresActive($user->refresh(), $platform);
+                if ($attempt >= 2) {
+                    // Still refused: another live row of this user that is
+                    // not this purchase. Nothing was stored, so no 2xx.
+                    return $this->twoStoresActive($user->refresh(), $platform);
+                }
+
+                $user->refresh();
             }
-
-            throw $e;
         }
+    }
 
-        return $result;
+    /**
+     * A live Stripe subscription, or a live subscription in the other store.
+     */
+    private function otherSourceActive(User $user, string $platform): bool
+    {
+        $opposingStore = $platform === 'apple_iap' ? 'google' : 'apple';
+
+        return $this->projection->hasActiveProSubscription($user, source: 'stripe')
+            || $this->projection->hasActiveProSubscription($user, source: $opposingStore);
     }
 
     /**
@@ -274,14 +290,17 @@ final class IapSubscriptionService
     }
 
     /**
-     * @return array{code: string, context: array<string, mixed>}
+     * @return array{code: string, noStore: bool, context: array<string, mixed>}
      */
     private function twoStoresActive(User $user, string $platform): array
     {
         $record = $this->projection->record($user);
 
+        // Not kept by the idempotency layer: the answer changes once the
+        // user ends the other subscription.
         return [
             'code'    => 'ERR_SUB_002',
+            'noStore' => true,
             'context' => [
                 'conflict' => [
                     'kind'                 => 'two_stores_active',
@@ -880,10 +899,19 @@ final class IapSubscriptionService
         ]);
     }
 
-    private function isDuplicateKeyError(QueryException|Throwable $e): bool
+    /**
+     * A unique-index violation, and nothing else: MySQL and MariaDB driver
+     * code 1062, or SQLite's "UNIQUE constraint failed". Other integrity
+     * errors (SQLSTATE 23000 also covers NOT NULL and foreign keys) are bugs,
+     * not races.
+     */
+    private function isDuplicateKeyError(QueryException $e): bool
     {
-        $sqlState = (string) ($e instanceof QueryException ? $e->getCode() : '');
+        $driverCode = $e->errorInfo[1] ?? null;
+        if ((int) $driverCode === 1062) {
+            return true;
+        }
 
-        return $sqlState === '23000' || str_contains(strtolower($e->getMessage()), 'unique');
+        return str_contains($e->getMessage(), 'UNIQUE constraint failed');
     }
 }
