@@ -177,6 +177,14 @@ We appreciate responsible disclosure. Security researchers who report valid vuln
 - Listed in our security hall of fame
 - Thanked in release notes
 
+### Hall of fame
+
+Thank you to the researchers who reported vulnerabilities responsibly.
+
+| Researcher | What they reported | Fixed in |
+|---|---|---|
+| alice | Seven findings in machine payments, x402 payments, agent sign-in, agent wallet transfers, loan repayments and the relayer ([GHSA-589h-j55h-37pj](https://github.com/FinAegis/core-banking-prototype-laravel/security/advisories/GHSA-589h-j55h-37pj)) | v7.19.30, December 2026 |
+
 ## Contact
 
 For security matters:

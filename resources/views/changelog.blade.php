@@ -76,7 +76,7 @@
                         'badge_color' => 'bg-slate-100 text-slate-700 border-slate-200',
                         'dot_color' => 'bg-slate-500',
                         'items' => [
-                            'Seven security findings from an outside researcher are fixed.',
+                            'Seven security findings reported by the security researcher alice are fixed. Thank you, alice.',
                             'Solana sends work for every user.',
                             'The wallet app can check what it signs before it signs.',
                         ],

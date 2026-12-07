@@ -38,7 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [7.19.30] - 2026-12-07
 
-**Security fixes and working Solana sends.** This release closes seven security findings that an outside researcher reported, and it fixes Solana sends that failed for some users.
+**Security fixes and working Solana sends.** This release closes seven security findings reported by the security researcher alice, and it fixes Solana sends that failed for some users. Thank you, alice.
 
 ### Security
 - A machine payment is no longer marked as settled when the payment rail reports a failure.
