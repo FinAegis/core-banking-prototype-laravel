@@ -55159,7 +55159,7 @@
                         "description": "Idempotency conflict"
                     },
                     "429": {
-                        "description": "Daily send limit reached (SEND_DAILY_LIMIT_REACHED) or sends paused platform-wide (SEND_TEMPORARILY_UNAVAILABLE)"
+                        "description": "Daily send limit reached (SEND_DAILY_LIMIT_REACHED), sends paused platform-wide (SEND_TEMPORARILY_UNAVAILABLE), or the daily allowance for opening Solana receiver token accounts is used up (NEW_RECEIVER_LIMIT_REACHED)"
                     },
                     "422": {
                         "description": "Validation / address / asset / amount / network error"

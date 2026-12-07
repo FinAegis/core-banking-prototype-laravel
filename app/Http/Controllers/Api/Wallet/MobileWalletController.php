@@ -24,6 +24,7 @@ use App\Domain\Wallet\Exceptions\InvalidAssetException;
 use App\Domain\Wallet\Exceptions\InvalidSendStateException;
 use App\Domain\Wallet\Exceptions\InvalidSignatureException;
 use App\Domain\Wallet\Exceptions\NetworkDisabledException;
+use App\Domain\Wallet\Exceptions\NewReceiverLimitException;
 use App\Domain\Wallet\Factories\BlockchainConnectorFactory;
 use App\Domain\Wallet\Models\WalletSendRecord;
 use App\Domain\Wallet\Services\Conversion\ConversionException;
@@ -757,7 +758,7 @@ class MobileWalletController extends Controller
     )]
     #[OA\Response(response: 201, description: 'Unsigned payload ready')]
     #[OA\Response(response: 409, description: 'Idempotency conflict')]
-    #[OA\Response(response: 429, description: 'Daily send limit reached (SEND_DAILY_LIMIT_REACHED) or sends paused platform-wide (SEND_TEMPORARILY_UNAVAILABLE)')]
+    #[OA\Response(response: 429, description: 'Daily send limit reached (SEND_DAILY_LIMIT_REACHED), sends paused platform-wide (SEND_TEMPORARILY_UNAVAILABLE), or the daily allowance for opening Solana receiver token accounts is used up (NEW_RECEIVER_LIMIT_REACHED)')]
     #[OA\Response(response: 422, description: 'Validation / address / asset / amount / network error')]
     #[OA\Response(response: 401, description: 'Unauthorized')]
     public function prepareTransaction(Request $request): JsonResponse
@@ -860,6 +861,13 @@ class MobileWalletController extends Controller
                 'success' => false,
                 'error'   => ['code' => $this->errorCodeFor($e), 'message' => $e->getMessage()],
             ], 422);
+        } catch (NewReceiverLimitException $e) {
+            $budget->releaseUser();
+
+            return response()->json([
+                'success' => false,
+                'error'   => ['code' => 'NEW_RECEIVER_LIMIT_REACHED', 'message' => $e->getMessage()],
+            ], 429);
         } catch (Throwable $e) {
             $budget->releaseUser();
             Log::warning('wallet.prepare failed', ['exception' => $e::class, 'message' => SecretRedactor::message($e)]);

@@ -8,9 +8,11 @@ use App\Domain\Wallet\Constants\SolanaTokens;
 use App\Domain\Wallet\Exceptions\IdempotencyConflictException;
 use App\Domain\Wallet\Exceptions\InvalidAddressException;
 use App\Domain\Wallet\Exceptions\InvalidAssetException;
+use App\Domain\Wallet\Exceptions\NewReceiverLimitException;
 use App\Domain\Wallet\Helpers\Crypto\Base58;
 use App\Domain\Wallet\Models\WalletSendRecord;
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -118,13 +120,18 @@ class SolanaSendPreparer
         // mobile contract is unchanged; the sponsor signature is added at submit.
         $feePayer = $this->sponsor->isEnabled() ? $this->sponsor->publicKeyBase58() : null;
 
+        $createRecipientAccount = $this->recipientNeedsTokenAccount($recipientAddressBase58, $mint);
+        if ($createRecipientAccount && $feePayer !== null) {
+            $this->reserveSponsoredAccountCreation($user);
+        }
+
         $built = $this->builder->buildUnsignedTransferMessage(
             $senderAddressBase58,
             $recipientAddressBase58,
             $mint,
             $atomicAmount,
             $recentBlockhash,
-            $this->recipientNeedsTokenAccount($recipientAddressBase58, $mint),
+            $createRecipientAccount,
             $feePayer,
             $decimals,
         );
@@ -339,6 +346,38 @@ class SolanaSendPreparer
             ]);
 
             return false;
+        }
+    }
+
+    /**
+     * Take one of today's sponsored token-account creations, per person and
+     * for everyone. The counters only grow (Cache::add + increment); a refused
+     * reservation gives its unit back.
+     *
+     * @throws NewReceiverLimitException
+     */
+    private function reserveSponsoredAccountCreation(User $user): void
+    {
+        $day = now()->utc()->format('Y-m-d');
+        $ttl = now()->utc()->endOfDay()->addHour();
+        $limits = [
+            "wallet:solana:new-receiver:{$day}:user:{$user->id}" => (int) config('wallet.solana.new_receiver_accounts.per_user_daily', 5),
+            "wallet:solana:new-receiver:{$day}:global"           => (int) config('wallet.solana.new_receiver_accounts.global_daily', 200),
+        ];
+
+        $taken = [];
+        foreach ($limits as $key => $limit) {
+            Cache::add($key, 0, $ttl);
+            $count = (int) Cache::increment($key);
+            $taken[] = $key;
+
+            if ($count > $limit) {
+                foreach ($taken as $takenKey) {
+                    Cache::decrement($takenKey);
+                }
+
+                throw new NewReceiverLimitException('This receiver has no account for this token yet, and today\'s limit for opening such accounts is reached. Please try again tomorrow.');
+            }
         }
     }
 }

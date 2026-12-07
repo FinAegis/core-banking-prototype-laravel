@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Domain\Wallet\Exceptions\IdempotencyConflictException;
 use App\Domain\Wallet\Exceptions\InvalidAddressException;
 use App\Domain\Wallet\Exceptions\InvalidAssetException;
+use App\Domain\Wallet\Exceptions\NewReceiverLimitException;
 use App\Domain\Wallet\Helpers\Crypto\Base58;
 use App\Domain\Wallet\Models\WalletSendRecord;
 use App\Domain\Wallet\Services\Send\HeliusRpcClient;
@@ -315,3 +316,37 @@ it('creates the receiver token account only when it does not exist yet', functio
     'receiver has no USDC account' => [null, 4],
     'receiver already has one'     => [['owner' => SolanaTransferBuilder::TOKEN_PROGRAM_ID, 'lamports' => 2039280, 'data' => []], 3],
 ]);
+
+it('limits how many receiver token accounts the sponsor pays for per person and per day', function (): void {
+    config([
+        'cache.default'                                      => 'array',
+        'wallet.solana.sponsor.secret_key'                   => Base58::encode(sodium_crypto_sign_secretkey(sodium_crypto_sign_keypair())),
+        'wallet.solana.new_receiver_accounts.per_user_daily' => 2,
+        'wallet.solana.new_receiver_accounts.global_daily'   => 100,
+    ]);
+    $user = User::factory()->create();
+    $sender = makeSendPubkey('ata-limit-sender');
+
+    /** @var HeliusRpcClient&MockInterface $rpc */
+    $rpc = Mockery::mock(HeliusRpcClient::class);
+    $rpc->shouldReceive('getLatestBlockhash')
+        ->andReturn(['blockhash' => Base58::encode(random_bytes(32)), 'lastValidBlockHeight' => 1]);
+    $rpc->shouldReceive('getAccountInfo')->andReturn(null);
+    $preparer = new SolanaSendPreparer($rpc, new SolanaTransferBuilder(), new SolanaSponsorSigner());
+
+    $preparer->prepare($user, $sender, makeSendPubkey('ata-limit-1'), 'USDC', '1', idempotencyKey: null, quoteId: null);
+    $preparer->prepare($user, $sender, makeSendPubkey('ata-limit-2'), 'USDC', '1', idempotencyKey: null, quoteId: null);
+
+    expect(fn () => $preparer->prepare($user, $sender, makeSendPubkey('ata-limit-3'), 'USDC', '1', idempotencyKey: null, quoteId: null))
+        ->toThrow(NewReceiverLimitException::class);
+
+    // A receiver that already has the account costs the sponsor nothing extra.
+    $rpc2 = Mockery::mock(HeliusRpcClient::class);
+    $rpc2->shouldReceive('getLatestBlockhash')
+        ->andReturn(['blockhash' => Base58::encode(random_bytes(32)), 'lastValidBlockHeight' => 1]);
+    $rpc2->shouldReceive('getAccountInfo')->andReturn(['owner' => SolanaTransferBuilder::TOKEN_PROGRAM_ID, 'lamports' => 2039280, 'data' => []]);
+    $result = (new SolanaSendPreparer($rpc2, new SolanaTransferBuilder(), new SolanaSponsorSigner()))
+        ->prepare($user, $sender, makeSendPubkey('ata-limit-4'), 'USDC', '1', idempotencyKey: null, quoteId: null);
+
+    expect($result['record']->exists)->toBeTrue();
+});

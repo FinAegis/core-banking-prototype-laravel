@@ -21,6 +21,14 @@ return [
         // Compute unit limit for a single SPL transfer (with optional ATA create).
         'compute_unit_limit' => (int) env('SOLANA_COMPUTE_UNIT_LIMIT', 200000),
 
+        // A send to someone without a token account first creates it, and the
+        // sponsor pays its rent (about 0.002 SOL). The receiver can close the
+        // account and keep that rent, so creations are capped per UTC day.
+        'new_receiver_accounts' => [
+            'per_user_daily' => (int) env('WALLET_SOLANA_NEW_RECEIVER_PER_USER_DAILY', 5),
+            'global_daily'   => (int) env('WALLET_SOLANA_NEW_RECEIVER_GLOBAL_DAILY', 200),
+        ],
+
         /*
         |----------------------------------------------------------------------
         | Fee-Payer (Sponsor) Account
