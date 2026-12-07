@@ -261,6 +261,10 @@ final class AppleNotificationsWebhookController
         // cancel_at_period_end.
         if ($subtype === 'RESUBSCRIBE' && $sub !== null) {
             $this->applyPlanFromTransaction($sub, $tx);
+            $expiresAt = $this->parseAppleEpochMillis($tx['expiresDate'] ?? null);
+            if ($expiresAt !== null && ($sub->current_period_ends_at === null || $expiresAt->gt($sub->current_period_ends_at))) {
+                $sub->current_period_ends_at = $expiresAt;
+            }
             $sub->cancel_at_period_end = false;
             $sub->status = IapSubscription::STATUS_ACTIVE;
             $sub->last_notification_type = 'SUBSCRIBED.RESUBSCRIBE';
@@ -268,7 +272,8 @@ final class AppleNotificationsWebhookController
             $sub->save();
 
             $this->appendEvent($sub, 'AppleSubscriptionResubscribed', $tx);
-            $this->writeOutbox($sub, $notificationUuid, 'iap_subscription_reactivated', $tx);
+            // A paid purchase: income once per transaction, shared with verify.
+            $this->writeTransactionIncome($sub, 'iap_subscription_resubscribed', $tx);
             $this->dispatchTierChange($sub, 'apple_iap.subscribed.resubscribe');
 
             return;
@@ -394,6 +399,11 @@ final class AppleNotificationsWebhookController
         if ($expiresAt !== null && ($sub->current_period_ends_at === null || $expiresAt->gte($sub->current_period_ends_at))) {
             $sub->current_period_ends_at = $expiresAt;
             $this->applyPlanFromTransaction($sub, $tx);
+        }
+        // An upgrade is a new paid transaction (Apple refunds the rest of the
+        // old one pro rata): income once per transaction.
+        if ($subtype === 'UPGRADE') {
+            $this->writeTransactionIncome($sub, 'iap_subscription_upgraded', $tx);
         }
         $sub->last_notification_type = 'DID_CHANGE_RENEWAL_PREF.' . $subtype;
         $sub->last_event_id = $notificationUuid;
@@ -671,6 +681,27 @@ final class AppleNotificationsWebhookController
             notificationId: 'apple:' . $notificationUuid,
             eventKind: $eventKind,
             payload: $payload,
+        );
+    }
+
+    /**
+     * Income keyed on the Apple transaction id (the key verify uses), when
+     * the transaction carries one and a price.
+     *
+     * @param array<string, mixed> $tx
+     */
+    private function writeTransactionIncome(IapSubscription $sub, string $eventKind, array $tx): void
+    {
+        $transactionId = (string) ($tx['transactionId'] ?? '');
+        if ($transactionId === '' || ! is_numeric($tx['price'] ?? null)) {
+            return;
+        }
+
+        $this->service->enqueueRevenueOutbox(
+            store: IapSubscription::STORE_APPLE,
+            notificationId: IapSubscriptionService::appleTransactionEventId($transactionId),
+            eventKind: $eventKind,
+            payload: $this->outboxPayloadFromAppleTx($sub, $tx),
         );
     }
 

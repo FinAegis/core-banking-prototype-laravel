@@ -393,6 +393,17 @@ final class SubscriptionService
      */
     public function enqueueRevenueOutbox(string $sourceType, string $eventId, string $eventKind, array $payload): RevenueOutboxEvent
     {
+        // A row already projected stays as it is: the same event seen again
+        // (a redelivery, verify and a notification) is never income twice.
+        /** @var RevenueOutboxEvent|null $existing */
+        $existing = RevenueOutboxEvent::query()
+            ->where('source_type', $sourceType)
+            ->where('source_event_id', $eventId)
+            ->first();
+        if ($existing !== null && $existing->status === RevenueOutboxEvent::STATUS_DELIVERED) {
+            return $existing;
+        }
+
         /** @var RevenueOutboxEvent $row */
         $row = RevenueOutboxEvent::query()->updateOrCreate(
             [

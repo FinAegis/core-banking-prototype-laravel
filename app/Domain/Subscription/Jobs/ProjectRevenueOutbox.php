@@ -167,14 +167,17 @@ final class ProjectRevenueOutbox implements ShouldQueue
             };
         }
 
-        // App Store and Google Play purchases. A reactivation (renewal turned
-        // back on) and an expiry move no money, so they stay unmapped.
+        // App Store and Google Play purchases. A paid resubscribe and an
+        // upgrade are new purchases. A reactivation (renewal turned back on)
+        // and an expiry move no money, so they stay unmapped.
         if ($sourceType === RevenueOutboxEvent::SOURCE_APPLE_IAP || $sourceType === RevenueOutboxEvent::SOURCE_GOOGLE_PLAY) {
             return match ($eventKind) {
-                'iap_subscription_initial' => RevenueEvent::TYPE_SUBSCRIPTION_INITIAL,
-                'iap_subscription_renewal' => RevenueEvent::TYPE_SUBSCRIPTION_RENEWAL,
-                'iap_refund'               => RevenueEvent::TYPE_REFUND,
-                default                    => null,
+                'iap_subscription_initial',
+                'iap_subscription_resubscribed',
+                'iap_subscription_upgraded' => RevenueEvent::TYPE_SUBSCRIPTION_INITIAL,
+                'iap_subscription_renewal'  => RevenueEvent::TYPE_SUBSCRIPTION_RENEWAL,
+                'iap_refund'                => RevenueEvent::TYPE_REFUND,
+                default                     => null,
             };
         }
 

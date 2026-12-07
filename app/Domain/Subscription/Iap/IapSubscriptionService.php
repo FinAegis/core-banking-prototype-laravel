@@ -544,14 +544,15 @@ final class IapSubscriptionService
 
         $this->writeConsentLogIfPresent($user, $subscription, $input, $remoteIp, $userAgent);
 
-        // Income: the first purchase and a resubscribe. A renewal or a plan
-        // switch seen here is recorded by the store notification instead,
-        // so it is never counted twice.
+        // Income: the first purchase and a paid resubscribe, keyed on the
+        // transaction so the store notification for the same transaction
+        // adds nothing. A renewal or a plan switch seen here is recorded by
+        // its notification instead.
         if ($isNew || $isResubscribe) {
             $this->enqueueRevenueOutbox(
                 store: IapSubscription::STORE_APPLE,
-                notificationId: 'verify:' . $verified->transactionId,
-                eventKind: $isResubscribe ? 'iap_subscription_reactivated' : 'iap_subscription_initial',
+                notificationId: self::appleTransactionEventId($verified->transactionId),
+                eventKind: $isResubscribe ? 'iap_subscription_resubscribed' : 'iap_subscription_initial',
                 payload: [
                     'userId'       => $user->id,
                     'aggregateId'  => $subscription->id,
@@ -723,6 +724,16 @@ final class IapSubscriptionService
     public static function googlePurchaseEventId(string $purchaseToken): string
     {
         return 'verify:' . hash('sha256', $purchaseToken);
+    }
+
+    /**
+     * The revenue outbox key of a paid Apple transaction (a first purchase,
+     * a resubscribe, an upgrade), shared by /verify and the store
+     * notifications, so each transaction is income once.
+     */
+    public static function appleTransactionEventId(string $transactionId): string
+    {
+        return 'apple:tx:' . $transactionId;
     }
 
     /**
