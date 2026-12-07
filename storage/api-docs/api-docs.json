@@ -433,7 +433,7 @@
                                                 },
                                                 "message": {
                                                     "type": "string",
-                                                    "example": "The service could not be reached. Try again in a moment."
+                                                    "example": "The store could not be reached. Try again in a moment."
                                                 }
                                             }
                                         }

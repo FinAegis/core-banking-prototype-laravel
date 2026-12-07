@@ -103,7 +103,7 @@ final class IapVerifyController extends Controller
         new OA\Property(property: 'success', type: 'boolean', example: false),
         new OA\Property(property: 'error', type: 'object', properties: [
         new OA\Property(property: 'code', type: 'string', example: 'SERVICE_UNAVAILABLE'),
-        new OA\Property(property: 'message', type: 'string', example: 'The service could not be reached. Try again in a moment.'),
+        new OA\Property(property: 'message', type: 'string', example: 'The store could not be reached. Try again in a moment.'),
         ]),
         ])
     )]
@@ -142,13 +142,24 @@ final class IapVerifyController extends Controller
             userAgent: $request->userAgent(),
         );
 
+        if (($result['code'] ?? null) === IapSubscriptionService::STORE_UNAVAILABLE) {
+            // The store could not be asked. Not a registered ERR_* code (the
+            // registry holds answers about the request); the open-banking
+            // deposit endpoints send the same code. A 5xx is never stored by
+            // the idempotency layer, so the app's retry runs again.
+            return response()->json([
+                'success' => false,
+                'error'   => [
+                    'code'    => IapSubscriptionService::STORE_UNAVAILABLE,
+                    'message' => 'The store could not be reached. Try again in a moment.',
+                ],
+            ], 503, ['Retry-After' => '30']);
+        }
+
         if (isset($result['code'])) {
             $context = $result['context'] ?? [];
 
             $response = ErrorResponse::make($result['code'], null, $context);
-            if ($response->getStatusCode() === 503) {
-                $response->headers->set('Retry-After', '30');
-            }
             if (($result['noStore'] ?? false) === true) {
                 // two_stores_active changes once the other subscription ends.
                 $response->headers->set(IdempotencyKey::SKIP_STORE_HEADER, '1');

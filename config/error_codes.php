@@ -26,12 +26,6 @@ return [
     'ERR_IDEMPOTENCY_409' => ['http' => 409, 'description' => 'Same Idempotency-Key presented with a different request body.'],
     'ERR_CUR_001'         => ['http' => 400, 'description' => 'Currency must be EUR in v1.3.x.'],
 
-    // A service we depend on (such as an app store) could not be asked right
-    // now. A 5xx is never stored by the idempotency layer, so a retry with
-    // the same key runs again. The open-banking deposit endpoints send the
-    // same code.
-    'SERVICE_UNAVAILABLE' => ['http' => 503, 'description' => 'The service could not be reached. Try again in a moment.'],
-
     // ─── Subscription (deltas Q14, Q17) ────────────────────────────────────
     'ERR_SUB_001' => ['http' => 422, 'description' => 'Invalid receipt.'],
     'ERR_SUB_002' => ['http' => 409, 'description' => 'Already subscribed via different store.'],

@@ -40,6 +40,11 @@ use Throwable;
 
 final class IapSubscriptionService
 {
+    /**
+     * The verify result code when the store could not be asked (HTTP 503).
+     */
+    public const STORE_UNAVAILABLE = 'SERVICE_UNAVAILABLE';
+
     private const TERMINAL_STATUSES = [
         IapSubscription::STATUS_EXPIRED,
         IapSubscription::STATUS_REFUNDED,
@@ -107,7 +112,7 @@ final class IapSubscriptionService
                 'user_id'  => $user->id,
             ]);
 
-            return ['code' => 'SERVICE_UNAVAILABLE'];
+            return ['code' => self::STORE_UNAVAILABLE];
         } catch (IapVerificationException $e) {
             Log::info('iap.verify.receipt_rejected', [
                 'platform' => $platform,
