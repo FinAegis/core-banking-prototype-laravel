@@ -60,7 +60,7 @@ it('treats a Google 4xx other than 429 as a rejected purchase', function (int $s
 
     expect(fn () => outageApi()->subscriptionV2('app.zelta', 'token-x'))
         ->toThrow(IapVerificationException::class);
-})->with([400, 404, 410]);
+})->with(['400' => [400], '404' => [404], '410' => [410]]);
 
 it('treats a failed sign-in to Google as an outage', function (): void {
     config(['subscription.iap.google.service_account_json' => '{"type":"service_account"}']);

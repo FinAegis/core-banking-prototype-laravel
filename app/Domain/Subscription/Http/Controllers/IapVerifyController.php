@@ -68,7 +68,7 @@ final class IapVerifyController extends Controller
     )]
     #[OA\Response(
         response: 409,
-        description: 'ERR_SUB_002 — IAP subscription conflict. Mobile branches on error.conflict.kind; existingSubscription is always present.',
+        description: 'ERR_SUB_002 — IAP subscription conflict. Mobile branches on error.conflict.kind; existingSubscription is always present. two_stores_active is not kept for replay (it changes once the other subscription ends); the other kinds are.',
         content: new OA\JsonContent(properties: [
         new OA\Property(property: 'success', type: 'boolean', example: false),
         new OA\Property(property: 'error', type: 'object', properties: [
@@ -93,6 +93,17 @@ final class IapVerifyController extends Controller
         new OA\Property(property: 'error', type: 'object', properties: [
         new OA\Property(property: 'code', type: 'string', example: 'ERR_SUB_001'),
         new OA\Property(property: 'message', type: 'string', example: 'Invalid receipt.'),
+        ]),
+        ])
+    )]
+    #[OA\Response(
+        response: 503,
+        description: 'SERVICE_UNAVAILABLE — the store could not be asked (Google Play outage, 5xx or 429). Says nothing about the purchase; retry with the same Idempotency-Key (never stored). Sent with Retry-After.',
+        content: new OA\JsonContent(properties: [
+        new OA\Property(property: 'success', type: 'boolean', example: false),
+        new OA\Property(property: 'error', type: 'object', properties: [
+        new OA\Property(property: 'code', type: 'string', example: 'SERVICE_UNAVAILABLE'),
+        new OA\Property(property: 'message', type: 'string', example: 'The service could not be reached. Try again in a moment.'),
         ]),
         ])
     )]

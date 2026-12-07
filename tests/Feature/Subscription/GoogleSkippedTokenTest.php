@@ -42,12 +42,12 @@ function skippedTokenRow(User $user, string $token): IapSubscription
         'current_period_ends_at'        => now()->addWeek(),
     ]);
     IapReceipt::query()->create([
-        'user_id'             => $user->id,
-        'iap_subscription_id' => $sub->id,
-        'store'               => 'google',
-        'product_id'          => 'zelta_pro',
-        'tier'                => 'pro',
-        'environment'         => 'production',
+        'user_id'              => $user->id,
+        'iap_subscription_id'  => $sub->id,
+        'store'                => 'google',
+        'product_id'           => 'zelta_pro',
+        'tier'                 => 'pro',
+        'environment'          => 'production',
         'amount_smallest_unit' => 4_990_000,
         'amount_decimals'      => 6,
         'amount_currency'      => 'USD',

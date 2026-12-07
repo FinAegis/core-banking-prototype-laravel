@@ -225,7 +225,7 @@ final class SubscriptionProjection
             // While a renewal payment failed, the store keeps Pro until the
             // period end it reports (Google moves it to the end of grace).
             'grace_end_date' => $status === 'payment_failed_in_grace' ? $periodEnd?->toIso8601String() : null,
-            'trial_ends_at' => $sub->trial_ends_at?->toIso8601String(),
+            'trial_ends_at'  => $sub->trial_ends_at?->toIso8601String(),
         ];
     }
 

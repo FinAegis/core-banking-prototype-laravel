@@ -184,7 +184,9 @@ final class IapSubscriptionService
         // request's row is committed by then, so one more pass finds it and
         // answers like any repeat (200 with the stored record). Only a live
         // subscription from the other store or Stripe is a conflict.
-        for ($attempt = 1; ; $attempt++) {
+        $attempt = 0;
+        while (true) {
+            $attempt++;
             if ($this->otherSourceActive($user, $platform)) {
                 return $this->twoStoresActive($user, $platform);
             }
@@ -752,7 +754,7 @@ final class IapSubscriptionService
             // On hold (payment failed after grace) gives no Pro, like paused.
             'SUBSCRIPTION_STATE_ON_HOLD',
             'SUBSCRIPTION_STATE_PAUSED' => IapSubscription::STATUS_PAUSED,
-            default                              => IapSubscription::STATUS_EXPIRED,
+            default                     => IapSubscription::STATUS_EXPIRED,
         };
     }
 

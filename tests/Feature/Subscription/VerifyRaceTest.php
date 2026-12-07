@@ -90,16 +90,16 @@ it('answers the stored record to the verify that lost the race for the same purc
 
     raceOnFirstInsert(sqliteUniqueError(), static function () use ($user, $winnerId): void {
         IapSubscription::query()->create([
-            'id'                      => $winnerId,
-            'user_id'                 => $user->id,
-            'store'                   => 'apple',
-            'tier'                    => 'pro',
-            'plan'                    => 'pro_monthly',
-            'status'                  => 'active',
-            'original_transaction_id' => 'race-tx-00000001',
+            'id'                       => $winnerId,
+            'user_id'                  => $user->id,
+            'store'                    => 'apple',
+            'tier'                     => 'pro',
+            'plan'                     => 'pro_monthly',
+            'status'                   => 'active',
+            'original_transaction_id'  => 'race-tx-00000001',
             'current_period_starts_at' => now()->subMinute(),
-            'current_period_ends_at'  => now()->addMonth(),
-            'cancel_at_period_end'    => false,
+            'current_period_ends_at'   => now()->addMonth(),
+            'cancel_at_period_end'     => false,
         ]);
     });
 
@@ -220,11 +220,18 @@ it('does not take an integrity error other than a duplicate for a race', functio
 
     $this->withoutExceptionHandling();
 
-    expect(fn () => $this->postJson('/api/v1/subscription/iap/verify', [
-        'platform'                => 'apple_iap',
-        'receipt'                 => raceAppleJws('race-tx-00000005'),
-        'original_transaction_id' => 'race-tx-00000005',
-    ], ['Idempotency-Key' => 'iap-verify:race-tx-00000005']))->toThrow(QueryException::class);
+    $thrown = null;
+    try {
+        $this->postJson('/api/v1/subscription/iap/verify', [
+            'platform'                => 'apple_iap',
+            'receipt'                 => raceAppleJws('race-tx-00000005'),
+            'original_transaction_id' => 'race-tx-00000005',
+        ], ['Idempotency-Key' => 'iap-verify:race-tx-00000005']);
+    } catch (QueryException $e) {
+        $thrown = $e;
+    }
+
+    expect($thrown)->toBeInstanceOf(QueryException::class);
 });
 
 it('takes a MySQL duplicate entry (1062) for a race', function (): void {

@@ -47,9 +47,10 @@ function keepStateJws(array $overrides = []): string
 }
 
 /**
- * @param array<string, mixed> $overrides
+ * @param  array<string, mixed>  $overrides
+ * @return Illuminate\Testing\TestResponse<Symfony\Component\HttpFoundation\Response>
  */
-function keepStateVerify(Tests\TestCase $test, string $key, array $overrides = []): Illuminate\Testing\TestResponse
+function keepStateVerify(PHPUnit\Framework\TestCase $test, string $key, array $overrides = []): Illuminate\Testing\TestResponse
 {
     return $test->postJson('/api/v1/subscription/iap/verify', [
         'platform'                => 'apple_iap',

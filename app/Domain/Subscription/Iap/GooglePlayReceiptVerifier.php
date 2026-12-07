@@ -41,6 +41,7 @@ final class GooglePlayReceiptVerifier
      * id and base plan.
      *
      * @throws IapVerificationException
+     * @throws IapStoreUnavailableException  Google could not be asked
      */
     public function verify(string $purchaseToken, ?string $productIdHint = null): GoogleVerifiedSubscription
     {
