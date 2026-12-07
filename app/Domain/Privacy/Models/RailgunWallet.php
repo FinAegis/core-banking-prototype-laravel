@@ -12,13 +12,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * RAILGUN wallet model.
  *
- * Stores the encrypted mnemonic and 0zk... address for each user's RAILGUN wallet.
- * Each user may have one wallet per network.
+ * Stores the public 0zk address of a user's non-custodial RAILGUN wallet.
+ * The device creates the wallet and holds every key. The server never stores
+ * seed material. Each user may have one wallet per network.
  *
  * @property string $id
  * @property int $user_id
  * @property string $railgun_address
- * @property string $encrypted_mnemonic
  * @property string $network
  * @property int $last_scan_block
  * @property string $status
@@ -38,7 +38,6 @@ class RailgunWallet extends Model
     protected $fillable = [
         'user_id',
         'railgun_address',
-        'encrypted_mnemonic',
         'network',
         'last_scan_block',
         'status',
@@ -50,8 +49,7 @@ class RailgunWallet extends Model
     protected function casts(): array
     {
         return [
-            'encrypted_mnemonic' => 'encrypted',
-            'last_scan_block'    => 'integer',
+            'last_scan_block' => 'integer',
         ];
     }
 

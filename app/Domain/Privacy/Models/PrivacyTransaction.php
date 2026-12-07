@@ -12,8 +12,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * Persisted privacy transaction calldata.
  *
- * Stores the EVM calldata returned by RAILGUN bridge operations so mobile
- * clients can retrieve it later if the initial HTTP response is lost.
+ * The removed custodial RAILGUN bridge stored the EVM calldata it built here.
+ * The table is kept for its history. GET /api/v1/privacy/transactions lists a
+ * user's rows.
  *
  * @property string $id
  * @property int $user_id

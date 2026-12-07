@@ -100,7 +100,7 @@ class BalanceSeeder
     /**
      * Upsert a row in `shielded_balances` keyed on (user_id, token, network).
      *
-     * Review-account shortcut — bypasses the RAILGUN bridge sync pipeline.
+     * Review-account shortcut. Nothing on the server syncs real shielded balances.
      *
      * @param numeric-string $target
      */

@@ -163,50 +163,21 @@ CACHE_DRIVER=$(env_get CACHE_STORE)
 [[ "$CACHE_DRIVER" == "redis" ]] && pass "Cache driver: redis" || warn "Cache driver: ${CACHE_DRIVER:-not set}"
 
 # =============================================================================
-section "4. RAILGUN Bridge"
+section "4. RAILGUN (on-device)"
 # =============================================================================
 
-BRIDGE_URL=$(env_get RAILGUN_BRIDGE_URL)
-BRIDGE_SECRET=$(env_get RAILGUN_BRIDGE_SECRET)
-
-if [[ -n "$BRIDGE_URL" && "$BRIDGE_URL" == http* ]]; then
-    BRIDGE_HEALTH=$(c -s "${BRIDGE_URL}/health")
-    if echo "$BRIDGE_HEALTH" | grep -q '"engine_ready":true'; then
-        pass "RAILGUN bridge health (engine ready)"
-        NETWORKS=$(echo "$BRIDGE_HEALTH" | grep -o '"loaded_networks":\[[^]]*\]' || echo "")
-        [[ -n "$NETWORKS" ]] && pass "RAILGUN networks: $NETWORKS"
-    elif echo "$BRIDGE_HEALTH" | grep -q '"status":"initializing"'; then
-        warn "RAILGUN bridge is still initializing"
-    elif [[ -n "$BRIDGE_HEALTH" ]]; then
-        warn "RAILGUN bridge responded but engine not ready"
-    else
-        fail "RAILGUN bridge not responding at $BRIDGE_URL"
+# The custodial RAILGUN bridge and its Laravel client were removed in Phase 3.
+# RAILGUN privacy runs on the device, so the server must not keep bridge settings.
+LEFTOVER_BRIDGE=""
+for key in RAILGUN_BRIDGE_URL RAILGUN_BRIDGE_SECRET RAILGUN_BRIDGE_TIMEOUT; do
+    if grep -q "^${key}=" "$ENV_FILE" 2>/dev/null; then
+        LEFTOVER_BRIDGE="${LEFTOVER_BRIDGE} ${key}"
     fi
-
-    AUTH_TEST=$(c -s -o /dev/null -w "%{http_code}" -X POST "${BRIDGE_URL}/wallet/create")
-    if [[ "$AUTH_TEST" == "401" ]]; then
-        pass "RAILGUN bridge auth enforced (401 without token)"
-    elif [[ -z "$AUTH_TEST" || "$AUTH_TEST" == "000" ]]; then
-        fail "RAILGUN bridge not reachable for auth test"
-    else
-        warn "RAILGUN bridge auth returned HTTP $AUTH_TEST (expected 401)"
-    fi
-
-    if [[ -n "$BRIDGE_SECRET" ]]; then
-        AUTH_OK=$(c -s -o /dev/null -w "%{http_code}" \
-            -H "Authorization: Bearer ${BRIDGE_SECRET}" \
-            -H "Content-Type: application/json" \
-            -d '{}' -X POST "${BRIDGE_URL}/wallet/create")
-        if [[ "$AUTH_OK" == "422" || "$AUTH_OK" == "400" ]]; then
-            pass "RAILGUN bridge accepts valid token (HTTP $AUTH_OK = validation error, auth OK)"
-        elif [[ "$AUTH_OK" == "503" ]]; then
-            warn "RAILGUN bridge auth OK but engine not ready (503)"
-        else
-            warn "RAILGUN bridge with valid token returned HTTP $AUTH_OK"
-        fi
-    fi
+done
+if [[ -n "$LEFTOVER_BRIDGE" ]]; then
+    warn "Unused RAILGUN bridge settings in .env (delete them):${LEFTOVER_BRIDGE}"
 else
-    fail "RAILGUN bridge URL not configured"
+    pass "No RAILGUN bridge settings left in .env"
 fi
 
 # =============================================================================
@@ -382,8 +353,8 @@ ZK_PROV=$(env_get ZK_PROVIDER)
 MK_PROV=$(env_get MERKLE_PROVIDER)
 
 [[ "$PP_ENABLED" == "true" ]] && pass "Privacy pools enabled" || fail "Privacy pools disabled"
-[[ "$ZK_PROV" == *"railgun"* ]] && pass "ZK provider: railgun" || warn "ZK provider: ${ZK_PROV:-not set}"
-[[ "$MK_PROV" == *"railgun"* ]] && pass "Merkle provider: railgun" || warn "Merkle provider: ${MK_PROV:-not set}"
+[[ "$ZK_PROV" == *"railgun"* ]] && fail "ZK provider: railgun (removed, set demo)" || pass "ZK provider: ${ZK_PROV:-demo}"
+[[ "$MK_PROV" == *"railgun"* ]] && fail "Merkle provider: railgun (removed, set demo)" || pass "Merkle provider: ${MK_PROV:-demo}"
 
 # =============================================================================
 section "13. X402 Protocol"

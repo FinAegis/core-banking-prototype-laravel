@@ -1187,7 +1187,7 @@ class GdprService
 
         // railgun_wallets: the 0zk address is a persistent pseudonymous identity
         // tied to the user; no funded custodial wallets exist. Delete on erasure
-        // to sever the identifier (any legacy encrypted_mnemonic goes with it).
+        // to sever the identifier.
         RailgunWallet::where('user_id', $user->id)->delete();
     }
 

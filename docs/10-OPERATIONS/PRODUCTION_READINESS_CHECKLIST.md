@@ -51,7 +51,7 @@ All FAILed by `ops:verify-env` when wrong:
 - [ ] `ADMIN_MODULES` pinned to the mobile-wallet scope on Zelta deployments.
 - [ ] `LEDGER_DIRECT_FUNDING_ENABLED=false`. The demo endpoints that credit or debit a balance without a payment rail stay closed, and `ops:verify-env` checks it. `BATCH_PROCESSING_ENABLED` stays off as well.
 - [ ] `TRADING_ENABLED=false`. The exchange trading engine and the liquidity endpoints (`feature:trading.enabled`) stay off in production. The liquidity add, remove and rebalance flow was removed in v7.18.0.
-- [ ] `ZK_PROVIDER=demo` and `MERKLE_PROVIDER=demo`. `ops:verify-env` FAILs `ZK_PROVIDER=railgun` in production, because it turns on the custodial RAILGUN path. It also FAILs when the two values differ. Both env templates set `ZK_PROVIDER=demo` and `MERKLE_PROVIDER=demo`. See `docs/operations/railgun-infra.md`.
+- [ ] `ZK_PROVIDER=demo` and `MERKLE_PROVIDER=demo`. Phase 3 removed the server-side RAILGUN provider, and `ops:verify-env` FAILs either value when it is still `railgun`. Both env templates set `demo`. The server `.env` must not keep the `RAILGUN_BRIDGE_*` or `DELEGATED_PROVING_*` keys. See `docs/operations/railgun-infra.md`.
 
 ## 4. Payment rails
 

@@ -316,13 +316,13 @@ it('blocks the deploy in production when SOC2_DEMO_MODE is on (fabricated eviden
         ->assertExitCode(1);
 });
 
-it('blocks the deploy in production when ZK_PROVIDER=railgun (custodial privacy path)', function (): void {
+it('blocks the deploy in production when ZK_PROVIDER=railgun (provider removed)', function (): void {
     opsVerifyEnvAllGoodConfig();
     config(['privacy.zk.provider' => 'railgun']);
     app()->detectEnvironment(fn () => 'production');
 
     $this->artisan('ops:verify-env')
-        ->expectsOutputToContain('privacy.railgun.custody')
+        ->expectsOutputToContain('privacy.railgun.providers')
         ->assertExitCode(1);
 });
 
@@ -564,34 +564,15 @@ it('skips the privacy provider check when the stack is in demo mode', function (
         ->and($check['result'])->toBe('SKIP');
 });
 
-// Wave 0B: in production the custodial RAILGUN path is forbidden outright
-// (privacy is non-custodial/on-device), so ZK_PROVIDER=railgun blocks with a
-// `privacy.railgun.custody` FAIL that preempts the consistency/secret checks.
-// Those checks remain as non-blocking diagnostics OUTSIDE production.
+// Phase 3 removed the server-side RAILGUN provider. A leftover railgun value
+// falls back to the demo services, so it is a FAIL: blocking in production,
+// a non-blocking diagnostic elsewhere.
 
-it('flags inconsistent railgun providers as a non-blocking FAIL outside production', function (): void {
+it('flags a leftover railgun Merkle provider as a non-blocking FAIL outside production', function (): void {
     opsVerifyEnvAllGoodConfig();
     config([
-        'privacy.zk.provider'           => 'railgun',
-        'privacy.merkle.provider'       => 'demo',
-        'privacy.railgun.bridge_secret' => 'a-secret',
-    ]);
-    // Not production/strict → custody rule does not fire; consistency check reports FAIL (non-blocking).
-
-    $exitCode = Artisan::call('ops:verify-env', ['--json' => true]);
-    $check = collect(json_decode(Artisan::output(), true)['checks'])->firstWhere('name', 'privacy.railgun.providers');
-
-    expect($exitCode)->toBe(0)
-        ->and($check)->not->toBeNull()
-        ->and($check['result'])->toBe('FAIL');
-});
-
-it('flags railgun mode without a bridge secret as a non-blocking FAIL outside production', function (): void {
-    opsVerifyEnvAllGoodConfig();
-    config([
-        'privacy.zk.provider'           => 'railgun',
-        'privacy.merkle.provider'       => 'railgun',
-        'privacy.railgun.bridge_secret' => '',
+        'privacy.zk.provider'     => 'demo',
+        'privacy.merkle.provider' => 'railgun',
     ]);
 
     $exitCode = Artisan::call('ops:verify-env', ['--json' => true]);
@@ -602,17 +583,16 @@ it('flags railgun mode without a bridge secret as a non-blocking FAIL outside pr
         ->and($check['result'])->toBe('FAIL');
 });
 
-it('blocks railgun in production even with a bridge secret (custodial path forbidden)', function (): void {
+it('blocks a leftover railgun provider in production', function (): void {
     opsVerifyEnvAllGoodConfig();
     config([
-        'privacy.zk.provider'           => 'railgun',
-        'privacy.merkle.provider'       => 'railgun',
-        'privacy.railgun.bridge_secret' => 'a-real-secret',
+        'privacy.zk.provider'     => 'railgun',
+        'privacy.merkle.provider' => 'railgun',
     ]);
     app()->detectEnvironment(fn () => 'production');
 
     $exitCode = Artisan::call('ops:verify-env', ['--json' => true]);
-    $check = collect(json_decode(Artisan::output(), true)['checks'])->firstWhere('name', 'privacy.railgun.custody');
+    $check = collect(json_decode(Artisan::output(), true)['checks'])->firstWhere('name', 'privacy.railgun.providers');
 
     expect($exitCode)->toBe(1)
         ->and($check)->not->toBeNull()
@@ -1063,7 +1043,7 @@ describe('env templates', function (): void {
     // files (config/privacy.php, config/backup.php), as config:cache would.
     it('passes the privacy and backup checks in production with the template values', function (string $file): void {
         $template = Dotenv\Dotenv::parse((string) file_get_contents(base_path($file)));
-        $keys = ['ZK_PROVIDER', 'MERKLE_PROVIDER', 'RAILGUN_BRIDGE_SECRET', 'BACKUP_DISK'];
+        $keys = ['ZK_PROVIDER', 'MERKLE_PROVIDER', 'BACKUP_DISK'];
 
         // The template points backups at the off-server disk; the operator
         // fills in its credentials and the archive password.
@@ -1091,8 +1071,7 @@ describe('env templates', function (): void {
 
         [$exitCode, $checks] = opsVerifyEnvRun();
 
-        expect($checks)->not->toHaveKey('privacy.railgun.custody')
-            ->and($checks['privacy.railgun.providers']['result'])->not->toBe('FAIL')
+        expect($checks['privacy.railgun.providers']['result'])->not->toBe('FAIL')
             ->and($checks['backup.destination']['result'])->toBe('PASS')
             ->and($exitCode)->toBe(0);
     })->with(['.env.zelta.example', '.env.production.example']);

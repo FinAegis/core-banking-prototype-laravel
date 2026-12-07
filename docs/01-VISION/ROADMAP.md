@@ -199,7 +199,7 @@ Zelta is the hosted non-custodial wallet product built on FinAegis. Many FinAegi
 
 ### v5.5.0 to v7.10 -- Payment Protocols, Wallets and Distribution
 - v5.5.0: ERC-4337 smart accounts through the Pimlico bundler and paymaster
-- v5.6.0: RAILGUN privacy through a server-side bridge (being replaced by the non-custodial design from v7.16.0)
+- v5.6.0: RAILGUN privacy through a server-side bridge (replaced by the non-custodial design and removed in RAILGUN Phase 3)
 - v5.7.0: Rewards domain with quests, points and streaks
 - v5.12.0 and v5.14.0: Fiat ramp aggregator, referrals, cached RPC calls and WebSocket balance events
 - v6.0.0: Developer portal and public plugin marketplace
@@ -235,7 +235,7 @@ The [CHANGELOG](../../CHANGELOG.md) has the full notes for every release, and [V
 The open items at v7.19.2 are these.
 - Open the card pilot's top-ups (`CARD_TOPUPS_ENABLED`) and withdrawals (`CARD_WITHDRAWALS_ENABLED`) after a real test with Lepo.
 - Move FinCard onto the provider-neutral card layer.
-- Ship the on-device RAILGUN engine in the mobile app and retire the custodial bridge.
+- Ship the on-device RAILGUN engine in the mobile app.
 
 ---
 

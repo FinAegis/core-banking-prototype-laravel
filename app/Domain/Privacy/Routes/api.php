@@ -2,21 +2,15 @@
 
 declare(strict_types=1);
 
-use App\Http\Controllers\Api\Privacy\DelegatedProofController;
 use App\Http\Controllers\Api\Privacy\PrivacyController;
 use App\Http\Controllers\Api\Privacy\RailgunEngineConfigController;
 use App\Http\Controllers\Api\Privacy\RailgunRpcProxyController;
 use App\Http\Controllers\Api\Privacy\RailgunWalletRegistrationController;
-use App\Http\Middleware\RejectCustodialPrivacyInProduction;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1/privacy')->name('api.privacy.')->group(function () {
     // Public endpoint for supported networks
     Route::get('/networks', [PrivacyController::class, 'getNetworks'])->name('networks');
-
-    // Public endpoint for delegated proof types
-    Route::get('/delegated-proof-types', [DelegatedProofController::class, 'getSupportedTypes'])
-        ->name('delegated-proof-types');
 
     // Public endpoint for SRS manifest (mobile needs this before auth)
     Route::get('/srs-manifest', [PrivacyController::class, 'getSrsManifest'])->name('srs-manifest');
@@ -52,17 +46,6 @@ Route::prefix('v1/privacy')->name('api.privacy.')->group(function () {
             ->middleware('transaction.rate_limit:privacy_sync')
             ->name('sync');
 
-        // Delegated Proof Generation (v2.6.0)
-        Route::post('/delegated-proof', [DelegatedProofController::class, 'requestProof'])
-            ->middleware([RejectCustodialPrivacyInProduction::class, 'transaction.rate_limit:delegated_proof'])
-            ->name('delegated-proof.request');
-        Route::get('/delegated-proof/{jobId}', [DelegatedProofController::class, 'getProofStatus'])
-            ->name('delegated-proof.status');
-        Route::get('/delegated-proofs', [DelegatedProofController::class, 'listProofJobs'])
-            ->name('delegated-proofs.list');
-        Route::delete('/delegated-proof/{jobId}', [DelegatedProofController::class, 'cancelProofJob'])
-            ->name('delegated-proof.cancel');
-
         // SRS download tracking for analytics
         Route::post('/srs-downloaded', [PrivacyController::class, 'trackSrsDownload'])->name('srs-downloaded');
 
@@ -71,28 +54,10 @@ Route::prefix('v1/privacy')->name('api.privacy.')->group(function () {
         Route::get('/total-balance', [PrivacyController::class, 'getTotalShieldedBalance'])->name('total-balance');
         Route::get('/transactions', [PrivacyController::class, 'getPrivacyTransactions'])->name('transactions');
 
-        // Shield/Unshield/Transfer operations
-        Route::post('/shield', [PrivacyController::class, 'shield'])
-            ->middleware([RejectCustodialPrivacyInProduction::class, 'transaction.rate_limit:delegated_proof'])
-            ->name('shield');
-        Route::post('/unshield', [PrivacyController::class, 'unshield'])
-            ->middleware([RejectCustodialPrivacyInProduction::class, 'transaction.rate_limit:delegated_proof'])
-            ->name('unshield');
-        Route::post('/transfer', [PrivacyController::class, 'privateTransfer'])
-            ->middleware([RejectCustodialPrivacyInProduction::class, 'transaction.rate_limit:delegated_proof'])
-            ->name('transfer');
-
-        // Viewing key
-        Route::get('/viewing-key', [PrivacyController::class, 'getViewingKey'])
-            ->middleware(RejectCustodialPrivacyInProduction::class)
-            ->name('viewing-key');
-
-        // Proof of Innocence
-        Route::post('/proof-of-innocence', [PrivacyController::class, 'generateProofOfInnocence'])
-            ->middleware([RejectCustodialPrivacyInProduction::class, 'transaction.rate_limit:delegated_proof'])
-            ->name('proof-of-innocence.generate');
-        Route::get('/proof-of-innocence/{proofId}/verify', [PrivacyController::class, 'verifyProofOfInnocence'])
-            ->name('proof-of-innocence.verify');
+        // The custodial endpoints (shield, unshield, transfer, viewing-key,
+        // proof-of-innocence and delegated-proof) were removed in Phase 3 of
+        // the non-custodial migration. The device now builds, proves and
+        // submits private transactions itself.
 
         // SRS status
         Route::get('/srs-status', [PrivacyController::class, 'getSrsStatus'])->name('srs-status');

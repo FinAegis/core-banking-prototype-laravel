@@ -177,17 +177,17 @@ The privacy endpoints are described in [RAILGUN_MOBILE_INTEGRATION.md](RAILGUN_M
 | `/api/v1/privacy/transactions` | GET | `privacyService.getPrivacyTransactions` | OK |
 | `/api/v1/privacy/merkle-root` | GET | `privacyService.getMerkleRoot` | OK |
 | `/api/v1/privacy/merkle-path` | POST | `privacyService.getMerklePath` | OK |
-| `/api/v1/privacy/shield` | POST | `privacyService.shield` | OK |
-| `/api/v1/privacy/unshield` | POST | `privacyService.unshield` | OK |
-| `/api/v1/privacy/transfer` | POST | `privacyService.privateTransfer` | OK |
-| `/api/v1/privacy/viewing-key` | GET | `privacyService.getViewingKey` | OK |
-| `/api/v1/privacy/proof-of-innocence` | POST | `privacyService.generateProofOfInnocence` | OK |
-| `/api/v1/privacy/proof-of-innocence/{proofId}/verify` | GET | `privacyService.verifyProofOfInnocence` | OK |
+| `/api/v1/privacy/shield` | POST | `privacyService.shield` | Removed in Phase 3 (404) |
+| `/api/v1/privacy/unshield` | POST | `privacyService.unshield` | Removed in Phase 3 (404) |
+| `/api/v1/privacy/transfer` | POST | `privacyService.privateTransfer` | Removed in Phase 3 (404) |
+| `/api/v1/privacy/viewing-key` | GET | `privacyService.getViewingKey` | Removed in Phase 3 (404) |
+| `/api/v1/privacy/proof-of-innocence` | POST | `privacyService.generateProofOfInnocence` | Removed in Phase 3 (404) |
+| `/api/v1/privacy/proof-of-innocence/{proofId}/verify` | GET | `privacyService.verifyProofOfInnocence` | Removed in Phase 3 (404) |
 | `/api/v1/privacy/srs-url` | GET | `privacyService.getSRSDownloadUrl` | OK |
 | `/api/v1/privacy/srs-status` | GET | `privacyService.checkSRSStatus` | OK |
 | `/api/v1/privacy/srs-manifest` | GET | `privacyService.getSRSManifest` | OK |
-| `/api/v1/privacy/delegated-proof` | POST | `privacyService.requestDelegatedProof` | OK |
-| `/api/v1/privacy/delegated-proof/{proofId}` | GET | `privacyService.getDelegatedProofStatus` | OK |
+| `/api/v1/privacy/delegated-proof` | POST | `privacyService.requestDelegatedProof` | Removed in Phase 3 (404) |
+| `/api/v1/privacy/delegated-proof/{proofId}` | GET | `privacyService.getDelegatedProofStatus` | Removed in Phase 3 (404) |
 | `/api/v1/privacy/networks` | GET | `privacyService.getPrivacyNetworks` | OK |
 
 ### Privacy (continued) (3)
@@ -417,8 +417,8 @@ The March audit marked every channel as compatible, but it only checked the chan
 | Channel Pattern | Events the app listened for in March | Events the backend broadcasts (v7.19.2) | Status |
 |----------------|--------------------------------------|------------------------------------------|--------|
 | `private-user.{userId}` | `transaction.confirmed`, `transaction.failed`, `notification.count_updated` | `notification.count.updated`, `quest.completed`, `bridge.kyc.completed`, `bridge.kyc.rejected`, `bridge.virtual_account.ready`, `card.state_changed`, `card.topup.updated`, `card.withdrawal.updated`, `cards.3ds.code`, `cards.onboarding.updated`, `fincard.account.funded`, `fincard.kyc.status_changed` | Mismatch. The count event uses dots (`notification.count.updated`). No `transaction.confirmed` or `transaction.failed` event is broadcast on this channel; `transaction.failed` exists only as a push notification type. |
-| `private-privacy.{userId}` | `privacy.operation.completed`, `privacy.balance_updated` | `privacy.operation.completed`, `privacy.balance_updated` | OK |
-| `private-privacy.proof.{userId}` | `proof.ready`, `proof.failed` | `proof.requested`, `proof.progress`, `proof.completed`, `proof.failed` | Mismatch. The success event is `proof.completed`, not `proof.ready`. These events belong to the custodial delegated proof flow, which is switched off in production. |
+| `private-privacy.{userId}` | `privacy.operation.completed`, `privacy.balance_updated` | None since Phase 3 | The channel still authorises. Only the removed custodial shield, unshield and transfer endpoints sent these events, so nothing is broadcast on it now. |
+| `private-privacy.proof.{userId}` | `proof.ready`, `proof.failed` | None since Phase 3 | The channel still authorises. Its events belonged to the delegated proof flow, which Phase 3 removed, so nothing is broadcast on it now. |
 | `private-wallet.{userId}` | `wallet.balance_updated`, `wallet.state_changed` | `wallet.balance_updated`, `wallet.state_changed` | OK |
 | `private-commerce.{merchantId}` | `commerce.payment.confirmed` | `commerce.payment.confirmed` | OK |
 | `private-trustcert.{userId}` | `trustcert.status.changed` | `trustcert.status.changed` | OK |

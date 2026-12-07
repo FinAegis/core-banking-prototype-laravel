@@ -1,33 +1,4 @@
-type DelegatedProofJob @model(class: "App\\Domain\\Privacy\\Models\\DelegatedProofJob") {
-    id: ID!
-    user_id: Int!
-    proof_type: String!
-    network: String!
-    status: String!
-    progress: Int!
-    proof: String
-    error: String
-    estimated_seconds: Int
-    created_at: DateTime!
-    updated_at: DateTime!
-}
-
 extend type Query @module(name: "Privacy") {
-    delegatedProofJob(id: ID! @eq): DelegatedProofJob
-        @find
-        @builder(method: "App\\GraphQL\\Builders\\OwnedByUser@userId")
-        @guard(with: ["sanctum"])
-
-    delegatedProofJobs(
-        page: Int @rules(apply: ["integer", "min:1"])
-        first: Int @rules(apply: ["integer", "min:1", "max:100"])
-        status: String @where(operator: "=")
-        proof_type: String @where(operator: "=")
-    ): [DelegatedProofJob!]!
-        @paginate(defaultCount: 15, model: "App\\Domain\\Privacy\\Models\\DelegatedProofJob")
-        @builder(method: "App\\GraphQL\\Builders\\OwnedByUser@userId")
-        @guard(with: ["sanctum"])
-
     zkKycProofTypes: [String!]!
         @guard(with: ["sanctum"])
         @field(resolver: "App\\GraphQL\\Queries\\Privacy\\ZkKycProofTypesQuery")
@@ -35,13 +6,6 @@ extend type Query @module(name: "Privacy") {
     merkleSupportedNetworks: [String!]!
         @guard(with: ["sanctum"])
         @field(resolver: "App\\GraphQL\\Queries\\Privacy\\MerkleSupportedNetworksQuery")
-}
-
-input RequestDelegatedProofInput {
-    proof_type: String!
-    network: String!
-    public_inputs: String!
-    encrypted_private_inputs: String!
 }
 
 input GenerateZkKycProofInput {
@@ -56,14 +20,6 @@ input VerifyMerkleCommitmentInput {
 }
 
 extend type Mutation @module(name: "Privacy") {
-    requestDelegatedProof(input: RequestDelegatedProofInput! @spread): DelegatedProofJob!
-        @guard(with: ["sanctum"])
-        @field(resolver: "App\\GraphQL\\Mutations\\Privacy\\RequestDelegatedProofMutation")
-
-    cancelDelegatedProof(id: ID!): DelegatedProofJob!
-        @guard(with: ["sanctum"])
-        @field(resolver: "App\\GraphQL\\Mutations\\Privacy\\CancelDelegatedProofMutation")
-
     generateZkKycProof(input: GenerateZkKycProofInput! @spread): String!
         @guard(with: ["sanctum"])
         @field(resolver: "App\\GraphQL\\Mutations\\Privacy\\GenerateZkKycProofMutation")

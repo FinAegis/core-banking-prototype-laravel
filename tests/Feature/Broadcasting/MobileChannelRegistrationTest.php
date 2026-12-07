@@ -6,14 +6,10 @@ namespace Tests\Feature\Broadcasting;
 
 use App\Domain\Commerce\Events\Broadcast\CommercePaymentConfirmed;
 use App\Domain\Privacy\Events\Broadcast\PrivacyOperationCompleted;
-use App\Domain\Privacy\Models\DelegatedProofJob;
-use App\Domain\Privacy\Services\DelegatedProofService;
 use App\Domain\TrustCert\Events\Broadcast\TrustCertStatusChanged;
 use App\Models\User;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Event;
-use Mockery\MockInterface;
 use Tests\TestCase;
 
 class MobileChannelRegistrationTest extends TestCase
@@ -217,79 +213,5 @@ class MobileChannelRegistrationTest extends TestCase
         );
 
         $this->assertEquals('broadcasts', $event->broadcastQueue());
-    }
-
-    private function mockDelegatedProofService(): void
-    {
-        /** @var DelegatedProofJob&MockInterface $mockJob */
-        $mockJob = $this->mock(DelegatedProofJob::class, function (MockInterface $mock) {
-            $mock->shouldReceive('toApiResponse')
-                ->andReturn(['job_id' => 'job_123', 'status' => 'pending']);
-        });
-
-        $this->mock(DelegatedProofService::class, function (MockInterface $mock) use ($mockJob) {
-            $mock->shouldReceive('requestProof')
-                ->andReturn($mockJob);
-        });
-    }
-
-    public function test_privacy_shield_dispatches_broadcast_event(): void
-    {
-        Event::fake([PrivacyOperationCompleted::class]);
-        $this->mockDelegatedProofService();
-
-        $response = $this->withToken($this->token)
-            ->postJson('/api/v1/privacy/shield', [
-                'amount'  => '100.00',
-                'token'   => 'USDC',
-                'network' => 'polygon',
-            ]);
-
-        $response->assertCreated();
-
-        Event::assertDispatched(PrivacyOperationCompleted::class, function ($event) {
-            return $event->userId === $this->user->id
-                && $event->operation === 'shield'
-                && $event->token === 'USDC';
-        });
-    }
-
-    public function test_privacy_unshield_dispatches_broadcast_event(): void
-    {
-        Event::fake([PrivacyOperationCompleted::class]);
-        $this->mockDelegatedProofService();
-
-        $response = $this->withToken($this->token)
-            ->postJson('/api/v1/privacy/unshield', [
-                'amount'    => '50.00',
-                'token'     => 'USDC',
-                'network'   => 'polygon',
-                'recipient' => '0x1234567890abcdef',
-            ]);
-
-        $response->assertCreated();
-
-        Event::assertDispatched(PrivacyOperationCompleted::class, function ($event) {
-            return $event->operation === 'unshield';
-        });
-    }
-
-    public function test_privacy_transfer_dispatches_broadcast_event(): void
-    {
-        Event::fake([PrivacyOperationCompleted::class]);
-        $this->mockDelegatedProofService();
-
-        $response = $this->withToken($this->token)
-            ->postJson('/api/v1/privacy/transfer', [
-                'amount'  => '25.00',
-                'token'   => 'USDC',
-                'network' => 'polygon',
-            ]);
-
-        $response->assertCreated();
-
-        Event::assertDispatched(PrivacyOperationCompleted::class, function ($event) {
-            return $event->operation === 'transfer';
-        });
     }
 }

@@ -5,29 +5,27 @@
 
 ## Summary
 
-RAILGUN privacy is moving to a non-custodial model. In that model the device holds the keys, as it already does for wallet send through Privy.
+RAILGUN privacy is non-custodial. The device holds the keys, as it already does for wallet send through Privy.
 
-The backend side of the move is partly done. Phase 0 and Phase 1 shipped in v7.16.0. They added wallet registration, the engine configuration endpoint and the RPC proxy. The on-device engine is the mobile app's work and is still pending. It waits on a spike that must first prove the on-device prover works on a real phone (see section 3). Until it ships there is no private transaction flow in production. The old custodial bridge stays in the code until Phase 3 removes it.
+The backend side of the move is done. Phase 0 and Phase 1 shipped in v7.16.0. They added wallet registration, the engine configuration endpoint and the RPC proxy. Phase 3 removed the old custodial code. The server no longer creates RAILGUN wallets, stores seeds, builds private transactions or generates proofs. The on-device engine is the mobile app's work and is still pending. It waits on a spike that must first prove the on-device prover works on a real phone (see section 3). Until it ships there is no private transaction flow in production.
 
-The backend exposes a stable REST interface under `/api/v1/privacy/*`. It uses the normal Sanctum bearer token and needs no extra Know Your Customer (KYC) step. The mobile team can build the whole privacy UI today against demo mode and switch to the on-device engine when it is ready. The biggest risk is the on-device prover, so run the spike first.
+The backend exposes a stable REST interface under `/api/v1/privacy/*`. It uses the normal Sanctum bearer token and needs no extra Know Your Customer (KYC) step. The biggest risk is the on-device prover, so run the spike first.
 
-## 1. Start today with demo mode
+## 1. What the backend offers today
 
-Set the backend to `ZK_PROVIDER=demo`, which is the default. In demo mode every endpoint returns well-formed data that has no real on-chain meaning. That is enough to build and wire the whole flow.
+The privacy endpoints run in demo mode, which is the only mode. Some endpoints return placeholder data with no on-chain meaning, so the app can build its screens against them.
 
 - Authentication uses the normal Sanctum bearer token, the same one as the rest of the app. There is no extra step.
-- `GET /api/v1/privacy/networks` is the only reliable list of supported chains. Always read it and never hardcode chains. In production with RAILGUN the list is `ethereum, polygon, arbitrum, bsc`. Base is not on it.
-- `GET /balances`, `GET /total-balance` and `GET /transactions` return balances and history.
-- `POST /shield`, `POST /unshield` and `POST /transfer` return two different shapes. In demo mode they return a delegated proof job, `{status:'queued', progress:0}`. In RAILGUN mode they return `{status:'transaction_ready', transaction:{to,data,value}, gas_estimate, railgun_address:'0zk...'}`. Handle both shapes, or branch on `status`.
-- `PUT /transactions/{id}/tx-hash` records the on-chain hash after the app broadcasts the transaction.
+- `GET /api/v1/privacy/networks` is the only reliable list of supported chains. Always read it and never hardcode chains. The RAILGUN list is `ethereum, polygon, arbitrum, bsc`. Base is not on it.
+- `GET /balances` and `GET /total-balance` return zero placeholders. The server has no viewing key, so it cannot see shielded balances. The app reads real balances from its own engine.
+- `GET /transactions` lists the privacy transactions stored for the user. Today the list is empty.
+- `PUT /transactions/{id}/tx-hash` accepts an on-chain hash and always answers with success. It does not store anything yet.
 
-These custodial endpoints are switched off in production. `POST /shield`, `POST /unshield`, `POST /transfer`, `GET /viewing-key`, `POST /proof-of-innocence` and `POST /delegated-proof` return `501` with the error `CUSTODIAL_PRIVACY_DISABLED` there, whatever `ZK_PROVIDER` is set to. They work only outside production, so the UI can be built and tested against them. The production flow is the on-device engine described below.
+The custodial endpoints are gone. Phase 3 removed `POST /shield`, `POST /unshield`, `POST /transfer`, `GET /viewing-key`, `POST /proof-of-innocence`, `GET /proof-of-innocence/{id}/verify`, every `/delegated-proof` route and `GET /delegated-proof-types`. They now answer `404`. The app shields, unshields and transfers with the on-device engine described below, and the device holds the viewing key.
 
-> Do not rely on `GET /viewing-key`. It returns a server-side SHA-256 placeholder, not a real RAILGUN viewing key. In the non-custodial model the device holds the viewing key and decrypts balances locally.
+## 2. Who does what
 
-## 2. What changes in the non-custodial model
-
-The roles swap. Today the server builds and proves the transaction. In the non-custodial model the device does both, and the backend only provides support services.
+The device builds and proves every private transaction. The backend only provides support services and holds no keys.
 
 | The device does | The backend provides (no keys) |
 |---|---|
@@ -48,7 +46,7 @@ Authorization: Bearer <sanctum>
 → 200 { "success": true, "data": { "railgun_address": "0zk1...", "network": "polygon", "status": "active", "custodial": false, "registered_at": "..." } }
 ```
 
-The call is idempotent for each user and address pair. The backend stores no seed, so `encrypted_mnemonic` is null for registered wallets. The endpoint returns `409 ADDRESS_ALREADY_REGISTERED` if the address belongs to another account. It returns `422` for a malformed `0zk` address or an unsupported network.
+The call is idempotent for each user and address pair. The backend stores no seed, and the wallet table has no seed column. The endpoint returns `409 ADDRESS_ALREADY_REGISTERED` if the address belongs to another account. It returns `422` for a malformed `0zk` address or an unsupported network.
 
 ### `GET /api/v1/privacy/engine-config` (live since Phase 1)
 

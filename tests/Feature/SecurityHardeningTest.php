@@ -744,8 +744,6 @@ describe('GraphQL reads are limited to the caller', function (): void {
         ['mobile-payment.graphql', 'paymentIntents', 'userId'],
         ['mobile.graphql', 'mobileDevice', 'userId'],
         ['mobile.graphql', 'mobileDevices', 'userId'],
-        ['privacy.graphql', 'delegatedProofJob', 'userId'],
-        ['privacy.graphql', 'delegatedProofJobs', 'userId'],
         ['relayer.graphql', 'smartAccount', 'userId'],
         ['relayer.graphql', 'smartAccounts', 'userId'],
         ['relayer.graphql', 'smartAccountByAddress', 'userId'],

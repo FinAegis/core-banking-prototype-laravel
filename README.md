@@ -63,7 +63,7 @@ These modules serve the Zelta mobile app.
 | **Subscriptions** | Verification of Apple App Store and Google Play in-app purchases, with pseudonymised receipts and a revenue outbox. |
 | **Virtual cards (closed pilot)** | A provider-neutral card layer with Lepo Finance as the first provider. A person in the pilot passes an identity check, opens a card and sees its details on the card partner's secure page. 3-D Secure codes for online payments are shown in the app. Only users on the pilot list can open a card. Pilot users can top up a card from the wallet. Sending money from the card back to the wallet is built, and it is offered only once a blockchain network for it is configured. |
 | **Card issuance adapters** | Adapters for the Marqeta and FinCard card-issuing APIs and a demo issuer, with card lifecycle and just-in-time (JIT) funding. `CARD_ISSUER` selects one of them. A Rain adapter class exists but is not wired in. |
-| **Privacy** | Zero-knowledge KYC proofs, Merkle trees, proof of innocence and selective disclosure. RAILGUN privacy is moving to a non-custodial design in which the device holds every key. The backend part shipped in v7.16.0 and the on-device engine is still in progress. |
+| **Privacy** | Zero-knowledge KYC proofs, Merkle trees, proof of innocence and selective disclosure. RAILGUN privacy is non-custodial, so the device holds every key. The backend support services are done and the custodial server path is removed. The on-device engine is still in progress. |
 | **Gas relayer** | ERC-4337 meta-transactions that let users pay fees in USDC. |
 | **TrustCert** | W3C verifiable credentials with QR code and deep link verification. |
 | **Rewards** | Quests, experience points and levels, a points shop and streaks. |

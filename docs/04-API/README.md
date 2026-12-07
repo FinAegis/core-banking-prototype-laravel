@@ -30,7 +30,7 @@ FinAegis is an open-source reference platform, and Zelta is the hosted non-custo
 - The bank ramp endpoints under `/api/v1/ramp/...` and `/api/v1/user/bridge-...` run bank transfers in through Bridge.
 - The subscription endpoints under `/api/v1/subscription/...` verify App Store and Google Play purchases.
 - The card endpoints under `/api/v1/cards/...` serve virtual cards through Lepo Finance. Cards are in a closed pilot, and only the users on the pilot list are offered a card. Card top-ups stay off while `CARD_TOPUPS_ENABLED=false`. Card withdrawals stay off while `CARD_WITHDRAWALS_ENABLED=false`.
-- The privacy endpoints under `/api/v1/privacy/...` serve RAILGUN privacy. The feature is moving from a custodial design to one in which the device holds all keys, and the backend now registers the device's public address and serves the engine configuration.
+- The privacy endpoints under `/api/v1/privacy/...` serve RAILGUN privacy. The device holds all keys. The backend registers the device's public address, serves the engine configuration and proxies RPC calls. The custodial endpoints were removed in Phase 3.
 - The mobile endpoints `/api/v1/mobile/features` and `/api/v1/mobile/ssl-pins` tell the app which features to show and which TLS pins to trust.
 - Sign-in from the app uses `POST /api/v1/auth/privy-login`. Password sign-in is off in production.
 

@@ -181,7 +181,7 @@ For the full mobile contract, see [MOBILE_API_COMPATIBILITY.md](../MOBILE_API_CO
 
 ## Privacy (RAILGUN)
 
-RAILGUN privacy is moving to a non-custodial design. The device will hold the keys and prove each transaction itself. The backend only offers support services for that engine. All routes are under `/api/v1/privacy/`.
+RAILGUN privacy is non-custodial. The device holds the keys and proves each transaction itself. The backend only offers support services for that engine. All routes are under `/api/v1/privacy/`.
 
 | Method | Path | Purpose |
 |--------|------|---------|
@@ -192,7 +192,7 @@ RAILGUN privacy is moving to a non-custodial design. The device will hold the ke
 
 The RPC proxy does not use a Sanctum token. It is authorised by the signed URL that `engine-config` returns. When the signed URL expires, the app fetches `engine-config` again.
 
-The custodial routes `shield`, `transfer`, `unshield` and the `delegated-proof` routes are being retired. Do not build on them. In production the custodial routes answer `501 CUSTODIAL_PRIVACY_DISABLED`. See [RAILGUN_MOBILE_INTEGRATION.md](../RAILGUN_MOBILE_INTEGRATION.md) and [railgun-infra.md](../operations/railgun-infra.md).
+The custodial routes were removed in Phase 3. They were `shield`, `unshield`, `transfer`, `viewing-key`, `proof-of-innocence` and the `delegated-proof` routes. They now answer `404`. See [RAILGUN_MOBILE_INTEGRATION.md](../RAILGUN_MOBILE_INTEGRATION.md) and [railgun-infra.md](../operations/railgun-infra.md).
 
 ## Hardware Wallet
 

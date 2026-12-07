@@ -85,7 +85,7 @@ Custodial balances, such as card and bank deposits, live in one ledger since v7.
 Virtual cards run through Lepo Finance for a closed pilot. Top-ups and withdrawals to the wallet are built and switched off. See [lepo-cards.md](../operations/lepo-cards.md).
 
 ### RAILGUN privacy
-The backend offers support services only. The device will generate its own proofs, and the custodial bridge is being retired. The custodial endpoints answer `501` in production. See [railgun-infra.md](../operations/railgun-infra.md).
+The backend offers support services only. The device generates its own proofs. Phase 3 removed the custodial bridge client and the custodial endpoints. See [railgun-infra.md](../operations/railgun-infra.md).
 
 ### Payment protocols
 x402 is on. MPP is off by default (`MPP_ENABLED=false`).

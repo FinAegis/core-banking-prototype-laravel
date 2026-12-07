@@ -685,48 +685,22 @@ class OpsVerifyEnvCommand extends Command
     }
 
     /**
-     * RAILGUN privacy provider consistency.
+     * RAILGUN privacy providers.
      *
-     * Two independent toggles drive the privacy stack: ZK_PROVIDER (gates
-     * shield/unshield/transfer/balances via isRailgunMode) and MERKLE_PROVIDER
-     * (gates the Merkle service binding). Both default to 'demo'. A deploy that
-     * sets one to 'railgun' but not the other — or enables railgun mode without
-     * RAILGUN_BRIDGE_SECRET — silently serves a mix of real and demo data with
-     * no runtime error (the worst kind of misconfig: it looks like it works).
-     * Front-load that into the deploy gate.
+     * Phase 3 of the non-custodial RAILGUN migration removed the server-side
+     * RAILGUN provider (bridge client, server-held seed, server-side proving).
+     * The device now runs the RAILGUN engine. A deploy that still sets
+     * ZK_PROVIDER or MERKLE_PROVIDER to 'railgun' gets the demo services
+     * without any error, so flag it here.
      */
     private function checkPrivacyProviders(): void
     {
         $zk = $this->configString('privacy.zk.provider');
         $merkle = $this->configString('privacy.merkle.provider');
 
-        $zkRailgun = $zk === 'railgun';
-        $merkleRailgun = $merkle === 'railgun';
-
-        // Custody-neutral in production (Wave 0B): ZK_PROVIDER=railgun enables the
-        // CUSTODIAL money path (isRailgunMode → server-side seed derived from
-        // app.key). Forbidden in production regardless of the rest of the stack —
-        // privacy is non-custodial / on-device, and the custodial shield/unshield/
-        // transfer/viewing-key endpoints hard-return 501 in prod.
-        if ($zkRailgun && ($this->laravel->environment('production') || (bool) $this->option('strict'))) {
-            $this->add(self::CATEGORY_CONDITIONAL, 'privacy.railgun.custody', self::FAIL, 'ZK_PROVIDER=railgun enables the custodial RAILGUN path (server-side seed derived from app.key) — forbidden in production. Set ZK_PROVIDER=demo. Privacy is non-custodial/on-device; the custodial shield/unshield/transfer/viewing-key endpoints hard-return 501 in prod regardless.');
-
-            return;
-        }
-
-        if (! $zkRailgun && ! $merkleRailgun) {
-            $this->add(self::CATEGORY_CONDITIONAL, 'privacy.railgun.providers', self::SKIP, sprintf(
-                'Privacy stack in demo mode (ZK_PROVIDER=%s, MERKLE_PROVIDER=%s) — no real RAILGUN privacy.',
-                $zk !== '' ? $zk : 'demo',
-                $merkle !== '' ? $merkle : 'demo',
-            ));
-
-            return;
-        }
-
-        if ($zkRailgun !== $merkleRailgun) {
+        if ($zk === 'railgun' || $merkle === 'railgun') {
             $this->add(self::CATEGORY_CONDITIONAL, 'privacy.railgun.providers', self::FAIL, sprintf(
-                'Inconsistent privacy providers: ZK_PROVIDER=%s but MERKLE_PROVIDER=%s. RAILGUN mode is gated on ZK_PROVIDER while Merkle ops use MERKLE_PROVIDER — a half-railgun deploy mixes real and demo data silently. Set both to railgun (or both off).',
+                'ZK_PROVIDER=%s and MERKLE_PROVIDER=%s. The server-side RAILGUN provider was removed, so the value railgun now falls back to the demo services. Set both to demo. RAILGUN privacy runs on the device through engine-config.',
                 $zk !== '' ? $zk : 'demo',
                 $merkle !== '' ? $merkle : 'demo',
             ));
@@ -734,18 +708,11 @@ class OpsVerifyEnvCommand extends Command
             return;
         }
 
-        if ($this->configString('privacy.railgun.bridge_secret') === '') {
-            $this->add(
-                self::CATEGORY_CONDITIONAL,
-                'privacy.railgun.providers',
-                self::FAIL,
-                'RAILGUN mode is on (ZK_PROVIDER=railgun, MERKLE_PROVIDER=railgun) but RAILGUN_BRIDGE_SECRET is empty — the bridge bearer auth is unprotected and a bridge outage falls back to demo responses with no error.',
-            );
-
-            return;
-        }
-
-        $this->add(self::CATEGORY_CONDITIONAL, 'privacy.railgun.providers', self::PASS, 'ZK_PROVIDER=railgun + MERKLE_PROVIDER=railgun with a bridge secret set.');
+        $this->add(self::CATEGORY_CONDITIONAL, 'privacy.railgun.providers', self::SKIP, sprintf(
+            'Privacy stack in demo mode (ZK_PROVIDER=%s, MERKLE_PROVIDER=%s). RAILGUN privacy runs on the device.',
+            $zk !== '' ? $zk : 'demo',
+            $merkle !== '' ? $merkle : 'demo',
+        ));
     }
 
     /**

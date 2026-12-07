@@ -18,7 +18,7 @@ use OpenApi\Attributes as OA;
  * In the non-custodial model the device creates the 0zk wallet locally (seed +
  * spending key + viewing key never leave the device) and registers only its
  * PUBLIC 0zk address here — for activity-feed mirroring, push notifications and
- * scan hints. The backend stores no seed: encrypted_mnemonic stays null.
+ * scan hints. The backend stores no seed material at all.
  */
 class RailgunWalletRegistrationController extends Controller
 {
@@ -72,8 +72,7 @@ class RailgunWalletRegistrationController extends Controller
             ], 409);
         }
 
-        // encrypted_mnemonic is intentionally NOT set — non-custodial wallets
-        // hold the seed on-device only.
+        // Non-custodial wallets hold the seed on the device only.
         $wallet = RailgunWallet::updateOrCreate(
             ['user_id' => $user->id, 'railgun_address' => $address],
             ['network' => $validated['network'], 'status' => RailgunWallet::STATUS_ACTIVE],
