@@ -30,6 +30,13 @@ function assertPlanMatchesAppPatterns(array $plan): void
     foreach (['topup_fee_percent', 'topup_partner_percent', 'bank_fee_percent'] as $key) {
         expect($plan[$key])->toBeString()->toMatch(PRICE_LIST_PERCENT);
     }
+    // The top-up cap pair: both set (Pro) or both null (free).
+    if ($plan['topup_fee_cap_monthly'] === null) {
+        expect($plan['topup_fee_percent_above_cap'])->toBeNull();
+    } else {
+        expect($plan['topup_fee_cap_monthly'])->toBeString()->toMatch(PRICE_LIST_MONEY)
+            ->and($plan['topup_fee_percent_above_cap'])->toBeString()->toMatch(PRICE_LIST_PERCENT);
+    }
 }
 
 it('serves the price list without sign-in, cacheable for ten minutes', function (): void {
@@ -47,22 +54,26 @@ it('answers the approved defaults exactly', function (): void {
             'version'  => 1,
             'currency' => 'USD',
             'free'     => [
-                'free_transfers_per_month' => 10,
-                'transfer_fee'             => '0.20',
-                'card_price'               => '5.00',
-                'card_monthly_fee'         => '1.00',
-                'topup_fee_percent'        => '2.0',
-                'topup_partner_percent'    => '1.5',
-                'bank_fee_percent'         => '1.0',
+                'free_transfers_per_month'    => 10,
+                'transfer_fee'                => '0.20',
+                'card_price'                  => '9.00',
+                'card_monthly_fee'            => '1.00',
+                'topup_fee_percent'           => '2.0',
+                'topup_partner_percent'       => '1.5',
+                'topup_fee_cap_monthly'       => null,
+                'topup_fee_percent_above_cap' => null,
+                'bank_fee_percent'            => '1.0',
             ],
             'pro' => [
-                'free_transfers_per_month' => null,
-                'transfer_fee'             => '0.00',
-                'card_price'               => '0.00',
-                'card_monthly_fee'         => '0.00',
-                'topup_fee_percent'        => '1.75',
-                'topup_partner_percent'    => '1.5',
-                'bank_fee_percent'         => '0.5',
+                'free_transfers_per_month'    => null,
+                'transfer_fee'                => '0.00',
+                'card_price'                  => '0.00',
+                'card_monthly_fee'            => '0.00',
+                'topup_fee_percent'           => '1.0',
+                'topup_partner_percent'       => '1.5',
+                'topup_fee_cap_monthly'       => '500.00',
+                'topup_fee_percent_above_cap' => '1.5',
+                'bank_fee_percent'            => '0.5',
             ],
             'starts_at' => null,
         ]]);
@@ -95,7 +106,8 @@ it('follows a changed card partner fee without touching the pricing settings', f
         ->and($data['free']['topup_fee_percent'])->toBe('1.75')
         ->and($data['free']['card_monthly_fee'])->toBe('1.50')
         ->and($data['pro']['topup_partner_percent'])->toBe('1.25')
-        ->and($data['pro']['topup_fee_percent'])->toBe('1.5')
+        // Pro's percent is set directly (Zelta covers the gap under the cap).
+        ->and($data['pro']['topup_fee_percent'])->toBe('1.0')
         // Pro: the monthly card fee is covered by Zelta.
         ->and($data['pro']['card_monthly_fee'])->toBe('0.00');
 
@@ -126,4 +138,31 @@ it('reads the free transfers and Zelta percents from the pricing settings', func
     expect($data['free']['free_transfers_per_month'])->toBe(5)
         ->and($data['free']['transfer_fee'])->toBe('0.30')
         ->and($data['free']['topup_fee_percent'])->toBe('2.25');
+});
+
+it('reads the Pro top-up percent, the monthly cap and the percent above it from the pricing settings', function (): void {
+    config([
+        'pricing.price_list.pro.topup_fee_percent'           => '0.8',
+        'pricing.price_list.pro.topup_fee_cap_monthly'       => '750',
+        'pricing.price_list.pro.topup_fee_percent_above_cap' => '1.25',
+    ]);
+
+    $pro = $this->getJson('/api/v1/pricing')->assertOk()->json('data.pro');
+
+    expect($pro['topup_fee_percent'])->toBe('0.8')
+        ->and($pro['topup_fee_cap_monthly'])->toBe('750.00')
+        ->and($pro['topup_fee_percent_above_cap'])->toBe('1.25');
+    assertPlanMatchesAppPatterns($pro);
+});
+
+it('answers the Pro cap pair as null when no cap is set', function (): void {
+    config([
+        'pricing.price_list.pro.topup_fee_cap_monthly'       => null,
+        'pricing.price_list.pro.topup_fee_percent_above_cap' => null,
+    ]);
+
+    $pro = $this->getJson('/api/v1/pricing')->assertOk()->json('data.pro');
+
+    expect($pro['topup_fee_cap_monthly'])->toBeNull()
+        ->and($pro['topup_fee_percent_above_cap'])->toBeNull();
 });

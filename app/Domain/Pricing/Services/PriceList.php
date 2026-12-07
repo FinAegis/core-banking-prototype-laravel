@@ -16,7 +16,9 @@ use Throwable;
  * come from config/cardissuance.php, so a change there needs no change here.
  *
  * Money is a decimal string with exactly two decimals ("0.20"). Percents are
- * percent strings with one or two decimals ("2.0", "1.75"). The app drops the
+ * percent strings with one or two decimals ("2.0", "1.75"). Only
+ * free_transfers_per_month and Pro's top-up cap pair (topup_fee_cap_monthly,
+ * topup_fee_percent_above_cap) may be null; the pair is null on free. The app drops the
  * whole list when one field does not match its patterns, so every value is
  * rounded here (half up) before it is sent. All arithmetic is bcmath.
  */
@@ -90,22 +92,36 @@ final class PriceList
         /** @var array<string, mixed> $config */
         $config = (array) config("pricing.price_list.{$plan}", []);
 
-        $zeltaPercent = self::round2(self::numeric($config['zelta_topup_percent'] ?? null, "{$plan}.zelta_topup_percent"));
+        $isPro = $plan === 'pro';
 
-        $monthly = $plan === 'pro'
+        $monthly = $isPro
             ? self::money(self::numeric($config['card_monthly_fee'] ?? null, 'pro.card_monthly_fee'))
             : $partnerMonthly;
+
+        // Free: the partner's share plus Zelta's. Pro: set directly, with a
+        // monthly cap and a percent above it.
+        $topupPercent = $isPro
+            ? self::percent(self::numeric($config['topup_fee_percent'] ?? null, 'pro.topup_fee_percent'))
+            : self::percent(bcadd(
+                $partnerPercent,
+                self::round2(self::numeric($config['zelta_topup_percent'] ?? null, 'free.zelta_topup_percent')),
+                2,
+            ));
+        $cap = $isPro ? self::optional($config['topup_fee_cap_monthly'] ?? null, 'pro.topup_fee_cap_monthly') : null;
+        $aboveCap = $isPro ? self::optional($config['topup_fee_percent_above_cap'] ?? null, 'pro.topup_fee_percent_above_cap') : null;
 
         $freeTransfers = $config['free_transfers_per_month'] ?? null;
 
         return [
-            'free_transfers_per_month' => is_numeric($freeTransfers) ? max(0, (int) $freeTransfers) : null,
-            'transfer_fee'             => self::money(self::numeric($config['transfer_fee'] ?? null, "{$plan}.transfer_fee")),
-            'card_price'               => self::money(self::numeric($config['card_price'] ?? null, "{$plan}.card_price")),
-            'card_monthly_fee'         => $monthly,
-            'topup_fee_percent'        => self::percent(bcadd($partnerPercent, $zeltaPercent, 2)),
-            'topup_partner_percent'    => self::percent($partnerPercent),
-            'bank_fee_percent'         => self::percent(self::numeric($config['bank_fee_percent'] ?? null, "{$plan}.bank_fee_percent")),
+            'free_transfers_per_month'    => is_numeric($freeTransfers) ? max(0, (int) $freeTransfers) : null,
+            'transfer_fee'                => self::money(self::numeric($config['transfer_fee'] ?? null, "{$plan}.transfer_fee")),
+            'card_price'                  => self::money(self::numeric($config['card_price'] ?? null, "{$plan}.card_price")),
+            'card_monthly_fee'            => $monthly,
+            'topup_fee_percent'           => $topupPercent,
+            'topup_partner_percent'       => self::percent($partnerPercent),
+            'topup_fee_cap_monthly'       => $cap !== null ? self::money($cap) : null,
+            'topup_fee_percent_above_cap' => $aboveCap !== null ? self::percent($aboveCap) : null,
+            'bank_fee_percent'            => self::percent(self::numeric($config['bank_fee_percent'] ?? null, "{$plan}.bank_fee_percent")),
         ];
     }
 
@@ -145,6 +161,21 @@ final class PriceList
     private static function round2(string $value): string
     {
         return bcadd($value, '0.005', 2);
+    }
+
+    /**
+     * A setting that may be left empty (null or ""), else a non-negative
+     * decimal.
+     *
+     * @return numeric-string|null
+     */
+    private static function optional(mixed $value, string $key): ?string
+    {
+        if ($value === null || (is_string($value) && trim($value) === '')) {
+            return null;
+        }
+
+        return self::numeric($value, $key);
     }
 
     /**

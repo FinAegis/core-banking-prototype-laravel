@@ -723,7 +723,7 @@ final class AppleNotificationsWebhookController
         $amount = is_numeric($price) ? (int) $price : 0;
         $currency = strtoupper((string) ($tx['currency'] ?? 'EUR'));
 
-        // Apple's price is in milliunits (7990 is 7.99).
+        // Apple's price is in milliunits (9990 is 9.99).
         return [
             'userId'       => $sub->user_id,
             'aggregateId'  => $sub->id,

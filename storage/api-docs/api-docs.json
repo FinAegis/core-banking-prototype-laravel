@@ -57995,7 +57995,7 @@
                     },
                     "card_price": {
                         "type": "string",
-                        "example": "5.00"
+                        "example": "9.00"
                     },
                     "card_monthly_fee": {
                         "type": "string",
@@ -58007,6 +58007,18 @@
                     },
                     "topup_partner_percent": {
                         "type": "string",
+                        "example": "1.5"
+                    },
+                    "topup_fee_cap_monthly": {
+                        "type": "string",
+                        "description": "Pro: top-ups per month at topup_fee_percent; null on free",
+                        "nullable": true,
+                        "example": "500.00"
+                    },
+                    "topup_fee_percent_above_cap": {
+                        "type": "string",
+                        "description": "Pro: the percent above the monthly cap; null on free",
+                        "nullable": true,
                         "example": "1.5"
                     },
                     "bank_fee_percent": {

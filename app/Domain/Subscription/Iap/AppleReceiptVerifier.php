@@ -626,7 +626,7 @@ final class AppleReceiptVerifier
         if (isset($payload['price']) && is_numeric($payload['price'])) {
             // Apple's `price` (App Store Server API JWSTransaction) is the
             // storefront amount in milliunits: the price multiplied by 1000,
-            // so 7990 is 7.99. Avoid float casts: operate on the string form.
+            // so 9990 is 9.99. Avoid float casts: operate on the string form.
             $raw = (string) $payload['price'];
             // Older sandbox payloads emit a decimal major amount instead.
             if (str_contains($raw, '.')) {

@@ -44,10 +44,12 @@ final class PriceListController extends Controller
         properties: [
             new OA\Property(property: 'free_transfers_per_month', type: 'integer', nullable: true, example: 10),
             new OA\Property(property: 'transfer_fee', type: 'string', example: '0.20'),
-            new OA\Property(property: 'card_price', type: 'string', example: '5.00'),
+            new OA\Property(property: 'card_price', type: 'string', example: '9.00'),
             new OA\Property(property: 'card_monthly_fee', type: 'string', example: '1.00'),
             new OA\Property(property: 'topup_fee_percent', type: 'string', example: '2.0'),
             new OA\Property(property: 'topup_partner_percent', type: 'string', example: '1.5'),
+            new OA\Property(property: 'topup_fee_cap_monthly', type: 'string', nullable: true, example: '500.00', description: 'Pro: top-ups per month at topup_fee_percent; null on free'),
+            new OA\Property(property: 'topup_fee_percent_above_cap', type: 'string', nullable: true, example: '1.5', description: 'Pro: the percent above the monthly cap; null on free'),
             new OA\Property(property: 'bank_fee_percent', type: 'string', example: '1.0'),
         ],
         type: 'object',
