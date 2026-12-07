@@ -175,10 +175,9 @@ The RegTech modules provide reporting and data exchange modelled on MiFID II, Mi
 #### Privacy-Preserving Architecture (v2.4.0-v2.6.0)
 - Zero-Knowledge KYC proofs
 - Merkle tree privacy pools
-- Delegated proof generation
 - ERC-4337 account abstraction
 
-Privacy is moving to a non-custodial model in which the device generates its own proofs. Delegated proof generation is switched off in production and will be removed in RAILGUN Phase 3.
+Privacy is non-custodial. The device generates its own proofs. Delegated proof generation was removed in RAILGUN Phase 3.
 
 #### Cross-Chain Architecture (v3.0.0)
 - Multi-provider bridge orchestration

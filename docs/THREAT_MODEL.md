@@ -141,7 +141,7 @@ Flows 1 and 3 cover modules that the Zelta production site does not run, and so 
 
 **Entry points**: Privacy API endpoints, GraphQL privacy schema, internal service calls.
 
-**Update for v7.18.0**: Privacy is moving to a non-custodial model in which the device generates its own RAILGUN proofs. The custodial privacy endpoints (`shield`, `unshield`, `transfer`, `viewing-key`, `proof-of-innocence` generation and `delegated-proof`) return `501 CUSTODIAL_PRIVACY_DISABLED` in production through `RejectCustodialPrivacyInProduction`. Since v7.16.0 the backend also serves `POST /api/v1/privacy/wallet/register`, `GET /api/v1/privacy/engine-config` and a signed-URL RPC proxy at `POST /api/v1/privacy/rpc/{network}`. The proxy keeps the provider key on the server and only passes read methods and `eth_sendRawTransaction`.
+**Update for RAILGUN Phase 3**: RAILGUN privacy is non-custodial. The device generates its own RAILGUN proofs. Phase 3 removed the custodial privacy endpoints (`shield`, `unshield`, `transfer`, `viewing-key`, `proof-of-innocence` with its verify route, and every `delegated-proof` route), the bridge client and the server-side seed. Those routes now answer `404`. The `railgun_wallets` table no longer has a seed column. Since v7.16.0 the backend also serves `POST /api/v1/privacy/wallet/register`, `GET /api/v1/privacy/engine-config` and a signed-URL RPC proxy at `POST /api/v1/privacy/rpc/{network}`. The proxy keeps the provider key on the server and only passes read methods and `eth_sendRawTransaction`.
 
 ### Spoofing
 - **Risk**: Attacker submits proof generation request impersonating another user to generate proofs for their data.

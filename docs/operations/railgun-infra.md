@@ -51,4 +51,15 @@ curl -s https://<host>/api/v1/privacy/engine-config -H "Authorization: Bearer <t
 
 Check the response. `poi_node_urls` should not be empty, and `artifact_base_url` should be set. There should be one `networks[]` entry for each chain that has an RPC URL. Each entry should have a `fallback_provider_config` with the chainId, and `providers[0].provider` should be your safe RPC URL. `bsc` maps to `network_name: "BNB_Chain"`.
 
-`php artisan ops:verify-env` also checks the old custodial bridge settings. In production it FAILs when `ZK_PROVIDER=railgun`, because that setting turns on the custodial path, where the server derives the wallet seed. Production keeps `ZK_PROVIDER=demo`, and the custodial shield, unshield, transfer and viewing-key endpoints answer `501` there anyway. The command also FAILs when `ZK_PROVIDER` and `MERKLE_PROVIDER` differ, and when both are `railgun` without `RAILGUN_BRIDGE_SECRET`. So a production deploy passes this check only with `MERKLE_PROVIDER=demo` as well. Both env templates set it that way.
+`php artisan ops:verify-env` also checks the privacy providers. Phase 3 removed the server-side RAILGUN provider, so `railgun` is no longer a valid value. The check `privacy.railgun.providers` FAILs when `ZK_PROVIDER` or `MERKLE_PROVIDER` is still `railgun`, and in production that blocks the deploy. Keep both at `demo`, as the env templates do.
+
+## After the Phase 3 deploy
+
+Phase 3 removed the custodial bridge client and its settings. Delete these keys from the server `.env`, because nothing reads them any more:
+
+- `RAILGUN_BRIDGE_URL`
+- `RAILGUN_BRIDGE_SECRET`
+- `RAILGUN_BRIDGE_TIMEOUT`
+- `DELEGATED_PROVING_ENABLED`, `DELEGATED_PROVING_MAX_QUEUE`, `DELEGATED_PROVING_TIMEOUT` and `DELEGATED_PROVING_QUEUE`, if they are set
+
+Then run `php artisan config:cache` and `php artisan ops:verify-env`. The script `bin/verify-production.sh` warns while any of the bridge keys is still in `.env`.

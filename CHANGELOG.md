@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >
 > Entries below describe software changes. Named third-party providers are integration adapters for third-party APIs; no partnership or endorsement implied. Mentions of the Global Currency Unit (GCU) refer to a software demonstration that is not issued, offered or sold to anyone and has no monetary value.
 
+## [Unreleased]
+
+### Removed
+- The custodial RAILGUN path is gone. This is Phase 3 of the move to non-custodial privacy, in which the device holds every key and proves every transaction itself.
+- The server no longer derives a RAILGUN seed, creates RAILGUN wallets, builds shield, unshield or transfer transactions, or generates proofs. The bridge client, the server-side prover, the delegated proof service, its job, events, admin page and GraphQL queries were removed.
+- The endpoints `shield`, `unshield`, `transfer`, `viewing-key`, `proof-of-innocence` with its verify route, every `delegated-proof` route and `delegated-proof-types` under `/api/v1/privacy/` now answer 404.
+- A migration drops the `railgun_wallets.encrypted_mnemonic` column and the `delegated_proof_jobs` table. No wallet had a stored seed.
+- The settings `RAILGUN_BRIDGE_URL`, `RAILGUN_BRIDGE_SECRET`, `RAILGUN_BRIDGE_TIMEOUT` and `DELEGATED_PROVING_*` are no longer read. Operators should delete them from `.env`.
+
+### Changed
+- `ZK_PROVIDER=railgun` and `MERKLE_PROVIDER=railgun` are no longer providers. `ops:verify-env` fails a deploy that still sets either of them.
+- `GET /api/v1/privacy/transactions` lists the user's stored privacy transactions instead of delegated proof jobs.
+
 ## [7.19.30] - 2026-12-07
 
 **Security fixes and working Solana sends.** This release closes seven security findings that an outside researcher reported, and it fixes Solana sends that failed for some users.
