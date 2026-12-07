@@ -111,9 +111,12 @@ it('processes DID_RENEW and updates current_period_ends_at + writes outbox', fun
         'cancel_at_period_end'    => false,
     ]);
 
+    // The renewal runs to a month from now (a renewal never moves the
+    // period end back, so it must be after the stored one).
+    $renewedUntil = now()->addMonth()->startOfSecond();
     $payload = appleNotification('DID_RENEW', null, [
         'originalTransactionId' => 'renewal-tx-001',
-        'expiresDate'           => 1_720_000_000_000,
+        'expiresDate'           => $renewedUntil->getTimestampMs(),
     ]);
 
     $response = $this->postJson('/api/webhooks/apple/notifications', $payload);
@@ -121,7 +124,7 @@ it('processes DID_RENEW and updates current_period_ends_at + writes outbox', fun
     $response->assertStatus(200);
     $sub->refresh();
     assert($sub->current_period_ends_at !== null);
-    expect($sub->current_period_ends_at->timestamp)->toBe(1_720_000_000);
+    expect($sub->current_period_ends_at->timestamp)->toBe($renewedUntil->timestamp);
     expect($sub->last_notification_type)->toBe('DID_RENEW');
 
     $outbox = RevenueOutboxEvent::query()
