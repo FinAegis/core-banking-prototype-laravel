@@ -170,5 +170,11 @@ class AppServiceProvider extends ServiceProvider
             \App\Domain\Subscription\Events\SubscriptionTrialStarted::class,
             \App\Domain\Subscription\Listeners\SubscriptionTrialStartedListener::class,
         );
+
+        // A subscription change must reach the next fee at once.
+        \Illuminate\Support\Facades\Event::listen(
+            \App\Domain\Subscription\Events\SubscriptionTierChanged::class,
+            \App\Domain\Subscription\Listeners\FlushFeeTierOnTierChange::class,
+        );
     }
 }

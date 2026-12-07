@@ -35,14 +35,14 @@ final class SubscriptionService
     }
 
     /**
-     * GET /api/v1/subscription/me — null-safe, returns the free-tier shape with
-     * HTTP 200 when there is no subscription. Mobile P0.
+     * GET /api/v1/subscription/me — the subscription record in the app's
+     * shape, or null on the free plan (answered as {data: null}, HTTP 200).
      *
-     * @return array<string, mixed>
+     * @return array<string, mixed>|null
      */
-    public function read(User $user): array
+    public function read(User $user): ?array
     {
-        return $this->projection->for($user);
+        return $this->projection->record($user);
     }
 
     /**
@@ -393,6 +393,17 @@ final class SubscriptionService
      */
     public function enqueueRevenueOutbox(string $sourceType, string $eventId, string $eventKind, array $payload): RevenueOutboxEvent
     {
+        // A row already projected stays as it is: the same event seen again
+        // (a redelivery, verify and a notification) is never income twice.
+        /** @var RevenueOutboxEvent|null $existing */
+        $existing = RevenueOutboxEvent::query()
+            ->where('source_type', $sourceType)
+            ->where('source_event_id', $eventId)
+            ->first();
+        if ($existing !== null && $existing->status === RevenueOutboxEvent::STATUS_DELIVERED) {
+            return $existing;
+        }
+
         /** @var RevenueOutboxEvent $row */
         $row = RevenueOutboxEvent::query()->updateOrCreate(
             [

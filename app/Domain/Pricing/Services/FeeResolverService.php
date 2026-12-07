@@ -7,6 +7,7 @@ namespace App\Domain\Pricing\Services;
 use App\Domain\Pricing\Exceptions\FeeResolverException;
 use App\Domain\Pricing\ValueObjects\FeeTier;
 use App\Domain\Pricing\ValueObjects\Money;
+use App\Domain\Subscription\Projections\SubscriptionProjection;
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
 use Throwable;
@@ -34,6 +35,10 @@ final class FeeResolverService
 {
     /** Cache TTL: 5 minutes, matching entitlements TTL. */
     private const CACHE_TTL_SECONDS = 300;
+
+    public function __construct(private readonly SubscriptionProjection $subscriptions)
+    {
+    }
 
     public function resolve(User $user): FeeTier
     {
@@ -63,28 +68,24 @@ final class FeeResolverService
      */
     public function flush(User $user): void
     {
-        Cache::forget('fee_tier:user:' . $user->id);
+        $this->flushUserId((int) $user->id);
+    }
+
+    public function flushUserId(int $userId): void
+    {
+        Cache::forget('fee_tier:user:' . $userId);
     }
 
     // ──────────────────────────────────────────────────────────────────────
 
     /**
-     * Determine the tier name for a user.
-     *
-     * v1.3.0: checks Cashier subscription status. 'pro' if the user has an
-     * active Stripe subscription, 'free' otherwise.
+     * Determine the tier name for a user: 'pro' while any Pro subscription
+     * is live, whether bought in the App Store, on Google Play or on the web
+     * (SubscriptionProjection unions the three), 'free' otherwise.
      */
     private function determineTierName(User $user): string
     {
-        // Check Cashier subscription (Stripe). subscribed() returns true for
-        // any active/trialing subscription — the plan name is not checked here
-        // as both monthly_pro and annual_pro grant Pro tier.
-        // User uses Laravel\Cashier\Billable — subscribed() is always available.
-        if ($user->subscribed()) {
-            return 'pro';
-        }
-
-        return 'free';
+        return $this->subscriptions->for($user)['tier'] === 'pro' ? 'pro' : 'free';
     }
 
     private function buildFeeTier(string $tierName): FeeTier

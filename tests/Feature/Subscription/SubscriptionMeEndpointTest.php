@@ -19,16 +19,8 @@ it('returns the free-tier shape with HTTP 200 when the user has no subscription 
     $response = $this->getJson('/api/v1/subscription/me');
 
     $response->assertStatus(200);
-    $response->assertExactJson([
-        'tier'                 => 'free',
-        'status'               => null,
-        'source'               => null,
-        'plan'                 => null,
-        'currentPeriodEnd'     => null,
-        'trialEndsAt'          => null,
-        'cancelledAtPeriodEnd' => false,
-        'pausedUntil'          => null,
-    ]);
+    // The app reads data: null as the free plan.
+    $response->assertExactJson(['data' => null]);
 });
 
 it('returns 401 for unauthenticated callers', function () {

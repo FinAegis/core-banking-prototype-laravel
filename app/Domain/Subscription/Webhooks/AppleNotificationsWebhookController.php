@@ -24,6 +24,7 @@ namespace App\Domain\Subscription\Webhooks;
 
 use App\Domain\Subscription\Events\SubscriptionTierChanged;
 use App\Domain\Subscription\Iap\AppleReceiptVerifier;
+use App\Domain\Subscription\Iap\IapPlanResolver;
 use App\Domain\Subscription\Iap\IapReceiptPseudonymiser;
 use App\Domain\Subscription\Iap\IapSubscriptionService;
 use App\Domain\Subscription\Models\IapReceipt;
@@ -47,6 +48,7 @@ final class AppleNotificationsWebhookController
         private readonly AppleReceiptVerifier $verifier,
         private readonly IapSubscriptionService $service,
         private readonly IapReceiptPseudonymiser $pseudonymiser,
+        private readonly IapPlanResolver $plans,
     ) {
     }
 
@@ -171,15 +173,15 @@ final class AppleNotificationsWebhookController
             'SUBSCRIBED'                => $this->onSubscribed($payload, $subtype, $notificationUuid),
             'DID_RENEW'                 => $this->onDidRenew($payload, $notificationUuid),
             'DID_CHANGE_RENEWAL_STATUS' => $this->onDidChangeRenewalStatus($payload, $subtype, $notificationUuid),
-            'DID_FAIL_TO_RENEW'         => $this->onDidFailToRenew($payload, $notificationUuid),
+            'DID_FAIL_TO_RENEW'         => $this->onDidFailToRenew($payload, $subtype, $notificationUuid),
             'GRACE_PERIOD_EXPIRED'      => $this->onGracePeriodExpired($payload, $notificationUuid),
             'EXPIRED'                   => $this->onExpired($payload, $notificationUuid),
             'REFUND'                    => $this->onRefund($payload, $notificationUuid),
             'REFUND_DECLINED'           => $this->onRefundDeclined($payload, $notificationUuid),
             'REVOKE'                    => $this->onRevoke($payload, $notificationUuid),
             'CONSUMPTION_REQUEST',
-            'DID_CHANGE_RENEWAL_PREF',
-            'PRICE_INCREASE' => Log::info('iap.apple.webhook.logged_only', [
+            'DID_CHANGE_RENEWAL_PREF' => $this->onDidChangeRenewalPref($payload, $subtype, $notificationUuid),
+            'PRICE_INCREASE'          => Log::info('iap.apple.webhook.logged_only', [
                 'type'             => $type,
                 'subtype'          => $subtype,
                 'notificationUUID' => $notificationUuid,
@@ -258,6 +260,11 @@ final class AppleNotificationsWebhookController
         // /iap/verify will normally beat the webhook). RESUBSCRIBE: clear
         // cancel_at_period_end.
         if ($subtype === 'RESUBSCRIBE' && $sub !== null) {
+            $this->applyPlanFromTransaction($sub, $tx);
+            $expiresAt = $this->parseAppleEpochMillis($tx['expiresDate'] ?? null);
+            if ($expiresAt !== null && ($sub->current_period_ends_at === null || $expiresAt->gt($sub->current_period_ends_at))) {
+                $sub->current_period_ends_at = $expiresAt;
+            }
             $sub->cancel_at_period_end = false;
             $sub->status = IapSubscription::STATUS_ACTIVE;
             $sub->last_notification_type = 'SUBSCRIBED.RESUBSCRIBE';
@@ -265,7 +272,8 @@ final class AppleNotificationsWebhookController
             $sub->save();
 
             $this->appendEvent($sub, 'AppleSubscriptionResubscribed', $tx);
-            $this->writeOutbox($sub, $notificationUuid, 'iap_subscription_reactivated', $tx);
+            // A paid purchase: income once per transaction, shared with verify.
+            $this->writeTransactionIncome($sub, 'iap_subscription_resubscribed', $tx);
             $this->dispatchTierChange($sub, 'apple_iap.subscribed.resubscribe');
 
             return;
@@ -314,15 +322,24 @@ final class AppleNotificationsWebhookController
         }
 
         $expiresAt = $this->parseAppleEpochMillis($tx['expiresDate'] ?? null);
-        if ($expiresAt !== null) {
-            $sub->current_period_ends_at = $expiresAt;
+        // A renewal that arrives after a later one (out of order) is still
+        // income, but it never moves the period end, plan or status back.
+        $isOlder = $expiresAt !== null
+            && $sub->current_period_ends_at !== null
+            && $expiresAt->lt($sub->current_period_ends_at);
+        if (! $isOlder) {
+            if ($expiresAt !== null) {
+                $sub->current_period_ends_at = $expiresAt;
+            }
+            // A downgrade or crossgrade chosen earlier starts with the renewal.
+            $this->applyPlanFromTransaction($sub, $tx);
+            $sub->status = IapSubscription::STATUS_ACTIVE;
+            $sub->last_notification_type = 'DID_RENEW';
+            $sub->last_event_id = $notificationUuid;
+            $sub->save();
         }
-        $sub->status = IapSubscription::STATUS_ACTIVE;
-        $sub->last_notification_type = 'DID_RENEW';
-        $sub->last_event_id = $notificationUuid;
-        $sub->save();
 
-        $this->appendEvent($sub, 'AppleSubscriptionRenewed', $tx);
+        $this->appendEvent($sub, $isOlder ? 'AppleSubscriptionRenewedOutOfOrder' : 'AppleSubscriptionRenewed', $tx);
 
         $this->writeOutbox($sub, $notificationUuid, 'iap_subscription_renewal', $tx);
         $this->dispatchTierChange($sub, 'apple_iap.did_renew');
@@ -359,9 +376,72 @@ final class AppleNotificationsWebhookController
     }
 
     /**
+     * DID_CHANGE_RENEWAL_PREF: the person picked another plan in the same
+     * subscription group. UPGRADE takes effect at once and carries the new
+     * transaction, so the plan and period follow it. DOWNGRADE (and an empty
+     * subtype, a crossgrade back) carry the transaction still running, so the
+     * plan only changes at the next DID_RENEW.
+     *
      * @param array<string, mixed> $payload
      */
-    private function onDidFailToRenew(array $payload, string $notificationUuid): void
+    private function onDidChangeRenewalPref(array $payload, string $subtype, string $notificationUuid): void
+    {
+        $tx = $this->transactionInfo($payload);
+        $originalTransactionId = (string) ($tx['originalTransactionId'] ?? '');
+        if ($originalTransactionId === '') {
+            return;
+        }
+
+        [$sub] = $this->findSubscriptionByOriginalTxId($originalTransactionId);
+        if ($sub === null) {
+            Log::info('iap.apple.webhook.renewal_pref.no_subscription', [
+                'subtype'          => $subtype,
+                'notificationUUID' => $notificationUuid,
+            ]);
+
+            return;
+        }
+
+        $expiresAt = $this->parseAppleEpochMillis($tx['expiresDate'] ?? null);
+        if ($expiresAt !== null && ($sub->current_period_ends_at === null || $expiresAt->gte($sub->current_period_ends_at))) {
+            $sub->current_period_ends_at = $expiresAt;
+            $this->applyPlanFromTransaction($sub, $tx);
+        }
+        // An upgrade is a new paid transaction (Apple refunds the rest of the
+        // old one pro rata): income once per transaction.
+        if ($subtype === 'UPGRADE') {
+            $this->writeTransactionIncome($sub, 'iap_subscription_upgraded', $tx);
+        }
+        $sub->last_notification_type = 'DID_CHANGE_RENEWAL_PREF.' . $subtype;
+        $sub->last_event_id = $notificationUuid;
+        $sub->save();
+
+        $this->appendEvent($sub, 'AppleSubscriptionRenewalPrefChanged', [
+            'subtype'   => $subtype,
+            'productId' => (string) ($tx['productId'] ?? ''),
+            'plan'      => $sub->plan,
+        ]);
+        $this->dispatchTierChange($sub, 'apple_iap.did_change_renewal_pref');
+    }
+
+    /**
+     * Set the plan from the transaction's product id, when it is a plan we
+     * sell. An unknown product leaves the plan as it is.
+     *
+     * @param array<string, mixed> $tx
+     */
+    private function applyPlanFromTransaction(IapSubscription $sub, array $tx): void
+    {
+        $plan = $this->plans->forApple((string) ($tx['productId'] ?? ''));
+        if ($plan !== null) {
+            $sub->plan = $plan;
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     */
+    private function onDidFailToRenew(array $payload, string $subtype, string $notificationUuid): void
     {
         $tx = $this->transactionInfo($payload);
         $originalTransactionId = (string) ($tx['originalTransactionId'] ?? '');
@@ -374,12 +454,26 @@ final class AppleNotificationsWebhookController
             return;
         }
 
-        $sub->status = IapSubscription::STATUS_PAST_DUE;
-        $sub->last_notification_type = 'DID_FAIL_TO_RENEW';
+        // With a billing grace period (subtype GRACE_PERIOD) Apple keeps
+        // access until gracePeriodExpiresDate, which becomes the period end.
+        // Without one there is no access while Apple retries the payment.
+        $data = (array) ($payload['data'] ?? []);
+        $renewal = (array) ($data['renewalInfo'] ?? []);
+        $graceEnd = $this->parseAppleEpochMillis($renewal['gracePeriodExpiresDate'] ?? null);
+        if ($subtype === 'GRACE_PERIOD' && $graceEnd !== null) {
+            $sub->status = IapSubscription::STATUS_GRACE_PERIOD;
+            if ($sub->current_period_ends_at === null || $graceEnd->gt($sub->current_period_ends_at)) {
+                $sub->current_period_ends_at = $graceEnd;
+            }
+        } else {
+            $sub->status = IapSubscription::STATUS_PAST_DUE;
+        }
+        $sub->last_notification_type = $subtype !== '' ? 'DID_FAIL_TO_RENEW.' . $subtype : 'DID_FAIL_TO_RENEW';
         $sub->last_event_id = $notificationUuid;
         $sub->save();
 
         $this->appendEvent($sub, 'AppleSubscriptionDidFailToRenew', $tx);
+        $this->dispatchTierChange($sub, 'apple_iap.did_fail_to_renew');
 
         // Slice 4 owns the grace_period_started cue dispatch (see
         // SubscriptionWebhookController::onAppleDidFailToRenew which we
@@ -598,6 +692,27 @@ final class AppleNotificationsWebhookController
     }
 
     /**
+     * Income keyed on the Apple transaction id (the key verify uses), when
+     * the transaction carries one and a price.
+     *
+     * @param array<string, mixed> $tx
+     */
+    private function writeTransactionIncome(IapSubscription $sub, string $eventKind, array $tx): void
+    {
+        $transactionId = (string) ($tx['transactionId'] ?? '');
+        if ($transactionId === '' || ! is_numeric($tx['price'] ?? null)) {
+            return;
+        }
+
+        $this->service->enqueueRevenueOutbox(
+            store: IapSubscription::STORE_APPLE,
+            notificationId: IapSubscriptionService::appleTransactionEventId($transactionId),
+            eventKind: $eventKind,
+            payload: $this->outboxPayloadFromAppleTx($sub, $tx),
+        );
+    }
+
+    /**
      * @param array<string, mixed> $tx
      *
      * @return array<string, mixed>
@@ -608,11 +723,12 @@ final class AppleNotificationsWebhookController
         $amount = is_numeric($price) ? (int) $price : 0;
         $currency = strtoupper((string) ($tx['currency'] ?? 'EUR'));
 
+        // Apple's price is in milliunits (9990 is 9.99).
         return [
             'userId'       => $sub->user_id,
             'aggregateId'  => $sub->id,
             'amount'       => $amount,
-            'decimals'     => 2,
+            'decimals'     => 3,
             'denomination' => $currency,
             'productId'    => (string) ($tx['productId'] ?? ''),
             'emittedAt'    => now()->toIso8601String(),

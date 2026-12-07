@@ -93,8 +93,9 @@ return [
                 )),
             ), static fn (string $v): bool => $v !== '')),
             'product_ids' => [
-                'monthly_pro' => (string) env('APPLE_PRODUCT_MONTHLY_PRO', 'zelta_pro_monthly'),
-                'annual_pro'  => (string) env('APPLE_PRODUCT_ANNUAL_PRO', 'zelta_pro_annual'),
+                'monthly_pro'    => (string) env('APPLE_PRODUCT_MONTHLY_PRO', 'zelta_pro_monthly'),
+                'semiannual_pro' => (string) env('APPLE_PRODUCT_SEMIANNUAL_PRO', 'zelta_pro_semiannual'),
+                'annual_pro'     => (string) env('APPLE_PRODUCT_ANNUAL_PRO', 'zelta_pro_annual'),
             ],
         ],
 
@@ -109,7 +110,18 @@ return [
             // Audience claim in the Pub/Sub push JWT — verified on RTDN
             // delivery to /webhooks/google/play.
             'webhook_audience' => (string) env('GOOGLE_PLAY_WEBHOOK_AUDIENCE', ''),
-            'product_ids'      => [
+            // Zelta Pro on Google Play: one subscription with a base plan per
+            // period. The plan of a purchase is read from the base plan id in
+            // the verified purchase (IapPlanResolver).
+            'subscription_id' => (string) env('GOOGLE_SUBSCRIPTION_ID', 'zelta_pro'),
+            'base_plans'      => [
+                'monthly'    => (string) env('GOOGLE_BASE_PLAN_MONTHLY', 'monthly'),
+                'semiannual' => (string) env('GOOGLE_BASE_PLAN_SEMIANNUAL', 'semiannual'),
+                'annual'     => (string) env('GOOGLE_BASE_PLAN_ANNUAL', 'annual'),
+            ],
+            // Older Google products, one per period; still mapped for
+            // purchases made before the base plans.
+            'product_ids' => [
                 'monthly_pro' => (string) env('GOOGLE_PRODUCT_MONTHLY_PRO', 'zelta_pro_monthly'),
                 'annual_pro'  => (string) env('GOOGLE_PRODUCT_ANNUAL_PRO', 'zelta_pro_annual'),
             ],

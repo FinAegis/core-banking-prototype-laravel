@@ -54,25 +54,19 @@ class StatusCommand extends Command
             return Command::FAILURE;
         }
 
-        // Flat shape (no `data` wrapper): tier, status, source, plan,
-        // currentPeriodEnd, trialEndsAt, cancelledAtPeriodEnd, pausedUntil.
-        /** @var array<string, mixed> $subscription */
-        $subscription = $result['body'];
+        /** @var array<string, mixed> $body */
+        $body = is_array($result['body']) ? $result['body'] : [];
 
         if ($this->shouldOutputJson($input)) {
-            $formatter->json($subscription);
+            // {"subscription": null} on the free plan.
+            $formatter->json(array_key_exists('data', $body)
+                ? ['subscription' => is_array($body['data']) ? $body['data'] : null]
+                : $body);
 
             return Command::SUCCESS;
         }
 
-        $rows = [];
-        foreach (['tier', 'status', 'source', 'plan', 'currentPeriodEnd', 'trialEndsAt', 'cancelledAtPeriodEnd', 'pausedUntil'] as $field) {
-            $value = $subscription[$field] ?? null;
-            if ($value === null || $value === '') {
-                continue;
-            }
-            $rows[] = [$field, is_bool($value) ? ($value ? 'yes' : 'no') : (string) $value];
-        }
+        $rows = self::subscriptionRows($body);
 
         if ($rows === []) {
             $formatter->success('No subscription found — you are on the free tier.');
@@ -83,5 +77,35 @@ class StatusCommand extends Command
         $formatter->table(['Field', 'Value'], $rows);
 
         return Command::SUCCESS;
+    }
+
+    /**
+     * Table rows for an answer of GET /v1/subscription/me: the record inside
+     * `data` (null on the free plan), or the older flat answer
+     * of earlier servers.
+     *
+     * @param  array<string, mixed>  $body
+     * @return list<array{0: string, 1: string}>
+     */
+    public static function subscriptionRows(array $body): array
+    {
+        if (array_key_exists('data', $body)) {
+            $subscription = is_array($body['data']) ? $body['data'] : [];
+            $fields = ['plan', 'status', 'source', 'current_period_ends_at', 'cancelled_at_period_end', 'paused_until', 'grace_end_date', 'trial_ends_at'];
+        } else {
+            $subscription = $body;
+            $fields = ['tier', 'status', 'source', 'plan', 'currentPeriodEnd', 'trialEndsAt', 'cancelledAtPeriodEnd', 'pausedUntil'];
+        }
+
+        $rows = [];
+        foreach ($fields as $field) {
+            $value = $subscription[$field] ?? null;
+            if ($value === null || $value === '' || ! is_scalar($value)) {
+                continue;
+            }
+            $rows[] = [$field, is_bool($value) ? ($value ? 'yes' : 'no') : (string) $value];
+        }
+
+        return $rows;
     }
 }

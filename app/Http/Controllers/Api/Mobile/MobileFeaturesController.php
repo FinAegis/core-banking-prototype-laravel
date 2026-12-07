@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\Mobile;
 
 use App\Domain\AccountProvisioning\Services\AccountFlagsService;
+use App\Domain\Pricing\Services\PriceList;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -25,17 +26,22 @@ class MobileFeaturesController extends Controller
     public const HIDDEN = 'hidden';
 
     /** Feature keys in the response, in order. */
-    public const FEATURES = ['identity_verification', 'bank_transfers'];
+    public const FEATURES = ['identity_verification', 'bank_transfers', 'zelta_pro'];
 
-    public function __construct(private readonly AccountFlagsService $accountFlags)
-    {
+    /** Features whose "live" waits for the price list's start date. */
+    private const STARTS_WITH_PRICES = ['zelta_pro'];
+
+    public function __construct(
+        private readonly AccountFlagsService $accountFlags,
+        private readonly PriceList $priceList,
+    ) {
     }
 
     #[OA\Get(
         path: '/api/v1/mobile/features',
         operationId: 'mobileFeatureStates',
         summary: 'Feature states for the signed-in user',
-        description: 'Per feature: "live" when the operator switched it on (FEATURE_IDENTITY_VERIFICATION, FEATURE_BANK_TRANSFERS = live), otherwise "preview" for a user on MOBILE_FEATURE_PREVIEW_USER_IDS (never an app review account), otherwise "hidden". Provider credentials are not consulted.',
+        description: 'Per feature: "live" when the operator switched it on (FEATURE_IDENTITY_VERIFICATION, FEATURE_BANK_TRANSFERS, FEATURE_ZELTA_PRO = live; zelta_pro only once PRICING_STARTS_AT has passed, when it is set), otherwise "preview" for a user on MOBILE_FEATURE_PREVIEW_USER_IDS (never an app review account), otherwise "hidden". Provider credentials are not consulted.',
         tags: ['Mobile'],
         security: [['sanctum' => []]],
     )]
@@ -49,6 +55,7 @@ class MobileFeaturesController extends Controller
                     properties: [
                         new OA\Property(property: 'identity_verification', type: 'string', enum: ['live', 'preview', 'hidden'], example: 'preview'),
                         new OA\Property(property: 'bank_transfers', type: 'string', enum: ['live', 'preview', 'hidden'], example: 'hidden'),
+                        new OA\Property(property: 'zelta_pro', type: 'string', enum: ['live', 'preview', 'hidden'], example: 'hidden', description: 'The sale of Zelta Pro. The app treats anything but live as hidden.'),
                     ],
                     type: 'object',
                 ),
@@ -64,15 +71,18 @@ class MobileFeaturesController extends Controller
         }
 
         $preview = $this->onPreviewList($user);
+        $pricesStarted = $this->priceList->hasStarted();
 
         $states = [];
         foreach (self::FEATURES as $feature) {
             $switch = strtolower(trim((string) config("mobile.feature_states.{$feature}", '')));
+            $live = $switch === self::LIVE
+                && ($pricesStarted || ! in_array($feature, self::STARTS_WITH_PRICES, true));
 
             $states[$feature] = match (true) {
-                $switch === self::LIVE => self::LIVE,
-                $preview               => self::PREVIEW,
-                default                => self::HIDDEN,
+                $live    => self::LIVE,
+                $preview => self::PREVIEW,
+                default  => self::HIDDEN,
             };
         }
 

@@ -41,6 +41,9 @@ final class GoogleVerifiedSubscription
         public readonly string $state,
         public readonly bool $isAcknowledged,
         public readonly ?string $linkedPurchaseToken,
+        // The base plan bought (lineItems[0].offerDetails.basePlanId), e.g.
+        // monthly, semiannual, annual; null for the older one-product plans.
+        public readonly ?string $basePlanId = null,
     ) {
     }
 }

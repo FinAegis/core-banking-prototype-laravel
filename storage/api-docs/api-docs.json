@@ -66,19 +66,151 @@
                 }
             }
         },
+        "/api/v1/pricing": {
+            "get": {
+                "tags": [
+                    "Pricing"
+                ],
+                "summary": "Public price list for the free plan and Zelta Pro",
+                "description": "The prices the app shows, in US dollars. Money fields are decimal strings with two decimals (\"0.20\"); percent fields are strings with one or two decimals (\"2.0\", \"1.75\"). free_transfers_per_month is null when transfers are unlimited. topup_fee_percent is what the person pays on a card top-up, and topup_partner_percent is what the card partner takes. On Pro the person pays topup_fee_percent up to topup_fee_cap_monthly in top-ups each calendar month (UTC) and topup_fee_percent_above_cap above it; Zelta pays the card partner the difference. starts_at is the day the prices and the sale of Zelta Pro start (ISO 8601), or null when no date is set. Public; Cache-Control allows ten minutes.",
+                "operationId": "v1PricingPriceList",
+                "responses": {
+                    "200": {
+                        "description": "Price list",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "version": {
+                                                    "type": "integer",
+                                                    "example": 1
+                                                },
+                                                "currency": {
+                                                    "type": "string",
+                                                    "example": "USD"
+                                                },
+                                                "free": {
+                                                    "$ref": "#/components/schemas/PriceListPlan"
+                                                },
+                                                "pro": {
+                                                    "$ref": "#/components/schemas/PriceListPlan"
+                                                },
+                                                "starts_at": {
+                                                    "type": "string",
+                                                    "format": "date-time",
+                                                    "nullable": true,
+                                                    "example": null
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded"
+                    }
+                }
+            }
+        },
+        "/api/v1/me/entitlements": {
+            "get": {
+                "tags": [
+                    "Subscription"
+                ],
+                "summary": "Zelta Pro entitlements of the signed-in user",
+                "description": "version (1, additive changes only), tier (free|pro), features {analytics_export, priority_support} (both true on Pro), trial_eligible (false once the user had any subscription or their card had a trial), expires_at (period end on Pro, else null), period (monthly|semiannual|annual|null), auto_renew (bool, null on the free plan).",
+                "operationId": "v1MeEntitlements",
+                "responses": {
+                    "200": {
+                        "description": "Entitlements",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "version": {
+                                                    "type": "integer",
+                                                    "example": 1
+                                                },
+                                                "tier": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "free",
+                                                        "pro"
+                                                    ]
+                                                },
+                                                "features": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "analytics_export": {
+                                                            "type": "boolean"
+                                                        },
+                                                        "priority_support": {
+                                                            "type": "boolean"
+                                                        }
+                                                    }
+                                                },
+                                                "trial_eligible": {
+                                                    "type": "boolean"
+                                                },
+                                                "expires_at": {
+                                                    "type": "string",
+                                                    "format": "date-time",
+                                                    "nullable": true
+                                                },
+                                                "period": {
+                                                    "type": "string",
+                                                    "nullable": true,
+                                                    "enum": [
+                                                        "monthly",
+                                                        "semiannual",
+                                                        "annual"
+                                                    ]
+                                                },
+                                                "auto_renew": {
+                                                    "type": "boolean",
+                                                    "nullable": true
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
         "/api/v1/subscription/iap/verify": {
             "post": {
                 "tags": [
                     "Subscription"
                 ],
-                "summary": "Verify an Apple App Store / Google Play receipt and activate the IAP subscription",
-                "description": "Server-side validation of a store receipt (Apple JWS StoreKit 2 transaction or Google Play purchase token). Creates or updates the iap_subscriptions row and returns the unified subscription projection. Idempotent via the required Idempotency-Key header (handled by the idempotency.required middleware — not a body field).",
+                "summary": "Verify an Apple App Store / Google Play purchase and store the Zelta Pro subscription",
+                "description": "Server-side validation of a store purchase (Apple JWS StoreKit 2 transaction or Google Play purchase token). The plan (pro_monthly, pro_semiannual, pro_annual) is read from the verified purchase: the Apple product id, or the Google product id and base plan. productId is optional; when sent it must match the purchase (ERR_SUB_001 otherwise, nothing stored). Body keys may be snake_case (original_transaction_id, product_id, app_version, withdrawal_consent) or camelCase. Stores charge in the buyer's currency; any ISO 4217 currency is accepted. A Google purchase whose token links to an earlier one (plan switch, resubscribe) updates the same subscription. A 2xx always means the subscription is stored. Idempotent via the required Idempotency-Key header (16-255 of A-Z a-z 0-9 _ - . :).",
                 "operationId": "v1SubscriptionIapVerify",
                 "parameters": [
                     {
                         "name": "Idempotency-Key",
                         "in": "header",
-                        "description": "Required by the idempotency.required middleware. Same key + same body replays the original response; same key + different body → 409 IDEMPOTENCY_CONFLICT.",
+                        "description": "Required by the idempotency.required middleware, e.g. iap-verify:<original transaction id>. Same key + same body replays the original response; same key + different body → 409 IDEMPOTENCY_CONFLICT.",
                         "required": true,
                         "schema": {
                             "type": "string",
@@ -105,48 +237,46 @@
                                         "description": "Apple: signed JWS transaction (StoreKit 2). Google: purchase token.",
                                         "example": "eyJhbGciOiJFUzI1NiIs..."
                                     },
-                                    "originalTransactionId": {
+                                    "original_transaction_id": {
                                         "type": "string",
-                                        "description": "Apple-only StoreKit 2 stable transaction id.",
+                                        "description": "Apple: StoreKit 2 original transaction id, checked against the JWS. Google: the order id, not used. Also accepted as originalTransactionId.",
                                         "nullable": true,
                                         "example": "2000000123456789"
                                     },
-                                    "productId": {
+                                    "product_id": {
                                         "type": "string",
-                                        "enum": [
-                                            "zelta_pro_monthly",
-                                            "zelta_pro_annual"
-                                        ],
+                                        "description": "Optional. Must match the verified purchase when sent. Also accepted as productId.",
+                                        "nullable": true,
                                         "example": "zelta_pro_monthly"
                                     },
-                                    "appVersion": {
+                                    "app_version": {
                                         "type": "string",
                                         "nullable": true,
                                         "example": "1.3.0"
                                     },
                                     "currency": {
                                         "type": "string",
-                                        "description": "ISO 4217, 3 chars. Defaults to EUR; non-EUR is rejected as ERR_CUR_001 (EUR-only in v1.3.x).",
+                                        "description": "ISO 4217, 3 chars. Informational.",
                                         "nullable": true,
-                                        "example": "EUR"
+                                        "example": "USD"
                                     },
-                                    "withdrawalConsent": {
+                                    "withdrawal_consent": {
                                         "type": "object",
-                                        "description": "Optional in v1.3.0, required from v1.3.1 (§8.6).",
+                                        "description": "Optional. Also accepted as withdrawalConsent with camelCase keys.",
                                         "nullable": true,
                                         "properties": {
                                             "given": {
                                                 "type": "boolean"
                                             },
-                                            "shownAt": {
+                                            "shown_at": {
                                                 "type": "string",
                                                 "format": "date-time"
                                             },
-                                            "acceptedAt": {
+                                            "accepted_at": {
                                                 "type": "string",
                                                 "format": "date-time"
                                             },
-                                            "consentText": {
+                                            "consent_text": {
                                                 "type": "string"
                                             },
                                             "version": {
@@ -158,8 +288,7 @@
                                 },
                                 "required": [
                                     "platform",
-                                    "receipt",
-                                    "productId"
+                                    "receipt"
                                 ]
                             }
                         }
@@ -168,53 +297,23 @@
                 },
                 "responses": {
                     "200": {
-                        "description": "Receipt verified — unified subscription projection (also returned for an idempotent duplicate of the same store subscription)",
+                        "description": "Purchase verified and stored. data is the subscription record (same shape as GET /api/v1/subscription/me); meta.reactivated is true when an ended or cancelled subscription came back.",
                         "content": {
                             "application/json": {
                                 "schema": {
                                     "type": "object",
                                     "properties": {
-                                        "tier": {
-                                            "type": "string",
-                                            "example": "pro"
+                                        "data": {
+                                            "$ref": "#/components/schemas/SubscriptionRecord"
                                         },
-                                        "status": {
-                                            "type": "string",
-                                            "nullable": true,
-                                            "example": "active"
-                                        },
-                                        "source": {
-                                            "type": "string",
-                                            "nullable": true,
-                                            "example": "apple"
-                                        },
-                                        "plan": {
-                                            "type": "string",
-                                            "nullable": true,
-                                            "example": "monthly_pro"
-                                        },
-                                        "currentPeriodEnd": {
-                                            "type": "string",
-                                            "format": "date-time",
-                                            "nullable": true
-                                        },
-                                        "trialEndsAt": {
-                                            "type": "string",
-                                            "format": "date-time",
-                                            "nullable": true
-                                        },
-                                        "cancelledAtPeriodEnd": {
-                                            "type": "boolean",
-                                            "example": false
-                                        },
-                                        "pausedUntil": {
-                                            "type": "string",
-                                            "format": "date-time",
-                                            "nullable": true
-                                        },
-                                        "reactivated": {
-                                            "type": "boolean",
-                                            "example": false
+                                        "meta": {
+                                            "type": "object",
+                                            "properties": {
+                                                "reactivated": {
+                                                    "type": "boolean",
+                                                    "example": false
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -222,7 +321,7 @@
                         }
                     },
                     "409": {
-                        "description": "ERR_SUB_002 — IAP subscription conflict. Mobile branches on error.conflict.kind; existingSubscription is always present.",
+                        "description": "ERR_SUB_002 — IAP subscription conflict. Mobile branches on error.conflict.kind; existingSubscription is always present. two_stores_active is not kept for replay (it changes once the other subscription ends); the other kinds are.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -314,8 +413,72 @@
                             }
                         }
                     },
+                    "503": {
+                        "description": "SERVICE_UNAVAILABLE — the store could not be asked (Google Play outage, 5xx or 429). Says nothing about the purchase; retry with the same Idempotency-Key (never stored). Sent with Retry-After.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": false
+                                        },
+                                        "error": {
+                                            "type": "object",
+                                            "properties": {
+                                                "code": {
+                                                    "type": "string",
+                                                    "example": "SERVICE_UNAVAILABLE"
+                                                },
+                                                "message": {
+                                                    "type": "string",
+                                                    "example": "The store could not be reached. Try again in a moment."
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
                     "429": {
                         "description": "Rate limit exceeded"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/subscription/me": {
+            "get": {
+                "tags": [
+                    "Subscription"
+                ],
+                "summary": "The Zelta Pro subscription of the signed-in user",
+                "description": "data is the subscription record (plan pro_monthly|pro_semiannual|pro_annual, status active|cancelled_at_period_end|paused|payment_failed_in_grace, source apple_iap|google_play|stripe_web), or null on the free plan.",
+                "operationId": "v1SubscriptionMe",
+                "responses": {
+                    "200": {
+                        "description": "Subscription record, or data null on the free plan",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/SubscriptionRecord"
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     },
                     "401": {
                         "description": "Unauthenticated"
@@ -28819,7 +28982,7 @@
                     "Mobile"
                 ],
                 "summary": "Feature states for the signed-in user",
-                "description": "Per feature: \"live\" when the operator switched it on (FEATURE_IDENTITY_VERIFICATION, FEATURE_BANK_TRANSFERS = live), otherwise \"preview\" for a user on MOBILE_FEATURE_PREVIEW_USER_IDS (never an app review account), otherwise \"hidden\". Provider credentials are not consulted.",
+                "description": "Per feature: \"live\" when the operator switched it on (FEATURE_IDENTITY_VERIFICATION, FEATURE_BANK_TRANSFERS, FEATURE_ZELTA_PRO = live; zelta_pro only once PRICING_STARTS_AT has passed, when it is set), otherwise \"preview\" for a user on MOBILE_FEATURE_PREVIEW_USER_IDS (never an app review account), otherwise \"hidden\". Provider credentials are not consulted.",
                 "operationId": "mobileFeatureStates",
                 "responses": {
                     "200": {
@@ -28843,6 +29006,16 @@
                                                 },
                                                 "bank_transfers": {
                                                     "type": "string",
+                                                    "enum": [
+                                                        "live",
+                                                        "preview",
+                                                        "hidden"
+                                                    ],
+                                                    "example": "hidden"
+                                                },
+                                                "zelta_pro": {
+                                                    "type": "string",
+                                                    "description": "The sale of Zelta Pro. The app treats anything but live as hidden.",
                                                     "enum": [
                                                         "live",
                                                         "preview",
@@ -57808,6 +57981,112 @@
     },
     "components": {
         "schemas": {
+            "PriceListPlan": {
+                "type": "object",
+                "properties": {
+                    "free_transfers_per_month": {
+                        "type": "integer",
+                        "nullable": true,
+                        "example": 10
+                    },
+                    "transfer_fee": {
+                        "type": "string",
+                        "example": "0.20"
+                    },
+                    "card_price": {
+                        "type": "string",
+                        "example": "9.00"
+                    },
+                    "card_monthly_fee": {
+                        "type": "string",
+                        "example": "1.00"
+                    },
+                    "topup_fee_percent": {
+                        "type": "string",
+                        "example": "2.0"
+                    },
+                    "topup_partner_percent": {
+                        "type": "string",
+                        "example": "1.5"
+                    },
+                    "topup_fee_cap_monthly": {
+                        "type": "string",
+                        "description": "Pro: top-ups per month at topup_fee_percent; null on free",
+                        "nullable": true,
+                        "example": "500.00"
+                    },
+                    "topup_fee_percent_above_cap": {
+                        "type": "string",
+                        "description": "Pro: the percent above the monthly cap; null on free",
+                        "nullable": true,
+                        "example": "1.5"
+                    },
+                    "bank_fee_percent": {
+                        "type": "string",
+                        "example": "1.0"
+                    }
+                }
+            },
+            "SubscriptionRecord": {
+                "type": "object",
+                "description": "A Zelta Pro subscription as the app reads it. null means the free plan.",
+                "nullable": true,
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "example": "9b2f6c1e-2d0a-4f7e-9a51-3c8d2e7f1a40"
+                    },
+                    "plan": {
+                        "type": "string",
+                        "enum": [
+                            "pro_monthly",
+                            "pro_semiannual",
+                            "pro_annual"
+                        ]
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "active",
+                            "cancelled_at_period_end",
+                            "paused",
+                            "payment_failed_in_grace"
+                        ]
+                    },
+                    "source": {
+                        "type": "string",
+                        "enum": [
+                            "apple_iap",
+                            "google_play",
+                            "stripe_web"
+                        ]
+                    },
+                    "current_period_ends_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "cancelled_at_period_end": {
+                        "type": "boolean",
+                        "example": false
+                    },
+                    "paused_until": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "grace_end_date": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "trial_ends_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    }
+                }
+            },
             "AIMessage": {
                 "type": "object",
                 "title": "AI Message",
@@ -63209,6 +63488,10 @@
         {
             "name": "Lepo Webhooks",
             "description": "Lepo Webhooks"
+        },
+        {
+            "name": "Pricing",
+            "description": "Pricing"
         },
         {
             "name": "Subscription",

@@ -118,7 +118,9 @@ it('returns ERR_SUB_002 different_zelta_user when Apple originalTransactionId is
     $response->assertJsonPath('error.conflict.kind', 'different_zelta_user');
 });
 
-it('returns 200 with reactivated:true when an Apple cancel-at-period-end sub is re-verified within grace', function () {
+// Verify never turns auto-renew back on: only Apple's
+// DID_CHANGE_RENEWAL_STATUS notification changes cancel_at_period_end.
+it('keeps an Apple cancel-at-period-end sub cancelled when it is re-verified', function () {
     $user = User::factory()->create();
     IapSubscription::query()->create([
         'id'                      => (string) Str::uuid(),
@@ -144,10 +146,11 @@ it('returns 200 with reactivated:true when an Apple cancel-at-period-end sub is 
     ]);
 
     $response->assertStatus(200);
-    $response->assertJsonPath('reactivated', true);
+    $response->assertJsonPath('meta.reactivated', false);
+    $response->assertJsonPath('data.status', 'cancelled_at_period_end');
 
     $sub = IapSubscription::query()->where('original_transaction_id', 'reactivate-tx-001')->first();
-    expect($sub->cancel_at_period_end)->toBeFalse();
+    expect($sub->cancel_at_period_end)->toBeTrue();
 });
 
 it('returns 200 idempotent (reactivated:false) when an already-active sub is re-verified', function () {
@@ -176,7 +179,7 @@ it('returns 200 idempotent (reactivated:false) when an already-active sub is re-
     ]);
 
     $response->assertStatus(200);
-    $response->assertJsonPath('reactivated', false);
+    $response->assertJsonPath('meta.reactivated', false);
 });
 
 it('post-erasure Apple webhook hash-match increments scrubbed_renewal_count', function () {

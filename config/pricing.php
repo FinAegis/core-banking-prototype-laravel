@@ -54,6 +54,57 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Public price list (GET /api/v1/pricing)
+    |--------------------------------------------------------------------------
+    |
+    | The prices the app shows for the free plan and Zelta Pro, in US dollars.
+    | Money is a decimal string; percents are percents ("0.5" is 0.5 %).
+    | free_transfers_per_month null means unlimited.
+    |
+    | The card partner's own fees (the monthly card fee and its share of a
+    | card top-up) are NOT here: PriceList reads them from
+    | config/cardissuance.php, so a change there stays in one place. On the
+    | free plan a top-up costs the card partner's percent plus
+    | zelta_topup_percent. On Pro the top-up percent, its monthly cap and the
+    | percent above the cap are set directly (Zelta covers the gap below the
+    | cap). These are shown only; no fee is charged from them yet.
+    |
+    | starts_at (PRICING_STARTS_AT, ISO 8601) is the day the prices and the
+    | sale of Zelta Pro start; empty means no date is set.
+    |
+    */
+
+    'price_list' => [
+        'version'  => 1,
+        'currency' => 'USD',
+        'free'     => [
+            'free_transfers_per_month' => (int) env('PRICING_FREE_TRANSFERS_PER_MONTH', 10),
+            'transfer_fee'             => (string) env('PRICING_FREE_TRANSFER_FEE', '0.20'),
+            'card_price'               => (string) env('PRICING_FREE_CARD_PRICE', '9.00'),
+            'zelta_topup_percent'      => (string) env('PRICING_FREE_TOPUP_PERCENT', '0.5'),
+            'bank_fee_percent'         => (string) env('PRICING_FREE_BANK_FEE_PERCENT', '1.0'),
+        ],
+        'pro' => [
+            'free_transfers_per_month' => null,
+            'transfer_fee'             => (string) env('PRICING_PRO_TRANSFER_FEE', '0.00'),
+            'card_price'               => (string) env('PRICING_PRO_CARD_PRICE', '0.00'),
+            // Zelta covers the card partner's monthly fee for a Pro person.
+            'card_monthly_fee' => (string) env('PRICING_PRO_CARD_MONTHLY_FEE', '0.00'),
+            // Pro's top-up percent is set directly, not partner + Zelta:
+            // Zelta covers the gap to the partner's share on top-ups up to
+            // the monthly cap; above it the higher percent applies. Shown
+            // only for now; no fee is charged from these yet. Leave the cap
+            // empty for no cap (both cap fields are then null).
+            'topup_fee_percent'           => (string) env('PRICING_PRO_TOPUP_FEE_PERCENT', '1.0'),
+            'topup_fee_cap_monthly'       => env('PRICING_PRO_TOPUP_FEE_CAP_MONTHLY', '500.00'),
+            'topup_fee_percent_above_cap' => env('PRICING_PRO_TOPUP_FEE_PERCENT_ABOVE_CAP', '1.5'),
+            'bank_fee_percent'            => (string) env('PRICING_PRO_BANK_FEE_PERCENT', '0.5'),
+        ],
+        'starts_at' => env('PRICING_STARTS_AT'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Quote TTL (seconds, per kind)
     |--------------------------------------------------------------------------
     |

@@ -48,8 +48,8 @@ function makeAppleJws(array $payloadOverrides = []): string
         'productId'             => 'zelta_pro_monthly',
         'currency'              => 'EUR',
         'price'                 => 499,
-        'purchaseDate'          => 1_715_000_000_000,
-        'expiresDate'           => 1_717_000_000_000,
+        'purchaseDate'          => now()->subMinute()->getTimestampMs(),
+        'expiresDate'           => now()->addMonth()->getTimestampMs(),
         'inAppOwnershipType'    => 'PURCHASED',
         'environment'           => 'Sandbox',
         'type'                  => 'Auto-Renewable Subscription',
@@ -83,9 +83,9 @@ it('verifies an Apple StoreKit 2 receipt and creates iap_subscriptions + iap_rec
     ]);
 
     $response->assertStatus(200);
-    $response->assertJsonPath('tier', 'pro');
-    $response->assertJsonPath('source', 'apple_iap');
-    $response->assertJsonPath('reactivated', false);
+    $response->assertJsonPath('data.plan', 'pro_monthly');
+    $response->assertJsonPath('data.source', 'apple_iap');
+    $response->assertJsonPath('meta.reactivated', false);
 
     $sub = IapSubscription::query()->where('user_id', $user->id)->first();
     expect($sub)->not()->toBeNull();
@@ -95,7 +95,7 @@ it('verifies an Apple StoreKit 2 receipt and creates iap_subscriptions + iap_rec
     $receipt = IapReceipt::query()->where('iap_subscription_id', $sub->id)->first();
     expect($receipt)->not()->toBeNull();
     expect($receipt->amount_smallest_unit)->toBe(499);
-    expect($receipt->amount_decimals)->toBe(2);
+    expect($receipt->amount_decimals)->toBe(3); // Apple prices are milliunits
     expect($receipt->amount_currency)->toBe('EUR');
     expect($receipt->environment)->toBe('sandbox');
 
@@ -120,7 +120,8 @@ it('verifies a Google Play receipt using the local-bypass verifier path', functi
     ]);
 
     $response->assertStatus(200);
-    $response->assertJsonPath('source', 'google_play');
+    $response->assertJsonPath('data.source', 'google_play');
+    $response->assertJsonPath('data.plan', 'pro_annual');
 
     $sub = IapSubscription::query()->where('user_id', $user->id)->first();
     expect($sub->store)->toBe('google');
@@ -144,18 +145,22 @@ it('returns ERR_SUB_001 for an unknown productId', function () {
         'Idempotency-Key' => 'idem-bad-product-cccccccccccccccc',
     ]);
 
-    // Validation rejects unknown product IDs before reaching the service
-    // (the request rules enforce `in:zelta_pro_monthly,zelta_pro_annual`).
+    // The receipt is for zelta_pro_monthly: a productId that does not match
+    // it is refused and nothing is stored.
     $response->assertStatus(422);
+    $response->assertJsonPath('error.code', 'ERR_SUB_001');
+    expect(IapSubscription::query()->count())->toBe(0);
 });
 
-it('returns ERR_CUR_001 for a non-EUR currency', function () {
+// Stores charge in the buyer's local currency; the EUR-only gate does not
+// apply to store purchases (prices are set in US dollars).
+it('accepts a non-EUR currency for a store purchase', function () {
     $user = User::factory()->create();
     Sanctum::actingAs($user, ['read', 'write', 'delete']);
 
     $response = $this->postJson('/api/v1/subscription/iap/verify', [
         'platform'              => 'apple_iap',
-        'receipt'               => makeAppleJws(['currency' => 'USD']),
+        'receipt'               => makeAppleJws(['currency' => 'USD', 'originalTransactionId' => 'apple-orig-tx-003']),
         'originalTransactionId' => 'apple-orig-tx-003',
         'productId'             => 'zelta_pro_monthly',
         'currency'              => 'USD',
@@ -163,8 +168,8 @@ it('returns ERR_CUR_001 for a non-EUR currency', function () {
         'Idempotency-Key' => 'idem-bad-currency-dddddddddddddddd',
     ]);
 
-    $response->assertStatus(400);
-    $response->assertJsonPath('error.code', 'ERR_CUR_001');
+    $response->assertStatus(200);
+    $response->assertJsonPath('data.plan', 'pro_monthly');
 });
 
 it('returns ERR_SUB_002 kind=family_sharing_unsupported for an Apple Family Sharing receipt', function () {
@@ -400,6 +405,8 @@ it('Apple verifier accepts a properly-signed JWS in production with pinned test 
         'productId'             => 'zelta_pro_monthly',
         'currency'              => 'EUR',
         'price'                 => 499,
+        'purchaseDate'          => now()->subMinute()->getTimestampMs(),
+        'expiresDate'           => now()->addMonth()->getTimestampMs(),
         'environment'           => 'Production',
         'inAppOwnershipType'    => 'PURCHASED',
     ]);

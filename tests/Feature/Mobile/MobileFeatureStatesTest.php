@@ -12,7 +12,9 @@ beforeEach(function (): void {
     config([
         'mobile.feature_states.identity_verification' => '',
         'mobile.feature_states.bank_transfers'        => '',
+        'mobile.feature_states.zelta_pro'             => '',
         'mobile.feature_preview_user_ids'             => [],
+        'pricing.price_list.starts_at'                => null,
     ]);
 });
 
@@ -28,6 +30,7 @@ it('hides both features by default', function (): void {
         ->assertExactJson(['data' => [
             'identity_verification' => 'hidden',
             'bank_transfers'        => 'hidden',
+            'zelta_pro'             => 'hidden',
         ]]);
 });
 
@@ -40,6 +43,7 @@ it('answers live only for a feature the switch marks live', function (): void {
         ->assertExactJson(['data' => [
             'identity_verification' => 'hidden',
             'bank_transfers'        => 'live',
+            'zelta_pro'             => 'hidden',
         ]]);
 });
 
@@ -68,6 +72,7 @@ it('answers preview to a user on the preview list', function (): void {
         ->assertExactJson(['data' => [
             'identity_verification' => 'preview',
             'bank_transfers'        => 'preview',
+            'zelta_pro'             => 'preview',
         ]]);
 
     Sanctum::actingAs($other, ['read', 'write', 'delete']);
@@ -106,6 +111,7 @@ it('never shows a preview to an app review account, even when it is listed', fun
         ->assertExactJson(['data' => [
             'identity_verification' => 'hidden',
             'bank_transfers'        => 'hidden',
+            'zelta_pro'             => 'hidden',
         ]]);
 });
 
@@ -122,4 +128,68 @@ it('reads the preview list from a comma separated environment value', function (
     }
 
     expect($config['feature_preview_user_ids'])->toBe(['1', '9']);
+});
+
+it('hides Zelta Pro by default', function (): void {
+    Sanctum::actingAs(User::factory()->create(), ['read', 'write', 'delete']);
+
+    $this->getJson('/api/v1/mobile/features')
+        ->assertOk()
+        ->assertJsonPath('data.zelta_pro', 'hidden');
+});
+
+it('answers live for Zelta Pro when switched on with no start date', function (): void {
+    config(['mobile.feature_states.zelta_pro' => 'live']);
+    Sanctum::actingAs(User::factory()->create(), ['read', 'write', 'delete']);
+
+    $this->getJson('/api/v1/mobile/features')
+        ->assertOk()
+        ->assertJsonPath('data.zelta_pro', 'live')
+        ->assertJsonPath('data.bank_transfers', 'hidden');
+});
+
+it('keeps Zelta Pro hidden until the start date, then live', function (): void {
+    $this->travelTo(Illuminate\Support\Carbon::parse('2027-01-15T12:00:00Z'));
+    config([
+        'mobile.feature_states.zelta_pro' => 'live',
+        'pricing.price_list.starts_at'    => '2027-02-01T00:00:00Z',
+    ]);
+    Sanctum::actingAs(User::factory()->create(), ['read', 'write', 'delete']);
+
+    $this->getJson('/api/v1/mobile/features')
+        ->assertOk()
+        ->assertJsonPath('data.zelta_pro', 'hidden');
+
+    $this->travelTo(Illuminate\Support\Carbon::parse('2027-02-01T00:00:00Z'));
+
+    $this->getJson('/api/v1/mobile/features')
+        ->assertOk()
+        ->assertJsonPath('data.zelta_pro', 'live');
+});
+
+it('keeps Zelta Pro hidden when the start date is not a date', function (): void {
+    config([
+        'mobile.feature_states.zelta_pro' => 'live',
+        'pricing.price_list.starts_at'    => 'next spring',
+    ]);
+    Sanctum::actingAs(User::factory()->create(), ['read', 'write', 'delete']);
+
+    $this->getJson('/api/v1/mobile/features')
+        ->assertOk()
+        ->assertJsonPath('data.zelta_pro', 'hidden');
+});
+
+it('shows Zelta Pro as preview to a preview user before the start date', function (): void {
+    $this->travelTo(Illuminate\Support\Carbon::parse('2027-01-15T12:00:00Z'));
+    $user = User::factory()->create();
+    config([
+        'mobile.feature_states.zelta_pro' => 'live',
+        'pricing.price_list.starts_at'    => '2027-02-01T00:00:00Z',
+        'mobile.feature_preview_user_ids' => [(string) $user->id],
+    ]);
+    Sanctum::actingAs($user, ['read', 'write', 'delete']);
+
+    $this->getJson('/api/v1/mobile/features')
+        ->assertOk()
+        ->assertJsonPath('data.zelta_pro', 'preview');
 });
