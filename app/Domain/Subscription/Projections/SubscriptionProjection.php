@@ -17,6 +17,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Subscription\Projections;
 
+use App\Domain\Subscription\Iap\IapPlanResolver;
+use App\Domain\Subscription\Models\IapReceipt;
 use App\Domain\Subscription\Models\IapSubscription;
 use App\Models\User;
 use Illuminate\Support\Carbon;
@@ -66,6 +68,129 @@ final class SubscriptionProjection
         return Carbon::parse($iapEnd)->gt(Carbon::parse($stripeEnd))
             ? $iapShape
             : $stripeShape;
+    }
+
+    /**
+     * The subscription record in the app's shape (GET /api/v1/subscription/me
+     * data and the /iap/verify answer), or null when the user is on the free
+     * plan. snake_case keys; the app's client camelizes them.
+     *
+     * plan: pro_monthly|pro_semiannual|pro_annual; status:
+     * active|cancelled_at_period_end|paused|payment_failed_in_grace; source:
+     * apple_iap|google_play|stripe_web. The app drops a record with any other
+     * value, so a subscription whose plan cannot be told gives null here.
+     *
+     * @return array{
+     *     id: string,
+     *     plan: string,
+     *     status: string,
+     *     source: string,
+     *     current_period_ends_at: string|null,
+     *     cancelled_at_period_end: bool,
+     *     paused_until: string|null,
+     *     grace_end_date: string|null,
+     *     trial_ends_at: string|null
+     * }|null
+     */
+    public function record(User $user): ?array
+    {
+        $iap = $this->liveIapRow($user);
+        $iapRecord = $iap !== null ? $this->recordForIap($iap) : null;
+
+        $stripe = $user->subscription('default');
+        $stripeRecord = $stripe !== null && $stripe->valid() ? $this->recordForStripe($stripe) : null;
+
+        if ($iapRecord === null || $stripeRecord === null) {
+            return $iapRecord ?? $stripeRecord;
+        }
+
+        // Both (the conflict gates should prevent it): the later period end.
+        $stripeEnd = $stripeRecord['current_period_ends_at'];
+        $iapEnd = $iapRecord['current_period_ends_at'];
+        if ($stripeEnd === null || $iapEnd === null) {
+            return $stripeEnd === null ? $iapRecord : $stripeRecord;
+        }
+
+        return Carbon::parse($iapEnd)->gt(Carbon::parse($stripeEnd)) ? $iapRecord : $stripeRecord;
+    }
+
+    /**
+     * The record of one store subscription row, or null when the row gives
+     * no Pro (not alive) or its plan cannot be told.
+     *
+     * @return array{
+     *     id: string,
+     *     plan: string,
+     *     status: string,
+     *     source: string,
+     *     current_period_ends_at: string|null,
+     *     cancelled_at_period_end: bool,
+     *     paused_until: string|null,
+     *     grace_end_date: string|null,
+     *     trial_ends_at: string|null
+     * }|null
+     */
+    public function recordForIap(IapSubscription $sub): ?array
+    {
+        $cancelled = (bool) $sub->cancel_at_period_end;
+        $status = match ($sub->status) {
+            IapSubscription::STATUS_ACTIVE,
+            IapSubscription::STATUS_TRIALING => $cancelled ? 'cancelled_at_period_end' : 'active',
+            IapSubscription::STATUS_PAUSED   => 'paused',
+            IapSubscription::STATUS_PAST_DUE,
+            IapSubscription::STATUS_GRACE_PERIOD => 'payment_failed_in_grace',
+            default                              => null,
+        };
+        $plan = $this->wirePlanForIap($sub);
+
+        if ($status === null || $plan === null) {
+            return null;
+        }
+
+        $periodEnd = $sub->current_period_ends_at;
+
+        return [
+            'id'                      => (string) $sub->id,
+            'plan'                    => $plan,
+            'status'                  => $status,
+            'source'                  => $sub->store === IapSubscription::STORE_APPLE ? 'apple_iap' : 'google_play',
+            'current_period_ends_at'  => $periodEnd?->toIso8601String(),
+            'cancelled_at_period_end' => $cancelled,
+            'paused_until'            => $sub->paused_until?->toIso8601String(),
+            // While a renewal payment failed, the store keeps Pro until the
+            // period end it reports (Google moves it to the end of grace).
+            'grace_end_date' => $status === 'payment_failed_in_grace' && $periodEnd?->isFuture() === true
+                ? $periodEnd->toIso8601String()
+                : null,
+            'trial_ends_at' => $sub->trial_ends_at?->toIso8601String(),
+        ];
+    }
+
+    /**
+     * The plan of a store subscription row: the stored column (from the
+     * verified receipt), else the latest receipt's product for rows made
+     * before the column existed.
+     */
+    public function wirePlanForIap(IapSubscription $sub): ?string
+    {
+        if (is_string($sub->plan) && in_array($sub->plan, IapPlanResolver::PLANS, true)) {
+            return $sub->plan;
+        }
+
+        /** @var IapReceipt|null $receipt */
+        $receipt = IapReceipt::query()
+            ->where('iap_subscription_id', $sub->id)
+            ->orderByDesc('id')
+            ->first();
+        if ($receipt === null) {
+            return null;
+        }
+
+        $resolver = new IapPlanResolver();
+
+        return $sub->store === IapSubscription::STORE_APPLE
+            ? $resolver->forApple((string) $receipt->product_id)
+            : $resolver->forGoogle((string) $receipt->product_id, null);
     }
 
     /**
@@ -221,6 +346,64 @@ final class SubscriptionProjection
         }
 
         return null;
+    }
+
+    /**
+     * @return array{
+     *     id: string,
+     *     plan: string,
+     *     status: string,
+     *     source: string,
+     *     current_period_ends_at: string|null,
+     *     cancelled_at_period_end: bool,
+     *     paused_until: string|null,
+     *     grace_end_date: string|null,
+     *     trial_ends_at: string|null
+     * }|null
+     */
+    private function recordForStripe(CashierSubscription $subscription): ?array
+    {
+        $plan = match ($this->planFromPriceId((string) $subscription->stripe_price)) {
+            'monthly_pro' => IapPlanResolver::PLAN_MONTHLY,
+            'annual_pro'  => IapPlanResolver::PLAN_ANNUAL,
+            default       => null,
+        };
+        $cancelled = $subscription->ends_at !== null && Carbon::parse($subscription->ends_at)->isFuture();
+        $status = match ((string) $subscription->stripe_status) {
+            'active', 'trialing' => $cancelled ? 'cancelled_at_period_end' : 'active',
+            'past_due'           => 'payment_failed_in_grace',
+            default              => null,
+        };
+
+        if ($plan === null || $status === null) {
+            return null;
+        }
+
+        return [
+            'id'                      => (string) $subscription->stripe_id,
+            'plan'                    => $plan,
+            'status'                  => $status,
+            'source'                  => 'stripe_web',
+            'current_period_ends_at'  => $this->currentPeriodEnd($subscription)?->toIso8601String(),
+            'cancelled_at_period_end' => $cancelled,
+            'paused_until'            => null,
+            'grace_end_date'          => null,
+            'trial_ends_at'           => $subscription->trial_ends_at !== null
+                ? Carbon::parse($subscription->trial_ends_at)->toIso8601String()
+                : null,
+        ];
+    }
+
+    private function liveIapRow(User $user): ?IapSubscription
+    {
+        /** @var IapSubscription|null $sub */
+        $sub = IapSubscription::query()
+            ->where('user_id', $user->id)
+            ->whereIn('status', IapSubscription::ALIVE_STATUSES)
+            ->orderByDesc('current_period_ends_at')
+            ->first();
+
+        return $sub;
     }
 
     private function currentPeriodEnd(CashierSubscription $subscription): ?Carbon

@@ -144,7 +144,7 @@ it('returns 200 with reactivated:true when an Apple cancel-at-period-end sub is 
     ]);
 
     $response->assertStatus(200);
-    $response->assertJsonPath('reactivated', true);
+    $response->assertJsonPath('meta.reactivated', true);
 
     $sub = IapSubscription::query()->where('original_transaction_id', 'reactivate-tx-001')->first();
     expect($sub->cancel_at_period_end)->toBeFalse();
@@ -176,7 +176,7 @@ it('returns 200 idempotent (reactivated:false) when an already-active sub is re-
     ]);
 
     $response->assertStatus(200);
-    $response->assertJsonPath('reactivated', false);
+    $response->assertJsonPath('meta.reactivated', false);
 });
 
 it('post-erasure Apple webhook hash-match increments scrubbed_renewal_count', function () {

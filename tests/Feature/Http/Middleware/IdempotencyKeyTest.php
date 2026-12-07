@@ -105,6 +105,17 @@ it('returns 422 ERR_VALIDATION_003 on a malformed Idempotency-Key', function ():
         ->assertJsonPath('error.code', 'ERR_VALIDATION_003');
 });
 
+it('accepts the keys the app builds, with colons and dots', function (): void {
+    actingUser();
+
+    // The app keys a store verify as iap-verify:<original transaction id>;
+    // on Android that id is a Google order id like GPA.1234-5678-9012-34567.
+    $this->postJson('/__test__/idem/echo', ['v' => 1], ['Idempotency-Key' => 'iap-verify:GPA.1234-5678-9012-34567'])
+        ->assertOk();
+    $this->postJson('/__test__/idem/echo', ['v' => 2], ['Idempotency-Key' => 'change-plan:sub_1:pro_annual:2026-12-07T10:00:00Z'])
+        ->assertOk();
+});
+
 it('bypasses GET requests entirely', function (): void {
     actingUser();
 

@@ -24,7 +24,25 @@ use App\Models\User;
 use App\Support\ErrorResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use OpenApi\Attributes as OA;
 
+#[OA\Schema(
+    schema: 'SubscriptionRecord',
+    description: 'A Zelta Pro subscription as the app reads it. null means the free plan.',
+    properties: [
+        new OA\Property(property: 'id', type: 'string', example: '9b2f6c1e-2d0a-4f7e-9a51-3c8d2e7f1a40'),
+        new OA\Property(property: 'plan', type: 'string', enum: ['pro_monthly', 'pro_semiannual', 'pro_annual']),
+        new OA\Property(property: 'status', type: 'string', enum: ['active', 'cancelled_at_period_end', 'paused', 'payment_failed_in_grace']),
+        new OA\Property(property: 'source', type: 'string', enum: ['apple_iap', 'google_play', 'stripe_web']),
+        new OA\Property(property: 'current_period_ends_at', type: 'string', format: 'date-time', nullable: true),
+        new OA\Property(property: 'cancelled_at_period_end', type: 'boolean', example: false),
+        new OA\Property(property: 'paused_until', type: 'string', format: 'date-time', nullable: true),
+        new OA\Property(property: 'grace_end_date', type: 'string', format: 'date-time', nullable: true),
+        new OA\Property(property: 'trial_ends_at', type: 'string', format: 'date-time', nullable: true),
+    ],
+    type: 'object',
+    nullable: true,
+)]
 final class SubscriptionController extends Controller
 {
     public function __construct(private readonly SubscriptionService $service)

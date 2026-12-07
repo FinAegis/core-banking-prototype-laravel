@@ -34,40 +34,35 @@ final class IapVerifyController extends Controller
     #[OA\Post(
         path: '/api/v1/subscription/iap/verify',
         operationId: 'v1SubscriptionIapVerify',
-        summary: 'Verify an Apple App Store / Google Play receipt and activate the IAP subscription',
-        description: 'Server-side validation of a store receipt (Apple JWS StoreKit 2 transaction or Google Play purchase token). Creates or updates the iap_subscriptions row and returns the unified subscription projection. Idempotent via the required Idempotency-Key header (handled by the idempotency.required middleware — not a body field).',
+        summary: 'Verify an Apple App Store / Google Play purchase and store the Zelta Pro subscription',
+        description: 'Server-side validation of a store purchase (Apple JWS StoreKit 2 transaction or Google Play purchase token). The plan (pro_monthly, pro_semiannual, pro_annual) is read from the verified purchase: the Apple product id, or the Google product id and base plan. productId is optional; when sent it must match the purchase (ERR_SUB_001 otherwise, nothing stored). Body keys may be snake_case (original_transaction_id, product_id, app_version, withdrawal_consent) or camelCase. Stores charge in the buyer\'s currency; any ISO 4217 currency is accepted. A Google purchase whose token links to an earlier one (plan switch, resubscribe) updates the same subscription. A 2xx always means the subscription is stored. Idempotent via the required Idempotency-Key header (16-255 of A-Z a-z 0-9 _ - . :).',
         tags: ['Subscription'],
         security: [['sanctum' => []]],
-        requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(required: ['platform', 'receipt', 'productId'], properties: [
+        requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(required: ['platform', 'receipt'], properties: [
         new OA\Property(property: 'platform', type: 'string', enum: ['apple_iap', 'google_play'], example: 'apple_iap'),
         new OA\Property(property: 'receipt', type: 'string', example: 'eyJhbGciOiJFUzI1NiIs...', description: 'Apple: signed JWS transaction (StoreKit 2). Google: purchase token.'),
-        new OA\Property(property: 'originalTransactionId', type: 'string', nullable: true, example: '2000000123456789', description: 'Apple-only StoreKit 2 stable transaction id.'),
-        new OA\Property(property: 'productId', type: 'string', enum: ['zelta_pro_monthly', 'zelta_pro_annual'], example: 'zelta_pro_monthly'),
-        new OA\Property(property: 'appVersion', type: 'string', nullable: true, example: '1.3.0'),
-        new OA\Property(property: 'currency', type: 'string', nullable: true, example: 'EUR', description: 'ISO 4217, 3 chars. Defaults to EUR; non-EUR is rejected as ERR_CUR_001 (EUR-only in v1.3.x).'),
-        new OA\Property(property: 'withdrawalConsent', type: 'object', nullable: true, description: 'Optional in v1.3.0, required from v1.3.1 (§8.6).', properties: [
+        new OA\Property(property: 'original_transaction_id', type: 'string', nullable: true, example: '2000000123456789', description: 'Apple: StoreKit 2 original transaction id, checked against the JWS. Google: the order id, not used. Also accepted as originalTransactionId.'),
+        new OA\Property(property: 'product_id', type: 'string', nullable: true, example: 'zelta_pro_monthly', description: 'Optional. Must match the verified purchase when sent. Also accepted as productId.'),
+        new OA\Property(property: 'app_version', type: 'string', nullable: true, example: '1.3.0'),
+        new OA\Property(property: 'currency', type: 'string', nullable: true, example: 'USD', description: 'ISO 4217, 3 chars. Informational.'),
+        new OA\Property(property: 'withdrawal_consent', type: 'object', nullable: true, description: 'Optional. Also accepted as withdrawalConsent with camelCase keys.', properties: [
         new OA\Property(property: 'given', type: 'boolean'),
-        new OA\Property(property: 'shownAt', type: 'string', format: 'date-time'),
-        new OA\Property(property: 'acceptedAt', type: 'string', format: 'date-time'),
-        new OA\Property(property: 'consentText', type: 'string'),
+        new OA\Property(property: 'shown_at', type: 'string', format: 'date-time'),
+        new OA\Property(property: 'accepted_at', type: 'string', format: 'date-time'),
+        new OA\Property(property: 'consent_text', type: 'string'),
         new OA\Property(property: 'version', type: 'integer', minimum: 1),
         ]),
         ]))
     )]
-    #[OA\Parameter(name: 'Idempotency-Key', in: 'header', required: true, schema: new OA\Schema(type: 'string', maxLength: 255), description: 'Required by the idempotency.required middleware. Same key + same body replays the original response; same key + different body → 409 IDEMPOTENCY_CONFLICT.')]
+    #[OA\Parameter(name: 'Idempotency-Key', in: 'header', required: true, schema: new OA\Schema(type: 'string', maxLength: 255), description: 'Required by the idempotency.required middleware, e.g. iap-verify:<original transaction id>. Same key + same body replays the original response; same key + different body → 409 IDEMPOTENCY_CONFLICT.')]
     #[OA\Response(
         response: 200,
-        description: 'Receipt verified — unified subscription projection (also returned for an idempotent duplicate of the same store subscription)',
+        description: 'Purchase verified and stored. data is the subscription record (same shape as GET /api/v1/subscription/me); meta.reactivated is true when an ended or cancelled subscription came back.',
         content: new OA\JsonContent(properties: [
-        new OA\Property(property: 'tier', type: 'string', example: 'pro'),
-        new OA\Property(property: 'status', type: 'string', nullable: true, example: 'active'),
-        new OA\Property(property: 'source', type: 'string', nullable: true, example: 'apple'),
-        new OA\Property(property: 'plan', type: 'string', nullable: true, example: 'monthly_pro'),
-        new OA\Property(property: 'currentPeriodEnd', type: 'string', format: 'date-time', nullable: true),
-        new OA\Property(property: 'trialEndsAt', type: 'string', format: 'date-time', nullable: true),
-        new OA\Property(property: 'cancelledAtPeriodEnd', type: 'boolean', example: false),
-        new OA\Property(property: 'pausedUntil', type: 'string', format: 'date-time', nullable: true),
+        new OA\Property(property: 'data', ref: '#/components/schemas/SubscriptionRecord'),
+        new OA\Property(property: 'meta', type: 'object', properties: [
         new OA\Property(property: 'reactivated', type: 'boolean', example: false),
+        ]),
         ])
     )]
     #[OA\Response(
@@ -117,9 +112,9 @@ final class IapVerifyController extends Controller
          *     platform: string,
          *     receipt: string,
          *     originalTransactionId?: string|null,
-         *     productId: string,
-         *     appVersion?: string,
-         *     currency?: string,
+         *     productId?: string|null,
+         *     appVersion?: string|null,
+         *     currency?: string|null,
          *     withdrawalConsent?: array{
          *         given: bool, shownAt: string, acceptedAt: string,
          *         consentText: string, version: int
@@ -127,11 +122,6 @@ final class IapVerifyController extends Controller
          * } $input
          */
         $input = $validated;
-
-        // Default currency = EUR if absent (mobile always sends "EUR" per spec).
-        if (! isset($input['currency']) || $input['currency'] === '') {
-            $input['currency'] = 'EUR';
-        }
 
         $result = $this->service->verify(
             user: $user,

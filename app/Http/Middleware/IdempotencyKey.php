@@ -18,7 +18,9 @@ use Throwable;
  * header). This middleware:
  *
  * - REQUIRES `Idempotency-Key` on every mutating request (422 ERR_VALIDATION_001)
- * - Validates header format (16-255 chars, [A-Za-z0-9_-]+) (422 ERR_VALIDATION_003)
+ * - Validates header format (16-255 chars, [A-Za-z0-9_.:-]+) (422 ERR_VALIDATION_003);
+ *   colons and dots because the app keys requests like
+ *   iap-verify:GPA.1234-5678-9012-34567
  * - Persists `(user_id, idempotency_key, request_hash, response_*)` in the
  *   `idempotency_keys` table for 24h
  * - Race-safe via SELECT FOR UPDATE inside DB::transaction()
@@ -39,7 +41,7 @@ final class IdempotencyKey
     private const MUTATING_METHODS = ['POST', 'PUT', 'PATCH', 'DELETE'];
 
     /** Header value format: 16-255 chars from [A-Za-z0-9_-]. */
-    private const KEY_FORMAT_REGEX = '/^[A-Za-z0-9_-]{16,255}$/';
+    private const KEY_FORMAT_REGEX = '/^[A-Za-z0-9_.:-]{16,255}$/';
 
     /** Cache TTL — 24 hours per Plan B §0.2. */
     private const TTL_SECONDS = 86_400;

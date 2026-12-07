@@ -123,14 +123,14 @@
                 "tags": [
                     "Subscription"
                 ],
-                "summary": "Verify an Apple App Store / Google Play receipt and activate the IAP subscription",
-                "description": "Server-side validation of a store receipt (Apple JWS StoreKit 2 transaction or Google Play purchase token). Creates or updates the iap_subscriptions row and returns the unified subscription projection. Idempotent via the required Idempotency-Key header (handled by the idempotency.required middleware — not a body field).",
+                "summary": "Verify an Apple App Store / Google Play purchase and store the Zelta Pro subscription",
+                "description": "Server-side validation of a store purchase (Apple JWS StoreKit 2 transaction or Google Play purchase token). The plan (pro_monthly, pro_semiannual, pro_annual) is read from the verified purchase: the Apple product id, or the Google product id and base plan. productId is optional; when sent it must match the purchase (ERR_SUB_001 otherwise, nothing stored). Body keys may be snake_case (original_transaction_id, product_id, app_version, withdrawal_consent) or camelCase. Stores charge in the buyer's currency; any ISO 4217 currency is accepted. A Google purchase whose token links to an earlier one (plan switch, resubscribe) updates the same subscription. A 2xx always means the subscription is stored. Idempotent via the required Idempotency-Key header (16-255 of A-Z a-z 0-9 _ - . :).",
                 "operationId": "v1SubscriptionIapVerify",
                 "parameters": [
                     {
                         "name": "Idempotency-Key",
                         "in": "header",
-                        "description": "Required by the idempotency.required middleware. Same key + same body replays the original response; same key + different body → 409 IDEMPOTENCY_CONFLICT.",
+                        "description": "Required by the idempotency.required middleware, e.g. iap-verify:<original transaction id>. Same key + same body replays the original response; same key + different body → 409 IDEMPOTENCY_CONFLICT.",
                         "required": true,
                         "schema": {
                             "type": "string",
@@ -157,48 +157,46 @@
                                         "description": "Apple: signed JWS transaction (StoreKit 2). Google: purchase token.",
                                         "example": "eyJhbGciOiJFUzI1NiIs..."
                                     },
-                                    "originalTransactionId": {
+                                    "original_transaction_id": {
                                         "type": "string",
-                                        "description": "Apple-only StoreKit 2 stable transaction id.",
+                                        "description": "Apple: StoreKit 2 original transaction id, checked against the JWS. Google: the order id, not used. Also accepted as originalTransactionId.",
                                         "nullable": true,
                                         "example": "2000000123456789"
                                     },
-                                    "productId": {
+                                    "product_id": {
                                         "type": "string",
-                                        "enum": [
-                                            "zelta_pro_monthly",
-                                            "zelta_pro_annual"
-                                        ],
+                                        "description": "Optional. Must match the verified purchase when sent. Also accepted as productId.",
+                                        "nullable": true,
                                         "example": "zelta_pro_monthly"
                                     },
-                                    "appVersion": {
+                                    "app_version": {
                                         "type": "string",
                                         "nullable": true,
                                         "example": "1.3.0"
                                     },
                                     "currency": {
                                         "type": "string",
-                                        "description": "ISO 4217, 3 chars. Defaults to EUR; non-EUR is rejected as ERR_CUR_001 (EUR-only in v1.3.x).",
+                                        "description": "ISO 4217, 3 chars. Informational.",
                                         "nullable": true,
-                                        "example": "EUR"
+                                        "example": "USD"
                                     },
-                                    "withdrawalConsent": {
+                                    "withdrawal_consent": {
                                         "type": "object",
-                                        "description": "Optional in v1.3.0, required from v1.3.1 (§8.6).",
+                                        "description": "Optional. Also accepted as withdrawalConsent with camelCase keys.",
                                         "nullable": true,
                                         "properties": {
                                             "given": {
                                                 "type": "boolean"
                                             },
-                                            "shownAt": {
+                                            "shown_at": {
                                                 "type": "string",
                                                 "format": "date-time"
                                             },
-                                            "acceptedAt": {
+                                            "accepted_at": {
                                                 "type": "string",
                                                 "format": "date-time"
                                             },
-                                            "consentText": {
+                                            "consent_text": {
                                                 "type": "string"
                                             },
                                             "version": {
@@ -210,8 +208,7 @@
                                 },
                                 "required": [
                                     "platform",
-                                    "receipt",
-                                    "productId"
+                                    "receipt"
                                 ]
                             }
                         }
@@ -220,53 +217,23 @@
                 },
                 "responses": {
                     "200": {
-                        "description": "Receipt verified — unified subscription projection (also returned for an idempotent duplicate of the same store subscription)",
+                        "description": "Purchase verified and stored. data is the subscription record (same shape as GET /api/v1/subscription/me); meta.reactivated is true when an ended or cancelled subscription came back.",
                         "content": {
                             "application/json": {
                                 "schema": {
                                     "type": "object",
                                     "properties": {
-                                        "tier": {
-                                            "type": "string",
-                                            "example": "pro"
+                                        "data": {
+                                            "$ref": "#/components/schemas/SubscriptionRecord"
                                         },
-                                        "status": {
-                                            "type": "string",
-                                            "nullable": true,
-                                            "example": "active"
-                                        },
-                                        "source": {
-                                            "type": "string",
-                                            "nullable": true,
-                                            "example": "apple"
-                                        },
-                                        "plan": {
-                                            "type": "string",
-                                            "nullable": true,
-                                            "example": "monthly_pro"
-                                        },
-                                        "currentPeriodEnd": {
-                                            "type": "string",
-                                            "format": "date-time",
-                                            "nullable": true
-                                        },
-                                        "trialEndsAt": {
-                                            "type": "string",
-                                            "format": "date-time",
-                                            "nullable": true
-                                        },
-                                        "cancelledAtPeriodEnd": {
-                                            "type": "boolean",
-                                            "example": false
-                                        },
-                                        "pausedUntil": {
-                                            "type": "string",
-                                            "format": "date-time",
-                                            "nullable": true
-                                        },
-                                        "reactivated": {
-                                            "type": "boolean",
-                                            "example": false
+                                        "meta": {
+                                            "type": "object",
+                                            "properties": {
+                                                "reactivated": {
+                                                    "type": "boolean",
+                                                    "example": false
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -57901,6 +57868,66 @@
                     "bank_fee_percent": {
                         "type": "string",
                         "example": "1.0"
+                    }
+                }
+            },
+            "SubscriptionRecord": {
+                "type": "object",
+                "description": "A Zelta Pro subscription as the app reads it. null means the free plan.",
+                "nullable": true,
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "example": "9b2f6c1e-2d0a-4f7e-9a51-3c8d2e7f1a40"
+                    },
+                    "plan": {
+                        "type": "string",
+                        "enum": [
+                            "pro_monthly",
+                            "pro_semiannual",
+                            "pro_annual"
+                        ]
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "active",
+                            "cancelled_at_period_end",
+                            "paused",
+                            "payment_failed_in_grace"
+                        ]
+                    },
+                    "source": {
+                        "type": "string",
+                        "enum": [
+                            "apple_iap",
+                            "google_play",
+                            "stripe_web"
+                        ]
+                    },
+                    "current_period_ends_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "cancelled_at_period_end": {
+                        "type": "boolean",
+                        "example": false
+                    },
+                    "paused_until": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "grace_end_date": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "trial_ends_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
                     }
                 }
             },

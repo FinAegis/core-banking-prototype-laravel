@@ -38,27 +38,41 @@ use Throwable;
 
 final class IapSubscriptionService
 {
+    private const TERMINAL_STATUSES = [
+        IapSubscription::STATUS_EXPIRED,
+        IapSubscription::STATUS_REFUNDED,
+        IapSubscription::STATUS_CANCELLED,
+    ];
+
     public function __construct(
         private readonly AppleReceiptVerifier $apple,
         private readonly GooglePlayReceiptVerifier $google,
         private readonly SubscriptionProjection $projection,
         private readonly SubscriptionService $subscriptionService,
         private readonly ConsentLogWriter $consent,
+        private readonly IapPlanResolver $plans,
     ) {
     }
 
     /**
      * POST /api/v1/subscription/iap/verify — implements the §5.1 processing
-     * sequence end to end. Returns the projection shape on 2xx, or an error
-     * code envelope on rejection.
+     * sequence end to end. On success returns `success` = {data: record,
+     * meta: {reactivated}} where the record is the stored subscription in the
+     * app's shape; otherwise an error code envelope. A success always means
+     * the subscription row is stored: the app finishes the store transaction
+     * only on a 2xx, so anything else must be an error the store redelivers.
+     *
+     * The plan comes from the verified receipt (Apple product id, Google
+     * product id and base plan), never from the request. A productId in the
+     * request is optional; when sent it must match the receipt.
      *
      * @param array{
      *     platform: string,
      *     receipt: string,
      *     originalTransactionId?: string|null,
-     *     productId: string,
-     *     appVersion?: string,
-     *     currency?: string,
+     *     productId?: string|null,
+     *     appVersion?: string|null,
+     *     currency?: string|null,
      *     withdrawalConsent?: array{
      *         given: bool, shownAt: string, acceptedAt: string,
      *         consentText: string, version: int
@@ -70,40 +84,17 @@ final class IapSubscriptionService
     public function verify(User $user, array $input, ?string $remoteIp = null, ?string $userAgent = null): array
     {
         $platform = $input['platform'];
-        $productId = $input['productId'];
+        $claimedProductId = isset($input['productId']) && $input['productId'] !== '' ? (string) $input['productId'] : null;
 
-        // 1. Currency gate (ADR-0004, v1.3.x EUR-only).
-        $currency = strtoupper((string) ($input['currency'] ?? 'EUR'));
-        if ($currency !== 'EUR') {
-            return ['code' => 'ERR_CUR_001'];
-        }
-
-        // 2. Plan resolution from the store product id (config map).
-        $plan = $this->planForProductId(
-            $platform === 'apple_iap' ? 'apple' : 'google',
-            $productId,
-        );
-        if ($plan === null) {
-            return [
-                'code'    => 'ERR_SUB_001',
-                'context' => ['detail' => "Unknown productId '{$productId}' for platform '{$platform}'."],
-            ];
-        }
-
-        // 3. Verify receipt against the store.
+        // 1. Verify the receipt with the store.
         try {
             if ($platform === 'apple_iap') {
                 $verified = $this->apple->verify(
                     (string) $input['receipt'],
                     (string) ($input['originalTransactionId'] ?? ''),
                 );
-                /** @var AppleVerifiedTransaction $verified */
             } else {
-                $verified = $this->google->verify(
-                    (string) $input['receipt'],
-                    $productId,
-                );
-                /** @var GoogleVerifiedSubscription $verified */
+                $verified = $this->google->verify((string) $input['receipt'], $claimedProductId);
             }
         } catch (IapVerificationException $e) {
             Log::info('iap.verify.receipt_rejected', [
@@ -113,6 +104,30 @@ final class IapSubscriptionService
             ]);
 
             return ['code' => 'ERR_SUB_001'];
+        }
+
+        // 2. A product the client names must be the one the store verified.
+        if ($claimedProductId !== null && $claimedProductId !== $verified->productId) {
+            Log::warning('iap.verify.product_mismatch', [
+                'platform' => $platform,
+                'user_id'  => $user->id,
+            ]);
+
+            return [
+                'code'    => 'ERR_SUB_001',
+                'context' => ['detail' => 'The productId does not match the purchase.'],
+            ];
+        }
+
+        // 3. The plan, from what the store verified.
+        $plan = $verified instanceof AppleVerifiedTransaction
+            ? $this->plans->forApple($verified->productId)
+            : $this->plans->forGoogle($verified->productId, $verified->basePlanId);
+        if ($plan === null) {
+            return [
+                'code'    => 'ERR_SUB_001',
+                'context' => ['detail' => 'The purchase is not a Zelta Pro plan.'],
+            ];
         }
 
         // 4. Family Sharing rejection (Apple only — Google has no equivalent).
@@ -151,34 +166,12 @@ final class IapSubscriptionService
             ];
         }
 
-        // 6. Multi-store conflict gate (deltas Q6).
-        // Stripe conflict → ERR_SUB_002 kind=two_stores_active.
-        if ($this->projection->hasActiveProSubscription($user, source: 'stripe')) {
-            return [
-                'code'    => 'ERR_SUB_002',
-                'context' => [
-                    'conflict' => [
-                        'kind'                 => 'two_stores_active',
-                        'existingSubscription' => $this->projection->for($user),
-                        'attemptedSource'      => $platform,
-                    ],
-                ],
-            ];
-        }
-
-        // Cross-store IAP conflict (apple<>google) → ERR_SUB_002.
+        // 6. Multi-store conflict gate (deltas Q6): an active Stripe or
+        // other-store subscription → ERR_SUB_002 kind=two_stores_active.
         $opposingStore = $platform === 'apple_iap' ? 'google' : 'apple';
-        if ($this->projection->hasActiveProSubscription($user, source: $opposingStore)) {
-            return [
-                'code'    => 'ERR_SUB_002',
-                'context' => [
-                    'conflict' => [
-                        'kind'                 => 'two_stores_active',
-                        'existingSubscription' => $this->projection->for($user),
-                        'attemptedSource'      => $platform,
-                    ],
-                ],
-            ];
+        if ($this->projection->hasActiveProSubscription($user, source: 'stripe')
+            || $this->projection->hasActiveProSubscription($user, source: $opposingStore)) {
+            return $this->twoStoresActive($user, $platform);
         }
 
         // 7. Persist + outbox + consent in one transaction.
@@ -188,22 +181,21 @@ final class IapSubscriptionService
                 $verified,
                 $user,
                 $plan,
-                $productId,
                 $input,
                 $remoteIp,
                 $userAgent
             ) {
                 if ($verified instanceof AppleVerifiedTransaction) {
-                    return $this->persistApple($verified, $user, $plan, $productId, $input, $remoteIp, $userAgent);
+                    return $this->persistApple($verified, $user, $plan, $input, $remoteIp, $userAgent);
                 }
 
-                /** @var GoogleVerifiedSubscription $verified */
-                return $this->persistGoogle($verified, $user, $plan, $productId, $input, $remoteIp, $userAgent);
+                return $this->persistGoogle($verified, $user, $plan, $input, $remoteIp, $userAgent);
             });
         } catch (QueryException $e) {
-            // Unique-index collision against `uniq_iap_active_per_user`
-            // indicates a cross-store race we couldn't catch above. Treat as
-            // the same-store duplicate path: return 200 idempotent.
+            // Unique-index collision against `uniq_iap_active_per_user`: the
+            // user already has another live store subscription (a race the
+            // gate above could not see). Nothing was stored, so the answer
+            // must not be a 2xx.
             if ($this->isDuplicateKeyError($e)) {
                 Log::warning('iap.verify.duplicate_active_sub_race', [
                     'user_id'  => $user->id,
@@ -211,11 +203,7 @@ final class IapSubscriptionService
                     'error'    => $e->getMessage(),
                 ]);
 
-                return [
-                    'success' => array_merge($this->projection->for($user->refresh()), [
-                        'reactivated' => false,
-                    ]),
-                ];
+                return $this->twoStoresActive($user->refresh(), $platform);
             }
 
             throw $e;
@@ -225,20 +213,86 @@ final class IapSubscriptionService
     }
 
     /**
-     * Map a store product id → internal plan key (`monthly_pro` / `annual_pro`).
-     * Returns null for an unknown product id.
+     * The Google subscription row a verified purchase belongs to: the row
+     * holding this purchase token, else the row holding the token it links to
+     * (a plan switch or resubscribe gets a new token whose linkedPurchaseToken
+     * names the old one), else the row with the same chain id. Locks the row
+     * for the enclosing transaction.
      */
-    public function planForProductId(string $store, string $productId): ?string
+    public function findGoogleChain(GoogleVerifiedSubscription $verified): ?IapSubscription
     {
-        $map = (array) config("subscription.iap.{$store}.product_ids", []);
+        $hashes = [$this->googleTokenHash($verified->purchaseToken)];
+        if ($verified->linkedPurchaseToken !== null && $verified->linkedPurchaseToken !== '') {
+            $hashes[] = $this->googleTokenHash($verified->linkedPurchaseToken);
+        }
 
-        foreach ($map as $plan => $configuredProductId) {
-            if ((string) $configuredProductId === $productId && $configuredProductId !== '') {
-                return (string) $plan;
+        foreach ($hashes as $hash) {
+            /** @var IapSubscription|null $row */
+            $row = IapSubscription::query()
+                ->where('store', IapSubscription::STORE_GOOGLE)
+                ->where('google_purchase_token_hash', $hash)
+                ->lockForUpdate()
+                ->first();
+            if ($row !== null) {
+                return $row;
             }
         }
 
-        return null;
+        /** @var IapSubscription|null $row */
+        $row = IapSubscription::query()
+            ->where('store', IapSubscription::STORE_GOOGLE)
+            ->where('play_subscription_resource_id', $verified->subscriptionResourceId)
+            ->lockForUpdate()
+            ->first();
+
+        return $row;
+    }
+
+    public function googleTokenHash(string $purchaseToken): string
+    {
+        return hash_hmac('sha256', $purchaseToken, (string) config('subscription.iap.receipt_pepper', ''));
+    }
+
+    /**
+     * The plan of a verified Google purchase, or null when it is not a plan
+     * we sell.
+     */
+    public function planForGoogle(GoogleVerifiedSubscription $verified): ?string
+    {
+        return $this->plans->forGoogle($verified->productId, $verified->basePlanId);
+    }
+
+    /**
+     * @return array{code: string, context: array<string, mixed>}
+     */
+    private function twoStoresActive(User $user, string $platform): array
+    {
+        $record = $this->projection->record($user);
+
+        return [
+            'code'    => 'ERR_SUB_002',
+            'context' => [
+                'conflict' => [
+                    'kind'                 => 'two_stores_active',
+                    'attemptedSource'      => $platform,
+                    'existingSubscription' => [
+                        'source'              => $record['source'] ?? null,
+                        'currentPeriodEndsAt' => $record['current_period_ends_at'] ?? null,
+                    ],
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function answer(IapSubscription $subscription, bool $reactivated): array
+    {
+        return [
+            'data' => $this->projection->recordForIap($subscription->refresh()),
+            'meta' => ['reactivated' => $reactivated],
+        ];
     }
 
     /**
@@ -277,12 +331,12 @@ final class IapSubscriptionService
         AppleVerifiedTransaction $verified,
         User $user,
         string $plan,
-        string $productId,
         array $input,
         ?string $remoteIp,
         ?string $userAgent,
     ): array {
-        // 1. Look up existing row by originalTransactionId.
+        // 1. Look up existing row by originalTransactionId (stable across
+        // renewals and plan switches inside the subscription group).
         /** @var IapSubscription|null $existing */
         $existing = IapSubscription::query()
             ->where('original_transaction_id', $verified->originalTransactionId)
@@ -294,70 +348,56 @@ final class IapSubscriptionService
         if ($existing !== null) {
             // Same Apple sub belonging to a different Zelta user → conflict.
             if ((int) $existing->user_id !== (int) $user->id) {
-                return [
-                    'code'    => 'ERR_SUB_002',
-                    'context' => [
-                        'conflict' => [
-                            'kind'                 => 'different_zelta_user',
-                            'attemptedSource'      => 'apple_iap',
-                            'existingSubscription' => [
-                                'source'              => 'apple_iap',
-                                'currentPeriodEndsAt' => $existing->current_period_ends_at?->toIso8601String()
-                                    ?? $verified->expiresDate?->toIso8601String(),
-                            ],
-                        ],
-                    ],
-                ];
+                return $this->rowConflict('different_zelta_user', 'apple_iap', $existing, $verified->expiresDate);
             }
 
             // Fully expired → stale receipt.
-            $terminalStatuses = [
-                IapSubscription::STATUS_EXPIRED,
-                IapSubscription::STATUS_REFUNDED,
-                IapSubscription::STATUS_CANCELLED,
-            ];
-            $isTerminal = in_array($existing->status, $terminalStatuses, true);
-            $expiryPast = $verified->expiresDate?->isPast() ?? true;
-            if ($isTerminal && $expiryPast) {
-                return [
-                    'code'    => 'ERR_SUB_002',
-                    'context' => [
-                        'conflict' => [
-                            'kind'                 => 'stale_receipt',
-                            'attemptedSource'      => 'apple_iap',
-                            'existingSubscription' => [
-                                'source'              => 'apple_iap',
-                                'currentPeriodEndsAt' => $existing->current_period_ends_at?->toIso8601String()
-                                    ?? $verified->expiresDate?->toIso8601String(),
-                            ],
-                        ],
-                    ],
-                ];
+            $isTerminal = in_array($existing->status, self::TERMINAL_STATUSES, true);
+            $expiryFuture = $verified->expiresDate?->isFuture() === true;
+            if ($isTerminal && ! $expiryFuture) {
+                return $this->rowConflict('stale_receipt', 'apple_iap', $existing, $verified->expiresDate);
             }
 
-            // Within-grace reactivation (cancel_at_period_end = true, not yet expired).
-            if ($existing->cancel_at_period_end && $verified->expiresDate?->isFuture() === true) {
-                $existing->cancel_at_period_end = false;
+            // A transaction at least as new as what we hold (a renewal or a
+            // plan switch in the same chain) brings the row up to date. An
+            // older one changes nothing.
+            if ($this->isAtLeastAsNew($verified->expiresDate, $existing->current_period_ends_at)) {
+                $existing->plan = $plan;
                 $existing->current_period_ends_at = $verified->expiresDate;
-                $existing->status = IapSubscription::STATUS_ACTIVE;
-                $existing->save();
-                $isResubscribe = true;
-            } else {
-                // Already-active no-op (same-store-duplicate): idempotent 200.
-                return [
-                    'success' => array_merge($this->projection->for($user->refresh()), [
-                        'reactivated' => false,
-                    ]),
-                ];
+                if ($verified->purchaseDate !== null) {
+                    $existing->current_period_starts_at = $verified->purchaseDate;
+                }
+                if ($expiryFuture && ! in_array($existing->status, [IapSubscription::STATUS_PAUSED], true)) {
+                    $existing->status = $verified->isTrialPeriod
+                        ? IapSubscription::STATUS_TRIALING
+                        : IapSubscription::STATUS_ACTIVE;
+                }
             }
 
+            // Within-grace reactivation (cancel_at_period_end = true, not yet
+            // expired), or a resubscribe of an ended row.
+            if ($isTerminal || ($existing->cancel_at_period_end && $expiryFuture)) {
+                $existing->cancel_at_period_end = false;
+                $existing->status = IapSubscription::STATUS_ACTIVE;
+                $isResubscribe = true;
+            }
+
+            if (! $existing->isDirty()) {
+                // Already up to date (same-store duplicate): idempotent 200.
+                return ['success' => $this->answer($existing, false)];
+            }
+
+            $existing->last_notification_type = 'verify';
+            $existing->save();
             $subscription = $existing;
+            $isNew = false;
         } else {
             $subscription = new IapSubscription([
                 'id'      => (string) Str::uuid(),
                 'user_id' => $user->id,
                 'store'   => IapSubscription::STORE_APPLE,
                 'tier'    => 'pro',
+                'plan'    => $plan,
                 'status'  => $verified->isTrialPeriod
                     ? IapSubscription::STATUS_TRIALING
                     : IapSubscription::STATUS_ACTIVE,
@@ -371,13 +411,19 @@ final class IapSubscriptionService
                 'last_notification_type'   => 'verify',
             ]);
             $subscription->save();
+            $isNew = true;
         }
 
         $this->appendEvent(
             aggregate: $subscription,
-            eventClass: $isResubscribe ? 'AppleSubscriptionReactivated' : 'AppleSubscriptionVerified',
+            eventClass: match (true) {
+                $isNew         => 'AppleSubscriptionVerified',
+                $isResubscribe => 'AppleSubscriptionReactivated',
+                default        => 'AppleSubscriptionUpdated',
+            },
             payload: [
                 'productId'             => $verified->productId,
+                'plan'                  => $plan,
                 'originalTransactionId' => $verified->originalTransactionId,
                 'transactionId'         => $verified->transactionId,
                 'isTrialPeriod'         => $verified->isTrialPeriod,
@@ -394,28 +440,29 @@ final class IapSubscriptionService
 
         $this->writeConsentLogIfPresent($user, $subscription, $input, $remoteIp, $userAgent);
 
-        $this->enqueueRevenueOutbox(
-            store: IapSubscription::STORE_APPLE,
-            notificationId: 'verify:' . $verified->transactionId,
-            eventKind: $isResubscribe ? 'iap_subscription_reactivated' : 'iap_subscription_initial',
-            payload: [
-                'userId'       => $user->id,
-                'aggregateId'  => $subscription->id,
-                'amount'       => $verified->amountSmallestUnit,
-                'decimals'     => $verified->amountDecimals,
-                'denomination' => $verified->amountCurrency,
-                'plan'         => $plan,
-                'productId'    => $verified->productId,
-                'emittedAt'    => now()->toIso8601String(),
-                'rawType'      => 'apple_iap_verify',
-            ],
-        );
+        // Income: the first purchase and a resubscribe. A renewal or a plan
+        // switch seen here is recorded by the store notification instead,
+        // so it is never counted twice.
+        if ($isNew || $isResubscribe) {
+            $this->enqueueRevenueOutbox(
+                store: IapSubscription::STORE_APPLE,
+                notificationId: 'verify:' . $verified->transactionId,
+                eventKind: $isResubscribe ? 'iap_subscription_reactivated' : 'iap_subscription_initial',
+                payload: [
+                    'userId'       => $user->id,
+                    'aggregateId'  => $subscription->id,
+                    'amount'       => $verified->amountSmallestUnit,
+                    'decimals'     => $verified->amountDecimals,
+                    'denomination' => $verified->amountCurrency,
+                    'plan'         => $plan,
+                    'productId'    => $verified->productId,
+                    'emittedAt'    => now()->toIso8601String(),
+                    'rawType'      => 'apple_iap_verify',
+                ],
+            );
+        }
 
-        return [
-            'success' => array_merge($this->projection->for($user->refresh()), [
-                'reactivated' => $isResubscribe,
-            ]),
-        ];
+        return ['success' => $this->answer($subscription, $isResubscribe)];
     }
 
     // ──────────────────────────────────────────────────────────────────────
@@ -431,91 +478,75 @@ final class IapSubscriptionService
         GoogleVerifiedSubscription $verified,
         User $user,
         string $plan,
-        string $productId,
         array $input,
         ?string $remoteIp,
         ?string $userAgent,
     ): array {
-        $purchaseTokenHash = hash_hmac(
-            'sha256',
-            $verified->purchaseToken,
-            (string) config('subscription.iap.receipt_pepper', ''),
-        );
+        $purchaseTokenHash = $this->googleTokenHash($verified->purchaseToken);
+        $status = self::googleStatus($verified);
+        $expiryFuture = $verified->expiryTime?->isFuture() === true;
 
-        /** @var IapSubscription|null $existing */
-        $existing = IapSubscription::query()
-            ->where('play_subscription_resource_id', $verified->subscriptionResourceId)
-            ->lockForUpdate()
-            ->first();
+        $existing = $this->findGoogleChain($verified);
+
+        if ($existing !== null && (int) $existing->user_id !== (int) $user->id) {
+            return $this->rowConflict('different_zelta_user', 'google_play', $existing, $verified->expiryTime);
+        }
+
+        // Google says the purchase has ended: nothing to give.
+        if (! in_array($status, IapSubscription::ALIVE_STATUSES, true) || ! $expiryFuture) {
+            if ($existing !== null) {
+                return $this->rowConflict('stale_receipt', 'google_play', $existing, $verified->expiryTime);
+            }
+
+            return [
+                'code'    => 'ERR_SUB_002',
+                'context' => [
+                    'conflict' => [
+                        'kind'                 => 'stale_receipt',
+                        'attemptedSource'      => 'google_play',
+                        'existingSubscription' => $this->existingSubscriptionFromVerified($verified, 'google_play'),
+                    ],
+                ],
+            ];
+        }
 
         $isResubscribe = false;
+        $isNewToken = true;
 
         if ($existing !== null) {
-            if ((int) $existing->user_id !== (int) $user->id) {
-                return [
-                    'code'    => 'ERR_SUB_002',
-                    'context' => [
-                        'conflict' => [
-                            'kind'                 => 'different_zelta_user',
-                            'attemptedSource'      => 'google_play',
-                            'existingSubscription' => [
-                                'source'              => 'google_play',
-                                'currentPeriodEndsAt' => $existing->current_period_ends_at?->toIso8601String()
-                                    ?? $verified->expiryTime?->toIso8601String(),
-                            ],
-                        ],
-                    ],
-                ];
+            $isNewToken = $existing->google_purchase_token_hash !== $purchaseTokenHash;
+            $wasEnded = in_array($existing->status, self::TERMINAL_STATUSES, true);
+            $isResubscribe = $wasEnded || ($existing->cancel_at_period_end && ! self::googleCancelled($verified));
+
+            // The purchase Google verified is the current state of the chain
+            // when it is the newest token or ends no earlier than what we hold.
+            if ($isNewToken || $this->isAtLeastAsNew($verified->expiryTime, $existing->current_period_ends_at)) {
+                $existing->fill([
+                    'plan'                       => $plan,
+                    'status'                     => $status,
+                    'google_purchase_token_hash' => $purchaseTokenHash,
+                    'current_period_starts_at'   => $verified->startTime ?? $existing->current_period_starts_at,
+                    'current_period_ends_at'     => $verified->expiryTime,
+                    'cancel_at_period_end'       => self::googleCancelled($verified),
+                ]);
             }
 
-            // Stale: Google says the subscription is in a terminal state and
-            // we already know about it.
-            $googleTerminal = in_array($verified->state, [
-                'SUBSCRIPTION_STATE_EXPIRED',
-                'SUBSCRIPTION_STATE_CANCELED',
-            ], true);
-            if ($googleTerminal && ($verified->expiryTime?->isPast() ?? true)) {
-                return [
-                    'code'    => 'ERR_SUB_002',
-                    'context' => [
-                        'conflict' => [
-                            'kind'                 => 'stale_receipt',
-                            'attemptedSource'      => 'google_play',
-                            'existingSubscription' => [
-                                'source'              => 'google_play',
-                                'currentPeriodEndsAt' => $existing->current_period_ends_at?->toIso8601String()
-                                    ?? $verified->expiryTime?->toIso8601String(),
-                            ],
-                        ],
-                    ],
-                ];
+            if (! $existing->isDirty()) {
+                return ['success' => $this->answer($existing, false)];
             }
 
-            if ($existing->cancel_at_period_end && $verified->expiryTime?->isFuture() === true) {
-                $existing->cancel_at_period_end = false;
-                $existing->current_period_ends_at = $verified->expiryTime;
-                $existing->status = IapSubscription::STATUS_ACTIVE;
-                $existing->google_purchase_token_hash = $purchaseTokenHash;
-                $existing->save();
-                $isResubscribe = true;
-            } else {
-                return [
-                    'success' => array_merge($this->projection->for($user->refresh()), [
-                        'reactivated' => false,
-                    ]),
-                ];
-            }
-
+            $existing->last_notification_type = 'verify';
+            $existing->save();
             $subscription = $existing;
+            $isNew = false;
         } else {
             $subscription = new IapSubscription([
-                'id'      => (string) Str::uuid(),
-                'user_id' => $user->id,
-                'store'   => IapSubscription::STORE_GOOGLE,
-                'tier'    => 'pro',
-                'status'  => $verified->isTrialPeriod
-                    ? IapSubscription::STATUS_TRIALING
-                    : IapSubscription::STATUS_ACTIVE,
+                'id'                            => (string) Str::uuid(),
+                'user_id'                       => $user->id,
+                'store'                         => IapSubscription::STORE_GOOGLE,
+                'tier'                          => 'pro',
+                'plan'                          => $plan,
+                'status'                        => $status,
                 'play_subscription_resource_id' => $verified->subscriptionResourceId,
                 'google_purchase_token_hash'    => $purchaseTokenHash,
                 'google_obfuscated_account_id'  => $verified->obfuscatedAccountId,
@@ -523,17 +554,24 @@ final class IapSubscriptionService
                 'trial_ends_at'                 => $verified->isTrialPeriod ? $verified->expiryTime : null,
                 'current_period_starts_at'      => $verified->startTime,
                 'current_period_ends_at'        => $verified->expiryTime,
-                'cancel_at_period_end'          => false,
+                'cancel_at_period_end'          => self::googleCancelled($verified),
                 'last_notification_type'        => 'verify',
             ]);
             $subscription->save();
+            $isNew = true;
         }
 
         $this->appendEvent(
             aggregate: $subscription,
-            eventClass: $isResubscribe ? 'GoogleSubscriptionReactivated' : 'GoogleSubscriptionVerified',
+            eventClass: match (true) {
+                $isNew         => 'GoogleSubscriptionVerified',
+                $isResubscribe => 'GoogleSubscriptionReactivated',
+                default        => 'GoogleSubscriptionUpdated',
+            },
             payload: [
                 'productId'              => $verified->productId,
+                'basePlanId'             => $verified->basePlanId,
+                'plan'                   => $plan,
                 'subscriptionResourceId' => $verified->subscriptionResourceId,
                 'state'                  => $verified->state,
                 'isTrialPeriod'          => $verified->isTrialPeriod,
@@ -549,29 +587,90 @@ final class IapSubscriptionService
 
         $this->writeConsentLogIfPresent($user, $subscription, $input, $remoteIp, $userAgent);
 
-        $this->enqueueRevenueOutbox(
-            store: IapSubscription::STORE_GOOGLE,
-            notificationId: 'verify:' . hash('sha256', $verified->purchaseToken),
-            eventKind: $isResubscribe ? 'iap_subscription_reactivated' : 'iap_subscription_initial',
-            payload: [
-                'userId'       => $user->id,
-                'aggregateId'  => $subscription->id,
-                'amount'       => $verified->amountSmallestUnit,
-                'decimals'     => $verified->amountDecimals,
-                'denomination' => $verified->amountCurrency,
-                'plan'         => $plan,
-                'productId'    => $verified->productId,
-                'emittedAt'    => now()->toIso8601String(),
-                'rawType'      => 'google_play_verify',
-            ],
-        );
+        // Income: once per purchase token (a new chain, a plan switch or a
+        // resubscribe gets a new token). The store notification for the same
+        // token uses the same key, so it is never counted twice.
+        if ($isNewToken) {
+            $this->enqueueRevenueOutbox(
+                store: IapSubscription::STORE_GOOGLE,
+                notificationId: self::googlePurchaseEventId($verified->purchaseToken),
+                eventKind: 'iap_subscription_initial',
+                payload: [
+                    'userId'       => $user->id,
+                    'aggregateId'  => $subscription->id,
+                    'amount'       => $verified->amountSmallestUnit,
+                    'decimals'     => $verified->amountDecimals,
+                    'denomination' => $verified->amountCurrency,
+                    'plan'         => $plan,
+                    'productId'    => $verified->productId,
+                    'emittedAt'    => now()->toIso8601String(),
+                    'rawType'      => 'google_play_verify',
+                ],
+            );
+        }
 
-        unset($productId);
+        return ['success' => $this->answer($subscription, $isResubscribe)];
+    }
 
+    /**
+     * The revenue outbox key of a Google purchase token, shared by /verify
+     * and the SUBSCRIPTION_PURCHASED notification.
+     */
+    public static function googlePurchaseEventId(string $purchaseToken): string
+    {
+        return 'verify:' . hash('sha256', $purchaseToken);
+    }
+
+    /**
+     * Our status for a verified Google purchase (subscriptionsv2 state).
+     */
+    public static function googleStatus(GoogleVerifiedSubscription $verified): string
+    {
+        if ($verified->isTrialPeriod) {
+            return IapSubscription::STATUS_TRIALING;
+        }
+
+        return match ($verified->state) {
+            'SUBSCRIPTION_STATE_ACTIVE',
+            'SUBSCRIPTION_STATE_CANCELED'        => IapSubscription::STATUS_ACTIVE,
+            'SUBSCRIPTION_STATE_IN_GRACE_PERIOD' => IapSubscription::STATUS_GRACE_PERIOD,
+            'SUBSCRIPTION_STATE_ON_HOLD'         => IapSubscription::STATUS_PAST_DUE,
+            'SUBSCRIPTION_STATE_PAUSED'          => IapSubscription::STATUS_PAUSED,
+            default                              => IapSubscription::STATUS_EXPIRED,
+        };
+    }
+
+    /**
+     * Google's CANCELED state: renewal is off, Pro lasts to the period end.
+     */
+    public static function googleCancelled(GoogleVerifiedSubscription $verified): bool
+    {
+        return $verified->state === 'SUBSCRIPTION_STATE_CANCELED';
+    }
+
+    private function isAtLeastAsNew(?Carbon $verifiedEnd, ?Carbon $storedEnd): bool
+    {
+        return $storedEnd === null || ($verifiedEnd !== null && $verifiedEnd->gte($storedEnd));
+    }
+
+    /**
+     * @return array{code: string, context: array<string, mixed>}
+     */
+    private function rowConflict(string $kind, string $source, IapSubscription $existing, ?Carbon $verifiedEnd): array
+    {
         return [
-            'success' => array_merge($this->projection->for($user->refresh()), [
-                'reactivated' => $isResubscribe,
-            ]),
+            'code'    => 'ERR_SUB_002',
+            'context' => [
+                'conflict' => [
+                    'kind'                 => $kind,
+                    'attemptedSource'      => $source,
+                    'existingSubscription' => [
+                        'source'              => $source,
+                        'currentPeriodEndsAt' => $existing->current_period_ends_at?->toIso8601String()
+                            ?? $verifiedEnd?->toIso8601String(),
+                    ],
+                ],
+            ],
         ];
     }
 
