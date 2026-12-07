@@ -20,6 +20,7 @@ namespace App\Domain\Subscription\Projections;
 use App\Domain\Subscription\Iap\IapPlanResolver;
 use App\Domain\Subscription\Models\IapReceipt;
 use App\Domain\Subscription\Models\IapSubscription;
+use App\Domain\Subscription\Models\TrialCardFingerprint;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Laravel\Cashier\Subscription as CashierSubscription;
@@ -112,6 +113,67 @@ final class SubscriptionProjection
         }
 
         return Carbon::parse($iapEnd)->gt(Carbon::parse($stripeEnd)) ? $iapRecord : $stripeRecord;
+    }
+
+    /**
+     * GET /api/v1/me/entitlements: who is Pro, in the app's shape.
+     *
+     * features: analytics_export (tax and spending reports) and
+     * priority_support, both true on Pro. trial_eligible is true only for a
+     * user who never had any subscription (store or Stripe) and whose card
+     * never had a trial. expires_at is the period end on Pro, else null.
+     * period (monthly|semiannual|annual) and auto_renew are null on the free
+     * plan or when not known.
+     *
+     * @return array{
+     *     version: int,
+     *     tier: string,
+     *     features: array{analytics_export: bool, priority_support: bool},
+     *     trial_eligible: bool,
+     *     expires_at: string|null,
+     *     period: string|null,
+     *     auto_renew: bool|null
+     * }
+     */
+    public function entitlements(User $user): array
+    {
+        $record = $this->record($user);
+        $legacy = $this->for($user);
+        $isPro = $record !== null || $legacy['tier'] === 'pro';
+
+        return [
+            'version'  => 1,
+            'tier'     => $isPro ? 'pro' : 'free',
+            'features' => [
+                'analytics_export' => $isPro,
+                'priority_support' => $isPro,
+            ],
+            'trial_eligible' => $this->isTrialEligible($user),
+            'expires_at'     => $isPro ? ($record['current_period_ends_at'] ?? $legacy['currentPeriodEnd']) : null,
+            'period'         => $record !== null ? IapPlanResolver::period($record['plan']) : null,
+            'auto_renew'     => $record !== null ? ! $record['cancelled_at_period_end'] : null,
+        ];
+    }
+
+    /**
+     * A free trial is offered once per person: never to a user who had any
+     * store or Stripe subscription, nor to one whose card already had one.
+     */
+    public function isTrialEligible(User $user): bool
+    {
+        if (IapSubscription::query()->where('user_id', $user->id)->exists()) {
+            return false;
+        }
+
+        if ($user->subscriptions()->exists()) {
+            return false;
+        }
+
+        return ! TrialCardFingerprint::query()
+            ->where(static function ($query) use ($user): void {
+                $query->where('first_user_id', $user->id)->orWhere('last_user_id', $user->id);
+            })
+            ->exists();
     }
 
     /**

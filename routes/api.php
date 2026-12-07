@@ -279,6 +279,9 @@ Route::prefix('v1/me')->name('api.v1.me.')
         Route::get('/pending-cues', [App\Domain\Subscription\Http\Controllers\CueController::class, 'pendingCues'])
             ->name('pending-cues');
 
+        Route::get('/entitlements', App\Domain\Subscription\Http\Controllers\EntitlementsController::class)
+            ->name('entitlements');
+
         Route::middleware(['idempotency.required'])->group(function () {
             Route::post('/cues/{cueId}/dismissed', [App\Domain\Subscription\Http\Controllers\CueController::class, 'dismiss'])
                 ->name('cues.dismiss');

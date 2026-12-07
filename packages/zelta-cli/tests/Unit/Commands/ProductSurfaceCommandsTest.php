@@ -79,4 +79,43 @@ class ProductSurfaceCommandsTest extends TestCase
         $this->assertSame(2, $exitCode);
         $this->assertStringContainsString('Not authenticated', $tester->getDisplay());
     }
+
+    public function test_subscription_rows_read_the_record_inside_data(): void
+    {
+        $rows = SubscriptionStatusCommand::subscriptionRows(['data' => [
+            'id'                      => 'sub-1',
+            'plan'                    => 'pro_semiannual',
+            'status'                  => 'active',
+            'source'                  => 'apple_iap',
+            'current_period_ends_at'  => '2027-06-01T00:00:00+00:00',
+            'cancelled_at_period_end' => false,
+            'paused_until'            => null,
+            'grace_end_date'          => null,
+            'trial_ends_at'           => null,
+        ]]);
+
+        $this->assertSame([
+            ['plan', 'pro_semiannual'],
+            ['status', 'active'],
+            ['source', 'apple_iap'],
+            ['current_period_ends_at', '2027-06-01T00:00:00+00:00'],
+            ['cancelled_at_period_end', 'no'],
+        ], $rows);
+    }
+
+    public function test_subscription_rows_are_empty_on_the_free_plan(): void
+    {
+        $this->assertSame([], SubscriptionStatusCommand::subscriptionRows(['data' => null]));
+    }
+
+    public function test_subscription_rows_still_read_the_older_flat_answer(): void
+    {
+        $rows = SubscriptionStatusCommand::subscriptionRows([
+            'tier'                 => 'pro',
+            'plan'                 => 'monthly_pro',
+            'cancelledAtPeriodEnd' => false,
+        ]);
+
+        $this->assertSame([['tier', 'pro'], ['plan', 'monthly_pro'], ['cancelledAtPeriodEnd', 'no']], $rows);
+    }
 }

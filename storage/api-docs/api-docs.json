@@ -118,6 +118,86 @@
                 }
             }
         },
+        "/api/v1/me/entitlements": {
+            "get": {
+                "tags": [
+                    "Subscription"
+                ],
+                "summary": "Zelta Pro entitlements of the signed-in user",
+                "description": "version (1, additive changes only), tier (free|pro), features {analytics_export, priority_support} (both true on Pro), trial_eligible (false once the user had any subscription or their card had a trial), expires_at (period end on Pro, else null), period (monthly|semiannual|annual|null), auto_renew (bool, null on the free plan).",
+                "operationId": "v1MeEntitlements",
+                "responses": {
+                    "200": {
+                        "description": "Entitlements",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "version": {
+                                                    "type": "integer",
+                                                    "example": 1
+                                                },
+                                                "tier": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "free",
+                                                        "pro"
+                                                    ]
+                                                },
+                                                "features": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "analytics_export": {
+                                                            "type": "boolean"
+                                                        },
+                                                        "priority_support": {
+                                                            "type": "boolean"
+                                                        }
+                                                    }
+                                                },
+                                                "trial_eligible": {
+                                                    "type": "boolean"
+                                                },
+                                                "expires_at": {
+                                                    "type": "string",
+                                                    "format": "date-time",
+                                                    "nullable": true
+                                                },
+                                                "period": {
+                                                    "type": "string",
+                                                    "nullable": true,
+                                                    "enum": [
+                                                        "monthly",
+                                                        "semiannual",
+                                                        "annual"
+                                                    ]
+                                                },
+                                                "auto_renew": {
+                                                    "type": "boolean",
+                                                    "nullable": true
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
         "/api/v1/subscription/iap/verify": {
             "post": {
                 "tags": [
@@ -335,6 +415,41 @@
                     },
                     "429": {
                         "description": "Rate limit exceeded"
+                    },
+                    "401": {
+                        "description": "Unauthenticated"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/subscription/me": {
+            "get": {
+                "tags": [
+                    "Subscription"
+                ],
+                "summary": "The Zelta Pro subscription of the signed-in user",
+                "description": "data is the subscription record (plan pro_monthly|pro_semiannual|pro_annual, status active|cancelled_at_period_end|paused|payment_failed_in_grace, source apple_iap|google_play|stripe_web), or null on the free plan.",
+                "operationId": "v1SubscriptionMe",
+                "responses": {
+                    "200": {
+                        "description": "Subscription record, or data null on the free plan",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/SubscriptionRecord"
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     },
                     "401": {
                         "description": "Unauthenticated"

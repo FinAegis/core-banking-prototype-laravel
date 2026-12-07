@@ -49,6 +49,22 @@ final class SubscriptionController extends Controller
     {
     }
 
+    #[OA\Get(
+        path: '/api/v1/subscription/me',
+        operationId: 'v1SubscriptionMe',
+        summary: 'The Zelta Pro subscription of the signed-in user',
+        description: 'data is the subscription record (plan pro_monthly|pro_semiannual|pro_annual, status active|cancelled_at_period_end|paused|payment_failed_in_grace, source apple_iap|google_play|stripe_web), or null on the free plan.',
+        tags: ['Subscription'],
+        security: [['sanctum' => []]],
+    )]
+    #[OA\Response(
+        response: 200,
+        description: 'Subscription record, or data null on the free plan',
+        content: new OA\JsonContent(properties: [
+            new OA\Property(property: 'data', ref: '#/components/schemas/SubscriptionRecord'),
+        ]),
+    )]
+    #[OA\Response(response: 401, description: 'Unauthenticated')]
     public function me(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -57,7 +73,7 @@ final class SubscriptionController extends Controller
             return response()->json(['error' => ['code' => 'UNAUTHENTICATED']], 401);
         }
 
-        return response()->json($this->service->read($user));
+        return response()->json(['data' => $this->service->read($user)]);
     }
 
     public function checkout(CheckoutRequest $request): JsonResponse
@@ -104,7 +120,7 @@ final class SubscriptionController extends Controller
         /** @var array<string, mixed> $validated */
         $validated = $request->validated();
 
-        $result = $this->service->changePlan($user, (string) $validated['plan']);
+        $result = $this->service->changePlan($user, ChangePlanRequest::stripePlan((string) $validated['plan']));
 
         return $this->renderResult($result);
     }

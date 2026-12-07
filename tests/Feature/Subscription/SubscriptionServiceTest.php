@@ -106,7 +106,7 @@ it('returns ERR_SUB_002 for cancel on a user without a subscription', function (
     expect($result['code'] ?? null)->toBe('ERR_SUB_002');
 });
 
-it('GET /me returns pro tier and source=stripe_web for an active monthly subscriber', function () {
+it('GET /me returns the pro_monthly record with source=stripe_web for an active monthly subscriber', function () {
     $user = User::factory()->create([
         'stripe_id' => 'cus_me_active',
     ]);
@@ -126,8 +126,11 @@ it('GET /me returns pro tier and source=stripe_web for an active monthly subscri
     $service = app(SubscriptionService::class);
     $shape = $service->read(planBFreshUser($user));
 
-    expect($shape['tier'])->toBe('pro');
+    // The app's record shape (null would mean the free plan).
+    expect($shape)->not->toBeNull();
+    expect($shape['id'])->toBe('sub_me_active');
+    expect($shape['status'])->toBe('active');
     expect($shape['source'])->toBe('stripe_web');
-    expect($shape['plan'])->toBe('monthly_pro');
-    expect($shape['cancelledAtPeriodEnd'])->toBeFalse();
+    expect($shape['plan'])->toBe('pro_monthly');
+    expect($shape['cancelled_at_period_end'])->toBeFalse();
 });
