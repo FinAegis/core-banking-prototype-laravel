@@ -3254,6 +3254,19 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.19.31 — Non-Custodial Privacy and Cleaner Activity (December 2026)
+
+**Theme**: The server no longer holds any RAILGUN key, and each EVM send shows once.
+
+### Removed
+- **RAILGUN custodial path:** the server-side seed, bridge, prover and delegated proving are gone (#1395).
+
+### Fixed
+- **Activity list:** an EVM send no longer shows twice when the deposit webhook arrives before the send is confirmed (#1396).
+- **In-app purchases:** the checks expect the published app id `com.zelta.wallet` (#1394).
+
+---
+
 ## Version 7.19.30 — Security Fixes and Working Solana Sends (December 2026)
 
 **Theme**: Seven reported security findings are closed, and Solana sends work for every user.

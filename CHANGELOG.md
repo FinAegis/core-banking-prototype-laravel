@@ -9,9 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >
 > Entries below describe software changes. Named third-party providers are integration adapters for third-party APIs; no partnership or endorsement implied. Mentions of the Global Currency Unit (GCU) refer to a software demonstration that is not issued, offered or sold to anyone and has no monetary value.
 
-## [Unreleased]
+## [7.19.31] - 2026-12-07
 
 ### Fixed
+- In-app purchase checks expect `com.zelta.wallet`, the id the app is published under on both stores. The old default `app.zelta` would have refused every real receipt (#1394).
 - An EVM send no longer shows twice in the activity list. A sponsored send gets its transaction hash only when it is confirmed, and the deposit webhook for the same transfer could arrive first and add a second row. The send's own row now replaces that row once the hash is known. `php artisan wallet:dedupe-send-activity` removes the old duplicates; it only counts them unless `--apply` is given.
 
 ### Removed
@@ -24,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - `ZK_PROVIDER=railgun` and `MERKLE_PROVIDER=railgun` are no longer providers. `ops:verify-env` fails a deploy that still sets either of them.
 - `GET /api/v1/privacy/transactions` lists the user's stored privacy transactions instead of delegated proof jobs.
+- Payment protocol subdomains use single-level names such as `x402.zelta.app`, which Cloudflare's standard certificate covers (#1394).
 
 ## [7.19.30] - 2026-12-07
 
