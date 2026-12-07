@@ -8,11 +8,15 @@ use App\Domain\Wallet\Constants\SolanaTokens;
 use App\Domain\Wallet\Exceptions\IdempotencyConflictException;
 use App\Domain\Wallet\Exceptions\InvalidAddressException;
 use App\Domain\Wallet\Exceptions\InvalidAssetException;
+use App\Domain\Wallet\Exceptions\NewReceiverLimitException;
 use App\Domain\Wallet\Helpers\Crypto\Base58;
 use App\Domain\Wallet\Models\WalletSendRecord;
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use Throwable;
 
 /**
  * Step 1 of the non-custodial Solana send flow.
@@ -116,13 +120,18 @@ class SolanaSendPreparer
         // mobile contract is unchanged; the sponsor signature is added at submit.
         $feePayer = $this->sponsor->isEnabled() ? $this->sponsor->publicKeyBase58() : null;
 
+        $createRecipientAccount = $this->recipientNeedsTokenAccount($recipientAddressBase58, $mint);
+        if ($createRecipientAccount && $feePayer !== null) {
+            $this->reserveSponsoredAccountCreation($user);
+        }
+
         $built = $this->builder->buildUnsignedTransferMessage(
             $senderAddressBase58,
             $recipientAddressBase58,
             $mint,
             $atomicAmount,
             $recentBlockhash,
-            false, // ATA detection deferred; v1 assumes recipient ATA exists for stablecoins
+            $createRecipientAccount,
             $feePayer,
             $decimals,
         );
@@ -316,5 +325,59 @@ class SolanaSendPreparer
         }
 
         return (int) $scaled;
+    }
+
+    /**
+     * A receiver who never held this token has no token account, and a plain
+     * transfer to them fails. Then the message first creates that account,
+     * paid by the sponsor. When the lookup itself fails, the account is
+     * assumed to exist, which is how sends behaved before.
+     */
+    private function recipientNeedsTokenAccount(string $recipientBase58, string $mintBase58): bool
+    {
+        $ata = $this->builder->deriveAssociatedTokenAccountAddress($recipientBase58, $mintBase58);
+
+        try {
+            return $this->rpc->getAccountInfo($ata) === null;
+        } catch (Throwable $e) {
+            Log::warning('SolanaSendPreparer: token account lookup failed, assuming it exists', [
+                'ata'   => $ata,
+                'error' => $e->getMessage(),
+            ]);
+
+            return false;
+        }
+    }
+
+    /**
+     * Take one of today's sponsored token-account creations, per person and
+     * for everyone. The counters only grow (Cache::add + increment); a refused
+     * reservation gives its unit back.
+     *
+     * @throws NewReceiverLimitException
+     */
+    private function reserveSponsoredAccountCreation(User $user): void
+    {
+        $day = now()->utc()->format('Y-m-d');
+        $ttl = now()->utc()->endOfDay()->addHour();
+        $limits = [
+            "wallet:solana:new-receiver:{$day}:user:{$user->id}" => (int) config('wallet.solana.new_receiver_accounts.per_user_daily', 5),
+            "wallet:solana:new-receiver:{$day}:global"           => (int) config('wallet.solana.new_receiver_accounts.global_daily', 200),
+        ];
+
+        $taken = [];
+        foreach ($limits as $key => $limit) {
+            Cache::add($key, 0, $ttl);
+            $count = (int) Cache::increment($key);
+            $taken[] = $key;
+
+            if ($count > $limit) {
+                foreach ($taken as $takenKey) {
+                    Cache::decrement($takenKey);
+                }
+
+                throw new NewReceiverLimitException('This receiver has no account for this token yet, and today\'s limit for opening such accounts is reached. Please try again tomorrow.');
+            }
+        }
     }
 }

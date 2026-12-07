@@ -55159,7 +55159,7 @@
                         "description": "Idempotency conflict"
                     },
                     "429": {
-                        "description": "Daily send limit reached (SEND_DAILY_LIMIT_REACHED) or sends paused platform-wide (SEND_TEMPORARILY_UNAVAILABLE)"
+                        "description": "Daily send limit reached (SEND_DAILY_LIMIT_REACHED), sends paused platform-wide (SEND_TEMPORARILY_UNAVAILABLE), or the daily allowance for opening Solana receiver token accounts is used up (NEW_RECEIVER_LIMIT_REACHED)"
                     },
                     "422": {
                         "description": "Validation / address / asset / amount / network error"
@@ -55694,10 +55694,18 @@
                                                     "type": "string"
                                                 },
                                                 "fee": {
-                                                    "type": "string"
+                                                    "type": "string",
+                                                    "description": "What the sender pays on top of the amount, in the sent asset. Network fees are paid by Zelta.",
+                                                    "example": "0.000000"
+                                                },
+                                                "fee_usd": {
+                                                    "type": "string",
+                                                    "description": "The same fee in US dollars",
+                                                    "example": "0.00"
                                                 },
                                                 "total": {
-                                                    "type": "string"
+                                                    "type": "string",
+                                                    "description": "Amount plus fee"
                                                 },
                                                 "expires_at": {
                                                     "type": "string",

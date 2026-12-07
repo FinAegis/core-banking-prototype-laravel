@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Api\Wallet;
 
+use App\Domain\Account\Models\BlockchainAddress;
+use App\Domain\Wallet\Exceptions\NewReceiverLimitException;
+use App\Domain\Wallet\Services\Send\SolanaSendPreparer;
 use App\Domain\Wallet\Services\SponsorshipBudget;
 use App\Domain\Wallet\Services\SponsorshipCostTracker;
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
+use Mockery;
 use Tests\TestCase;
 
 /**
@@ -54,6 +58,33 @@ class WalletTransactionPrepareTest extends TestCase
         // missing paymaster, etc.) — we only care that the `network` field
         // itself is not the reason.
         $response->assertJsonMissingValidationErrors(['network']);
+    }
+
+    public function test_prepare_answers_429_when_the_new_receiver_allowance_is_used_up(): void
+    {
+        BlockchainAddress::create([
+            'user_uuid'  => $this->user->uuid,
+            'chain'      => 'solana',
+            'address'    => 'EfkncjQTojTB6m9DqoyBqizLLwZgLu1uwg3Y3FqE6f7Z',
+            'public_key' => 'EfkncjQTojTB6m9DqoyBqizLLwZgLu1uwg3Y3FqE6f7Z',
+            'is_active'  => true,
+            'metadata'   => ['provider' => 'privy'],
+        ]);
+        $preparer = Mockery::mock(SolanaSendPreparer::class);
+        $preparer->shouldReceive('prepare')->andThrow(new NewReceiverLimitException('limit'));
+        $this->app->instance(SolanaSendPreparer::class, $preparer);
+
+        $response = $this->withToken($this->token)
+            ->postJson('/api/v1/wallet/transactions/prepare', [
+                'to'       => '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU',
+                'token'    => 'USDC',
+                'amount'   => '1.50',
+                'network'  => 'SOLANA',
+                'quote_id' => 'q_new_receiver',
+            ]);
+
+        $response->assertStatus(429)
+            ->assertJsonPath('error.code', 'NEW_RECEIVER_LIMIT_REACHED');
     }
 
     public function test_prepare_accepts_network_polygon_lowercase(): void

@@ -216,8 +216,9 @@ class WalletTransferController extends Controller
         new OA\Property(property: 'amount', type: 'string'),
         new OA\Property(property: 'asset', type: 'string'),
         new OA\Property(property: 'network', type: 'string'),
-        new OA\Property(property: 'fee', type: 'string'),
-        new OA\Property(property: 'total', type: 'string'),
+        new OA\Property(property: 'fee', type: 'string', example: '0.000000', description: 'What the sender pays on top of the amount, in the sent asset. Network fees are paid by Zelta.'),
+        new OA\Property(property: 'fee_usd', type: 'string', example: '0.00', description: 'The same fee in US dollars'),
+        new OA\Property(property: 'total', type: 'string', description: 'Amount plus fee'),
         new OA\Property(property: 'expires_at', type: 'string', format: 'date-time'),
         ]),
         ])
