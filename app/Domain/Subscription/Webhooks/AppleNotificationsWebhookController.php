@@ -180,8 +180,8 @@ final class AppleNotificationsWebhookController
             'REFUND_DECLINED'           => $this->onRefundDeclined($payload, $notificationUuid),
             'REVOKE'                    => $this->onRevoke($payload, $notificationUuid),
             'CONSUMPTION_REQUEST',
-            'DID_CHANGE_RENEWAL_PREF'   => $this->onDidChangeRenewalPref($payload, $subtype, $notificationUuid),
-            'PRICE_INCREASE'            => Log::info('iap.apple.webhook.logged_only', [
+            'DID_CHANGE_RENEWAL_PREF' => $this->onDidChangeRenewalPref($payload, $subtype, $notificationUuid),
+            'PRICE_INCREASE'          => Log::info('iap.apple.webhook.logged_only', [
                 'type'             => $type,
                 'subtype'          => $subtype,
                 'notificationUUID' => $notificationUuid,
@@ -671,11 +671,11 @@ final class AppleNotificationsWebhookController
         $amount = is_numeric($price) ? (int) $price : 0;
         $currency = strtoupper((string) ($tx['currency'] ?? 'EUR'));
 
+        // Apple's price is in milliunits (7990 is 7.99).
         return [
             'userId'       => $sub->user_id,
             'aggregateId'  => $sub->id,
             'amount'       => $amount,
-            // Apple's price is in milliunits (7990 is 7.99).
             'decimals'     => 3,
             'denomination' => $currency,
             'productId'    => (string) ($tx['productId'] ?? ''),

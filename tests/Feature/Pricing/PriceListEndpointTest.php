@@ -13,9 +13,9 @@ beforeEach(function (): void {
     Http::preventStrayRequests();
     config(['cache.default' => 'array']);
     config([
-        'pricing.price_list.starts_at'                          => null,
-        'cardissuance.issuers.lepo.fees.monthly_fee_cents'      => 100,
-        'cardissuance.issuers.lepo.fees.topup_fee_fraction'     => '0.015',
+        'pricing.price_list.starts_at'                      => null,
+        'cardissuance.issuers.lepo.fees.monthly_fee_cents'  => 100,
+        'cardissuance.issuers.lepo.fees.topup_fee_fraction' => '0.015',
     ]);
 });
 

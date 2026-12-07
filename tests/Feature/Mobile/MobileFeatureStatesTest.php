@@ -149,7 +149,7 @@ it('answers live for Zelta Pro when switched on with no start date', function ()
 });
 
 it('keeps Zelta Pro hidden until the start date, then live', function (): void {
-    $this->travelTo(\Illuminate\Support\Carbon::parse('2027-01-15T12:00:00Z'));
+    $this->travelTo(Illuminate\Support\Carbon::parse('2027-01-15T12:00:00Z'));
     config([
         'mobile.feature_states.zelta_pro' => 'live',
         'pricing.price_list.starts_at'    => '2027-02-01T00:00:00Z',
@@ -160,7 +160,7 @@ it('keeps Zelta Pro hidden until the start date, then live', function (): void {
         ->assertOk()
         ->assertJsonPath('data.zelta_pro', 'hidden');
 
-    $this->travelTo(\Illuminate\Support\Carbon::parse('2027-02-01T00:00:00Z'));
+    $this->travelTo(Illuminate\Support\Carbon::parse('2027-02-01T00:00:00Z'));
 
     $this->getJson('/api/v1/mobile/features')
         ->assertOk()
@@ -180,7 +180,7 @@ it('keeps Zelta Pro hidden when the start date is not a date', function (): void
 });
 
 it('shows Zelta Pro as preview to a preview user before the start date', function (): void {
-    $this->travelTo(\Illuminate\Support\Carbon::parse('2027-01-15T12:00:00Z'));
+    $this->travelTo(Illuminate\Support\Carbon::parse('2027-01-15T12:00:00Z'));
     $user = User::factory()->create();
     config([
         'mobile.feature_states.zelta_pro' => 'live',

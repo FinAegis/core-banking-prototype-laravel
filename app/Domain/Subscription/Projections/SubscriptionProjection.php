@@ -391,8 +391,8 @@ final class SubscriptionProjection
         // Without joining receipts we can't map exactly — but the most recent
         // receipt's product_id is the authoritative source. Fall back to a
         // single lookup; this is acceptable for v1.3.0 traffic levels.
-        /** @var \App\Domain\Subscription\Models\IapReceipt|null $receipt */
-        $receipt = \App\Domain\Subscription\Models\IapReceipt::query()
+        /** @var IapReceipt|null $receipt */
+        $receipt = IapReceipt::query()
             ->where('iap_subscription_id', $sub->id)
             ->orderByDesc('id')
             ->first();

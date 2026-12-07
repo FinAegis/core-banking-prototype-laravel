@@ -80,9 +80,9 @@ class MobileFeaturesController extends Controller
                 && ($pricesStarted || ! in_array($feature, self::STARTS_WITH_PRICES, true));
 
             $states[$feature] = match (true) {
-                $live                  => self::LIVE,
-                $preview               => self::PREVIEW,
-                default                => self::HIDDEN,
+                $live    => self::LIVE,
+                $preview => self::PREVIEW,
+                default  => self::HIDDEN,
             };
         }
 

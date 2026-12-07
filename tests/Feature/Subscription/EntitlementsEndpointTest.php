@@ -35,11 +35,12 @@ beforeEach(function (): void {
 });
 
 /**
- * @param array<string, mixed> $attributes
+ * @param array<model-property<IapSubscription>, mixed> $attributes
  */
 function iapRowFor(User $user, array $attributes = []): IapSubscription
 {
-    return IapSubscription::query()->create(array_merge([
+    $sub = new IapSubscription();
+    $sub->forceFill(array_merge([
         'id'                      => (string) Str::uuid(),
         'user_id'                 => $user->id,
         'store'                   => 'apple',
@@ -49,18 +50,23 @@ function iapRowFor(User $user, array $attributes = []): IapSubscription
         'original_transaction_id' => 'ent-tx-' . Str::random(6),
         'current_period_ends_at'  => now()->addMonths(6)->startOfSecond(),
         'cancel_at_period_end'    => false,
-    ], $attributes));
+    ], $attributes))->save();
+
+    return $sub;
 }
 
 function stripeSubscriptionFor(User $user, string $price, string $status = 'active', ?Carbon\CarbonInterface $endsAt = null): void
 {
-    $user->subscriptions()->create([
+    Illuminate\Support\Facades\DB::table('subscriptions')->insert([
+        'user_id'       => $user->id,
         'type'          => 'default',
         'stripe_id'     => 'sub_' . Str::random(10),
         'stripe_status' => $status,
         'stripe_price'  => $price,
         'quantity'      => 1,
         'ends_at'       => $endsAt,
+        'created_at'    => now(),
+        'updated_at'    => now(),
     ]);
 }
 

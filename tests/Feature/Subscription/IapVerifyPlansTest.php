@@ -75,9 +75,10 @@ function fakePlay(array $answers): void
 }
 
 /**
- * @param array<string, mixed> $body
+ * @param  array<string, mixed>  $body
+ * @return Illuminate\Testing\TestResponse<Symfony\Component\HttpFoundation\Response>
  */
-function verifyAsApp(object $test, array $body, string $key): Illuminate\Testing\TestResponse
+function verifyAsApp(PHPUnit\Framework\TestCase $test, array $body, string $key): Illuminate\Testing\TestResponse
 {
     return $test->postJson('/api/v1/subscription/iap/verify', $body, ['Idempotency-Key' => $key]);
 }
@@ -110,8 +111,8 @@ it('verifies an Apple purchase from the receipt alone, as the app sends it', fun
     expect($sub->plan)->toBe($plan)
         ->and($sub->id)->toBe($data['id']);
 })->with([
-    'one month'    => ['zelta_pro_monthly', 'pro_monthly'],
-    'six months'   => ['zelta_pro_semiannual', 'pro_semiannual'],
+    'one month'     => ['zelta_pro_monthly', 'pro_monthly'],
+    'six months'    => ['zelta_pro_semiannual', 'pro_semiannual'],
     'twelve months' => ['zelta_pro_annual', 'pro_annual'],
 ]);
 

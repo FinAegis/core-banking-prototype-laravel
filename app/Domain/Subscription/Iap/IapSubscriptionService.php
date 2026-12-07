@@ -169,8 +169,9 @@ final class IapSubscriptionService
         // 6. Multi-store conflict gate (deltas Q6): an active Stripe or
         // other-store subscription → ERR_SUB_002 kind=two_stores_active.
         $opposingStore = $platform === 'apple_iap' ? 'google' : 'apple';
-        if ($this->projection->hasActiveProSubscription($user, source: 'stripe')
-            || $this->projection->hasActiveProSubscription($user, source: $opposingStore)) {
+        $otherActive = $this->projection->hasActiveProSubscription($user, source: 'stripe')
+            || $this->projection->hasActiveProSubscription($user, source: $opposingStore);
+        if ($otherActive) {
             return $this->twoStoresActive($user, $platform);
         }
 
