@@ -245,8 +245,13 @@ final class IapSubscriptionService
      * (a plan switch or resubscribe gets a new token whose linkedPurchaseToken
      * names the old one), else the row with the same chain id. Locks the row
      * for the enclosing transaction.
+     *
+     * With a user (the verify path): a purchase that links to a token we
+     * never saw (plan changes A -> B -> C, and only C is verified) falls back
+     * to that user's live Google row for the same subscription product,
+     * when the store account ids do not differ.
      */
-    public function findGoogleChain(GoogleVerifiedSubscription $verified): ?IapSubscription
+    public function findGoogleChain(GoogleVerifiedSubscription $verified, ?User $user = null): ?IapSubscription
     {
         $hashes = [$this->googleTokenHash($verified->purchaseToken)];
         if ($verified->linkedPurchaseToken !== null && $verified->linkedPurchaseToken !== '') {
@@ -271,8 +276,48 @@ final class IapSubscriptionService
             ->where('play_subscription_resource_id', $verified->subscriptionResourceId)
             ->lockForUpdate()
             ->first();
+        if ($row !== null || $user === null || $verified->linkedPurchaseToken === null || $verified->linkedPurchaseToken === '') {
+            return $row;
+        }
 
-        return $row;
+        return $this->liveGoogleRowOfUser($verified, $user);
+    }
+
+    /**
+     * The user's live Google row of the same subscription product, unless
+     * both sides carry a store account id and they differ.
+     */
+    private function liveGoogleRowOfUser(GoogleVerifiedSubscription $verified, User $user): ?IapSubscription
+    {
+        $rows = IapSubscription::query()
+            ->where('store', IapSubscription::STORE_GOOGLE)
+            ->where('user_id', $user->id)
+            ->whereIn('status', IapSubscription::ALIVE_STATUSES)
+            ->orderByDesc('current_period_ends_at')
+            ->lockForUpdate()
+            ->get();
+
+        foreach ($rows as $row) {
+            $stored = (string) $row->google_obfuscated_account_id;
+            $verifiedAccount = (string) $verified->obfuscatedAccountId;
+            if ($stored !== '' && $verifiedAccount !== '' && ! hash_equals($stored, $verifiedAccount)) {
+                continue;
+            }
+
+            $productId = IapReceipt::query()
+                ->where('iap_subscription_id', $row->id)
+                ->orderByDesc('id')
+                ->value('product_id');
+            if ($productId !== null && (string) $productId !== $verified->productId) {
+                continue;
+            }
+
+            Log::info('iap.google.chain_skipped_token', ['subscription_id' => $row->id]);
+
+            return $row;
+        }
+
+        return null;
     }
 
     public function googleTokenHash(string $purchaseToken): string
@@ -516,7 +561,7 @@ final class IapSubscriptionService
         $status = self::googleStatus($verified);
         $expiryFuture = $verified->expiryTime?->isFuture() === true;
 
-        $existing = $this->findGoogleChain($verified);
+        $existing = $this->findGoogleChain($verified, $user);
 
         if ($existing !== null && (int) $existing->user_id !== (int) $user->id) {
             return $this->rowConflict('different_zelta_user', 'google_play', $existing, $verified->expiryTime);
