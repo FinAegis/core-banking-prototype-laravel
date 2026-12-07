@@ -119,6 +119,7 @@ final class AppleReceiptVerifier
             isFamilyShared: $isFamilyShared,
             isSandbox: $isSandbox,
             rawJws: $jws,
+            revocationDate: $this->parseAppleEpochMillis($payload['revocationDate'] ?? null),
         );
     }
 

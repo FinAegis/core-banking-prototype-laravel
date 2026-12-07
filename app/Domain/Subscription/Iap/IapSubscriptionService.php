@@ -419,6 +419,21 @@ final class IapSubscriptionService
             ->first();
 
         $isResubscribe = false;
+        $revoked = $verified->revocationDate !== null;
+
+        if ($existing === null && $revoked) {
+            // Refunded or revoked by Apple: it gives nothing.
+            return [
+                'code'    => 'ERR_SUB_002',
+                'context' => [
+                    'conflict' => [
+                        'kind'                 => 'stale_receipt',
+                        'attemptedSource'      => 'apple_iap',
+                        'existingSubscription' => $this->existingSubscriptionFromVerified($verified, 'apple_iap'),
+                    ],
+                ],
+            ];
+        }
 
         if ($existing !== null) {
             // Same Apple sub belonging to a different Zelta user → conflict.
@@ -426,39 +441,46 @@ final class IapSubscriptionService
                 return $this->rowConflict('different_zelta_user', 'apple_iap', $existing, $verified->expiresDate);
             }
 
-            // Fully expired → stale receipt.
             $isTerminal = in_array($existing->status, self::TERMINAL_STATUSES, true);
             $expiryFuture = $verified->expiresDate?->isFuture() === true;
-            if ($isTerminal && ! $expiryFuture) {
+            $sameTransaction = $this->lastAppleTransactionId($existing) === $verified->transactionId;
+            // Newer than what we hold: another transaction, bought later.
+            $isNewer = ! $sameTransaction
+                && $verified->purchaseDate !== null
+                && ($existing->current_period_starts_at === null
+                    || $verified->purchaseDate->gt($existing->current_period_starts_at));
+
+            // Refunded, revoked, ended: only a newer live purchase brings
+            // the subscription back. A repeat of the transaction that ended
+            // never does.
+            if ($revoked || ($isTerminal && (! $expiryFuture || ! $isNewer))) {
                 return $this->rowConflict('stale_receipt', 'apple_iap', $existing, $verified->expiresDate);
             }
 
-            // A transaction at least as new as what we hold (a renewal or a
-            // plan switch in the same chain) brings the row up to date. An
-            // older one changes nothing.
-            if ($this->isAtLeastAsNew($verified->expiresDate, $existing->current_period_ends_at)) {
+            // A transaction we already have: the store notifications may
+            // have moved the row on since, so nothing changes.
+            if ($sameTransaction) {
+                return ['success' => $this->answer($existing, false)];
+            }
+
+            // A newer transaction (a renewal, a plan switch, a resubscribe)
+            // brings the row up to date. The renewal setting
+            // (cancel_at_period_end) is only ever changed by Apple's
+            // DID_CHANGE_RENEWAL_STATUS notification.
+            if ($isNewer && $this->isAtLeastAsNew($verified->expiresDate, $existing->current_period_ends_at)) {
                 $existing->plan = $plan;
                 $existing->current_period_ends_at = $verified->expiresDate;
-                if ($verified->purchaseDate !== null) {
-                    $existing->current_period_starts_at = $verified->purchaseDate;
-                }
-                if ($expiryFuture && ! in_array($existing->status, [IapSubscription::STATUS_PAUSED], true)) {
+                $existing->current_period_starts_at = $verified->purchaseDate;
+                if ($expiryFuture && $existing->status !== IapSubscription::STATUS_PAUSED) {
                     $existing->status = $verified->isTrialPeriod
                         ? IapSubscription::STATUS_TRIALING
                         : IapSubscription::STATUS_ACTIVE;
                 }
-            }
-
-            // Within-grace reactivation (cancel_at_period_end = true, not yet
-            // expired), or a resubscribe of an ended row.
-            if ($isTerminal || ($existing->cancel_at_period_end && $expiryFuture)) {
-                $existing->cancel_at_period_end = false;
-                $existing->status = IapSubscription::STATUS_ACTIVE;
-                $isResubscribe = true;
+                // A paid purchase after the subscription had ended.
+                $isResubscribe = $isTerminal;
             }
 
             if (! $existing->isDirty()) {
-                // Already up to date (same-store duplicate): idempotent 200.
                 return ['success' => $this->answer($existing, false)];
             }
 
@@ -721,6 +743,21 @@ final class IapSubscriptionService
     public static function googleCancelled(GoogleVerifiedSubscription $verified): bool
     {
         return $verified->state === 'SUBSCRIPTION_STATE_CANCELED';
+    }
+
+    /**
+     * The last Apple transaction id we stored for the subscription (from its
+     * newest receipt), or null.
+     */
+    private function lastAppleTransactionId(IapSubscription $subscription): ?string
+    {
+        $transactionId = IapReceipt::query()
+            ->where('iap_subscription_id', $subscription->id)
+            ->whereNotNull('transaction_id')
+            ->orderByDesc('id')
+            ->value('transaction_id');
+
+        return is_string($transactionId) ? $transactionId : null;
     }
 
     private function isAtLeastAsNew(?Carbon $verifiedEnd, ?Carbon $storedEnd): bool

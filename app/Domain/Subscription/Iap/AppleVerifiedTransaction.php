@@ -40,6 +40,8 @@ final class AppleVerifiedTransaction
         public readonly bool $isFamilyShared,
         public readonly bool $isSandbox,
         public readonly string $rawJws,
+        // Set when Apple refunded or revoked the transaction: it gives nothing.
+        public readonly ?Carbon $revocationDate = null,
     ) {
     }
 }
