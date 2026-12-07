@@ -8,6 +8,7 @@ use App\Domain\MobilePayment\Enums\ActivityItemType;
 use App\Domain\MobilePayment\Models\ActivityFeedItem;
 use App\Domain\Wallet\Models\WalletSendRecord;
 use App\Domain\Wallet\Services\Conversion\ConversionActivity;
+use App\Domain\Wallet\Services\EvmTransactionProcessor;
 use App\Domain\Wallet\Services\WalletPushNotifications;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -95,6 +96,8 @@ class WalletSendRecordObserver
                     ],
                 ],
             );
+
+            $this->absorbMirroredRow($record);
         } catch (Throwable $e) {
             Log::warning('WalletSendRecordObserver: activity feed projection failed', [
                 'record_id' => $record->id,
@@ -103,5 +106,27 @@ class WalletSendRecordObserver
                 'error'     => $e->getMessage(),
             ]);
         }
+    }
+
+    /**
+     * An EVM send learns its bundle tx hash only when it is confirmed, so the
+     * Alchemy webhook for the same transfer can arrive first. It then finds no
+     * send with that hash and mirrors the transfer as its own `evm_tx` row,
+     * and the user sees the send twice. Once the send has its hash, its own
+     * row is the one that stays. Only this user's mirrored row is removed: the
+     * recipient's incoming row is theirs.
+     */
+    private function absorbMirroredRow(WalletSendRecord $record): void
+    {
+        $hash = (string) $record->tx_hash;
+        if ($hash === '' || ! str_starts_with($hash, '0x')) {
+            return;
+        }
+
+        ActivityFeedItem::query()
+            ->where('user_id', $record->user_id)
+            ->where('reference_type', 'evm_tx')
+            ->where('reference_id', EvmTransactionProcessor::txHashToReferenceId((string) $record->network, $hash))
+            ->delete();
     }
 }
