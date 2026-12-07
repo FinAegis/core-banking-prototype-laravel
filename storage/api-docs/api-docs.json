@@ -72,7 +72,7 @@
                     "Pricing"
                 ],
                 "summary": "Public price list for the free plan and Zelta Pro",
-                "description": "The prices the app shows, in US dollars. Money fields are decimal strings with two decimals (\"0.20\"); percent fields are strings with one or two decimals (\"2.0\", \"1.75\"). free_transfers_per_month is null when transfers are unlimited. topup_fee_percent is what the person pays on a card top-up; topup_partner_percent is the card partner's share of it. starts_at is the day the prices and the sale of Zelta Pro start (ISO 8601), or null when no date is set. Public; Cache-Control allows ten minutes.",
+                "description": "The prices the app shows, in US dollars. Money fields are decimal strings with two decimals (\"0.20\"); percent fields are strings with one or two decimals (\"2.0\", \"1.75\"). free_transfers_per_month is null when transfers are unlimited. topup_fee_percent is what the person pays on a card top-up, and topup_partner_percent is what the card partner takes. On Pro the person pays topup_fee_percent up to topup_fee_cap_monthly in top-ups each calendar month (UTC) and topup_fee_percent_above_cap above it; Zelta pays the card partner the difference. starts_at is the day the prices and the sale of Zelta Pro start (ISO 8601), or null when no date is set. Public; Cache-Control allows ten minutes.",
                 "operationId": "v1PricingPriceList",
                 "responses": {
                     "200": {
