@@ -322,17 +322,24 @@ final class AppleNotificationsWebhookController
         }
 
         $expiresAt = $this->parseAppleEpochMillis($tx['expiresDate'] ?? null);
-        if ($expiresAt !== null) {
-            $sub->current_period_ends_at = $expiresAt;
+        // A renewal that arrives after a later one (out of order) is still
+        // income, but it never moves the period end, plan or status back.
+        $isOlder = $expiresAt !== null
+            && $sub->current_period_ends_at !== null
+            && $expiresAt->lt($sub->current_period_ends_at);
+        if (! $isOlder) {
+            if ($expiresAt !== null) {
+                $sub->current_period_ends_at = $expiresAt;
+            }
+            // A downgrade or crossgrade chosen earlier starts with the renewal.
+            $this->applyPlanFromTransaction($sub, $tx);
+            $sub->status = IapSubscription::STATUS_ACTIVE;
+            $sub->last_notification_type = 'DID_RENEW';
+            $sub->last_event_id = $notificationUuid;
+            $sub->save();
         }
-        // A downgrade or crossgrade chosen earlier starts with the renewal.
-        $this->applyPlanFromTransaction($sub, $tx);
-        $sub->status = IapSubscription::STATUS_ACTIVE;
-        $sub->last_notification_type = 'DID_RENEW';
-        $sub->last_event_id = $notificationUuid;
-        $sub->save();
 
-        $this->appendEvent($sub, 'AppleSubscriptionRenewed', $tx);
+        $this->appendEvent($sub, $isOlder ? 'AppleSubscriptionRenewedOutOfOrder' : 'AppleSubscriptionRenewed', $tx);
 
         $this->writeOutbox($sub, $notificationUuid, 'iap_subscription_renewal', $tx);
         $this->dispatchTierChange($sub, 'apple_iap.did_renew');

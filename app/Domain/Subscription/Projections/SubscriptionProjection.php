@@ -20,6 +20,7 @@ namespace App\Domain\Subscription\Projections;
 use App\Domain\Subscription\Iap\IapPlanResolver;
 use App\Domain\Subscription\Models\IapReceipt;
 use App\Domain\Subscription\Models\IapSubscription;
+use App\Domain\Subscription\Models\IapSubscriptionEvent;
 use App\Domain\Subscription\Models\TrialCardFingerprint;
 use App\Models\User;
 use Illuminate\Support\Carbon;
@@ -249,10 +250,31 @@ final class SubscriptionProjection
         }
 
         $resolver = new IapPlanResolver();
+        if ($sub->store === IapSubscription::STORE_APPLE) {
+            return $resolver->forApple((string) $receipt->product_id);
+        }
 
-        return $sub->store === IapSubscription::STORE_APPLE
-            ? $resolver->forApple((string) $receipt->product_id)
-            : $resolver->forGoogle((string) $receipt->product_id, null);
+        // Google's single subscription product needs the base plan: the one
+        // stored with the latest verify or notification event that has one.
+        return $resolver->forGoogle((string) $receipt->product_id, $this->storedGoogleBasePlan($sub));
+    }
+
+    private function storedGoogleBasePlan(IapSubscription $sub): ?string
+    {
+        $events = IapSubscriptionEvent::query()
+            ->where('aggregate_uuid', $sub->id)
+            ->orderByDesc('aggregate_version')
+            ->limit(20)
+            ->get();
+
+        foreach ($events as $event) {
+            $payload = (array) $event->event_payload;
+            if (isset($payload['basePlanId']) && is_string($payload['basePlanId']) && $payload['basePlanId'] !== '') {
+                return $payload['basePlanId'];
+            }
+        }
+
+        return null;
     }
 
     /**
