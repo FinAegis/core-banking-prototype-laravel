@@ -6,7 +6,6 @@ namespace App\Domain\Wallet\Services\Send;
 
 use App\Domain\Wallet\Helpers\Crypto\Base58;
 use InvalidArgumentException;
-use SodiumException;
 
 /**
  * Builds serialized Solana legacy transaction messages for SPL token transfers.
@@ -313,13 +312,22 @@ class SolanaTransferBuilder
         throw new InvalidArgumentException('Unable to derive PDA: all bumps exhausted');
     }
 
+    /** 2^255 - 19, the ed25519 field prime. */
+    private const FIELD_PRIME = '57896044618658097711785492504343953926634992332820282019728792003956564819949';
+
+    /** The ed25519 curve constant d = -121665 / 121666 mod p. */
+    private const CURVE_D = '37095705934669439343138083508754565189542113879843219016388785533085940283555';
+
     /**
-     * Returns true if the 32-byte buffer encodes a point on the ed25519 curve.
+     * Whether Solana treats the 32 bytes as a point on the ed25519 curve, in
+     * which case findProgramAddress skips that bump.
      *
-     * PHP's sodium binding does not expose `sodium_crypto_core_ed25519_is_valid_point`
-     * (introduced in libsodium 1.0.16) on every distro build, so we use the
-     * universally-available `sodium_crypto_sign_ed25519_pk_to_curve25519`, which
-     * throws SodiumException on off-curve / non-canonical points.
+     * Solana's rule is curve25519-dalek's CompressedEdwardsY::decompress: the
+     * point exists when x^2 = (y^2 - 1) / (d*y^2 + 1) has a square root mod p.
+     * There is no subgroup or torsion check. libsodium's point checks (and
+     * sodium_crypto_sign_ed25519_pk_to_curve25519) also refuse points outside
+     * the prime-order subgroup, so they skip fewer bumps than Solana and give
+     * the wrong account for about four owners in ten.
      */
     private function isOnCurve25519(string $pubkey): bool
     {
@@ -327,13 +335,27 @@ class SolanaTransferBuilder
             return false;
         }
 
-        try {
-            sodium_crypto_sign_ed25519_pk_to_curve25519($pubkey);
-
-            return true;
-        } catch (SodiumException) {
-            return false;
+        // Little-endian y with the sign bit cleared, reduced mod p as dalek does.
+        $bytes = $pubkey;
+        $bytes[31] = chr(ord($bytes[31]) & 0x7F);
+        $y = '0';
+        for ($i = 31; $i >= 0; $i--) {
+            $y = bcadd(bcmul($y, '256'), (string) ord($bytes[$i]));
         }
+        $p = self::FIELD_PRIME;
+        $y = bcmod($y, $p);
+
+        $yy = bcmod(bcmul($y, $y), $p);
+        $u = bcmod(bcadd(bcsub($yy, '1'), $p), $p);
+        $v = bcmod(bcadd(bcmul(self::CURVE_D, $yy), '1'), $p);
+        // x^2 = u / v; v is never zero because -1/d is not a square mod p.
+        $xx = bcmod(bcmul($u, bcpowmod($v, bcsub($p, '2'), $p)), $p);
+        if ($xx === '0') {
+            return true;
+        }
+
+        // Euler's criterion: a non-zero xx has a square root iff xx^((p-1)/2) = 1.
+        return bcpowmod($xx, bcdiv(bcsub($p, '1'), '2', 0), $p) === '1';
     }
 
     private function decodePubkey(string $base58, string $label): string
