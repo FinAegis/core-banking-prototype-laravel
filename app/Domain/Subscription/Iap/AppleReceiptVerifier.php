@@ -83,11 +83,8 @@ final class AppleReceiptVerifier
             ? (string) $payload['appAccountToken']
             : null;
 
-        // Apple's `price` field for subscriptions is the storefront currency
-        // amount in minor units (integer micros for some plans, plain integer
-        // for storefronts with implicit 2 decimals — Apple is inconsistent).
-        // We normalise to minor units (decimals=2) when the value looks like
-        // a plain integer; if Apple emits `priceAmountMicros` we use 6 decimals.
+        // Apple's `price` is the storefront currency amount in milliunits
+        // (decimals=3); if a payload carries `priceAmountMicros` we use 6.
         [$amountSmallestUnit, $amountDecimals] = $this->extractPrice($payload);
 
         $amountCurrency = strtoupper((string) ($payload['currency'] ?? 'EUR'));
@@ -626,23 +623,22 @@ final class AppleReceiptVerifier
         }
 
         if (isset($payload['price']) && is_numeric($payload['price'])) {
-            // Apple's `price` is documented to be the storefront amount in
-            // minor units (decimals=2 for most storefronts). Avoid float casts:
-            // operate on the string form and treat it as a minor-unit integer.
+            // Apple's `price` (App Store Server API JWSTransaction) is the
+            // storefront amount in milliunits: the price multiplied by 1000,
+            // so 7990 is 7.99. Avoid float casts: operate on the string form.
             $raw = (string) $payload['price'];
-            // Strip any decimal portion (Apple emits ints in newer payloads;
-            // older sandbox payloads emit decimals).
+            // Older sandbox payloads emit a decimal major amount instead.
             if (str_contains($raw, '.')) {
                 // A float such as 1.0E-5 prints with a dot and an exponent,
                 // which bcmul() rejects; DecimalString expands it first.
-                $major = DecimalString::fromNumeric($payload['price'], 2);
-                $raw = $major === null ? '0' : bcmul($major, '100', 0);
+                $major = DecimalString::fromNumeric($payload['price'], 3);
+                $raw = $major === null ? '0' : bcmul($major, '1000', 0);
             }
 
-            return [(int) $raw, 2];
+            return [(int) $raw, 3];
         }
 
-        return [0, 2];
+        return [0, 3];
     }
 
     private function parseAppleEpochMillis(mixed $value): ?Carbon

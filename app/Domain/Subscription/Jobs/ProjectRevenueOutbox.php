@@ -104,7 +104,7 @@ final class ProjectRevenueOutbox implements ShouldQueue
 
                 // Idempotent insert. uniq_revenue_event_source covers
                 // (source_type, source_event_id, event_type).
-                RevenueEvent::query()->updateOrCreate(
+                $event = RevenueEvent::query()->updateOrCreate(
                     [
                         'source_type'     => $row->source_type,
                         'source_event_id' => $row->source_event_id,
@@ -132,8 +132,12 @@ final class ProjectRevenueOutbox implements ShouldQueue
                 // Slice 4 — F-22: increment lifetime_spend_cents for AMLD5 threshold tracking.
                 // Only positive amounts (subscriptions, renewals) count; refunds are negative
                 // and should not decrement (lifetime gross spend per AMLD5 is unidirectional).
-                if ($userId !== null && $amount > 0) {
-                    User::where('id', $userId)->increment('lifetime_spend_cents', $amount);
+                // Counted once per income event (a redelivered event adds nothing), and
+                // only for EUR amounts, scaled to cents: store purchases arrive in the
+                // buyer's currency with 3 (Apple) or 6 (Google) decimals.
+                $cents = $denomination === 'EUR' ? self::toCents($amount, $decimals) : 0;
+                if ($event->wasRecentlyCreated && $userId !== null && $cents > 0) {
+                    User::where('id', $userId)->increment('lifetime_spend_cents', $cents);
                 }
             } catch (Throwable $e) {
                 Log::error('revenue_outbox.project_failed', [
@@ -154,15 +158,39 @@ final class ProjectRevenueOutbox implements ShouldQueue
 
     private function mapOutboxKindToRevenueEvent(string $sourceType, string $eventKind): ?string
     {
-        if ($sourceType !== RevenueOutboxEvent::SOURCE_STRIPE) {
-            return null;
+        if ($sourceType === RevenueOutboxEvent::SOURCE_STRIPE) {
+            return match ($eventKind) {
+                'customer.subscription.created' => RevenueEvent::TYPE_SUBSCRIPTION_INITIAL,
+                'invoice.payment_succeeded'     => RevenueEvent::TYPE_SUBSCRIPTION_RENEWAL,
+                'charge.refunded'               => RevenueEvent::TYPE_REFUND,
+                default                         => null,
+            };
         }
 
-        return match ($eventKind) {
-            'customer.subscription.created' => RevenueEvent::TYPE_SUBSCRIPTION_INITIAL,
-            'invoice.payment_succeeded'     => RevenueEvent::TYPE_SUBSCRIPTION_RENEWAL,
-            'charge.refunded'               => RevenueEvent::TYPE_REFUND,
-            default                         => null,
-        };
+        // App Store and Google Play purchases. A reactivation (renewal turned
+        // back on) and an expiry move no money, so they stay unmapped.
+        if ($sourceType === RevenueOutboxEvent::SOURCE_APPLE_IAP || $sourceType === RevenueOutboxEvent::SOURCE_GOOGLE_PLAY) {
+            return match ($eventKind) {
+                'iap_subscription_initial' => RevenueEvent::TYPE_SUBSCRIPTION_INITIAL,
+                'iap_subscription_renewal' => RevenueEvent::TYPE_SUBSCRIPTION_RENEWAL,
+                'iap_refund'               => RevenueEvent::TYPE_REFUND,
+                default                    => null,
+            };
+        }
+
+        return null;
+    }
+
+    /**
+     * An amount in smallest units with $decimals decimals, in whole cents
+     * (rounded down).
+     */
+    private static function toCents(int $amount, int $decimals): int
+    {
+        if ($decimals <= 2) {
+            return $amount * (10 ** (2 - max(0, $decimals)));
+        }
+
+        return (int) bcdiv((string) $amount, bcpow('10', (string) ($decimals - 2)), 0);
     }
 }

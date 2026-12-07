@@ -675,7 +675,8 @@ final class AppleNotificationsWebhookController
             'userId'       => $sub->user_id,
             'aggregateId'  => $sub->id,
             'amount'       => $amount,
-            'decimals'     => 2,
+            // Apple's price is in milliunits (7990 is 7.99).
+            'decimals'     => 3,
             'denomination' => $currency,
             'productId'    => (string) ($tx['productId'] ?? ''),
             'emittedAt'    => now()->toIso8601String(),

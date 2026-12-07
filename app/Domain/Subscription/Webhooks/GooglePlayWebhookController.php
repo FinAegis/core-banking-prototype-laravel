@@ -321,9 +321,13 @@ final class GooglePlayWebhookController
             $payload['amount'] = -1 * (int) $payload['amount'];
         }
 
+        // A purchase (type 4) is keyed by its token, the same key /verify
+        // uses, so a purchase seen by both is income once.
         $this->service->enqueueRevenueOutbox(
             store: IapSubscription::STORE_GOOGLE,
-            notificationId: 'google:' . $messageId,
+            notificationId: $notificationType === 4
+                ? IapSubscriptionService::googlePurchaseEventId($verified->purchaseToken)
+                : 'google:' . $messageId,
             eventKind: $eventKind,
             payload: $payload,
         );

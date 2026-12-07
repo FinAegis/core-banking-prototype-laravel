@@ -95,7 +95,7 @@ it('verifies an Apple StoreKit 2 receipt and creates iap_subscriptions + iap_rec
     $receipt = IapReceipt::query()->where('iap_subscription_id', $sub->id)->first();
     expect($receipt)->not()->toBeNull();
     expect($receipt->amount_smallest_unit)->toBe(499);
-    expect($receipt->amount_decimals)->toBe(2);
+    expect($receipt->amount_decimals)->toBe(3); // Apple prices are milliunits
     expect($receipt->amount_currency)->toBe('EUR');
     expect($receipt->environment)->toBe('sandbox');
 
