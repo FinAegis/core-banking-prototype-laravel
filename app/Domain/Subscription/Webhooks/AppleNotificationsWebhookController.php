@@ -24,6 +24,7 @@ namespace App\Domain\Subscription\Webhooks;
 
 use App\Domain\Subscription\Events\SubscriptionTierChanged;
 use App\Domain\Subscription\Iap\AppleReceiptVerifier;
+use App\Domain\Subscription\Iap\IapPlanResolver;
 use App\Domain\Subscription\Iap\IapReceiptPseudonymiser;
 use App\Domain\Subscription\Iap\IapSubscriptionService;
 use App\Domain\Subscription\Models\IapReceipt;
@@ -47,6 +48,7 @@ final class AppleNotificationsWebhookController
         private readonly AppleReceiptVerifier $verifier,
         private readonly IapSubscriptionService $service,
         private readonly IapReceiptPseudonymiser $pseudonymiser,
+        private readonly IapPlanResolver $plans,
     ) {
     }
 
@@ -178,8 +180,8 @@ final class AppleNotificationsWebhookController
             'REFUND_DECLINED'           => $this->onRefundDeclined($payload, $notificationUuid),
             'REVOKE'                    => $this->onRevoke($payload, $notificationUuid),
             'CONSUMPTION_REQUEST',
-            'DID_CHANGE_RENEWAL_PREF',
-            'PRICE_INCREASE' => Log::info('iap.apple.webhook.logged_only', [
+            'DID_CHANGE_RENEWAL_PREF'   => $this->onDidChangeRenewalPref($payload, $subtype, $notificationUuid),
+            'PRICE_INCREASE'            => Log::info('iap.apple.webhook.logged_only', [
                 'type'             => $type,
                 'subtype'          => $subtype,
                 'notificationUUID' => $notificationUuid,
@@ -258,6 +260,7 @@ final class AppleNotificationsWebhookController
         // /iap/verify will normally beat the webhook). RESUBSCRIBE: clear
         // cancel_at_period_end.
         if ($subtype === 'RESUBSCRIBE' && $sub !== null) {
+            $this->applyPlanFromTransaction($sub, $tx);
             $sub->cancel_at_period_end = false;
             $sub->status = IapSubscription::STATUS_ACTIVE;
             $sub->last_notification_type = 'SUBSCRIBED.RESUBSCRIBE';
@@ -317,6 +320,8 @@ final class AppleNotificationsWebhookController
         if ($expiresAt !== null) {
             $sub->current_period_ends_at = $expiresAt;
         }
+        // A downgrade or crossgrade chosen earlier starts with the renewal.
+        $this->applyPlanFromTransaction($sub, $tx);
         $sub->status = IapSubscription::STATUS_ACTIVE;
         $sub->last_notification_type = 'DID_RENEW';
         $sub->last_event_id = $notificationUuid;
@@ -356,6 +361,64 @@ final class AppleNotificationsWebhookController
         $this->appendEvent($sub, 'AppleSubscriptionRenewalStatusChanged', [
             'subtype' => $subtype,
         ]);
+    }
+
+    /**
+     * DID_CHANGE_RENEWAL_PREF: the person picked another plan in the same
+     * subscription group. UPGRADE takes effect at once and carries the new
+     * transaction, so the plan and period follow it. DOWNGRADE (and an empty
+     * subtype, a crossgrade back) carry the transaction still running, so the
+     * plan only changes at the next DID_RENEW.
+     *
+     * @param array<string, mixed> $payload
+     */
+    private function onDidChangeRenewalPref(array $payload, string $subtype, string $notificationUuid): void
+    {
+        $tx = $this->transactionInfo($payload);
+        $originalTransactionId = (string) ($tx['originalTransactionId'] ?? '');
+        if ($originalTransactionId === '') {
+            return;
+        }
+
+        [$sub] = $this->findSubscriptionByOriginalTxId($originalTransactionId);
+        if ($sub === null) {
+            Log::info('iap.apple.webhook.renewal_pref.no_subscription', [
+                'subtype'          => $subtype,
+                'notificationUUID' => $notificationUuid,
+            ]);
+
+            return;
+        }
+
+        $expiresAt = $this->parseAppleEpochMillis($tx['expiresDate'] ?? null);
+        if ($expiresAt !== null && ($sub->current_period_ends_at === null || $expiresAt->gte($sub->current_period_ends_at))) {
+            $sub->current_period_ends_at = $expiresAt;
+            $this->applyPlanFromTransaction($sub, $tx);
+        }
+        $sub->last_notification_type = 'DID_CHANGE_RENEWAL_PREF.' . $subtype;
+        $sub->last_event_id = $notificationUuid;
+        $sub->save();
+
+        $this->appendEvent($sub, 'AppleSubscriptionRenewalPrefChanged', [
+            'subtype'   => $subtype,
+            'productId' => (string) ($tx['productId'] ?? ''),
+            'plan'      => $sub->plan,
+        ]);
+        $this->dispatchTierChange($sub, 'apple_iap.did_change_renewal_pref');
+    }
+
+    /**
+     * Set the plan from the transaction's product id, when it is a plan we
+     * sell. An unknown product leaves the plan as it is.
+     *
+     * @param array<string, mixed> $tx
+     */
+    private function applyPlanFromTransaction(IapSubscription $sub, array $tx): void
+    {
+        $plan = $this->plans->forApple((string) ($tx['productId'] ?? ''));
+        if ($plan !== null) {
+            $sub->plan = $plan;
+        }
     }
 
     /**

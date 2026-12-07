@@ -166,17 +166,11 @@ final class GooglePlayWebhookController
             return;
         }
 
-        $purchaseTokenHash = hash_hmac(
-            'sha256',
-            $verified->purchaseToken,
-            (string) config('subscription.iap.receipt_pepper', ''),
-        );
+        $purchaseTokenHash = $this->service->googleTokenHash($verified->purchaseToken);
 
-        /** @var IapSubscription|null $sub */
-        $sub = IapSubscription::query()
-            ->where('play_subscription_resource_id', $verified->subscriptionResourceId)
-            ->lockForUpdate()
-            ->first();
+        // The row of this purchase chain: by the token, the token it links
+        // to, or the chain id (IapSubscriptionService::findGoogleChain).
+        $sub = $this->service->findGoogleChain($verified);
 
         if ($sub === null) {
             // SUBSCRIPTION_PURCHASED arrives before mobile's /iap/verify in
@@ -184,6 +178,21 @@ final class GooglePlayWebhookController
             Log::info('iap.google.webhook.no_subscription_row', [
                 'subscriptionResourceId' => $verified->subscriptionResourceId,
                 'notificationType'       => $notificationType,
+            ]);
+
+            return;
+        }
+
+        // A notification for a token the row has moved past (the purchase
+        // that a plan switch replaced) must not change the current state.
+        $current = $sub->google_purchase_token_hash;
+        $linkedHash = $verified->linkedPurchaseToken !== null
+            ? $this->service->googleTokenHash($verified->linkedPurchaseToken)
+            : null;
+        if ($current !== null && $current !== $purchaseTokenHash && $current !== $linkedHash) {
+            Log::info('iap.google.webhook.superseded_token', [
+                'subscription_id'  => $sub->id,
+                'notificationType' => $notificationType,
             ]);
 
             return;
@@ -216,13 +225,13 @@ final class GooglePlayWebhookController
                 'cancel_at_period_end'   => true,
                 'last_notification_type' => 'SUBSCRIPTION_CANCELED',
             ]),
-            4 => $sub->fill([ // SUBSCRIPTION_PURCHASED
-                'status'                        => IapSubscription::STATUS_ACTIVE,
-                'current_period_starts_at'      => $verified->startTime,
-                'current_period_ends_at'        => $verified->expiryTime,
-                'google_purchase_token_hash'    => $purchaseTokenHash,
-                'play_subscription_resource_id' => $verified->subscriptionResourceId,
-                'last_notification_type'        => 'SUBSCRIPTION_PURCHASED',
+            4 => $sub->fill([ // SUBSCRIPTION_PURCHASED (also a plan switch: a new token)
+                'status'                     => IapSubscription::STATUS_ACTIVE,
+                'current_period_starts_at'   => $verified->startTime,
+                'current_period_ends_at'     => $verified->expiryTime,
+                'google_purchase_token_hash' => $purchaseTokenHash,
+                'cancel_at_period_end'       => false,
+                'last_notification_type'     => 'SUBSCRIPTION_PURCHASED',
             ]),
             5 => $sub->fill([ // SUBSCRIPTION_ON_HOLD
                 'status'                 => IapSubscription::STATUS_PAST_DUE,
@@ -266,6 +275,13 @@ final class GooglePlayWebhookController
             ]),
             default => null,
         };
+
+        // The plan is whatever base plan Google reports now (a deferred
+        // downgrade shows up at the renewal; an upgrade with the new token).
+        $plan = $this->service->planForGoogle($verified);
+        if ($plan !== null) {
+            $sub->plan = $plan;
+        }
 
         $sub->last_event_id = $messageId;
         $sub->save();

@@ -2,8 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Domain\Subscription\Iap\GooglePlayApi;
-use App\Domain\Subscription\Iap\IapVerificationException;
 use App\Domain\Subscription\Models\IapReceipt;
 use App\Domain\Subscription\Models\IapSubscription;
 use App\Domain\Subscription\Models\RevenueOutboxEvent;
@@ -11,6 +9,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
+use Tests\Support\FakeGooglePlay;
 
 /*
  * POST /api/v1/subscription/iap/verify as the app really sends it
@@ -58,52 +57,21 @@ function planJws(array $overrides = []): string
 }
 
 /**
- * A Play Developer API purchases.subscriptionsv2 answer.
- *
  * @param array<string, mixed> $extra
  *
  * @return array<string, mixed>
  */
 function playV2(string $basePlanId, array $extra = [], string $productId = 'zelta_pro', ?string $expiry = null): array
 {
-    return array_merge([
-        'subscriptionState'    => 'SUBSCRIPTION_STATE_ACTIVE',
-        'latestOrderId'        => 'GPA.1234-5678-9012-34567',
-        'startTime'            => now()->subMinute()->toIso8601String(),
-        'acknowledgementState' => 'ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED',
-        'lineItems'            => [[
-            'productId'        => $productId,
-            'expiryTime'       => $expiry ?? now()->addMonths(6)->toIso8601String(),
-            'offerDetails'     => ['basePlanId' => $basePlanId],
-            'autoRenewingPlan' => ['autoRenewEnabled' => true],
-        ]],
-    ], $extra);
+    return FakeGooglePlay::v2($basePlanId, $extra, $productId, $expiry);
 }
 
 /**
- * Answer Play Developer API reads from a fixed token → answer list.
- *
  * @param array<string, array<string, mixed>> $answers
  */
 function fakePlay(array $answers): void
 {
-    // Credentials present: the local bypass is off and GooglePlayApi is asked.
-    config(['subscription.iap.google.service_account_json' => '{"type":"service_account"}']);
-    app()->instance(GooglePlayApi::class, new class ($answers) extends GooglePlayApi {
-        /** @param array<string, array<string, mixed>> $answers */
-        public function __construct(private readonly array $answers)
-        {
-        }
-
-        public function subscriptionV2(string $packageName, string $purchaseToken): array
-        {
-            if (! isset($this->answers[$purchaseToken])) {
-                throw new IapVerificationException('unknown purchase token');
-            }
-
-            return $this->answers[$purchaseToken];
-        }
-    });
+    FakeGooglePlay::answer($answers);
 }
 
 /**
