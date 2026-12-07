@@ -133,7 +133,12 @@ final class IapVerifyController extends Controller
         if (isset($result['code'])) {
             $context = $result['context'] ?? [];
 
-            return ErrorResponse::make($result['code'], null, $context);
+            $response = ErrorResponse::make($result['code'], null, $context);
+            if ($response->getStatusCode() === 503) {
+                $response->headers->set('Retry-After', '30');
+            }
+
+            return $response;
         }
 
         /** @var array<string, mixed> $body */

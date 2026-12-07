@@ -6,6 +6,8 @@ namespace Tests\Support;
 
 use App\Domain\Subscription\Iap\GooglePlayApi;
 use App\Domain\Subscription\Iap\IapVerificationException;
+use Closure;
+use Throwable;
 
 /**
  * Answers Play Developer API reads (purchases.subscriptionsv2) in tests, so
@@ -17,13 +19,13 @@ final class FakeGooglePlay
      * Answer reads from a fixed purchase token → answer list. Sets service
      * account credentials so the local bypass is off.
      *
-     * @param array<string, array<string, mixed>> $answers
+     * @param array<string, array<string, mixed>|Throwable|Closure(): (array<string, mixed>|Throwable)> $answers
      */
     public static function answer(array $answers): void
     {
         config(['subscription.iap.google.service_account_json' => '{"type":"service_account"}']);
         app()->instance(GooglePlayApi::class, new class ($answers) extends GooglePlayApi {
-            /** @param array<string, array<string, mixed>> $answers */
+            /** @param array<string, array<string, mixed>|Throwable|Closure(): (array<string, mixed>|Throwable)> $answers */
             public function __construct(private readonly array $answers)
             {
             }
@@ -34,7 +36,15 @@ final class FakeGooglePlay
                     throw new IapVerificationException('unknown purchase token');
                 }
 
-                return $this->answers[$purchaseToken];
+                $answer = $this->answers[$purchaseToken];
+                if ($answer instanceof Closure) {
+                    $answer = $answer();
+                }
+                if ($answer instanceof Throwable) {
+                    throw $answer;
+                }
+
+                return $answer;
             }
         });
     }

@@ -96,6 +96,16 @@ final class IapSubscriptionService
             } else {
                 $verified = $this->google->verify((string) $input['receipt'], $claimedProductId);
             }
+        } catch (IapStoreUnavailableException $e) {
+            // The store could not be asked: not an answer about the
+            // purchase. 503 is never stored, so the app's retry runs again.
+            Log::warning('iap.verify.store_unavailable', [
+                'platform' => $platform,
+                'reason'   => $e->getMessage(),
+                'user_id'  => $user->id,
+            ]);
+
+            return ['code' => 'SERVICE_UNAVAILABLE'];
         } catch (IapVerificationException $e) {
             Log::info('iap.verify.receipt_rejected', [
                 'platform' => $platform,
