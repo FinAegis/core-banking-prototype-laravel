@@ -24,6 +24,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property int                             $user_id
  * @property string                          $store               apple|google
  * @property string                          $tier
+ * @property string|null                     $plan                pro_monthly|pro_semiannual|pro_annual (from the verified receipt)
  * @property string                          $status              one of ALIVE_STATUSES, cancelled, expired, refunded
  * @property string|null                     $original_transaction_id
  * @property string|null                     $play_subscription_resource_id
@@ -91,6 +92,7 @@ final class IapSubscription extends Model
         'user_id',
         'store',
         'tier',
+        'plan',
         'status',
         'original_transaction_id',
         'play_subscription_resource_id',
