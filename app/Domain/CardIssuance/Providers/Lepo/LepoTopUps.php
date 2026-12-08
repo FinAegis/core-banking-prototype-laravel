@@ -13,6 +13,7 @@ use App\Domain\CardIssuance\Models\CardWithdrawal;
 use App\Domain\CardIssuance\Providers\CardProviderException;
 use App\Domain\CardIssuance\Providers\CardProviderSelector;
 use App\Domain\CardIssuance\Services\CardPushNotifications;
+use App\Domain\Pricing\Services\TopUpZeltaFee;
 use App\Infrastructure\Lepo\LepoApiException;
 use App\Infrastructure\Lepo\LepoClient;
 use App\Models\User;
@@ -40,6 +41,7 @@ final class LepoTopUps
     public function __construct(
         private readonly LepoClient $client,
         private readonly CardPushNotifications $pushes,
+        private readonly TopUpZeltaFee $zeltaFee,
     ) {
     }
 
@@ -97,9 +99,15 @@ final class LepoTopUps
      * the configured floor and the amount that still leaves the card-load
      * minimum on the card after every fee (see minimumFor()).
      *
-     * @return array{amount: string, asset: string, network: string, credited_cents: int, fee_cents: int, issuance_fee_cents: int, min_amount: string, max_amount: string}
+     * Zelta's part (pricing phase 2) comes from TopUpZeltaFee with the same
+     * inputs the start uses: zelta_fee_cents (paid with the deposit, on top
+     * of the amount), zelta_card_price_cents (the part that is the card
+     * price) and zelta_covers_cents (what Zelta owes a Pro person).
+     *
+     * @param  bool  $charges  TopUpFeeSwitch::charges() for this request
+     * @return array{amount: string, asset: string, network: string, credited_cents: int, fee_cents: int, issuance_fee_cents: int, zelta_fee_cents: int, zelta_card_price_cents: int, zelta_covers_cents: int, min_amount: string, max_amount: string}
      */
-    public function estimate(Card $card, ?string $amount, string $network): array
+    public function estimate(Card $card, ?string $amount, string $network, bool $charges = false): array
     {
         if ($amount === null) {
             // No amount yet: estimate at the live minimum, so the screen can
@@ -131,6 +139,7 @@ final class LepoTopUps
             : $fixedTopUpFee;
 
         $credited = max(0, (int) bcmul(bcsub($loaded, $topUpFee, 8), '100', 0));
+        $zelta = $this->zeltaFee->decide($card, $amount, $charges);
 
         return [
             'amount'             => bcadd($amount, '0', 2),
@@ -138,8 +147,11 @@ final class LepoTopUps
             'network'            => $network,
             'credited_cents'     => $credited,
             'fee_cents'          => max(0, (int) bcmul(bcadd($conversionFee, $topUpFee, 8), '100', 0)),
-            'issuance_fee_cents' => $issuance,
-            'min_amount'         => self::minimumForQuote($first, $quote),
+            'issuance_fee_cents'     => $issuance,
+            'zelta_fee_cents'        => $zelta->feeCents,
+            'zelta_card_price_cents' => $zelta->cardPriceCents,
+            'zelta_covers_cents'     => $zelta->owesCents,
+            'min_amount'             => self::minimumForQuote($first, $quote),
             'max_amount'         => self::maximum(),
         ];
     }
@@ -189,7 +201,10 @@ final class LepoTopUps
         return LepoCardFees::centsUp(bcdiv($usd, $rate, 8));
     }
 
-    public function start(Card $card, string $amount, string $network): CardTopUp
+    /**
+     * @param  bool  $charges  TopUpFeeSwitch::charges() for this request
+     */
+    public function start(Card $card, string $amount, string $network, bool $charges = false): CardTopUp
     {
         $amount = self::number($amount);
 
@@ -204,7 +219,7 @@ final class LepoTopUps
         }
 
         // One start per user at a time, so two taps cannot open two top-ups.
-        return Cache::lock("cards:lepo:topup-start:{$card->user_id}", 10)->block(5, function () use ($card, $amount, $network): CardTopUp {
+        return Cache::lock("cards:lepo:topup-start:{$card->user_id}", 10)->block(5, function () use ($card, $amount, $network, $charges): CardTopUp {
             $address = $this->assertCanTopUp($card, $amount, $network);
 
             // One money flow per user: no top-up while a withdrawal is active
@@ -214,6 +229,10 @@ final class LepoTopUps
             if ($open) {
                 throw CardProviderException::topUp('topup_in_progress');
             }
+
+            // Zelta's part is decided once, here, under the start lock, and
+            // never recomputed: the quote and the prepared send read it back.
+            $zelta = $this->zeltaFee->decide($card, $amount, $charges);
 
             $topup = new CardTopUp();
             $topup->forceFill([
@@ -225,8 +244,12 @@ final class LepoTopUps
                 'asset'              => 'USDC',
                 'network'            => $network,
                 'amount'             => bcadd($amount, '0', 6),
-                'deposit_address'    => $address,
-                'status'             => CardTopUp::STATUS_AWAITING_DEPOSIT,
+                'deposit_address'        => $address,
+                'zelta_fee_cents'        => $zelta->feeCents,
+                'zelta_card_price_cents' => $zelta->cardPriceCents,
+                'zelta_owes_cents'       => $zelta->owesCents,
+                'zelta_fee_wallet'       => $zelta->feeWallet,
+                'status'                 => CardTopUp::STATUS_AWAITING_DEPOSIT,
                 'expires_at'         => now()->addMinutes(max(self::MIN_WAIT_MINUTES, (int) config('cardissuance.providers.lepo_topup_ttl_minutes', 60))),
             ])->save();
 
@@ -307,7 +330,11 @@ final class LepoTopUps
             'credited_cents'     => $topup->credited_cents,
             'fee_cents'          => $topup->fee_cents,
             'issuance_fee_cents' => $topup->issuance_fee_cents,
-            'expires_at'         => $topup->expires_at->toIso8601String(),
+            // Zelta's part, as stored at the start.
+            'zelta_fee_cents'        => (int) $topup->zelta_fee_cents,
+            'zelta_card_price_cents' => (int) $topup->zelta_card_price_cents,
+            'zelta_covers_cents'     => (int) $topup->zelta_owes_cents,
+            'expires_at'             => $topup->expires_at->toIso8601String(),
             'created_at'         => $topup->created_at?->toIso8601String(),
             'completed_at'       => $topup->completed_at?->toIso8601String(),
         ];

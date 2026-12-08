@@ -18,6 +18,8 @@ use App\Domain\CardIssuance\Providers\Lepo\LepoCardOnboarding;
 use App\Domain\CardIssuance\Providers\Lepo\LepoCardProduct;
 use App\Domain\CardIssuance\Providers\Lepo\LepoTopUps;
 use App\Domain\CardIssuance\Providers\Lepo\LepoWithdrawals;
+use App\Domain\Pricing\Services\TopUpFeeSwitch;
+use App\Domain\Pricing\Services\TopUpZeltaFee;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\CardIssuance\CardholderQuestionnaireRequest;
 use App\Http\Requests\CardIssuance\CreateCardholderRequest;
@@ -39,6 +41,8 @@ final class CardOnboardingController extends Controller
         private readonly CardProviderSelector $selector,
         private readonly CardProviderRegistry $registry,
         private readonly LepoCardholderForm $form,
+        private readonly TopUpZeltaFee $zeltaFee,
+        private readonly TopUpFeeSwitch $feeSwitch,
     ) {
     }
 
@@ -85,7 +89,7 @@ final class CardOnboardingController extends Controller
             'topups_enabled' => LepoTopUps::availableFor($user),
             // "Send to wallet" (money from the card back to the wallet).
             'withdrawals_enabled' => LepoWithdrawals::availableFor($user),
-            'card_fees'           => LepoCardFees::describe(),
+            'card_fees'           => $this->cardFees($request, $user),
             'card_product'        => LepoCardProduct::describe($user),
             // Every card the user can choose, the default (card_product) first.
             'card_products' => LepoCardProduct::all($user),
@@ -349,5 +353,23 @@ final class CardOnboardingController extends Controller
         abort_unless($user instanceof User, 401);
 
         return $user;
+    }
+
+    /**
+     * The card partner's fees with Zelta's part added (pricing phase 2):
+     * zelta_card_price_cents and zelta_topup_fee_percent, both zero unless
+     * this build can show Zelta's fee and the switch is on. Null, never a
+     * partial object, when the card partner's fees are not known.
+     *
+     * @return array<string, int|string>|null
+     */
+    private function cardFees(Request $request, User $user): ?array
+    {
+        $fees = LepoCardFees::describe();
+        if ($fees === null) {
+            return null;
+        }
+
+        return $fees + $this->zeltaFee->describeFor($user, $this->feeSwitch->charges($request));
     }
 }

@@ -8,6 +8,7 @@ use App\Domain\CardIssuance\Models\Card;
 use App\Domain\CardIssuance\Models\CardTopUp;
 use App\Domain\CardIssuance\Providers\CardProviderException;
 use App\Domain\CardIssuance\Providers\Lepo\LepoTopUps;
+use App\Domain\Pricing\Services\TopUpFeeSwitch;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Support\ErrorResponse;
@@ -26,7 +27,7 @@ final class CardTopUpController extends Controller
 {
     private const AMOUNT = 'regex:/^\d{1,9}(\.\d{1,6})?$/';
 
-    public function __construct(private readonly LepoTopUps $topups)
+    public function __construct(private readonly LepoTopUps $topups, private readonly TopUpFeeSwitch $feeSwitch)
     {
     }
 
@@ -43,7 +44,7 @@ final class CardTopUpController extends Controller
         $input = $request->validate(['amount' => ['nullable', 'string', self::AMOUNT], 'network' => ['required', 'string', 'max:32']]);
 
         return $this->withCard($request, $card, fn (Card $owned): JsonResponse => $this->attempt(
-            fn (): JsonResponse => response()->json(['success' => true, 'data' => $this->topups->estimate($owned, isset($input['amount']) ? (string) $input['amount'] : null, (string) $input['network'])]),
+            fn (): JsonResponse => response()->json(['success' => true, 'data' => $this->topups->estimate($owned, isset($input['amount']) ? (string) $input['amount'] : null, (string) $input['network'], $this->feeSwitch->charges($request))]),
         ));
     }
 
@@ -83,7 +84,7 @@ final class CardTopUpController extends Controller
         ]);
 
         return $this->withCard($request, $card, fn (Card $owned): JsonResponse => $this->attempt(
-            fn (): JsonResponse => response()->json(['success' => true, 'data' => LepoTopUps::present($this->topups->start($owned, (string) $input['amount'], (string) $input['network']))], 201),
+            fn (): JsonResponse => response()->json(['success' => true, 'data' => LepoTopUps::present($this->topups->start($owned, (string) $input['amount'], (string) $input['network'], $this->feeSwitch->charges($request)))], 201),
         ));
     }
 

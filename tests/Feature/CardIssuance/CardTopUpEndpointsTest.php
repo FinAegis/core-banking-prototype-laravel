@@ -105,7 +105,7 @@ it('estimates a top-up with the issuance fee for a new card', function (): void 
         ->assertOk()
         ->assertJsonPath('data', [
             'amount'             => '25.00', 'asset' => 'USDC', 'network' => 'arbitrum', 'credited_cents' => 2367, 'fee_cents' => 30,
-            'issuance_fee_cents' => 100, 'min_amount' => '10.00', 'max_amount' => '1000.00',
+            'issuance_fee_cents' => 100, 'zelta_fee_cents' => 0, 'zelta_card_price_cents' => 0, 'zelta_covers_cents' => 0, 'min_amount' => '10.00', 'max_amount' => '1000.00',
         ]);
     $this->getJson('/api/v1/cards/onboarding')->assertJsonPath('data.topups_enabled', true);
 });

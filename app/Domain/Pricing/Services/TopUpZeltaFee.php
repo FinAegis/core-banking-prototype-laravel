@@ -66,6 +66,26 @@ final class TopUpZeltaFee
     }
 
     /**
+     * Zelta's part of the card fees for the onboarding answer (card_fees):
+     * the card price Zelta keeps and Zelta's top-up percent for this user
+     * and this build. Zero for Pro, for a build that cannot show the fee and
+     * while the switch is off. Never negative.
+     *
+     * @return array{zelta_card_price_cents: int, zelta_topup_fee_percent: string}
+     */
+    public function describeFor(User $user, bool $charges): array
+    {
+        if (! $charges || $this->switch->feeWallet() === null || $this->subscriptions->for($user)['tier'] === 'pro') {
+            return ['zelta_card_price_cents' => 0, 'zelta_topup_fee_percent' => '0'];
+        }
+
+        return [
+            'zelta_card_price_cents'  => self::cardPriceCents(),
+            'zelta_topup_fee_percent' => self::percentString(self::decimal((string) config('pricing.price_list.free.zelta_topup_percent', '0'))),
+        ];
+    }
+
+    /**
      * The card price Zelta keeps on the first top-up: the free plan's card
      * price less the card partner's issuance fee, never below zero.
      */
