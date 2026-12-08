@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >
 > Entries below describe software changes. Named third-party providers are integration adapters for third-party APIs; no partnership or endorsement implied. Mentions of the Global Currency Unit (GCU) refer to a software demonstration that is not issued, offered or sold to anyone and has no monetary value.
 
+## [Unreleased]
+
+### Added
+- Zelta's card top-up fee, built and switched off (pricing phase 2). With `PRICING_TOPUP_FEES_ENABLED=true` and the fee wallet in `PRICING_FEE_WALLET_EVM`, a top-up from a build that sends `X-Client-Capabilities: topup_fee_v1` pays Zelta's fee in the same signed operation as the deposit. On the free plan that is the card price (9.00 less the card partner's 1.00) on the first top-up of a card and 0.5 % of each top-up. A Pro person pays no Zelta fee, and what Zelta covers below the monthly line is recorded only.
+- The fee is decided once, in whole cents, when the top-up starts. The estimate, the top-up, the send quote (`fees`) and the prepared EVM operation (`executeBatch` of the deposit transfer and the fee transfer) all carry the same number. Onboarding `card_fees` gains `zelta_card_price_cents` and `zelta_topup_fee_percent`.
+- Only one send may carry the fee of a top-up. A second send for the same top-up is refused with 409 `TOPUP_FEE_ALREADY_SENT`, and a top-up whose fee send is on its way cannot be cancelled, so the card price is never paid twice.
+- A confirmed send with the fee writes its income to `revenue_events` (`card_price`, `topup_fee`).
+- The API now accepts the `X-Client-Capabilities` header from browsers (CORS).
+
 ## [7.19.34] - 2026-12-08
 
 ### Security

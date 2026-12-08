@@ -565,3 +565,73 @@ it('throws IdempotencyConflictException when the same key is reused on a differe
         null,
     );
 })->throws(IdempotencyConflictException::class);
+
+const EVM_FEE_WALLET_ADDRESS = '0x3333333333333333333333333333333333333333';
+
+/**
+ * @return array{wallet: string, cents: int, card_price_cents: int, card_topup_id: string}
+ */
+function zeltaFeeFor(int $cents, int $cardPriceCents = 0): array
+{
+    return ['wallet' => EVM_FEE_WALLET_ADDRESS, 'cents' => $cents, 'card_price_cents' => $cardPriceCents, 'card_topup_id' => '9b2f6c1e-0000-4000-8000-000000000001'];
+}
+
+function preparerWithSponsor(): EvmUserOpPreparer
+{
+    $mocks = makeEvmPreparerMocks();
+    $mocks['paymaster']->shouldReceive('sponsor')->andReturn(makeSponsorshipResult());
+
+    return new EvmUserOpPreparer($mocks['bundler'], $mocks['paymaster'], $mocks['smartAccountService']);
+}
+
+it('sends Zelta\'s fee as a second transfer of the same token in one batch', function (): void {
+    $user = User::factory()->create();
+
+    $result = preparerWithSponsor()->prepare($user, EVM_SENDER_ADDRESS, EVM_RECIPIENT_ADDRESS, 'USDC', 'polygon', '100.00', 'fee-key-1', 'q1', zeltaFeeFor(850, 800));
+
+    $token = strtolower(substr(EvmTokens::USDC['polygon'], 2));
+    $callData = strtolower($result['payload']['user_op']['callData']);
+    $toRecipient = 'a9059cbb' . str_pad(substr(EVM_RECIPIENT_ADDRESS, 2), 64, '0', STR_PAD_LEFT) . str_pad(dechex(100_000_000), 64, '0', STR_PAD_LEFT);
+    $toWallet = 'a9059cbb' . str_pad(substr(EVM_FEE_WALLET_ADDRESS, 2), 64, '0', STR_PAD_LEFT) . str_pad(dechex(8_500_000), 64, '0', STR_PAD_LEFT);
+
+    expect($callData)->toStartWith('0x18dfb3c7')
+        ->and(substr_count($callData, str_pad($token, 64, '0', STR_PAD_LEFT)))->toBe(2)
+        ->and(str_contains($callData, $toRecipient))->toBeTrue()
+        ->and(str_contains($callData, $toWallet))->toBeTrue()
+        ->and(strpos($callData, $toRecipient) < strpos($callData, $toWallet))->toBeTrue();
+
+    $metadata = $result['record']->metadata ?? [];
+    expect($metadata['zelta_fee_atomic'])->toBe('8500000')
+        ->and($metadata['zelta_fee_cents'])->toBe(850)
+        ->and($metadata['zelta_card_price_cents'])->toBe(800)
+        ->and($metadata['zelta_fee_wallet'])->toBe(EVM_FEE_WALLET_ADDRESS)
+        ->and($metadata['card_topup_id'])->toBe('9b2f6c1e-0000-4000-8000-000000000001')
+        ->and((string) $result['record']->amount)->toBe('100.00000000')
+        ->and($result['record']->recipient_address)->toBe(EVM_RECIPIENT_ADDRESS);
+});
+
+it('keeps the single execute when there is no fee', function (): void {
+    $result = preparerWithSponsor()->prepare(User::factory()->create(), EVM_SENDER_ADDRESS, EVM_RECIPIENT_ADDRESS, 'USDC', 'polygon', '100.00', null, null, null);
+
+    expect(strtolower($result['payload']['user_op']['callData']))->toStartWith('0xb61d27f6')
+        ->and($result['record']->metadata)->not->toHaveKey('zelta_fee_atomic');
+});
+
+it('replays the same fee batch for the same key', function (): void {
+    $user = User::factory()->create();
+    $preparer = preparerWithSponsor();
+
+    $first = $preparer->prepare($user, EVM_SENDER_ADDRESS, EVM_RECIPIENT_ADDRESS, 'USDC', 'polygon', '100.00', 'fee-key-2', 'q1', zeltaFeeFor(50));
+    $again = $preparer->prepare($user, EVM_SENDER_ADDRESS, EVM_RECIPIENT_ADDRESS, 'USDC', 'polygon', '100.00', 'fee-key-2', 'q1', zeltaFeeFor(50));
+
+    expect($again['record']->id)->toBe($first['record']->id)
+        ->and($again['payload']['user_op']['callData'])->toBe($first['payload']['user_op']['callData']);
+});
+
+it('refuses to replay a key with another fee', function (?int $cents): void {
+    $user = User::factory()->create();
+    $preparer = preparerWithSponsor();
+
+    $preparer->prepare($user, EVM_SENDER_ADDRESS, EVM_RECIPIENT_ADDRESS, 'USDC', 'polygon', '100.00', 'fee-key-3', 'q1', zeltaFeeFor(50));
+    $preparer->prepare($user, EVM_SENDER_ADDRESS, EVM_RECIPIENT_ADDRESS, 'USDC', 'polygon', '100.00', 'fee-key-3', 'q1', $cents === null ? null : zeltaFeeFor($cents));
+})->with([[60], [null]])->throws(IdempotencyConflictException::class);

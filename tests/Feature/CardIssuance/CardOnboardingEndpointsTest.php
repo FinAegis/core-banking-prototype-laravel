@@ -353,7 +353,7 @@ it('shows the card fees at every onboarding step', function (?string $status, st
     $this->getJson('/api/v1/cards/onboarding')
         ->assertOk()
         ->assertJsonPath('data.step', $step)
-        ->assertJsonPath('data.card_fees', ['issuance_fee_cents' => 100, 'monthly_fee_cents' => 100, 'topup_fee_percent' => '1.5']);
+        ->assertJsonPath('data.card_fees', ['issuance_fee_cents' => 100, 'monthly_fee_cents' => 100, 'topup_fee_percent' => '1.5', 'zelta_card_price_cents' => 0, 'zelta_topup_fee_percent' => '0']);
 })->with([
     'cardholder'          => [null, 'cardholder'],
     'kyc'                 => ['pending', 'kyc'],

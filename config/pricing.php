@@ -105,6 +105,25 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Zelta's card top-up fee
+    |--------------------------------------------------------------------------
+    |
+    | When the switch is on and the fee wallet is set, a top-up from a build
+    | that can show the fee carries Zelta's fee as a second USDC transfer in
+    | the same signed operation: the card price on the first free-plan
+    | top-up, then zelta_topup_percent of each free-plan top-up. Off by
+    | default. The fee wallet is an EVM address that Zelta controls; the app
+    | must pin it in a release before the switch goes on.
+    |
+    */
+
+    'topup_fees' => [
+        'enabled'    => (bool) env('PRICING_TOPUP_FEES_ENABLED', false),
+        'fee_wallet' => (string) env('PRICING_FEE_WALLET_EVM', ''),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Quote TTL (seconds, per kind)
     |--------------------------------------------------------------------------
     |

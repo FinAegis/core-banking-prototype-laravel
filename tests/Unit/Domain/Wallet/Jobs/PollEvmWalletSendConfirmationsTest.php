@@ -489,3 +489,18 @@ it('leaves an uncertain bundler-paid send for review, never failing it, once hal
     'the nonce is still free' => [7, 'bundler_unsettled'],
     'the nonce was used'      => [8, 'nonce_used_without_receipt'],
 ]);
+
+it('records Zelta\'s fee income when a send with the fee confirms', function (): void {
+    $record = makeSubmittedRecord('polygon', '0xUserOpHashWithFee');
+    $record->forceFill(['metadata' => ['zelta_fee_atomic' => '500000', 'zelta_fee_cents' => 50, 'zelta_card_price_cents' => 0]])->save();
+
+    /** @var BundlerInterface&Mockery\MockInterface $bundler */
+    $bundler = Mockery::mock(BundlerInterface::class);
+    $bundler->shouldReceive('getUserOperationStatus')->andReturn([
+        'status' => 'confirmed', 'tx_hash' => '0xfeeTx', 'receipt' => ['success' => true, 'gasUsed' => 0, 'blockNumber' => 1],
+    ]);
+    (new PollEvmWalletSendConfirmations())->handle($bundler, app(SponsorshipCostTracker::class));
+
+    expect(App\Domain\Subscription\Models\RevenueEvent::query()->where('source_event_id', $record->public_id)->pluck('amount', 'event_type')->all())
+        ->toBe(['topup_fee' => 50]);
+});

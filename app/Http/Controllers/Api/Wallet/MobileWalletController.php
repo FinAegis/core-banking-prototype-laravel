@@ -10,6 +10,10 @@ use App\Domain\MobilePayment\Enums\PaymentNetwork;
 use App\Domain\MobilePayment\Models\PaymentIntent;
 use App\Domain\MobilePayment\Services\ActivityFeedService;
 use App\Domain\MobilePayment\Services\TransactionDetailService;
+use App\Domain\Pricing\Services\ClientCapabilities;
+use App\Domain\Pricing\Services\TopUpFeeClaims;
+use App\Domain\Pricing\Services\TopUpFeeForSend;
+use App\Domain\Pricing\Services\TopUpFeeSwitch;
 use App\Domain\Relayer\Contracts\WalletBalanceProviderInterface;
 use App\Domain\Relayer\Enums\SupportedNetwork;
 use App\Domain\Relayer\Services\SmartAccountService;
@@ -761,7 +765,7 @@ class MobileWalletController extends Controller
     #[OA\Response(response: 429, description: 'Daily send limit reached (SEND_DAILY_LIMIT_REACHED), sends paused platform-wide (SEND_TEMPORARILY_UNAVAILABLE), or the daily allowance for opening Solana receiver token accounts is used up (NEW_RECEIVER_LIMIT_REACHED)')]
     #[OA\Response(response: 422, description: 'Validation / address / asset / amount / network error')]
     #[OA\Response(response: 401, description: 'Unauthorized')]
-    public function prepareTransaction(Request $request): JsonResponse
+    public function prepareTransaction(Request $request, TopUpFeeForSend $topUpFees, TopUpFeeSwitch $feeSwitch): JsonResponse
     {
         // Canonical field name is snake_case (`quote_id`) to match the rest of
         // the API. camelCase (`quoteId`) is still accepted for compatibility
@@ -802,6 +806,28 @@ class MobileWalletController extends Controller
                     'message' => "Sends on '{$networkKey}' are not currently available. Use Base, Arbitrum or Polygon.",
                 ],
             ], 422);
+        }
+
+        // Zelta's fee on a card top-up (pricing phase 2), as stored on the
+        // top-up when it started. A build that cannot show the fee, or a
+        // removed fee wallet, refuses the send rather than dropping the fee.
+        $zeltaFee = null;
+        if ($networkKey !== 'solana') {
+            $topup = $topUpFees->forRecipient($user, $networkKey, $assetSymbol, $recipient, $amount);
+            if ($topup !== null) {
+                if (! ClientCapabilities::fromRequest($request)->has(ClientCapabilities::TOPUP_FEE_V1)) {
+                    return response()->json(['success' => false, 'error' => ['code' => 'TOPUP_FEE_UNSUPPORTED_CLIENT', 'message' => 'Please update the app to top up the card.']], 422);
+                }
+                if ($feeSwitch->feeWallet() === null) {
+                    return response()->json(['success' => false, 'error' => ['code' => 'FEE_WALLET_UNAVAILABLE', 'message' => 'Card top-ups are not available right now. Please try again later.']], 503);
+                }
+                $zeltaFee = [
+                    'wallet'           => (string) $topup->zelta_fee_wallet,
+                    'cents'            => (int) $topup->zelta_fee_cents,
+                    'card_price_cents' => (int) $topup->zelta_card_price_cents,
+                    'card_topup_id'    => (string) $topup->id,
+                ];
+            }
         }
 
         // Anti-abuse guardrail: bound per-user and global sponsored-send volume.
@@ -845,6 +871,7 @@ class MobileWalletController extends Controller
                     amountMajor: $amount,
                     idempotencyKey: $idempotencyKey,
                     quoteId: $quoteId,
+                    zeltaFee: $zeltaFee,
                 );
             }
         } catch (IdempotencyConflictException $e) {
@@ -1090,8 +1117,23 @@ class MobileWalletController extends Controller
         $budget = new SponsorshipBudget($this->sponsorshipCostTracker);
         $tookGlobalUnit = false;
 
+        // Only one send may carry Zelta's fee for a card top-up: a second one
+        // (a retry with a new key, a repeated tap) is refused before it is
+        // broadcast, so the fee and the card price are never paid twice.
+        if ($record->status === WalletSendRecord::STATUS_PENDING && ! app(TopUpFeeClaims::class)->claim($record)) {
+            return response()->json([
+                'success' => false,
+                'error'   => [
+                    'code'    => 'TOPUP_FEE_ALREADY_SENT',
+                    'message' => 'This card top-up is already on its way. Please wait for it to finish.',
+                ],
+            ], 409);
+        }
+
         if ($record->status === WalletSendRecord::STATUS_PENDING) {
             if ($budget->consumeGlobal('wallet.send') !== null) {
+                app(TopUpFeeClaims::class)->release($record);
+
                 return response()->json([
                     'success' => false,
                     'error'   => [
@@ -1114,6 +1156,9 @@ class MobileWalletController extends Controller
             if ($tookGlobalUnit) {
                 $budget->releaseGlobal();
             }
+            if ($record->status === WalletSendRecord::STATUS_PENDING) {
+                app(TopUpFeeClaims::class)->release($record);
+            }
 
             return response()->json([
                 'success' => false,
@@ -1134,6 +1179,9 @@ class MobileWalletController extends Controller
         // Broadcast refused (bundler / RPC rejected it): nothing was spent.
         if ($tookGlobalUnit && $record->status === WalletSendRecord::STATUS_FAILED) {
             $budget->releaseGlobal();
+        }
+        if ($record->status === WalletSendRecord::STATUS_FAILED) {
+            app(TopUpFeeClaims::class)->release($record);
         }
 
         return response()->json([

@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Wallet;
 
+use App\Domain\Pricing\Services\TopUpFeeForSend;
 use App\Domain\Wallet\Services\WalletTransferService;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Wallet\ResolveNameRequest;
 use App\Http\Requests\Wallet\ValidateAddressRequest;
 use App\Http\Requests\Wallet\WalletQuoteRequest;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use OpenApi\Attributes as OA;
@@ -195,7 +197,7 @@ class WalletTransferController extends Controller
         path: '/api/v1/wallet/transactions/quote',
         operationId: 'walletTransactionQuote',
         summary: 'Get a transaction quote with recipient validation',
-        description: 'Returns a fee quote for a transfer to a specific recipient address, validating the recipient on the specified network.',
+        description: 'Returns a fee quote for a transfer to a specific recipient address, validating the recipient on the specified network. fees lists who pays what: {kind: network, paid_by: zelta}, and for a card top-up from a build that sends X-Client-Capabilities: topup_fee_v1 also {kind: service, amount, asset, to, waived}, Zelta\'s fee in the sent token, paid to the wallet in to in the same operation. fee and total include that fee.',
         tags: ['Mobile Wallet'],
         security: [['sanctum' => []]],
         requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(required: ['to', 'network', 'asset', 'amount'], properties: [
@@ -235,7 +237,7 @@ class WalletTransferController extends Controller
         response: 422,
         description: 'Validation error'
     )]
-    public function transactionQuote(Request $request): JsonResponse
+    public function transactionQuote(Request $request, TopUpFeeForSend $topUpFees): JsonResponse
     {
         $validated = $request->validate([
             'to'      => 'required|string|max:128',
@@ -245,11 +247,17 @@ class WalletTransferController extends Controller
         ]);
 
         try {
+            $user = $request->user();
+            $fees = $user instanceof User
+                ? $topUpFees->quoteFees($request, $user, (string) $validated['network'], (string) $validated['asset'], (string) $validated['to'], (string) $validated['amount'])
+                : null;
+
             $quote = $this->transferService->getTransactionQuote(
                 $validated['to'],
                 $validated['network'],
                 $validated['asset'],
                 (string) $validated['amount'],
+                $fees,
             );
 
             return response()->json([

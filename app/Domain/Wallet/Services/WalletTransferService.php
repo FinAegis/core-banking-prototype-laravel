@@ -94,9 +94,14 @@ class WalletTransferService
      * fees are sponsored by Zelta and there is no service fee yet, so both
      * are zero; total is the amount plus that fee.
      *
-     * @return array{quote_id: string, to: string, amount: string, asset: string, network: string, fee: string, fee_usd: string, total: string, expires_at: string}
+     * $fees (pricing phase 2) are the fee lines from TopUpFeeForSend; the
+     * service fee, when there is one, is what the person pays on top of the
+     * amount, so fee and total include it.
+     *
+     * @param  array{fees: list<array<string, mixed>>, fee: numeric-string}|null  $fees
+     * @return array{quote_id: string, to: string, amount: string, asset: string, network: string, fee: string, fee_usd: string, total: string, expires_at: string, fees: list<array<string, mixed>>}
      */
-    public function getTransactionQuote(string $to, string $network, string $asset, string $amount): array
+    public function getTransactionQuote(string $to, string $network, string $asset, string $amount, ?array $fees = null): array
     {
         $paymentNetwork = PaymentNetwork::from($network);
         $paymentAsset = PaymentAsset::from($asset);
@@ -111,7 +116,7 @@ class WalletTransferService
             throw new InvalidArgumentException('Amount must be a plain decimal number');
         }
 
-        $fee = '0';
+        $fee = $fees['fee'] ?? '0';
         $total = bcadd($amount, $fee, 6);
 
         return [
@@ -124,6 +129,7 @@ class WalletTransferService
             'fee_usd'    => bcadd($fee, '0', 2),
             'total'      => $total,
             'expires_at' => now()->addMinutes(5)->toIso8601String(),
+            'fees'       => $fees['fees'] ?? [['kind' => 'network', 'paid_by' => 'zelta']],
         ];
     }
 
