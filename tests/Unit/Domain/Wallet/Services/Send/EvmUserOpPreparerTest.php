@@ -596,9 +596,9 @@ it('sends Zelta\'s fee as a second transfer of the same token in one batch', fun
 
     expect($callData)->toStartWith('0x18dfb3c7')
         ->and(substr_count($callData, str_pad($token, 64, '0', STR_PAD_LEFT)))->toBe(2)
-        ->and(strpos($callData, $toRecipient))->toBeInt()
-        ->and(strpos($callData, $toWallet))->toBeInt()
-        ->and(strpos($callData, $toRecipient))->toBeLessThan(strpos($callData, $toWallet));
+        ->and(str_contains($callData, $toRecipient))->toBeTrue()
+        ->and(str_contains($callData, $toWallet))->toBeTrue()
+        ->and(strpos($callData, $toRecipient) < strpos($callData, $toWallet))->toBeTrue();
 
     $metadata = $result['record']->metadata ?? [];
     expect($metadata['zelta_fee_atomic'])->toBe('8500000')

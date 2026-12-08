@@ -40,7 +40,7 @@ function tfsUser(): User
 }
 
 /**
- * @param array<string, mixed> $attributes
+ * @param array<model-property<CardTopUp>, mixed> $attributes
  */
 function tfsTopUp(User $user, array $attributes = []): CardTopUp
 {
@@ -152,7 +152,7 @@ it('hands the stored fee to the EVM preparer', function (): void {
 
     $this->withHeaders(tfsHeaders())->postJson('/api/v1/wallet/transactions/prepare', tfsPrepareBody())->assertCreated();
 
-    expect($captured[0])->toBe(['wallet' => TFS_WALLET, 'cents' => 850, 'card_price_cents' => 800, 'card_topup_id' => $topup->id]);
+    expect($captured)->toBe([['wallet' => TFS_WALLET, 'cents' => 850, 'card_price_cents' => 800, 'card_topup_id' => $topup->id]]);
 });
 
 it('prepares a plain send without a fee row', function (): void {
@@ -162,7 +162,7 @@ it('prepares a plain send without a fee row', function (): void {
 
     $this->withHeaders(tfsHeaders())->postJson('/api/v1/wallet/transactions/prepare', tfsPrepareBody('0x8888888888888888888888888888888888888888'))->assertCreated();
 
-    expect($captured[0])->toBeNull();
+    expect($captured)->toBe([null]);
 });
 
 it('refuses a build that cannot show the fee instead of sending without it', function (): void {

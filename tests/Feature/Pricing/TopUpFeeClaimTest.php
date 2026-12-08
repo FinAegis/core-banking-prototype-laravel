@@ -66,8 +66,13 @@ function tfcFakeSubmitter(int &$broadcasts): void
     app()->instance(EvmUserOpSubmitter::class, $submitter);
 }
 
-function tfcSubmit(Tests\TestCase $test, WalletSendRecord $send): Illuminate\Testing\TestResponse
+/**
+ * @return Illuminate\Testing\TestResponse<Symfony\Component\HttpFoundation\Response>
+ */
+function tfcSubmit(PHPUnit\Framework\TestCase $test, WalletSendRecord $send): Illuminate\Testing\TestResponse
 {
+    assert($test instanceof Tests\TestCase);
+
     return $test->withHeader('Idempotency-Key', (string) Str::uuid())->postJson('/api/v1/wallet/transactions/submit', ['intent_id' => $send->public_id, 'signature' => '0x' . str_repeat('1', 130)]);
 }
 

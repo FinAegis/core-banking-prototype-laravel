@@ -60,12 +60,12 @@ function ztuCard(bool $open = false, ?User $user = null): Card
         'status'                   => $open ? 'active' : 'pending', 'issuer_card_token' => $open ? '777' : null, 'last4' => $open ? '1234' : null, 'network' => $open ? 'visa' : null]);
 }
 
-function ztuPro(User $user): void
+function ztuPro(Card $card): void
 {
     $sub = new IapSubscription();
     $sub->forceFill([
         'id'                      => (string) Str::uuid(),
-        'user_id'                 => $user->id,
+        'user_id'                 => $card->user_id,
         'store'                   => 'google',
         'tier'                    => 'pro',
         'plan'                    => 'pro_annual',
@@ -100,7 +100,8 @@ it('shows zero Zelta fees in onboarding to an older build, with the switch off, 
     match ($case) {
         'older build' => $capable = false,
         'switch off'  => config(['pricing.topup_fees.enabled' => false]),
-        'pro'         => ztuPro($card->user),
+        'pro'         => ztuPro($card),
+        default       => throw new InvalidArgumentException($case),
     };
 
     $fees = $this->withHeaders(ztuHeaders($capable))->getJson('/api/v1/cards/onboarding')->assertOk()->json('data.card_fees');
@@ -123,7 +124,7 @@ it('puts the same Zelta fee in the estimate and the started top-up', function ()
         ->assertJsonPath('data.zelta_fee_cents', 850)
         ->assertJsonPath('data.zelta_card_price_cents', 800);
 
-    $row = CardTopUp::query()->findOrFail($started->json('data.id'));
+    $row = CardTopUp::query()->whereKey($started->json('data.id'))->firstOrFail();
     expect($row->zelta_fee_cents)->toBe(850)
         ->and($row->zelta_card_price_cents)->toBe(800)
         ->and($row->zelta_owes_cents)->toBe(0)
@@ -152,12 +153,12 @@ it('charges an older build nothing and records nothing', function (): void {
         ->postJson("/api/v1/cards/issued/{$card->id}/topups", ['amount' => '100.00', 'network' => 'polygon', 'asset' => 'USDC'])
         ->assertCreated()->assertJsonPath('data.zelta_fee_cents', 0)->json('data.id');
 
-    expect(CardTopUp::query()->findOrFail($id)->zelta_fee_wallet)->toBeNull();
+    expect(CardTopUp::query()->whereKey($id)->firstOrFail()->zelta_fee_wallet)->toBeNull();
 });
 
 it('tells a Pro person what Zelta covers and charges no fee', function (): void {
     $card = ztuCard(open: true);
-    ztuPro($card->user);
+    ztuPro($card);
 
     $this->withHeaders(ztuHeaders())->getJson("/api/v1/cards/issued/{$card->id}/topups/estimate?amount=100.00&network=polygon")
         ->assertOk()

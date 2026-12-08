@@ -41,7 +41,7 @@ function zfCard(bool $open = false, ?User $user = null): Card
 }
 
 /**
- * @param array<string, mixed> $attributes
+ * @param array<model-property<CardTopUp>, mixed> $attributes
  */
 function zfTopUp(Card $card, string $amount, string $status, array $attributes = []): CardTopUp
 {
@@ -63,12 +63,12 @@ function zfTopUp(Card $card, string $amount, string $status, array $attributes =
     return $topup;
 }
 
-function zfPro(User $user): void
+function zfPro(Card $card): void
 {
     $sub = new IapSubscription();
     $sub->forceFill([
         'id'                      => (string) Str::uuid(),
-        'user_id'                 => $user->id,
+        'user_id'                 => $card->user_id,
         'store'                   => 'apple',
         'tier'                    => 'pro',
         'plan'                    => 'pro_annual',
@@ -157,7 +157,7 @@ it('charges nothing when the app cannot show the fee or the switch is off', func
 
 it('charges a Pro person nothing and records what Zelta owes below the monthly line', function (): void {
     $card = zfCard();
-    zfPro($card->user);
+    zfPro($card);
 
     $decision = app(TopUpZeltaFee::class)->decide($card, '100.00', true);
 
@@ -170,7 +170,7 @@ it('charges a Pro person nothing and records what Zelta owes below the monthly l
 
 it('splits a Pro top-up that crosses the monthly line', function (): void {
     $card = zfCard(open: true);
-    zfPro($card->user);
+    zfPro($card);
     zfTopUp($card, '300.00', CardTopUp::STATUS_COMPLETED);
     zfTopUp($card, '150.00', CardTopUp::STATUS_AWAITING_DEPOSIT);
     // Not counted: cancelled, expired, failed, and last month's.
@@ -189,7 +189,7 @@ it('splits a Pro top-up that crosses the monthly line', function (): void {
 
 it('records what Zelta owes a Pro person whatever the build, but only while the switch is on', function (): void {
     $card = zfCard(open: true);
-    zfPro($card->user);
+    zfPro($card);
 
     expect(app(TopUpZeltaFee::class)->decide($card, '100.00', false)->owesCents)->toBe(50);
 
