@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Wallet\Jobs;
 
+use App\Domain\Pricing\Services\WalletFeeRevenue;
 use App\Domain\Relayer\Contracts\BundlerInterface;
 use App\Domain\Relayer\Enums\SupportedNetwork;
 use App\Domain\Relayer\Services\AlchemyPaymasterService;
@@ -148,6 +149,15 @@ class PollEvmWalletSendConfirmations implements ShouldQueue
 
             if ($feeWei !== null) {
                 $costTracker->recordSpendUsd($record->network, $feeWei);
+            }
+
+            // Zelta's fee on a card top-up becomes income once it is confirmed.
+            if (isset($record->metadata['zelta_fee_atomic'])) {
+                try {
+                    app(WalletFeeRevenue::class)->record($record->fresh() ?? $record);
+                } catch (Throwable $e) {
+                    Log::warning('wallet.fee revenue row not written', ['record' => $record->public_id, 'error' => $e->getMessage()]);
+                }
             }
 
             // A conversion shows in the activity list once it is confirmed.
