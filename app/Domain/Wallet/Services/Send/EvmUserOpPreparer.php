@@ -18,6 +18,7 @@ use App\Domain\Wallet\Exceptions\InvalidAmountException;
 use App\Domain\Wallet\Exceptions\InvalidAssetException;
 use App\Domain\Wallet\Exceptions\NetworkDisabledException;
 use App\Domain\Wallet\Models\WalletSendRecord;
+use App\Domain\Wallet\Services\Conversion\PusdConversion;
 use App\Domain\Wallet\Services\PrivyAddressRegistrar;
 use App\Domain\Wallet\Services\SmartAccount\SimpleAccountV06;
 use App\Models\User;
@@ -77,6 +78,10 @@ class EvmUserOpPreparer
     /**
      * Prepare an unsigned, paymaster-sponsored UserOperation v0.6.
      *
+     * $zeltaFee (pricing phase 2) adds Zelta's fee on a card top-up as a
+     * second transfer of the same token, in whole cents, to the fee wallet.
+     *
+     * @param  array{wallet: string, cents: int, card_price_cents: int, card_topup_id: string}|null  $zeltaFee
      * @return array{
      *   record: WalletSendRecord,
      *   payload: array{
@@ -100,6 +105,7 @@ class EvmUserOpPreparer
         string $amountMajor,
         ?string $idempotencyKey,
         ?string $quoteId,
+        ?array $zeltaFee = null,
     ): array {
         $assetSymbol = strtoupper(trim($assetSymbol));
         $networkKey = strtolower(trim($networkKey));
@@ -116,6 +122,17 @@ class EvmUserOpPreparer
         $atomicAmount = $this->toAtomicUnits($validatedAmount, $decimals);
         $normalizedAmount = bcadd($validatedAmount, '0', 8);
 
+        // Zelta's fee (pricing phase 2) in the token's base units: cents
+        // times 10^(decimals - 2). Never a fraction of a cent.
+        $feeAtomic = null;
+        if ($zeltaFee !== null) {
+            if ($zeltaFee['cents'] <= 0 || $decimals < 2) {
+                throw new InvalidAmountException('Zelta fee must be a positive number of cents.');
+            }
+            $this->assertValidAddress($zeltaFee['wallet'], 'fee wallet');
+            $feeAtomic = bcmul((string) $zeltaFee['cents'], bcpow('10', (string) ($decimals - 2)), 0);
+        }
+
         // Idempotency lookup: same key + same body → return previous record + reconstructed payload.
         if ($idempotencyKey !== null && $idempotencyKey !== '') {
             $existing = WalletSendRecord::query()
@@ -131,6 +148,10 @@ class EvmUserOpPreparer
                     $networkKey,
                     $normalizedAmount,
                 );
+                $existingFee = $existing->metadata['zelta_fee_atomic'] ?? null;
+                if ($existingFee !== $feeAtomic) {
+                    throw new IdempotencyConflictException('Idempotency key reuse with another fee — refusing to replay.');
+                }
 
                 return [
                     'record'  => $existing,
@@ -139,9 +160,28 @@ class EvmUserOpPreparer
             }
         }
 
-        // Build the inner ERC-20 + outer execute() calldata.
+        // Build the inner ERC-20 + outer execute() calldata. With Zelta's
+        // fee: executeBatch of exactly two transfers of the same token, the
+        // recipient first, then the fee wallet (the shape the app's signing
+        // check accepts). The batch is atomic: no fee without the transfer.
         $erc20CallData = Erc20Transfer::encodeTransferCallData($recipientAddress, $atomicAmount);
-        $outerCallData = UserOpCallDataBuilder::buildExecute($tokenContract, $erc20CallData);
+        $metadata = ['atomic_amount' => $atomicAmount, 'token_address' => $tokenContract];
+        if ($zeltaFee !== null && $feeAtomic !== null) {
+            $feeCallData = Erc20Transfer::encodeTransferCallData($zeltaFee['wallet'], $feeAtomic);
+            $outerCallData = PusdConversion::executeBatch(
+                [$tokenContract, $tokenContract],
+                [self::stripHexPrefix($erc20CallData), self::stripHexPrefix($feeCallData)],
+            );
+            $metadata += [
+                'zelta_fee_atomic'       => $feeAtomic,
+                'zelta_fee_cents'        => $zeltaFee['cents'],
+                'zelta_card_price_cents' => $zeltaFee['card_price_cents'],
+                'zelta_fee_wallet'       => strtolower($zeltaFee['wallet']),
+                'card_topup_id'          => $zeltaFee['card_topup_id'],
+            ];
+        } else {
+            $outerCallData = UserOpCallDataBuilder::buildExecute($tokenContract, $erc20CallData);
+        }
 
         return $this->sponsorAndRecord(
             user: $user,
@@ -151,8 +191,13 @@ class EvmUserOpPreparer
             outerCallData: $outerCallData,
             idempotencyKey: $idempotencyKey,
             fields: ['asset' => $assetSymbol, 'amount' => $normalizedAmount, 'recipient_address' => $recipientAddress, 'quote_id' => $quoteId],
-            metadata: ['atomic_amount' => $atomicAmount, 'token_address' => $tokenContract],
+            metadata: $metadata,
         );
+    }
+
+    private static function stripHexPrefix(string $hex): string
+    {
+        return str_starts_with($hex, '0x') || str_starts_with($hex, '0X') ? substr($hex, 2) : $hex;
     }
 
     /**

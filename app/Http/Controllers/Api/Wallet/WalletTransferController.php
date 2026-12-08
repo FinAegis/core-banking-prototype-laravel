@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Wallet;
 
+use App\Domain\Pricing\Services\TopUpFeeForSend;
 use App\Domain\Wallet\Services\WalletTransferService;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Wallet\ResolveNameRequest;
 use App\Http\Requests\Wallet\ValidateAddressRequest;
 use App\Http\Requests\Wallet\WalletQuoteRequest;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use OpenApi\Attributes as OA;
@@ -235,7 +237,7 @@ class WalletTransferController extends Controller
         response: 422,
         description: 'Validation error'
     )]
-    public function transactionQuote(Request $request): JsonResponse
+    public function transactionQuote(Request $request, TopUpFeeForSend $topUpFees): JsonResponse
     {
         $validated = $request->validate([
             'to'      => 'required|string|max:128',
@@ -245,11 +247,17 @@ class WalletTransferController extends Controller
         ]);
 
         try {
+            $user = $request->user();
+            $fees = $user instanceof User
+                ? $topUpFees->quoteFees($request, $user, (string) $validated['network'], (string) $validated['asset'], (string) $validated['to'], (string) $validated['amount'])
+                : null;
+
             $quote = $this->transferService->getTransactionQuote(
                 $validated['to'],
                 $validated['network'],
                 $validated['asset'],
                 (string) $validated['amount'],
+                $fees,
             );
 
             return response()->json([
