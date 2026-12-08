@@ -3254,6 +3254,13 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.19.36 — Early Prices and Pro Gifts (December 2026)
+**Theme**: An operator can show Zelta's prices to chosen people before the start date and give Zelta Pro without a store purchase.
+### Added
+- Early prices for one person: the top-up fee applies to them and the app offers Zelta Pro, while both stay off for everyone else (#1410).
+- Pro gifts for 1 to 24 months, shown in the app as a gift with its end date. A store purchase still works and replaces the gift (#1410).
+- Both are in the admin panel and in the `pricing:early-prices` and `subscription:gift-pro` commands, with an audit row for each change.
+
 ## Version 7.19.35 — Card Price and Top-Up Fee, Switched Off (December 2026)
 
 **Theme**: Zelta's card price and top-up fee are built. They stay off until the switch is turned on.
