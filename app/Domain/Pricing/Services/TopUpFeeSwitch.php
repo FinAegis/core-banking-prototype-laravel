@@ -4,21 +4,44 @@ declare(strict_types=1);
 
 namespace App\Domain\Pricing\Services;
 
+use App\Domain\AccountProvisioning\Enums\GrantedFeature;
+use App\Domain\AccountProvisioning\Services\FeatureGrants;
+use App\Models\User;
 use Illuminate\Http\Request;
 
 /**
  * Whether a card top-up carries Zelta's fee. All three must hold: the
- * switch PRICING_TOPUP_FEES_ENABLED is on, PRICING_FEE_WALLET_EVM is a valid
- * address, and the request comes from a build that can show and check the
- * fee (topup_fee_v1). Otherwise every Zelta fee field is 0.
+ * switch is on for the user (PRICING_TOPUP_FEES_ENABLED for everyone, or the
+ * user has early prices), PRICING_FEE_WALLET_EVM is a valid address, and the
+ * request comes from a build that can show and check the fee
+ * (topup_fee_v1). Otherwise every Zelta fee field is 0.
  */
 final class TopUpFeeSwitch
 {
+    public function __construct(private readonly FeatureGrants $grants = new FeatureGrants())
+    {
+    }
+
     public function charges(Request $request): bool
     {
-        return (bool) config('pricing.topup_fees.enabled', false)
+        $user = $request->user();
+
+        return $this->onFor($user instanceof User ? $user : null)
             && $this->feeWallet() !== null
             && ClientCapabilities::fromRequest($request)->has(ClientCapabilities::TOPUP_FEE_V1);
+    }
+
+    /**
+     * Whether the switch is on for this user: for everyone, or for a user an
+     * operator gave early prices (user_feature_grants early_prices).
+     */
+    public function onFor(?User $user): bool
+    {
+        if ((bool) config('pricing.topup_fees.enabled', false)) {
+            return true;
+        }
+
+        return $user !== null && $this->grants->has($user, GrantedFeature::EarlyPrices);
     }
 
     /**

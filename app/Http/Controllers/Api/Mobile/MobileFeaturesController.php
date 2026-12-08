@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Mobile;
 
+use App\Domain\AccountProvisioning\Enums\GrantedFeature;
 use App\Domain\AccountProvisioning\Services\AccountFlagsService;
+use App\Domain\AccountProvisioning\Services\FeatureGrants;
 use App\Domain\Pricing\Services\PriceList;
 use App\Http\Controllers\Controller;
 use App\Models\User;
@@ -34,6 +36,7 @@ class MobileFeaturesController extends Controller
     public function __construct(
         private readonly AccountFlagsService $accountFlags,
         private readonly PriceList $priceList,
+        private readonly FeatureGrants $grants,
     ) {
     }
 
@@ -41,7 +44,7 @@ class MobileFeaturesController extends Controller
         path: '/api/v1/mobile/features',
         operationId: 'mobileFeatureStates',
         summary: 'Feature states for the signed-in user',
-        description: 'Per feature: "live" when the operator switched it on (FEATURE_IDENTITY_VERIFICATION, FEATURE_BANK_TRANSFERS, FEATURE_ZELTA_PRO = live; zelta_pro only once PRICING_STARTS_AT has passed, when it is set), otherwise "preview" for a user on MOBILE_FEATURE_PREVIEW_USER_IDS (never an app review account), otherwise "hidden". Provider credentials are not consulted.',
+        description: 'Per feature: "live" when the operator switched it on (FEATURE_IDENTITY_VERIFICATION, FEATURE_BANK_TRANSFERS, FEATURE_ZELTA_PRO = live; zelta_pro only once PRICING_STARTS_AT has passed, when it is set; zelta_pro is also live for a user an operator gave early prices, never an app review account), otherwise "preview" for a user on MOBILE_FEATURE_PREVIEW_USER_IDS (never an app review account), otherwise "hidden". Provider credentials are not consulted.',
         tags: ['Mobile'],
         security: [['sanctum' => []]],
     )]
@@ -72,12 +75,14 @@ class MobileFeaturesController extends Controller
 
         $preview = $this->onPreviewList($user);
         $pricesStarted = $this->priceList->hasStarted();
+        $earlyPrices = $this->hasEarlyPrices($user);
 
         $states = [];
         foreach (self::FEATURES as $feature) {
             $switch = strtolower(trim((string) config("mobile.feature_states.{$feature}", '')));
-            $live = $switch === self::LIVE
-                && ($pricesStarted || ! in_array($feature, self::STARTS_WITH_PRICES, true));
+            $startsWithPrices = in_array($feature, self::STARTS_WITH_PRICES, true);
+            $live = ($switch === self::LIVE && ($pricesStarted || ! $startsWithPrices))
+                || ($startsWithPrices && $earlyPrices);
 
             $states[$feature] = match (true) {
                 $live    => self::LIVE,
@@ -87,6 +92,17 @@ class MobileFeaturesController extends Controller
         }
 
         return response()->json(['data' => $states]);
+    }
+
+    /**
+     * A user an operator gave early prices sees Zelta Pro offered before the
+     * start date and whatever FEATURE_ZELTA_PRO says; never an app review
+     * account.
+     */
+    private function hasEarlyPrices(User $user): bool
+    {
+        return $this->grants->has($user, GrantedFeature::EarlyPrices)
+            && ! $this->accountFlags->isActiveReviewAccount($user);
     }
 
     private function onPreviewList(User $user): bool

@@ -196,3 +196,15 @@ it('records what Zelta owes a Pro person whatever the build, but only while the 
     config(['pricing.topup_fees.enabled' => false]);
     expect(app(TopUpZeltaFee::class)->decide($card, '100.00', false)->owesCents)->toBe(0);
 });
+
+it('records what Zelta owes a Pro person with early prices while the switch is off', function (): void {
+    config(['pricing.topup_fees.enabled' => false]);
+    $card = zfCard(open: true);
+    zfPro($card);
+    $user = $card->user;
+    assert($user instanceof User);
+    app(App\Domain\AccountProvisioning\Services\FeatureGrants::class)
+        ->grant($user, App\Domain\AccountProvisioning\Enums\GrantedFeature::EarlyPrices, User::factory()->withAdminRole()->create(), null, 'console');
+
+    expect(app(TopUpZeltaFee::class)->decide($card, '100.00', false)->owesCents)->toBe(50);
+});

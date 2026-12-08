@@ -6,6 +6,7 @@ use App\Domain\AccountProvisioning\Enums\GrantedFeature;
 use App\Domain\AccountProvisioning\Models\FeatureGrant;
 use App\Domain\AccountProvisioning\Services\FeatureGrants;
 use App\Domain\CardIssuance\Providers\CardProviderSelector;
+use App\Domain\Subscription\Services\ProGifts;
 use App\Filament\Admin\Resources\UserResource\Pages;
 use App\Models\User;
 use Filament\Forms;
@@ -137,6 +138,10 @@ class UserResource extends Resource
                     Tables\Actions\EditAction::make(),
                     self::enableCardsAction(),
                     self::disableCardsAction(),
+                    self::showEarlyPricesAction(),
+                    self::hideEarlyPricesAction(),
+                    self::giveProGiftAction(),
+                    self::endProGiftAction(),
                 ]
             )
             ->bulkActions(
@@ -215,6 +220,127 @@ class UserResource extends Resource
                 }
 
                 Notification::make()->title("Cards are off for {$record->email}.")->success()->send();
+            });
+    }
+
+    /**
+     * Shows Zelta's prices to one user before the start date: the top-up fee
+     * applies and the app offers Zelta Pro.
+     */
+    private static function showEarlyPricesAction(): Tables\Actions\Action
+    {
+        return Tables\Actions\Action::make('showEarlyPrices')
+            ->label('Show prices early')
+            ->icon('heroicon-o-tag')
+            ->color('warning')
+            ->visible(fn (User $record): bool => ! app(FeatureGrants::class)->has($record, GrantedFeature::EarlyPrices))
+            ->modalHeading(fn (User $record): string => "Show the prices early to {$record->email}?")
+            ->modalDescription('The user then pays Zelta\'s top-up fee and sees Zelta Pro in the app before the start date. Use it only for the team and with their consent.')
+            ->form([
+                Forms\Components\TextInput::make('note')
+                    ->label('Why (optional)')
+                    ->maxLength(255),
+            ])
+            ->action(function (User $record, array $data): void {
+                $operator = auth()->user();
+                if (! $operator instanceof User) {
+                    return;
+                }
+
+                $note = isset($data['note']) && is_string($data['note']) ? $data['note'] : null;
+                $added = app(FeatureGrants::class)->grant($record, GrantedFeature::EarlyPrices, $operator, $note, 'admin');
+
+                Notification::make()
+                    ->title($added ? "Early prices are on for {$record->email}." : "{$record->email} already has early prices.")
+                    ->success()
+                    ->send();
+            });
+    }
+
+    private static function hideEarlyPricesAction(): Tables\Actions\Action
+    {
+        return Tables\Actions\Action::make('hideEarlyPrices')
+            ->label('Hide prices early')
+            ->icon('heroicon-o-no-symbol')
+            ->color('gray')
+            ->visible(fn (User $record): bool => app(FeatureGrants::class)->has($record, GrantedFeature::EarlyPrices))
+            ->requiresConfirmation()
+            ->modalHeading(fn (User $record): string => "Stop showing the prices early to {$record->email}?")
+            ->modalDescription('The user is then treated like everyone else: no Zelta top-up fee and no Zelta Pro offer until the start date.')
+            ->action(function (User $record): void {
+                $operator = auth()->user();
+                if (! $operator instanceof User) {
+                    return;
+                }
+
+                app(FeatureGrants::class)->revoke($record, GrantedFeature::EarlyPrices, $operator, 'admin');
+
+                Notification::make()->title("Early prices are off for {$record->email}.")->success()->send();
+            });
+    }
+
+    /**
+     * Gives Zelta Pro without a store purchase, for a number of months.
+     */
+    private static function giveProGiftAction(): Tables\Actions\Action
+    {
+        return Tables\Actions\Action::make('giveProGift')
+            ->label('Give Pro gift')
+            ->icon('heroicon-o-gift')
+            ->color('success')
+            ->visible(fn (User $record): bool => app(ProGifts::class)->active($record) === null)
+            ->modalHeading(fn (User $record): string => "Give Zelta Pro to {$record->email}?")
+            ->modalDescription('The user gets Zelta Pro for free until the end date. A store purchase still works and replaces the gift.')
+            ->form([
+                Forms\Components\TextInput::make('months')
+                    ->label('Months')
+                    ->numeric()
+                    ->integer()
+                    ->minValue(1)
+                    ->maxValue(ProGifts::MAX_MONTHS)
+                    ->default(3)
+                    ->required(),
+                Forms\Components\TextInput::make('note')
+                    ->label('Why (optional)')
+                    ->maxLength(255),
+            ])
+            ->action(function (User $record, array $data): void {
+                $operator = auth()->user();
+                if (! $operator instanceof User) {
+                    return;
+                }
+
+                $note = isset($data['note']) && is_string($data['note']) ? $data['note'] : null;
+                $gift = app(ProGifts::class)->give($record, (int) $data['months'], $operator, $note, 'admin');
+
+                Notification::make()
+                    ->title($gift !== null
+                        ? "{$record->email} has Zelta Pro until {$gift->ends_at->toDateString()}."
+                        : "{$record->email} already has a Pro gift.")
+                    ->success()
+                    ->send();
+            });
+    }
+
+    private static function endProGiftAction(): Tables\Actions\Action
+    {
+        return Tables\Actions\Action::make('endProGift')
+            ->label('End Pro gift')
+            ->icon('heroicon-o-x-circle')
+            ->color('danger')
+            ->visible(fn (User $record): bool => app(ProGifts::class)->active($record) !== null)
+            ->requiresConfirmation()
+            ->modalHeading(fn (User $record): string => "End the Pro gift of {$record->email}?")
+            ->modalDescription('The user goes back to the free plan now, unless they also bought Pro in the store.')
+            ->action(function (User $record): void {
+                $operator = auth()->user();
+                if (! $operator instanceof User) {
+                    return;
+                }
+
+                app(ProGifts::class)->revoke($record, $operator, 'admin');
+
+                Notification::make()->title("The Pro gift of {$record->email} has ended.")->success()->send();
             });
     }
 

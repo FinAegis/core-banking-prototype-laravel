@@ -65,3 +65,30 @@ it('gives the fee wallet in lower case', function (): void {
 it('lets the app send the capabilities header across origins', function (): void {
     expect(config('cors.allowed_headers'))->toContain('X-Client-Capabilities');
 });
+
+it('charges a user with early prices while the switch is off for everyone else', function (): void {
+    config(['pricing.topup_fees.enabled' => false]);
+    $early = App\Models\User::factory()->create();
+    $other = App\Models\User::factory()->create();
+    $operator = App\Models\User::factory()->withAdminRole()->create();
+    app(App\Domain\AccountProvisioning\Services\FeatureGrants::class)
+        ->grant($early, App\Domain\AccountProvisioning\Enums\GrantedFeature::EarlyPrices, $operator, null, 'console');
+
+    $as = static function (?App\Models\User $user, ?string $header): Request {
+        $request = capabilityRequest($header);
+        $request->setUserResolver(static fn () => $user);
+
+        return $request;
+    };
+    $switch = app(TopUpFeeSwitch::class);
+
+    expect($switch->charges($as($early, 'topup_fee_v1')))->toBeTrue()
+        ->and($switch->charges($as($early, null)))->toBeFalse()
+        ->and($switch->charges($as($other, 'topup_fee_v1')))->toBeFalse()
+        ->and($switch->charges($as(null, 'topup_fee_v1')))->toBeFalse()
+        ->and($switch->onFor($early))->toBeTrue()
+        ->and($switch->onFor($other))->toBeFalse();
+
+    config(['pricing.topup_fees.fee_wallet' => '']);
+    expect($switch->charges($as($early, 'topup_fee_v1')))->toBeFalse();
+});
