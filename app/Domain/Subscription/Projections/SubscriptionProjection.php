@@ -21,6 +21,7 @@ use App\Domain\Subscription\Iap\IapPlanResolver;
 use App\Domain\Subscription\Models\IapReceipt;
 use App\Domain\Subscription\Models\IapSubscription;
 use App\Domain\Subscription\Models\IapSubscriptionEvent;
+use App\Domain\Subscription\Models\ProGift;
 use App\Domain\Subscription\Models\TrialCardFingerprint;
 use App\Models\User;
 use Illuminate\Support\Carbon;
@@ -28,6 +29,10 @@ use Laravel\Cashier\Subscription as CashierSubscription;
 
 final class SubscriptionProjection
 {
+    public const GIFT_PLAN = 'pro_gift';
+
+    public const GIFT_SOURCE = 'gift_code';
+
     /**
      * @return array{
      *     tier: string,
@@ -41,6 +46,29 @@ final class SubscriptionProjection
      * }
      */
     public function for(User $user): array
+    {
+        $paid = $this->paidShape($user);
+        if ($paid['tier'] === 'pro') {
+            return $paid;
+        }
+
+        // A gift gives Pro only while nothing paid does.
+        return $this->giftShape($user) ?? $paid;
+    }
+
+    /**
+     * @return array{
+     *     tier: string,
+     *     status: string|null,
+     *     source: string|null,
+     *     plan: string|null,
+     *     currentPeriodEnd: string|null,
+     *     trialEndsAt: string|null,
+     *     cancelledAtPeriodEnd: bool,
+     *     pausedUntil: string|null
+     * }
+     */
+    private function paidShape(User $user): array
     {
         $stripeShape = $this->stripeShape($user);
         $iapShape = $this->iapShape($user);
@@ -77,10 +105,12 @@ final class SubscriptionProjection
      * data and the /iap/verify answer), or null when the user is on the free
      * plan. snake_case keys; the app's client camelizes them.
      *
-     * plan: pro_monthly|pro_semiannual|pro_annual; status:
-     * active|cancelled_at_period_end|paused|payment_failed_in_grace; source:
-     * apple_iap|google_play|stripe_web. The app drops a record with any other
-     * value, so a subscription whose plan cannot be told gives null here.
+     * plan: pro_monthly|pro_semiannual|pro_annual, or pro_gift for a gift;
+     * status: active|cancelled_at_period_end|paused|payment_failed_in_grace;
+     * source: apple_iap|google_play|stripe_web, or gift_code for a gift. The
+     * app drops a record with any other value, so a subscription whose plan
+     * cannot be told gives null here. A gift shows only when nothing paid
+     * does.
      *
      * @return array{
      *     id: string,
@@ -101,6 +131,10 @@ final class SubscriptionProjection
 
         $stripe = $user->subscription('default');
         $stripeRecord = $stripe !== null && $stripe->valid() ? $this->recordForStripe($stripe) : null;
+
+        if ($iapRecord === null && $stripeRecord === null) {
+            return $this->giftRecord($user);
+        }
 
         if ($iapRecord === null || $stripeRecord === null) {
             return $iapRecord ?? $stripeRecord;
@@ -490,6 +524,86 @@ final class SubscriptionProjection
      * The store row the record shows: the one giving Pro, else a paused one
      * (shown as paused, with no Pro).
      */
+    private function activeGift(User $user): ?ProGift
+    {
+        /** @var ProGift|null $gift */
+        $gift = ProGift::query()
+            ->where('user_id', $user->id)
+            ->active()
+            ->orderByDesc('ends_at')
+            ->first();
+
+        return $gift;
+    }
+
+    /**
+     * @return array{
+     *     tier: string,
+     *     status: string|null,
+     *     source: string|null,
+     *     plan: string|null,
+     *     currentPeriodEnd: string|null,
+     *     trialEndsAt: string|null,
+     *     cancelledAtPeriodEnd: bool,
+     *     pausedUntil: string|null
+     * }|null
+     */
+    private function giftShape(User $user): ?array
+    {
+        $gift = $this->activeGift($user);
+        if ($gift === null) {
+            return null;
+        }
+
+        return [
+            'tier'                 => 'pro',
+            'status'               => 'active',
+            'source'               => self::GIFT_SOURCE,
+            'plan'                 => self::GIFT_PLAN,
+            'currentPeriodEnd'     => $gift->ends_at->toIso8601String(),
+            'trialEndsAt'          => null,
+            'cancelledAtPeriodEnd' => true,
+            'pausedUntil'          => null,
+        ];
+    }
+
+    /**
+     * A gift in the app's record shape. Status stays active (the app offers
+     * Reactivate for cancelled_at_period_end, which a gift cannot do), and
+     * cancelled_at_period_end is true because a gift does not renew.
+     *
+     * @return array{
+     *     id: string,
+     *     plan: string,
+     *     status: string,
+     *     source: string,
+     *     current_period_ends_at: string|null,
+     *     cancelled_at_period_end: bool,
+     *     paused_until: string|null,
+     *     grace_end_date: string|null,
+     *     trial_ends_at: string|null
+     * }|null
+     */
+    private function giftRecord(User $user): ?array
+    {
+        $gift = $this->activeGift($user);
+        if ($gift === null) {
+            return null;
+        }
+
+        return [
+            'id'                      => (string) $gift->id,
+            'plan'                    => self::GIFT_PLAN,
+            'status'                  => 'active',
+            'source'                  => self::GIFT_SOURCE,
+            'current_period_ends_at'  => $gift->ends_at->toIso8601String(),
+            'cancelled_at_period_end' => true,
+            'paused_until'            => null,
+            'grace_end_date'          => null,
+            'trial_ends_at'           => null,
+        ];
+    }
+
     private function liveIapRow(User $user): ?IapSubscription
     {
         /** @var IapSubscription|null $sub */

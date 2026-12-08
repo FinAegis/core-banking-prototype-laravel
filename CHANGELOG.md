@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- An operator can show Zelta's prices to chosen people before the start date. For a person with early prices the top-up fee applies, even while `PRICING_TOPUP_FEES_ENABLED` is off for everyone else, and `GET /api/v1/mobile/features` answers `zelta_pro` `live`. An app review account never gets it. Use `pricing:early-prices add|remove|list` or the admin panel (System → Users → Show prices early).
+- An operator can give Zelta Pro without a store purchase, for 1 to 24 months. The app reads the gift as plan `pro_gift` from source `gift_code`, with status `active` and the end date. A store or web subscription always wins over a gift, and a gift never blocks a purchase or uses up the free trial. Use `subscription:gift-pro give|revoke|list` or the admin panel (System → Users → Give Pro gift). Each change writes an audit row.
+
 ## [7.19.35] - 2026-12-08
 
 ### Added

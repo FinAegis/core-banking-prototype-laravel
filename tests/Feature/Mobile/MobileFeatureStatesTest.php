@@ -193,3 +193,36 @@ it('shows Zelta Pro as preview to a preview user before the start date', functio
         ->assertOk()
         ->assertJsonPath('data.zelta_pro', 'preview');
 });
+
+it('answers zelta_pro live only for a user with early prices, before the start date', function (): void {
+    config(['pricing.price_list.starts_at' => now()->addMonth()->toIso8601String()]);
+    $early = User::factory()->create();
+    app(App\Domain\AccountProvisioning\Services\FeatureGrants::class)
+        ->grant($early, App\Domain\AccountProvisioning\Enums\GrantedFeature::EarlyPrices, User::factory()->withAdminRole()->create(), null, 'console');
+
+    Sanctum::actingAs($early, ['read', 'write', 'delete']);
+    $this->getJson('/api/v1/mobile/features')
+        ->assertOk()
+        ->assertExactJson(['data' => [
+            'identity_verification' => 'hidden',
+            'bank_transfers'        => 'hidden',
+            'zelta_pro'             => 'live',
+        ]]);
+
+    Sanctum::actingAs(User::factory()->create(), ['read', 'write', 'delete']);
+    $this->getJson('/api/v1/mobile/features')->assertOk()->assertJsonPath('data.zelta_pro', 'hidden');
+});
+
+it('never answers zelta_pro live early for an app review account', function (): void {
+    $reviewer = User::factory()->create();
+    app(App\Domain\AccountProvisioning\Services\FeatureGrants::class)
+        ->grant($reviewer, App\Domain\AccountProvisioning\Enums\GrantedFeature::EarlyPrices, User::factory()->withAdminRole()->create(), null, 'console');
+    AccountFlag::query()->create([
+        'user_id'           => $reviewer->id,
+        'is_review_account' => true,
+        'expires_at'        => now()->addDays(30),
+    ]);
+
+    Sanctum::actingAs($reviewer, ['read', 'write', 'delete']);
+    $this->getJson('/api/v1/mobile/features')->assertOk()->assertJsonPath('data.zelta_pro', 'hidden');
+});

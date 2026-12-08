@@ -52,7 +52,7 @@ final class TopUpZeltaFee
 
         if ($user instanceof User && $this->subscriptions->for($user)['tier'] === 'pro') {
             return TopUpFeeDecision::none(
-                (bool) config('pricing.topup_fees.enabled', false) ? $this->proOwesCents($card, $amount) : 0,
+                $this->switch->onFor($user) ? $this->proOwesCents($card, $amount) : 0,
             );
         }
 
