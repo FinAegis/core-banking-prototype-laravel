@@ -3254,6 +3254,15 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.19.34 — Google Play Push Check (December 2026)
+
+**Theme**: Store notifications from Google Play are accepted only from our own push account.
+
+### Security
+- **Google Play pushes:** the signed token must name our push service account, with a verified email and Google as the issuer (#1406).
+
+---
+
 ## Version 7.19.33 — Price List and Pro Plans (December 2026)
 
 **Theme**: The app can read the plan prices, and store purchases record which Pro plan was bought. Pro stays hidden until the start date.

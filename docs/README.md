@@ -4,7 +4,7 @@
 >
 > Some documents in this repository describe concepts, plans or demo features; none of them describe a licensed service.
 
-This is the documentation for FinAegis, an open-source reference platform for core banking software. It covers the 61 domain modules, the APIs and how to run the platform. The current release is v7.19.33.
+This is the documentation for FinAegis, an open-source reference platform for core banking software. It covers the 61 domain modules, the APIs and how to run the platform. The current release is v7.19.34.
 
 ## Start here
 
@@ -131,9 +131,10 @@ These runbooks are for operators of the hosted Zelta deployment.
 
 ## Platform status
 
-FinAegis is an open-source reference platform. The current release is v7.19.33, from 8 December 2026.
+FinAegis is an open-source reference platform. The current release is v7.19.34, from 8 December 2026.
 
 ### Recent releases
+- **v7.19.34** accepts Google Play store notifications only from our own push account.
 - **v7.19.33** adds the price list for the free plan and Zelta Pro and records the plan of each store purchase. Pro is not on sale yet.
 - **v7.19.32** lets a Solana send reach someone who never held the token, and the send quote shows only what the sender pays.
 - **v7.19.31** removes the custodial RAILGUN code, shows each EVM send once in the activity list and corrects the store ids for in-app purchases.
