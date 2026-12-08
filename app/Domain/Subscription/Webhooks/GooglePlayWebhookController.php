@@ -9,7 +9,9 @@
  *
  * Pub/Sub authenticates the push via a bearer JWT in the Authorization
  * header issued by `accounts.google.com`. We verify the `aud` claim against
- * GOOGLE_PLAY_WEBHOOK_AUDIENCE.
+ * GOOGLE_PLAY_WEBHOOK_AUDIENCE, and the `email` claim (verified) against the
+ * push service account in GOOGLE_PLAY_WEBHOOK_PUSH_EMAIL. Without that email
+ * every push is refused.
  *
  * Dedup key: Pub/Sub `messageId`. After dedup we re-fetch the canonical
  * subscription state via `purchases.subscriptionsv2.get` (the RTDN body
@@ -444,6 +446,28 @@ final class GooglePlayWebhookController
             Log::warning('iap.google.webhook.jwt_aud_mismatch', [
                 'expected' => $audience,
                 'got'      => $aud,
+            ]);
+
+            return false;
+        }
+
+        // Any Google service account can mint a token for any audience, so the
+        // audience alone proves nothing: the token must also name our own push
+        // service account, with a verified email, issued by Google.
+        $iss = property_exists($decoded, 'iss') ? (string) $decoded->iss : '';
+        if (! in_array($iss, ['accounts.google.com', 'https://accounts.google.com'], true)) {
+            Log::warning('iap.google.webhook.jwt_issuer_mismatch', ['got' => $iss]);
+
+            return false;
+        }
+
+        $pushEmail = strtolower((string) config('subscription.iap.google.webhook_push_email', ''));
+        $email = property_exists($decoded, 'email') ? strtolower((string) $decoded->email) : '';
+        $verified = property_exists($decoded, 'email_verified') && $decoded->email_verified === true;
+        if ($pushEmail === '' || $email !== $pushEmail || ! $verified) {
+            Log::warning('iap.google.webhook.jwt_email_mismatch', [
+                'configured' => $pushEmail !== '',
+                'verified'   => $verified,
             ]);
 
             return false;

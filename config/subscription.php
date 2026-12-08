@@ -110,6 +110,9 @@ return [
             // Audience claim in the Pub/Sub push JWT — verified on RTDN
             // delivery to /webhooks/google/play.
             'webhook_audience' => (string) env('GOOGLE_PLAY_WEBHOOK_AUDIENCE', ''),
+            // The service account the Pub/Sub push subscription signs with
+            // (its token's `email` claim). Empty refuses every push.
+            'webhook_push_email' => (string) env('GOOGLE_PLAY_WEBHOOK_PUSH_EMAIL', ''),
             // Zelta Pro on Google Play: one subscription with a base plan per
             // period. The plan of a purchase is read from the base plan id in
             // the verified purchase (IapPlanResolver).
