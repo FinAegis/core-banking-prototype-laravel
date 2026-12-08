@@ -126,7 +126,7 @@ class EvmUserOpPreparer
         // times 10^(decimals - 2). Never a fraction of a cent.
         $feeAtomic = null;
         if ($zeltaFee !== null) {
-            if ($zeltaFee['cents'] <= 0 || $decimals < 2) {
+            if ($zeltaFee['cents'] <= 0) {
                 throw new InvalidAmountException('Zelta fee must be a positive number of cents.');
             }
             $this->assertValidAddress($zeltaFee['wallet'], 'fee wallet');

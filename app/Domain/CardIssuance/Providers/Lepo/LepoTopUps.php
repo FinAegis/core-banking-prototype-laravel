@@ -142,17 +142,17 @@ final class LepoTopUps
         $zelta = $this->zeltaFee->decide($card, $amount, $charges);
 
         return [
-            'amount'             => bcadd($amount, '0', 2),
-            'asset'              => 'USDC',
-            'network'            => $network,
-            'credited_cents'     => $credited,
-            'fee_cents'          => max(0, (int) bcmul(bcadd($conversionFee, $topUpFee, 8), '100', 0)),
+            'amount'                 => bcadd($amount, '0', 2),
+            'asset'                  => 'USDC',
+            'network'                => $network,
+            'credited_cents'         => $credited,
+            'fee_cents'              => max(0, (int) bcmul(bcadd($conversionFee, $topUpFee, 8), '100', 0)),
             'issuance_fee_cents'     => $issuance,
             'zelta_fee_cents'        => $zelta->feeCents,
             'zelta_card_price_cents' => $zelta->cardPriceCents,
             'zelta_covers_cents'     => $zelta->owesCents,
             'min_amount'             => self::minimumForQuote($first, $quote),
-            'max_amount'         => self::maximum(),
+            'max_amount'             => self::maximum(),
         ];
     }
 
@@ -236,21 +236,21 @@ final class LepoTopUps
 
             $topup = new CardTopUp();
             $topup->forceFill([
-                'user_id'            => $card->user_id,
-                'card_id'            => $card->id,
-                'funding_account_id' => $card->funding_account_id,
-                'provider'           => 'lepo',
-                'source'             => CardTopUp::SOURCE_APP,
-                'asset'              => 'USDC',
-                'network'            => $network,
-                'amount'             => bcadd($amount, '0', 6),
+                'user_id'                => $card->user_id,
+                'card_id'                => $card->id,
+                'funding_account_id'     => $card->funding_account_id,
+                'provider'               => 'lepo',
+                'source'                 => CardTopUp::SOURCE_APP,
+                'asset'                  => 'USDC',
+                'network'                => $network,
+                'amount'                 => bcadd($amount, '0', 6),
                 'deposit_address'        => $address,
                 'zelta_fee_cents'        => $zelta->feeCents,
                 'zelta_card_price_cents' => $zelta->cardPriceCents,
                 'zelta_owes_cents'       => $zelta->owesCents,
                 'zelta_fee_wallet'       => $zelta->feeWallet,
                 'status'                 => CardTopUp::STATUS_AWAITING_DEPOSIT,
-                'expires_at'         => now()->addMinutes(max(self::MIN_WAIT_MINUTES, (int) config('cardissuance.providers.lepo_topup_ttl_minutes', 60))),
+                'expires_at'             => now()->addMinutes(max(self::MIN_WAIT_MINUTES, (int) config('cardissuance.providers.lepo_topup_ttl_minutes', 60))),
             ])->save();
 
             $this->announce($topup);
@@ -335,8 +335,8 @@ final class LepoTopUps
             'zelta_card_price_cents' => (int) $topup->zelta_card_price_cents,
             'zelta_covers_cents'     => (int) $topup->zelta_owes_cents,
             'expires_at'             => $topup->expires_at->toIso8601String(),
-            'created_at'         => $topup->created_at?->toIso8601String(),
-            'completed_at'       => $topup->completed_at?->toIso8601String(),
+            'created_at'             => $topup->created_at?->toIso8601String(),
+            'completed_at'           => $topup->completed_at?->toIso8601String(),
         ];
     }
 

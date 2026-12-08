@@ -52,9 +52,9 @@ function tfsTopUp(User $user, array $attributes = []): CardTopUp
 
     $topup = new CardTopUp();
     $topup->forceFill(array_merge([
-        'user_id' => $user->id, 'card_id' => $card->id, 'funding_account_id' => $account->id, 'provider' => 'lepo', 'source' => CardTopUp::SOURCE_APP,
-        'asset'   => 'USDC', 'network' => 'polygon', 'amount' => '100.000000', 'deposit_address' => TFS_DEPOSIT,
-        'status'  => CardTopUp::STATUS_AWAITING_DEPOSIT, 'expires_at' => now()->addHour(),
+        'user_id'         => $user->id, 'card_id' => $card->id, 'funding_account_id' => $account->id, 'provider' => 'lepo', 'source' => CardTopUp::SOURCE_APP,
+        'asset'           => 'USDC', 'network' => 'polygon', 'amount' => '100.000000', 'deposit_address' => TFS_DEPOSIT,
+        'status'          => CardTopUp::STATUS_AWAITING_DEPOSIT, 'expires_at' => now()->addHour(),
         'zelta_fee_cents' => 850, 'zelta_card_price_cents' => 800, 'zelta_fee_wallet' => TFS_WALLET,
     ], $attributes))->save();
 
@@ -128,11 +128,11 @@ it('quotes no service fee for any other send', function (array $body, array $hea
     expect($data['fees'])->toBe([['kind' => 'network', 'paid_by' => 'zelta']])
         ->and($data['fee'])->toBe('0.000000');
 })->with([
-    'another address'          => [tfsQuoteBody('0x8888888888888888888888888888888888888888'), tfsHeaders(), []],
-    'another amount'           => [tfsQuoteBody(amount: '90.00'), tfsHeaders(), []],
-    'an older build'           => [tfsQuoteBody(), tfsHeaders(false), []],
-    'a top-up without a fee'   => [tfsQuoteBody(), tfsHeaders(), ['zelta_fee_cents' => 0, 'zelta_card_price_cents' => 0, 'zelta_fee_wallet' => null]],
-    'a cancelled top-up'       => [tfsQuoteBody(), tfsHeaders(), ['status' => CardTopUp::STATUS_CANCELLED]],
+    'another address'        => [tfsQuoteBody('0x8888888888888888888888888888888888888888'), tfsHeaders(), []],
+    'another amount'         => [tfsQuoteBody(amount: '90.00'), tfsHeaders(), []],
+    'an older build'         => [tfsQuoteBody(), tfsHeaders(false), []],
+    'a top-up without a fee' => [tfsQuoteBody(), tfsHeaders(), ['zelta_fee_cents' => 0, 'zelta_card_price_cents' => 0, 'zelta_fee_wallet' => null]],
+    'a cancelled top-up'     => [tfsQuoteBody(), tfsHeaders(), ['status' => CardTopUp::STATUS_CANCELLED]],
 ]);
 
 it('never quotes a fee for another person\'s top-up address', function (): void {

@@ -15,16 +15,16 @@ const ZF_WALLET = '0x2222222222222222222222222222222222222222';
 
 beforeEach(function (): void {
     config([
-        'cache.default'                                       => 'array',
-        'pricing.price_list.free.card_price'                  => '9.00',
-        'pricing.price_list.free.zelta_topup_percent'         => '0.5',
-        'pricing.price_list.pro.topup_fee_percent'            => '1.0',
-        'pricing.price_list.pro.topup_fee_cap_monthly'        => '500.00',
-        'pricing.price_list.pro.topup_fee_percent_above_cap'  => '1.5',
-        'cardissuance.issuers.lepo.fees.issuance_fee_cents'   => 100,
-        'cardissuance.issuers.lepo.fees.topup_fee_fraction'   => '0.015',
-        'pricing.topup_fees.enabled'                          => true,
-        'pricing.topup_fees.fee_wallet'                       => ZF_WALLET,
+        'cache.default'                                      => 'array',
+        'pricing.price_list.free.card_price'                 => '9.00',
+        'pricing.price_list.free.zelta_topup_percent'        => '0.5',
+        'pricing.price_list.pro.topup_fee_percent'           => '1.0',
+        'pricing.price_list.pro.topup_fee_cap_monthly'       => '500.00',
+        'pricing.price_list.pro.topup_fee_percent_above_cap' => '1.5',
+        'cardissuance.issuers.lepo.fees.issuance_fee_cents'  => 100,
+        'cardissuance.issuers.lepo.fees.topup_fee_fraction'  => '0.015',
+        'pricing.topup_fees.enabled'                         => true,
+        'pricing.topup_fees.fee_wallet'                      => ZF_WALLET,
     ]);
 });
 

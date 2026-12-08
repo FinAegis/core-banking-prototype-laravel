@@ -39,7 +39,11 @@ final class TopUpFeeForSend
             ->whereNotNull('zelta_fee_wallet')
             ->orderByDesc('created_at')
             ->get()
-            ->first(static fn (CardTopUp $topup): bool => bccomp(bcadd((string) $topup->amount, '0', 6), $amount, 6) === 0);
+            ->first(static function (CardTopUp $topup) use ($amount): bool {
+                $stored = (string) $topup->amount;
+
+                return is_numeric($stored) && bccomp(bcadd($stored, '0', 6), $amount, 6) === 0;
+            });
     }
 
     /**
