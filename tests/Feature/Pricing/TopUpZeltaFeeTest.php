@@ -102,27 +102,48 @@ it('rounds the top-up part half up to the cent', function (): void {
         ->and(app(TopUpZeltaFee::class)->decide(zfCard(open: true), '10.09', true)->feeCents)->toBe(5);
 });
 
-it('charges the card price again when the earlier top-up was cancelled before any deposit', function (): void {
+function zfSend(CardTopUp $topup, string $status): void
+{
+    $send = new App\Domain\Wallet\Models\WalletSendRecord();
+    $send->forceFill([
+        'id'     => (string) Str::uuid(), 'public_id' => 'pi_send_' . Str::random(12), 'user_id' => $topup->user_id, 'network' => 'polygon', 'asset' => 'USDC',
+        'amount' => (string) $topup->amount, 'sender_address' => '0x' . str_repeat('6', 40), 'recipient_address' => $topup->deposit_address,
+        'status' => $status, 'metadata' => ['card_topup_id' => $topup->id, 'zelta_fee_atomic' => '8500000'],
+    ])->save();
+    $topup->forceFill(['zelta_fee_send_id' => $send->public_id])->save();
+}
+
+it('charges the card price again when no earlier top-up actually sent it', function (string $status, ?string $sendStatus): void {
     $card = zfCard();
-    zfTopUp($card, '100.00', CardTopUp::STATUS_CANCELLED, ['zelta_fee_cents' => 850, 'zelta_card_price_cents' => 800]);
-    zfTopUp($card, '100.00', CardTopUp::STATUS_EXPIRED, ['zelta_fee_cents' => 850, 'zelta_card_price_cents' => 800]);
+    $earlier = zfTopUp($card, '100.00', $status, ['zelta_fee_cents' => 850, 'zelta_card_price_cents' => 800]);
+    if ($sendStatus !== null) {
+        zfSend($earlier, $sendStatus);
+    }
 
     expect(app(TopUpZeltaFee::class)->decide($card, '100.00', true)->cardPriceCents)->toBe(800);
-});
+})->with([
+    'cancelled before sending' => [CardTopUp::STATUS_CANCELLED, null],
+    'expired before sending'   => [CardTopUp::STATUS_EXPIRED, null],
+    'its fee send failed'      => [CardTopUp::STATUS_EXPIRED, App\Domain\Wallet\Models\WalletSendRecord::STATUS_FAILED],
+]);
 
-it('never charges the card price twice', function (string $status, array $extra): void {
+it('never charges the card price twice once a send carried it', function (string $status, string $sendStatus): void {
     $card = zfCard();
-    zfTopUp($card, '100.00', $status, array_merge(['zelta_fee_cents' => 850, 'zelta_card_price_cents' => 800], $extra));
+    $earlier = zfTopUp($card, '100.00', $status, ['zelta_fee_cents' => 850, 'zelta_card_price_cents' => 800]);
+    zfSend($earlier, $sendStatus);
 
     $decision = app(TopUpZeltaFee::class)->decide($card, '100.00', true);
 
     expect($decision->cardPriceCents)->toBe(0)->and($decision->feeCents)->toBe(50);
 })->with([
-    'still waiting'                => [CardTopUp::STATUS_AWAITING_DEPOSIT, []],
-    'completed'                    => [CardTopUp::STATUS_COMPLETED, []],
-    'failed after a deposit'       => [CardTopUp::STATUS_FAILED, []],
-    'expired after the money sent' => [CardTopUp::STATUS_EXPIRED, ['tx_hash' => '0x' . str_repeat('b', 64)]],
+    'sent, then cancelled before the deposit was seen' => [CardTopUp::STATUS_CANCELLED, App\Domain\Wallet\Models\WalletSendRecord::STATUS_SUBMITTED],
+    'confirmed, then expired'                          => [CardTopUp::STATUS_EXPIRED, App\Domain\Wallet\Models\WalletSendRecord::STATUS_CONFIRMED],
+    'completed'                                        => [CardTopUp::STATUS_COMPLETED, App\Domain\Wallet\Models\WalletSendRecord::STATUS_CONFIRMED],
 ]);
+
+it('charges no fee on a network where the fee cannot be sent', function (): void {
+    expect(app(TopUpZeltaFee::class)->decide(zfCard(), '100.00', true, 'solana')->feeCents)->toBe(0);
+});
 
 it('charges nothing when the app cannot show the fee or the switch is off', function (): void {
     $decision = app(TopUpZeltaFee::class)->decide(zfCard(), '100.00', false);

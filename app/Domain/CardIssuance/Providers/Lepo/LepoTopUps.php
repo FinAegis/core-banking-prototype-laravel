@@ -13,6 +13,7 @@ use App\Domain\CardIssuance\Models\CardWithdrawal;
 use App\Domain\CardIssuance\Providers\CardProviderException;
 use App\Domain\CardIssuance\Providers\CardProviderSelector;
 use App\Domain\CardIssuance\Services\CardPushNotifications;
+use App\Domain\Pricing\Services\TopUpFeeClaims;
 use App\Domain\Pricing\Services\TopUpZeltaFee;
 use App\Infrastructure\Lepo\LepoApiException;
 use App\Infrastructure\Lepo\LepoClient;
@@ -139,7 +140,7 @@ final class LepoTopUps
             : $fixedTopUpFee;
 
         $credited = max(0, (int) bcmul(bcsub($loaded, $topUpFee, 8), '100', 0));
-        $zelta = $this->zeltaFee->decide($card, $amount, $charges);
+        $zelta = $this->zeltaFee->decide($card, $amount, $charges, $network);
 
         return [
             'amount'                 => bcadd($amount, '0', 2),
@@ -232,7 +233,7 @@ final class LepoTopUps
 
             // Zelta's part is decided once, here, under the start lock, and
             // never recomputed: the quote and the prepared send read it back.
-            $zelta = $this->zeltaFee->decide($card, $amount, $charges);
+            $zelta = $this->zeltaFee->decide($card, $amount, $charges, $network);
 
             $topup = new CardTopUp();
             $topup->forceFill([
@@ -288,6 +289,12 @@ final class LepoTopUps
 
     public function cancel(CardTopUp $topup): CardTopUp
     {
+        // A send that carries Zelta's fee for this top-up is on its way or
+        // landed: the deposit follows, so the top-up must not be cancelled.
+        if (TopUpFeeClaims::hasLiveSend($topup)) {
+            throw CardProviderException::topUp('not_cancellable');
+        }
+
         // A conditional write: a deposit detected meanwhile must not be hidden
         // under a cancelled top-up.
         $changed = CardTopUp::query()->whereKey($topup->id)

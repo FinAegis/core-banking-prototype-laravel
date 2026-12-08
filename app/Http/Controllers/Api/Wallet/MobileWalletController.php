@@ -11,6 +11,7 @@ use App\Domain\MobilePayment\Models\PaymentIntent;
 use App\Domain\MobilePayment\Services\ActivityFeedService;
 use App\Domain\MobilePayment\Services\TransactionDetailService;
 use App\Domain\Pricing\Services\ClientCapabilities;
+use App\Domain\Pricing\Services\TopUpFeeClaims;
 use App\Domain\Pricing\Services\TopUpFeeForSend;
 use App\Domain\Pricing\Services\TopUpFeeSwitch;
 use App\Domain\Relayer\Contracts\WalletBalanceProviderInterface;
@@ -1116,8 +1117,23 @@ class MobileWalletController extends Controller
         $budget = new SponsorshipBudget($this->sponsorshipCostTracker);
         $tookGlobalUnit = false;
 
+        // Only one send may carry Zelta's fee for a card top-up: a second one
+        // (a retry with a new key, a repeated tap) is refused before it is
+        // broadcast, so the fee and the card price are never paid twice.
+        if ($record->status === WalletSendRecord::STATUS_PENDING && ! app(TopUpFeeClaims::class)->claim($record)) {
+            return response()->json([
+                'success' => false,
+                'error'   => [
+                    'code'    => 'TOPUP_FEE_ALREADY_SENT',
+                    'message' => 'This card top-up is already on its way. Please wait for it to finish.',
+                ],
+            ], 409);
+        }
+
         if ($record->status === WalletSendRecord::STATUS_PENDING) {
             if ($budget->consumeGlobal('wallet.send') !== null) {
+                app(TopUpFeeClaims::class)->release($record);
+
                 return response()->json([
                     'success' => false,
                     'error'   => [
@@ -1140,6 +1156,9 @@ class MobileWalletController extends Controller
             if ($tookGlobalUnit) {
                 $budget->releaseGlobal();
             }
+            if ($record->status === WalletSendRecord::STATUS_PENDING) {
+                app(TopUpFeeClaims::class)->release($record);
+            }
 
             return response()->json([
                 'success' => false,
@@ -1160,6 +1179,9 @@ class MobileWalletController extends Controller
         // Broadcast refused (bundler / RPC rejected it): nothing was spent.
         if ($tookGlobalUnit && $record->status === WalletSendRecord::STATUS_FAILED) {
             $budget->releaseGlobal();
+        }
+        if ($record->status === WalletSendRecord::STATUS_FAILED) {
+            app(TopUpFeeClaims::class)->release($record);
         }
 
         return response()->json([

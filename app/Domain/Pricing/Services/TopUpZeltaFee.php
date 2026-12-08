@@ -9,6 +9,7 @@ use App\Domain\CardIssuance\Models\CardTopUp;
 use App\Domain\CardIssuance\Providers\Lepo\LepoCardFees;
 use App\Domain\Pricing\ValueObjects\TopUpFeeDecision;
 use App\Domain\Subscription\Projections\SubscriptionProjection;
+use App\Domain\Wallet\Models\WalletSendRecord;
 use App\Models\User;
 
 /**
@@ -26,6 +27,9 @@ use App\Models\User;
  */
 final class TopUpZeltaFee
 {
+    /** Networks where the fee can travel in the same signed operation. */
+    private const EVM_NETWORKS = ['polygon', 'base', 'arbitrum', 'ethereum'];
+
     public function __construct(
         private readonly SubscriptionProjection $subscriptions,
         private readonly TopUpFeeSwitch $switch,
@@ -35,9 +39,14 @@ final class TopUpZeltaFee
     /**
      * @param  string  $amount  USDC, decimal string
      * @param  bool  $charges  TopUpFeeSwitch::charges() for this request
+     * @param  string  $network  the deposit network; the fee is sent only on EVM networks
      */
-    public function decide(Card $card, string $amount, bool $charges): TopUpFeeDecision
+    public function decide(Card $card, string $amount, bool $charges, string $network = 'polygon'): TopUpFeeDecision
     {
+        if (! in_array(strtolower($network), self::EVM_NETWORKS, true)) {
+            return TopUpFeeDecision::none();
+        }
+
         $amount = self::decimal($amount);
         $user = $card->user;
 
@@ -98,9 +107,10 @@ final class TopUpZeltaFee
 
     /**
      * The card price is due once per card: while the card is not open at the
-     * provider and no earlier top-up of it already carried the card price.
-     * A top-up cancelled before any deposit, or expired with no money seen,
-     * did not take it.
+     * provider and no send has carried the card price for one of its
+     * top-ups. A send counts once it went out (submitted or confirmed),
+     * even if the top-up was cancelled or expired before the deposit was
+     * seen; a top-up whose fee never went out did not take it.
      */
     private function cardPriceDue(Card $card): bool
     {
@@ -111,12 +121,9 @@ final class TopUpZeltaFee
         return ! CardTopUp::query()
             ->where('card_id', $card->id)
             ->where('zelta_card_price_cents', '>', 0)
-            ->where('status', '!=', CardTopUp::STATUS_CANCELLED)
-            ->where(static function ($query): void {
-                $query->where('status', '!=', CardTopUp::STATUS_EXPIRED)
-                    ->orWhereNotNull('tx_hash')
-                    ->orWhereNotNull('provider_deposit_id');
-            })
+            ->whereIn('zelta_fee_send_id', WalletSendRecord::query()
+                ->select('public_id')
+                ->whereIn('status', [WalletSendRecord::STATUS_SUBMITTED, WalletSendRecord::STATUS_CONFIRMED]))
             ->exists();
     }
 

@@ -23,7 +23,8 @@ final class TopUpFeeForSend
 
     public function forRecipient(User $user, string $network, string $asset, string $to, string $amount): ?CardTopUp
     {
-        if (! is_numeric($amount) || preg_match('/^0x[0-9a-fA-F]{40}$/', $to) !== 1) {
+        // A plain decimal only: is_numeric() also takes "1e3", which bcmath refuses.
+        if (! is_numeric($amount) || preg_match('/^\d+(\.\d+)?$/', $amount) !== 1 || preg_match('/^0x[0-9a-fA-F]{40}$/', $to) !== 1) {
             return null;
         }
 

@@ -35,6 +35,7 @@ use Illuminate\Support\Carbon;
  * @property int $zelta_card_price_cents the part of zelta_fee_cents that is the card price
  * @property int $zelta_owes_cents what Zelta owes a Pro person on this top-up (recorded only)
  * @property string|null $zelta_fee_wallet the wallet Zelta's fee goes to
+ * @property string|null $zelta_fee_send_id public id of the one wallet send that carries the fee (claimed at submit)
  * @property string|null $provider_deposit_id
  * @property string|null $provider_conversion_id
  * @property string|null $provider_load_id
@@ -85,7 +86,7 @@ class CardTopUp extends Model
 
     protected $fillable = [
         'user_id', 'card_id', 'funding_account_id', 'provider', 'source', 'asset', 'network', 'amount', 'received_amount',
-        'deposit_address', 'tx_hash', 'status', 'credited_cents', 'fee_cents', 'issuance_fee_cents', 'zelta_fee_cents', 'zelta_card_price_cents', 'zelta_owes_cents', 'zelta_fee_wallet', 'provider_deposit_id',
+        'deposit_address', 'tx_hash', 'status', 'credited_cents', 'fee_cents', 'issuance_fee_cents', 'zelta_fee_cents', 'zelta_card_price_cents', 'zelta_owes_cents', 'zelta_fee_wallet', 'zelta_fee_send_id', 'provider_deposit_id',
         'provider_conversion_id', 'provider_load_id', 'conversion_idempotency_key', 'load_idempotency_key', 'step_started_at', 'conversion_requested_at', 'converted_at', 'last_error', 'expires_at', 'completed_at',
     ];
 
