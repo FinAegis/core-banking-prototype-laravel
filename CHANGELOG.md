@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >
 > Entries below describe software changes. Named third-party providers are integration adapters for third-party APIs; no partnership or endorsement implied. Mentions of the Global Currency Unit (GCU) refer to a software demonstration that is not issued, offered or sold to anyone and has no monetary value.
 
+## [7.19.33] - 2026-12-08
+
+### Added
+- `GET /api/v1/pricing` is a public price list for the free plan and Zelta Pro, in US dollars. It is cached for 10 minutes. The free card costs 9.00 and a Pro card costs nothing. A Pro top-up costs 1.0 % on the first 500 USD in a UTC month and 1.5 % above that (#1404).
+- `GET /api/v1/mobile/features` gains `zelta_pro`. It answers `live` only when `FEATURE_ZELTA_PRO=live` and the date in `PRICING_STARTS_AT` has passed, so Pro stays hidden by default (#1404).
+- Store purchases record their plan: `pro_monthly`, `pro_semiannual` or `pro_annual`. The plan comes from the verified Apple product or the Google base plan on the `zelta_pro` subscription, and store notifications keep it current (#1404).
+- `GET /api/v1/me/entitlements` tells the app whether the user has Pro, until when, for which period and whether it renews (#1404).
+
+### Fixed
+- Store purchase checks accept the body keys and `Idempotency-Key` values the app sends. A Google outage answers 503 with `Retry-After` and is never stored as a refusal (#1404).
+
+### Security
+- The local Docker setup publishes MySQL and Redis on 127.0.0.1 only (#1401).
+
+### Documentation
+- `SECURITY.md` and the changelog credit the security researcher alice for the findings fixed in v7.19.30 (#1400).
+
 ## [7.19.32] - 2026-12-07
 
 ### Fixed
