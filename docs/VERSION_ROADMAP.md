@@ -3254,6 +3254,20 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.19.33 — Price List and Pro Plans (December 2026)
+
+**Theme**: The app can read the plan prices, and store purchases record which Pro plan was bought. Pro stays hidden until the start date.
+
+### Added
+- **Price list:** public `GET /api/v1/pricing` for the free plan and Zelta Pro (#1404).
+- **Pro switch:** `zelta_pro` in the mobile features answers live only after the start date (#1404).
+- **Plans:** one, six and twelve months, from the Apple product or the Google base plan (#1404).
+
+### Security
+- **Local Docker:** MySQL and Redis listen on 127.0.0.1 only (#1401).
+
+---
+
 ## Version 7.19.32 — Solana Sends to New Receivers (December 2026)
 
 **Theme**: A Solana send reaches someone who never held the token, and the quote shows only what the sender pays.
