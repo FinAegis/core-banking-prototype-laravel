@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 >
 > Entries below describe software changes. Named third-party providers are integration adapters for third-party APIs; no partnership or endorsement implied. Mentions of the Global Currency Unit (GCU) refer to a software demonstration that is not issued, offered or sold to anyone and has no monetary value.
 
+## [7.19.34] - 2026-12-08
+
+### Security
+- Google Play store notifications are accepted only when Google's signed token names our own push service account (`GOOGLE_PLAY_WEBHOOK_PUSH_EMAIL`), its email is verified and the issuer is Google. Before, any Google-signed token with our audience was accepted. With the setting empty every push is refused (#1406).
+
 ## [7.19.33] - 2026-12-08
 
 ### Added
