@@ -3254,6 +3254,17 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.19.35 — Card Price and Top-Up Fee, Switched Off (December 2026)
+
+**Theme**: Zelta's card price and top-up fee are built. They stay off until the switch is turned on.
+
+### Added
+- **Top-up fee:** on the free plan, the first top-up of a card pays the 8.00 card price, and every top-up pays 0.5 %. Pro pays no Zelta fee (#1408).
+- **One number everywhere:** the fee is decided once, in whole cents. The estimate, the top-up, the send quote and the signed send all carry it (#1408).
+- **One fee send per top-up:** a second send for the same top-up is refused, so the card price is never paid twice (#1408).
+
+---
+
 ## Version 7.19.34 — Google Play Push Check (December 2026)
 
 **Theme**: Store notifications from Google Play are accepted only from our own push account.
