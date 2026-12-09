@@ -180,6 +180,21 @@ it('rejects an amount that is not a decimal', function (): void {
     tuStart($this, tuCard(), ['amount' => '1e3', 'network' => 'arbitrum', 'asset' => 'USDC'])->assertStatus(422)->assertJsonValidationErrors(['amount']);
 });
 
+it('refuses an amount with more than whole cents', function (): void {
+    // A third decimal would be cut from the answer, and a wallet send for the
+    // answer's amount would then miss the top-up and go out without its fee.
+    $card = tuCard();
+    Http::fake(['lepo.test/api/v2/cards/quantum-topup/estimate*' => Http::response(tuEstimate())]);
+
+    $this->getJson("/api/v1/cards/issued/{$card->id}/topups/estimate?amount=25.555&network=arbitrum")->assertStatus(422)->assertJsonValidationErrors(['amount']);
+    tuStart($this, $card, ['amount' => '25.555', 'network' => 'arbitrum', 'asset' => 'USDC'])->assertStatus(422)->assertJsonValidationErrors(['amount']);
+    tuStart($this, $card, ['amount' => '25.000001', 'network' => 'arbitrum', 'asset' => 'USDC'])->assertStatus(422)->assertJsonValidationErrors(['amount']);
+});
+
+it('accepts whole cents written with trailing zeros', function (): void {
+    tuStart($this, tuCard(), ['amount' => '25.550000', 'network' => 'arbitrum', 'asset' => 'USDC'])->assertCreated()->assertJsonPath('data.amount', '25.55');
+});
+
 it('refuses an unsupported network', function (): void {
     tuStart($this, tuCard(), ['amount' => '25.00', 'network' => 'polygon', 'asset' => 'USDC'])->assertStatus(422)->assertJsonPath('error.code', 'ERR_CARDS_029');
     tuStart($this, tuCard(), ['amount' => '25.00', 'network' => 'base', 'asset' => 'USDC'])->assertStatus(422)->assertJsonPath('error.code', 'ERR_CARDS_029');

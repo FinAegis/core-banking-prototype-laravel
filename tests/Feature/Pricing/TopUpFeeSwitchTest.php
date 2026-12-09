@@ -92,3 +92,25 @@ it('charges a user with early prices while the switch is off for everyone else',
     config(['pricing.topup_fees.fee_wallet' => '']);
     expect($switch->charges($as($early, 'topup_fee_v1')))->toBeFalse();
 });
+
+it('never charges early prices to an app review account', function (): void {
+    config(['pricing.topup_fees.enabled' => false]);
+    $reviewer = App\Models\User::factory()->create();
+    app(App\Domain\AccountProvisioning\Services\FeatureGrants::class)
+        ->grant($reviewer, App\Domain\AccountProvisioning\Enums\GrantedFeature::EarlyPrices, App\Models\User::factory()->withAdminRole()->create(), null, 'console');
+    App\Domain\AccountProvisioning\Models\AccountFlag::query()->create([
+        'user_id'           => $reviewer->id,
+        'is_review_account' => true,
+        'expires_at'        => now()->addDays(30),
+    ]);
+    $request = capabilityRequest('topup_fee_v1');
+    $request->setUserResolver(static fn () => $reviewer);
+    $switch = app(TopUpFeeSwitch::class);
+
+    expect($switch->onFor($reviewer))->toBeFalse()
+        ->and($switch->charges($request))->toBeFalse();
+
+    // When the switch is on for everyone, a review account pays like everyone else.
+    config(['pricing.topup_fees.enabled' => true]);
+    expect($switch->onFor($reviewer))->toBeTrue();
+});
