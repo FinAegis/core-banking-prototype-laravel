@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- An app review account with early prices no longer pays the card top-up fee. Until now only the Pro offer left review accounts out.
+- The card top-up estimate and start accept at most two decimals (whole cents). Trailing zeros are still fine, so "25.550000" passes. A third decimal used to be cut from the answer, and a wallet send for the answer's amount then missed the top-up and went out without its fee. More decimals now get a 422 validation error on `amount`. The app already limits the field to two decimals.
+
 ## [7.19.36] - 2026-12-08
 
 ### Added

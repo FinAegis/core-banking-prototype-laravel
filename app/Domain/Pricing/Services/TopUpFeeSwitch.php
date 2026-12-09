@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Pricing\Services;
 
 use App\Domain\AccountProvisioning\Enums\GrantedFeature;
+use App\Domain\AccountProvisioning\Services\AccountFlagsService;
 use App\Domain\AccountProvisioning\Services\FeatureGrants;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -12,14 +13,16 @@ use Illuminate\Http\Request;
 /**
  * Whether a card top-up carries Zelta's fee. All three must hold: the
  * switch is on for the user (PRICING_TOPUP_FEES_ENABLED for everyone, or the
- * user has early prices), PRICING_FEE_WALLET_EVM is a valid address, and the
+ * user has early prices and is not an app review account), PRICING_FEE_WALLET_EVM is a valid address, and the
  * request comes from a build that can show and check the fee
  * (topup_fee_v1). Otherwise every Zelta fee field is 0.
  */
 final class TopUpFeeSwitch
 {
-    public function __construct(private readonly FeatureGrants $grants = new FeatureGrants())
-    {
+    public function __construct(
+        private readonly FeatureGrants $grants = new FeatureGrants(),
+        private readonly AccountFlagsService $accountFlags = new AccountFlagsService(),
+    ) {
     }
 
     public function charges(Request $request): bool
@@ -33,7 +36,10 @@ final class TopUpFeeSwitch
 
     /**
      * Whether the switch is on for this user: for everyone, or for a user an
-     * operator gave early prices (user_feature_grants early_prices).
+     * operator gave early prices (user_feature_grants early_prices). Early
+     * prices never reach an app review account, the same rule the Pro offer
+     * follows (MobileFeaturesController), so a reviewer never pays a fee the
+     * public does not pay yet.
      */
     public function onFor(?User $user): bool
     {
@@ -41,7 +47,9 @@ final class TopUpFeeSwitch
             return true;
         }
 
-        return $user !== null && $this->grants->has($user, GrantedFeature::EarlyPrices);
+        return $user !== null
+            && $this->grants->has($user, GrantedFeature::EarlyPrices)
+            && ! $this->accountFlags->isActiveReviewAccount($user);
     }
 
     /**
