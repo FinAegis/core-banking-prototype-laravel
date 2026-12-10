@@ -70,6 +70,7 @@ final class SimulatorTransport implements SepaTransport
             debtorIban: $debtorIban->value(),
             creditorName: '',
             creditorIban: $creditorIban->value(),
+            remittanceInfo: $remittance,
         );
 
         $this->store(SimulatorMessage::FROM_SYSTEM, $message->toXml());

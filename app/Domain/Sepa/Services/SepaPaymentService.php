@@ -1,0 +1,240 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Sepa\Services;
+
+use App\Domain\Account\Ledger\Exceptions\InsufficientFunds;
+use App\Domain\Account\Ledger\LedgerPostingService;
+use App\Domain\Account\Ledger\PostingLeg;
+use App\Domain\Account\Ledger\PostingRequest;
+use App\Domain\Account\Models\Account;
+use App\Domain\ISO20022\ValueObjects\Pacs008;
+use App\Domain\Sepa\Contracts\SepaTransport;
+use App\Domain\Sepa\DataObjects\OutgoingPayment;
+use App\Domain\Sepa\Enums\SepaDirection;
+use App\Domain\Sepa\Enums\SepaPaymentStatus;
+use App\Domain\Sepa\Enums\SepaScheme;
+use App\Domain\Sepa\Exceptions\SepaPaymentRefused;
+use App\Domain\Sepa\Exceptions\TransportException;
+use App\Domain\Sepa\Models\SepaPayment;
+use App\Domain\Sepa\ValueObjects\Iban;
+use App\Models\User;
+use DateTimeImmutable;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Str;
+use InvalidArgumentException;
+
+/**
+ * Sends SEPA credit transfers and applies the payment system's answers.
+ *
+ * The money leaves the customer's account (ledger reference sepa:out:{uuid})
+ * before the message is handed over, and comes back (sepa:out:{uuid}:refund)
+ * only when the payment is rejected. The ledger books each reference once,
+ * so a repeated answer never pays back twice.
+ */
+final class SepaPaymentService
+{
+    private const array SETTLED = ['ACSC', 'ACCC'];
+
+    public function __construct(
+        private readonly LedgerPostingService $ledger,
+        private readonly IbanAllocator $ibans,
+        private readonly SepaTransport $transport,
+    ) {
+    }
+
+    public function send(User $user, OutgoingPayment $request): SepaPayment
+    {
+        $account = Account::query()->withoutGlobalScopes()->where('uuid', $request->accountUuid)->first();
+        if (! $account instanceof Account || $account->user_uuid !== $user->uuid) {
+            throw new SepaPaymentRefused('ERR_SEPA_005');
+        }
+
+        try {
+            $creditorIban = Iban::fromString($request->creditorIban);
+        } catch (InvalidArgumentException) {
+            throw new SepaPaymentRefused('ERR_SEPA_001');
+        }
+
+        $cents = $this->cents($request->amount);
+
+        if ($account->getBalanceForAsset('EUR') === null) {
+            throw new SepaPaymentRefused('ERR_SEPA_004');
+        }
+
+        $existing = $this->byKey($user, $request->idempotencyKey);
+        if ($existing instanceof SepaPayment) {
+            return $existing;
+        }
+
+        $debtorIban = $this->ibans->forAccount($account);
+
+        try {
+            $payment = SepaPayment::query()->create([
+                'uuid'            => (string) Str::uuid(),
+                'direction'       => SepaDirection::Outgoing,
+                'scheme'          => SepaScheme::Sct,
+                'status'          => SepaPaymentStatus::Pending,
+                'account_uuid'    => $account->uuid,
+                'user_id'         => $user->id,
+                'amount_cents'    => $cents,
+                'currency'        => 'EUR',
+                'debtor_name'     => mb_substr((string) $user->name, 0, 140),
+                'debtor_iban'     => $debtorIban->value(),
+                'creditor_name'   => mb_substr(trim($request->creditorName), 0, 140),
+                'creditor_iban'   => $creditorIban->value(),
+                'creditor_bic'    => $request->creditorBic !== null && $request->creditorBic !== '' ? strtoupper($request->creditorBic) : null,
+                'remittance_info' => $request->remittanceInfo !== null && $request->remittanceInfo !== '' ? mb_substr($request->remittanceInfo, 0, 140) : null,
+                'end_to_end_id'   => 'E2E' . strtoupper(bin2hex(random_bytes(16))),
+                'message_id'      => 'FAE' . bin2hex(random_bytes(16)),
+                'uetr'            => (string) Str::uuid(),
+                'idempotency_key' => $request->idempotencyKey,
+                'metadata'        => [],
+            ]);
+        } catch (UniqueConstraintViolationException) {
+            $existing = $this->byKey($user, $request->idempotencyKey);
+            if ($existing instanceof SepaPayment) {
+                return $existing;
+            }
+
+            throw new SepaPaymentRefused('ERR_SEPA_005');
+        }
+
+        try {
+            $this->ledger->post(new PostingRequest(
+                reference: "sepa:out:{$payment->uuid}",
+                kind: 'withdrawal',
+                legs: [new PostingLeg($account->uuid, 'EUR', -$cents, 'withdrawal', 'SEPA transfer to ' . $payment->creditor_name)],
+                metadata: ['sepa_payment' => $payment->uuid],
+            ));
+        } catch (InsufficientFunds) {
+            // Nothing left the account and nothing was sent: forget the row.
+            SepaPayment::query()->whereKey($payment->id)->where('status', SepaPaymentStatus::Pending->value)->delete();
+
+            throw new SepaPaymentRefused('ERR_SEPA_003');
+        }
+
+        try {
+            $this->transport->submit($this->pacs008($payment)->toXml(), SepaScheme::Sct);
+        } catch (TransportException $e) {
+            if ($e->notSent()) {
+                if ($payment->moveTo(SepaPaymentStatus::Rejected, ['reason_code' => 'NOT_SENT', 'rejected_at' => now()])) {
+                    $this->refund($payment);
+                }
+
+                return $payment->refresh();
+            }
+
+            // The message may have left: wait for the system's status.
+        }
+
+        $payment->moveTo(SepaPaymentStatus::Submitted, ['submitted_at' => now()]);
+
+        return $payment->refresh();
+    }
+
+    /**
+     * Apply one transaction status from a pacs.002 to the payment it answers.
+     * Unknown payments and statuses that are not final are ignored.
+     */
+    public function applyStatus(string $originalMessageId, string $endToEndId, string $status, ?string $reasonCode): void
+    {
+        $payment = SepaPayment::query()
+            ->where('direction', SepaDirection::Outgoing->value)
+            ->where('message_id', $originalMessageId)
+            ->where('end_to_end_id', $endToEndId)
+            ->first();
+
+        if (! $payment instanceof SepaPayment) {
+            return;
+        }
+
+        if (in_array($status, self::SETTLED, true)) {
+            if ($payment->status === SepaPaymentStatus::Pending) {
+                $payment->moveTo(SepaPaymentStatus::Submitted, ['submitted_at' => now()]);
+            }
+            if ($payment->status === SepaPaymentStatus::Submitted) {
+                $payment->moveTo(SepaPaymentStatus::Settled, ['settled_at' => now()]);
+            }
+
+            return;
+        }
+
+        if ($status !== 'RJCT') {
+            return;
+        }
+
+        if (in_array($payment->status, [SepaPaymentStatus::Pending, SepaPaymentStatus::Submitted], true)) {
+            $payment->moveTo(SepaPaymentStatus::Rejected, [
+                'reason_code' => $reasonCode !== null ? mb_substr($reasonCode, 0, 20) : null,
+                'rejected_at' => now(),
+            ]);
+            $payment->refresh();
+        }
+
+        // Booked once per reference, so this also completes a refund that a
+        // crash interrupted after the status moved.
+        if ($payment->status === SepaPaymentStatus::Rejected) {
+            $this->refund($payment);
+        }
+    }
+
+    private function refund(SepaPayment $payment): void
+    {
+        if ($payment->account_uuid === null) {
+            return;
+        }
+
+        $this->ledger->post(new PostingRequest(
+            reference: "sepa:out:{$payment->uuid}:refund",
+            kind: 'deposit',
+            legs: [new PostingLeg($payment->account_uuid, 'EUR', $payment->amount_cents, 'deposit', 'SEPA transfer returned: ' . ($payment->reason_code ?? 'rejected'))],
+            metadata: ['sepa_payment' => $payment->uuid],
+        ));
+    }
+
+    private function pacs008(SepaPayment $payment): Pacs008
+    {
+        return new Pacs008(
+            messageId: $payment->message_id,
+            creationDateTime: new DateTimeImmutable(),
+            numberOfTransactions: 1,
+            settlementMethod: 'CLRG',
+            instructingAgentBic: (string) config('sepa.participant_bic', ''),
+            instructedAgentBic: $payment->creditor_bic ?? 'NOTPROVIDED',
+            endToEndId: $payment->end_to_end_id,
+            uetr: $payment->uetr,
+            amount: bcdiv((string) $payment->amount_cents, '100', 2),
+            currency: 'EUR',
+            debtorName: $payment->debtor_name,
+            debtorIban: $payment->debtor_iban,
+            creditorName: $payment->creditor_name,
+            creditorIban: $payment->creditor_iban,
+            remittanceInfo: $payment->remittance_info,
+        );
+    }
+
+    /**
+     * Euro amount to cents: more than zero, at most two decimals.
+     */
+    private function cents(string $amount): int
+    {
+        $amount = trim($amount);
+        if (preg_match('/^\d{1,9}(\.\d{1,2})?$/', $amount) !== 1 || ! is_numeric($amount)) {
+            throw new SepaPaymentRefused('ERR_SEPA_002');
+        }
+
+        $cents = (int) bcmul($amount, '100', 0);
+        if ($cents <= 0) {
+            throw new SepaPaymentRefused('ERR_SEPA_002');
+        }
+
+        return $cents;
+    }
+
+    private function byKey(User $user, string $key): ?SepaPayment
+    {
+        return SepaPayment::query()->where('user_id', $user->id)->where('idempotency_key', $key)->first();
+    }
+}

@@ -168,4 +168,11 @@ return [
     'ERR_CARDS_050' => ['http' => 503, 'description' => 'Setting a card PIN is not available yet.'],
     'ERR_CARDS_051' => ['http' => 422, 'description' => 'This PIN was not accepted. Choose another PIN. If it happens again, contact support.'],
     'ERR_CARDS_052' => ['http' => 429, 'description' => 'You have tried to change the PIN too many times. Try again in an hour.'],
+
+    // SEPA credit transfers
+    'ERR_SEPA_001' => ['http' => 422, 'description' => 'The IBAN is not valid.'],
+    'ERR_SEPA_002' => ['http' => 422, 'description' => 'The amount must be more than zero, with at most two decimals.'],
+    'ERR_SEPA_003' => ['http' => 422, 'description' => 'There is not enough money in the account.'],
+    'ERR_SEPA_004' => ['http' => 422, 'description' => 'Only euro payments can be sent.'],
+    'ERR_SEPA_005' => ['http' => 404, 'description' => 'This payment was not found.'],
 ];

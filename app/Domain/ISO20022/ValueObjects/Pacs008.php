@@ -24,6 +24,7 @@ final readonly class Pacs008
         public string $creditorName,
         public string $creditorIban,
         public string $chargeBearer = 'SLEV',
+        public ?string $remittanceInfo = null,
     ) {
     }
 
@@ -46,6 +47,7 @@ final readonly class Pacs008
             creditorName: $data['creditor_name'],
             creditorIban: $data['creditor_iban'],
             chargeBearer: $data['charge_bearer'] ?? 'SLEV',
+            remittanceInfo: isset($data['remittance_info']) && $data['remittance_info'] !== '' ? (string) $data['remittance_info'] : null,
         );
     }
 
@@ -68,29 +70,36 @@ final readonly class Pacs008
             'creditor_name'          => $this->creditorName,
             'creditor_iban'          => $this->creditorIban,
             'charge_bearer'          => $this->chargeBearer,
+            'remittance_info'        => $this->remittanceInfo,
         ];
     }
 
     public function toXml(): string
     {
+        $e = static fn (string $text): string => htmlspecialchars($text, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+        $remittance = $this->remittanceInfo !== null && $this->remittanceInfo !== ''
+            ? '<RmtInf><Ustrd>' . $e($this->remittanceInfo) . '</Ustrd></RmtInf>'
+            : '';
+
         return '<?xml version="1.0" encoding="UTF-8"?>'
             . '<Document xmlns="urn:iso:std:iso:20022:tech:xsd:pacs.008.001.08">'
             . '<FIToFICstmrCdtTrf>'
-            . "<GrpHdr><MsgId>{$this->messageId}</MsgId>"
+            . '<GrpHdr><MsgId>' . $e($this->messageId) . '</MsgId>'
             . "<CreDtTm>{$this->creationDateTime->format('Y-m-d\TH:i:s')}</CreDtTm>"
             . "<NbOfTxs>{$this->numberOfTransactions}</NbOfTxs>"
-            . "<SttlmInf><SttlmMtd>{$this->settlementMethod}</SttlmMtd></SttlmInf>"
-            . "<InstgAgt><FinInstnId><BICFI>{$this->instructingAgentBic}</BICFI></FinInstnId></InstgAgt>"
-            . "<InstdAgt><FinInstnId><BICFI>{$this->instructedAgentBic}</BICFI></FinInstnId></InstdAgt>"
+            . '<SttlmInf><SttlmMtd>' . $e($this->settlementMethod) . '</SttlmMtd></SttlmInf>'
+            . '<InstgAgt><FinInstnId><BICFI>' . $e($this->instructingAgentBic) . '</BICFI></FinInstnId></InstgAgt>'
+            . '<InstdAgt><FinInstnId><BICFI>' . $e($this->instructedAgentBic) . '</BICFI></FinInstnId></InstdAgt>'
             . '</GrpHdr>'
             . '<CdtTrfTxInf>'
-            . "<PmtId><EndToEndId>{$this->endToEndId}</EndToEndId><UETR>{$this->uetr}</UETR></PmtId>"
-            . "<IntrBkSttlmAmt Ccy=\"{$this->currency}\">{$this->amount}</IntrBkSttlmAmt>"
-            . "<ChrgBr>{$this->chargeBearer}</ChrgBr>"
-            . "<Dbtr><Nm>{$this->debtorName}</Nm></Dbtr>"
-            . "<DbtrAcct><Id><IBAN>{$this->debtorIban}</IBAN></Id></DbtrAcct>"
-            . "<Cdtr><Nm>{$this->creditorName}</Nm></Cdtr>"
-            . "<CdtrAcct><Id><IBAN>{$this->creditorIban}</IBAN></Id></CdtrAcct>"
+            . '<PmtId><EndToEndId>' . $e($this->endToEndId) . '</EndToEndId><UETR>' . $e($this->uetr) . '</UETR></PmtId>'
+            . '<IntrBkSttlmAmt Ccy="' . $e($this->currency) . '">' . $e($this->amount) . '</IntrBkSttlmAmt>'
+            . '<ChrgBr>' . $e($this->chargeBearer) . '</ChrgBr>'
+            . '<Dbtr><Nm>' . $e($this->debtorName) . '</Nm></Dbtr>'
+            . '<DbtrAcct><Id><IBAN>' . $e($this->debtorIban) . '</IBAN></Id></DbtrAcct>'
+            . '<Cdtr><Nm>' . $e($this->creditorName) . '</Nm></Cdtr>'
+            . '<CdtrAcct><Id><IBAN>' . $e($this->creditorIban) . '</IBAN></Id></CdtrAcct>'
+            . $remittance
             . '</CdtTrfTxInf>'
             . '</FIToFICstmrCdtTrf></Document>';
     }

@@ -54,22 +54,24 @@ final readonly class Pacs002
 
     public function toXml(): string
     {
+        $e = static fn (string $text): string => htmlspecialchars($text, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+
         $txStatusXml = '';
         foreach ($this->transactionStatuses as $ts) {
             $reason = '';
             if (isset($ts['reason_code']) || isset($ts['reason_info'])) {
                 $reasonCode = isset($ts['reason_code'])
-                    ? "<Cd>{$ts['reason_code']}</Cd>"
+                    ? '<Cd>' . $e((string) $ts['reason_code']) . '</Cd>'
                     : '';
                 $reasonInfo = isset($ts['reason_info'])
-                    ? "<AddtlInf>{$ts['reason_info']}</AddtlInf>"
+                    ? '<AddtlInf>' . $e((string) $ts['reason_info']) . '</AddtlInf>'
                     : '';
                 $reason = "<StsRsnInf><Rsn>{$reasonCode}</Rsn>{$reasonInfo}</StsRsnInf>";
             }
 
             $txStatusXml .= '<TxInfAndSts>'
-                . "<OrgnlEndToEndId>{$ts['original_end_to_end_id']}</OrgnlEndToEndId>"
-                . "<TxSts>{$ts['status']}</TxSts>"
+                . '<OrgnlEndToEndId>' . $e((string) $ts['original_end_to_end_id']) . '</OrgnlEndToEndId>'
+                . '<TxSts>' . $e((string) $ts['status']) . '</TxSts>'
                 . $reason
                 . '</TxInfAndSts>';
         }
@@ -77,13 +79,13 @@ final readonly class Pacs002
         return '<?xml version="1.0" encoding="UTF-8"?>'
             . '<Document xmlns="urn:iso:std:iso:20022:tech:xsd:pacs.002.001.10">'
             . '<FIToFIPmtStsRpt>'
-            . "<GrpHdr><MsgId>{$this->messageId}</MsgId>"
+            . '<GrpHdr><MsgId>' . $e($this->messageId) . '</MsgId>'
             . "<CreDtTm>{$this->creationDateTime->format('Y-m-d\TH:i:s')}</CreDtTm>"
             . '</GrpHdr>'
             . '<OrgnlGrpInfAndSts>'
-            . "<OrgnlMsgId>{$this->originalMessageId}</OrgnlMsgId>"
-            . "<OrgnlMsgNmId>{$this->originalMessageType}</OrgnlMsgNmId>"
-            . "<GrpSts>{$this->groupStatus}</GrpSts>"
+            . '<OrgnlMsgId>' . $e($this->originalMessageId) . '</OrgnlMsgId>'
+            . '<OrgnlMsgNmId>' . $e($this->originalMessageType) . '</OrgnlMsgNmId>'
+            . '<GrpSts>' . $e($this->groupStatus) . '</GrpSts>'
             . '</OrgnlGrpInfAndSts>'
             . $txStatusXml
             . '</FIToFIPmtStsRpt></Document>';
