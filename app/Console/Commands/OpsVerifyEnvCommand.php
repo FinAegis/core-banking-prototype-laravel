@@ -554,6 +554,7 @@ class OpsVerifyEnvCommand extends Command
         }
 
         $this->checkPrivacyProviders();
+        $this->checkSepaTransport();
         $this->checkPimlicoBundlerUrl();
         $this->checkUserOpProviders();
         $this->checkWalletOwnershipVerification();
@@ -693,6 +694,39 @@ class OpsVerifyEnvCommand extends Command
      * ZK_PROVIDER or MERKLE_PROVIDER to 'railgun' gets the demo services
      * without any error, so flag it here.
      */
+    /**
+     * SEPA credit transfers: the built-in CENTROlink simulator moves no real
+     * money, so it must never run in production, and a live setup needs the
+     * participant's BIC and bank code.
+     */
+    private function checkSepaTransport(): void
+    {
+        if (! (bool) config('sepa.enabled', false)) {
+            $this->add(self::CATEGORY_CONDITIONAL, 'sepa.transport', self::SKIP, 'SEPA payments are off (SEPA_ENABLED=false).');
+
+            return;
+        }
+
+        $transport = $this->configString('sepa.transport');
+        if ($transport === 'simulator' && $this->laravel->environment('production')) {
+            $this->add(self::CATEGORY_CONDITIONAL, 'sepa.transport', self::FAIL, 'SEPA_TRANSPORT=simulator moves no real money and must not run in production. Use the CENTROlink transport of your participant connection, or set SEPA_ENABLED=false.');
+
+            return;
+        }
+
+        $missing = array_values(array_filter([
+            $this->configString('sepa.participant_bic') === '' ? 'SEPA_PARTICIPANT_BIC' : null,
+            preg_match('/^\d{5}$/', $this->configString('sepa.bank_code')) === 1 ? null : 'SEPA_BANK_CODE (five digits)',
+        ]));
+        if ($missing !== []) {
+            $this->add(self::CATEGORY_CONDITIONAL, 'sepa.transport', self::FAIL, 'SEPA payments are on, but these are missing: ' . implode(', ', $missing) . '.');
+
+            return;
+        }
+
+        $this->add(self::CATEGORY_CONDITIONAL, 'sepa.transport', self::PASS, "SEPA payments are on with the {$transport} transport.");
+    }
+
     private function checkPrivacyProviders(): void
     {
         $zk = $this->configString('privacy.zk.provider');
