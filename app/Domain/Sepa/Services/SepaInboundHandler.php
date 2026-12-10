@@ -4,21 +4,47 @@ declare(strict_types=1);
 
 namespace App\Domain\Sepa\Services;
 
+use App\Domain\Account\Ledger\LedgerPostingService;
+use App\Domain\Account\Ledger\PostingLeg;
+use App\Domain\Account\Ledger\PostingRequest;
+use App\Domain\Account\Models\Account;
 use App\Domain\ISO20022\Services\MessageParser;
 use App\Domain\ISO20022\ValueObjects\Pacs002;
+use App\Domain\ISO20022\ValueObjects\Pacs008;
 use App\Domain\Sepa\Contracts\InboundMessageSink;
+use App\Domain\Sepa\Contracts\SepaTransport;
+use App\Domain\Sepa\Enums\SepaDirection;
+use App\Domain\Sepa\Enums\SepaPaymentStatus;
+use App\Domain\Sepa\Enums\SepaScheme;
+use App\Domain\Sepa\Exceptions\TransportException;
+use App\Domain\Sepa\Models\SepaPayment;
+use App\Domain\Sepa\ValueObjects\Iban;
+use App\Models\User;
+use DateTimeImmutable;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use InvalidArgumentException;
 use Throwable;
 
 /**
  * Takes the messages the payment system sends us: status reports (pacs.002)
- * for the transfers we sent.
+ * for the transfers we sent, and credit transfers (pacs.008) from other
+ * banks to our customers.
+ *
+ * An incoming transfer is recorded once per (message id, end-to-end id),
+ * credited with the ledger reference sepa:in:{message_id}:{end_to_end_id},
+ * and answered with a pacs.002: ACSC, or RJCT with AC01 (no such account),
+ * AC06 (account frozen), AM03 (not euro) or AM12 (amount not valid).
  */
 final class SepaInboundHandler implements InboundMessageSink
 {
     public function __construct(
         private readonly MessageParser $parser,
         private readonly SepaPaymentService $payments,
+        private readonly IbanAllocator $ibans,
+        private readonly LedgerPostingService $ledger,
+        private readonly SepaTransport $transport,
     ) {
     }
 
@@ -41,6 +67,138 @@ final class SepaInboundHandler implements InboundMessageSink
                     isset($status['reason_code']) ? (string) $status['reason_code'] : null,
                 );
             }
+
+            return;
+        }
+
+        if ($message instanceof Pacs008) {
+            $this->receive($message);
+        }
+    }
+
+    private function receive(Pacs008 $message): void
+    {
+        $account = $this->accountFor($message->creditorIban);
+        $cents = $this->cents($message->amount);
+
+        $payment = $this->record($message, $account, $cents ?? 0);
+        if (! $payment instanceof SepaPayment) {
+            return;
+        }
+
+        $reason = match (true) {
+            $message->currency !== 'EUR'  => 'AM03',
+            $cents === null               => 'AM12',
+            ! $account instanceof Account => 'AC01',
+            $account->frozen              => 'AC06',
+            default                       => null,
+        };
+
+        if ($reason !== null) {
+            if ($payment->moveTo(SepaPaymentStatus::Rejected, ['reason_code' => $reason, 'rejected_at' => now()])) {
+                $this->answer($message, 'RJCT', $reason);
+            }
+
+            return;
+        }
+
+        assert($account instanceof Account);
+
+        $this->ledger->post(new PostingRequest(
+            reference: "sepa:in:{$message->messageId}:{$message->endToEndId}",
+            kind: 'deposit',
+            legs: [new PostingLeg($account->uuid, 'EUR', (int) $cents, 'deposit', 'SEPA transfer from ' . mb_substr($message->debtorName, 0, 100))],
+            metadata: ['sepa_payment' => $payment->uuid],
+        ));
+
+        if ($payment->moveTo(SepaPaymentStatus::Credited, ['settled_at' => now()])) {
+            $this->answer($message, 'ACSC', null);
+        }
+    }
+
+    /**
+     * Record the incoming payment once. Returns null when it was already
+     * handled; returns the row still in received when an earlier attempt
+     * stopped before the end, so this one finishes it.
+     */
+    private function record(Pacs008 $message, ?Account $account, int $cents): ?SepaPayment
+    {
+        try {
+            return SepaPayment::query()->create([
+                'uuid'            => (string) Str::uuid(),
+                'direction'       => SepaDirection::Incoming,
+                'scheme'          => SepaScheme::Sct,
+                'status'          => SepaPaymentStatus::Received,
+                'account_uuid'    => $account?->uuid,
+                'user_id'         => $account instanceof Account ? User::query()->where('uuid', $account->user_uuid)->value('id') : null,
+                'amount_cents'    => $cents,
+                'currency'        => mb_substr($message->currency, 0, 3),
+                'debtor_name'     => mb_substr($message->debtorName, 0, 140),
+                'debtor_iban'     => mb_substr($message->debtorIban, 0, 34),
+                'creditor_name'   => mb_substr($message->creditorName, 0, 140),
+                'creditor_iban'   => mb_substr($message->creditorIban, 0, 34),
+                'creditor_bic'    => null,
+                'remittance_info' => $message->remittanceInfo !== null ? mb_substr($message->remittanceInfo, 0, 140) : null,
+                'end_to_end_id'   => mb_substr($message->endToEndId, 0, 35),
+                'message_id'      => mb_substr($message->messageId, 0, 35),
+                'uetr'            => mb_substr($message->uetr, 0, 36),
+                'metadata'        => ['instructing_agent_bic' => $message->instructingAgentBic],
+            ]);
+        } catch (UniqueConstraintViolationException) {
+            $existing = SepaPayment::query()
+                ->where('direction', SepaDirection::Incoming->value)
+                ->where('message_id', mb_substr($message->messageId, 0, 35))
+                ->where('end_to_end_id', mb_substr($message->endToEndId, 0, 35))
+                ->first();
+
+            return $existing instanceof SepaPayment && $existing->status === SepaPaymentStatus::Received ? $existing : null;
+        }
+    }
+
+    private function accountFor(string $iban): ?Account
+    {
+        try {
+            return $this->ibans->accountFor(Iban::fromString($iban));
+        } catch (InvalidArgumentException) {
+            return null;
+        }
+    }
+
+    private function cents(string $amount): ?int
+    {
+        if (preg_match('/^\d{1,9}(\.\d{1,2})?$/', $amount) !== 1 || ! is_numeric($amount)) {
+            return null;
+        }
+
+        $cents = (int) bcmul($amount, '100', 0);
+
+        return $cents > 0 ? $cents : null;
+    }
+
+    private function answer(Pacs008 $message, string $status, ?string $reason): void
+    {
+        $line = ['original_end_to_end_id' => $message->endToEndId, 'status' => $status];
+        if ($reason !== null) {
+            $line['reason_code'] = $reason;
+        }
+
+        $report = new Pacs002(
+            messageId: 'FAE' . bin2hex(random_bytes(16)),
+            creationDateTime: new DateTimeImmutable(),
+            originalMessageId: $message->messageId,
+            originalMessageType: 'pacs.008.001.08',
+            groupStatus: $status,
+            transactionStatuses: [$line],
+        );
+
+        try {
+            $this->transport->submit($report->toXml(), SepaScheme::Sct);
+        } catch (TransportException $e) {
+            Log::error('SEPA: the status answer to an incoming transfer could not be sent.', [
+                'message_id'    => $message->messageId,
+                'end_to_end_id' => $message->endToEndId,
+                'error'         => $e->getMessage(),
+            ]);
         }
     }
 }
