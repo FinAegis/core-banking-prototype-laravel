@@ -10,6 +10,7 @@ use App\Domain\Account\Ledger\PostingRequest;
 use App\Domain\Account\Models\Account;
 use App\Domain\ISO20022\Services\MessageParser;
 use App\Domain\ISO20022\ValueObjects\Camt029;
+use App\Domain\ISO20022\ValueObjects\Camt053;
 use App\Domain\ISO20022\ValueObjects\Camt056;
 use App\Domain\ISO20022\ValueObjects\Pacs002;
 use App\Domain\ISO20022\ValueObjects\Pacs004;
@@ -34,7 +35,8 @@ use Throwable;
  * Takes the messages the payment system sends us: status reports (pacs.002)
  * returns (pacs.004) and recall answers (camt.029) for the transfers we
  * sent, recalls (camt.056) of the transfers we received, and credit transfers
- * (pacs.008, ordinary or instant) from other banks to our customers.
+ * (pacs.008, ordinary or instant) from other banks to our customers, and
+ * the daily statement (camt.053), which goes to reconciliation.
  *
  * An incoming transfer is recorded once per (message id, end-to-end id),
  * credited with the ledger reference sepa:in:{message_id}:{end_to_end_id},
@@ -51,6 +53,7 @@ final class SepaInboundHandler implements InboundMessageSink
         private readonly SepaTransport $transport,
         private readonly SepaRecallService $recalls,
         private readonly SepaExceptionQueue $exceptions,
+        private readonly SepaReconciliationService $reconciliation,
     ) {
     }
 
@@ -73,6 +76,12 @@ final class SepaInboundHandler implements InboundMessageSink
                     isset($status['reason_code']) ? (string) $status['reason_code'] : null,
                 );
             }
+
+            return;
+        }
+
+        if ($message instanceof Camt053) {
+            $this->reconciliation->reconcile($message);
 
             return;
         }
