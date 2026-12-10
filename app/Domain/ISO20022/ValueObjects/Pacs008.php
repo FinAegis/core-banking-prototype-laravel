@@ -25,6 +25,7 @@ final readonly class Pacs008
         public string $creditorIban,
         public string $chargeBearer = 'SLEV',
         public ?string $remittanceInfo = null,
+        public ?string $localInstrument = null,
     ) {
     }
 
@@ -48,6 +49,7 @@ final readonly class Pacs008
             creditorIban: $data['creditor_iban'],
             chargeBearer: $data['charge_bearer'] ?? 'SLEV',
             remittanceInfo: isset($data['remittance_info']) && $data['remittance_info'] !== '' ? (string) $data['remittance_info'] : null,
+            localInstrument: isset($data['local_instrument']) && $data['local_instrument'] !== '' ? (string) $data['local_instrument'] : null,
         );
     }
 
@@ -71,6 +73,7 @@ final readonly class Pacs008
             'creditor_iban'          => $this->creditorIban,
             'charge_bearer'          => $this->chargeBearer,
             'remittance_info'        => $this->remittanceInfo,
+            'local_instrument'       => $this->localInstrument,
         ];
     }
 
@@ -79,6 +82,9 @@ final readonly class Pacs008
         $e = static fn (string $text): string => htmlspecialchars($text, ENT_XML1 | ENT_QUOTES, 'UTF-8');
         $remittance = $this->remittanceInfo !== null && $this->remittanceInfo !== ''
             ? '<RmtInf><Ustrd>' . $e($this->remittanceInfo) . '</Ustrd></RmtInf>'
+            : '';
+        $paymentType = $this->localInstrument !== null && $this->localInstrument !== ''
+            ? '<PmtTpInf><SvcLvl><Cd>SEPA</Cd></SvcLvl><LclInstrm><Cd>' . $e($this->localInstrument) . '</Cd></LclInstrm></PmtTpInf>'
             : '';
 
         return '<?xml version="1.0" encoding="UTF-8"?>'
@@ -93,6 +99,7 @@ final readonly class Pacs008
             . '</GrpHdr>'
             . '<CdtTrfTxInf>'
             . '<PmtId><EndToEndId>' . $e($this->endToEndId) . '</EndToEndId><UETR>' . $e($this->uetr) . '</UETR></PmtId>'
+            . $paymentType
             . '<IntrBkSttlmAmt Ccy="' . $e($this->currency) . '">' . $e($this->amount) . '</IntrBkSttlmAmt>'
             . '<ChrgBr>' . $e($this->chargeBearer) . '</ChrgBr>'
             . '<Dbtr><Nm>' . $e($this->debtorName) . '</Nm></Dbtr>'

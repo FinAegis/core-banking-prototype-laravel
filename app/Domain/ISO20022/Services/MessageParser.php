@@ -131,6 +131,7 @@ final class MessageParser
             'creditor_name'          => (string) $tx->Cdtr->Nm,
             'creditor_iban'          => (string) $tx->CdtrAcct->Id->IBAN,
             'remittance_info'        => isset($tx->RmtInf->Ustrd) ? (string) $tx->RmtInf->Ustrd : null,
+            'local_instrument'       => isset($tx->PmtTpInf->LclInstrm->Cd) ? (string) $tx->PmtTpInf->LclInstrm->Cd : null,
         ];
     }
 

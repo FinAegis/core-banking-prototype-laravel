@@ -62,6 +62,10 @@ final class SepaPaymentService
 
         $cents = $this->cents($request->amount);
 
+        if ($request->scheme === SepaScheme::SctInst && $cents > $this->instantCapCents()) {
+            throw new SepaPaymentRefused('ERR_SEPA_008');
+        }
+
         if ($account->getBalanceForAsset('EUR') === null) {
             throw new SepaPaymentRefused('ERR_SEPA_004');
         }
@@ -81,7 +85,7 @@ final class SepaPaymentService
             $payment = SepaPayment::open([
                 'uuid'            => (string) Str::uuid(),
                 'direction'       => SepaDirection::Outgoing,
-                'scheme'          => SepaScheme::Sct,
+                'scheme'          => $request->scheme,
                 'status'          => SepaPaymentStatus::Pending,
                 'account_uuid'    => $account->uuid,
                 'user_id'         => $user->id,
@@ -97,7 +101,9 @@ final class SepaPaymentService
                 'message_id'      => 'FAE' . bin2hex(random_bytes(16)),
                 'uetr'            => (string) Str::uuid(),
                 'idempotency_key' => $request->idempotencyKey,
-                'metadata'        => [],
+                'metadata'        => $request->scheme === SepaScheme::SctInst
+                    ? ['instant_deadline_at' => now()->addSeconds((int) config('sepa.instant.timeout_seconds', 10))->toIso8601String()]
+                    : [],
             ]);
         } catch (UniqueConstraintViolationException) {
             $existing = $this->byKey($user, $request->idempotencyKey);
@@ -123,7 +129,9 @@ final class SepaPaymentService
         }
 
         try {
-            $this->transport->submit($this->pacs008($payment)->toXml(), SepaScheme::Sct);
+            // An instant answer may arrive inside this call and settle or
+            // reject the payment before it is marked submitted below.
+            $this->transport->submit($this->pacs008($payment)->toXml(), $payment->scheme);
         } catch (TransportException $e) {
             if ($e->notSent()) {
                 $payment->moveTo(SepaPaymentStatus::Rejected, ['reason_code' => 'NOT_SENT', 'rejected_at' => now()]);
@@ -237,7 +245,31 @@ final class SepaPaymentService
             creditorName: $payment->creditor_name,
             creditorIban: $payment->creditor_iban,
             remittanceInfo: $payment->remittance_info,
+            localInstrument: $payment->scheme === SepaScheme::SctInst ? 'INST' : null,
         );
+    }
+
+    /**
+     * Our own cap for one instant payment, in cents. The scheme has no
+     * maximum since the 2025 rulebook; an empty setting means no cap. A
+     * setting that is not an amount refuses every instant payment, so a typo
+     * never lifts the cap.
+     */
+    private function instantCapCents(): int
+    {
+        $cap = trim((string) config('sepa.instant.max_amount', ''));
+
+        if ($cap === '') {
+            return PHP_INT_MAX;
+        }
+
+        if (preg_match('/^\d{1,9}(\.\d{1,2})?$/', $cap) !== 1 || ! is_numeric($cap)) {
+            Log::warning('SEPA: SEPA_INSTANT_MAX_AMOUNT is not an amount, so instant payments are refused.');
+
+            return 0;
+        }
+
+        return (int) bcmul($cap, '100', 0);
     }
 
     /**

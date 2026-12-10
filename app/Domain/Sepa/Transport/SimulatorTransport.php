@@ -33,6 +33,9 @@ final class SimulatorTransport implements SepaTransport
 {
     private const string MAGIC_REJECT = '/^REJECT ([A-Z0-9]{4})$/';
 
+    /** An instant payment to this creditor gets no answer in time. */
+    private const string MAGIC_TIMEOUT = 'TIMEOUT';
+
     public function __construct(
         private readonly MessageParser $parser,
         private readonly MessageRegistry $registry,
@@ -42,9 +45,26 @@ final class SimulatorTransport implements SepaTransport
         }
     }
 
+    /**
+     * An ordinary transfer waits for the next cycle. An instant payment is
+     * answered inside this call, as the real system answers within seconds,
+     * unless its creditor is named TIMEOUT.
+     */
     public function submit(string $xml, SepaScheme $scheme): void
     {
-        $this->store(SimulatorMessage::TO_SYSTEM, $xml);
+        $row = $this->store(SimulatorMessage::TO_SYSTEM, $xml);
+
+        if ($scheme !== SepaScheme::SctInst) {
+            return;
+        }
+
+        $this->markProcessed($row);
+        $answer = $this->answer($xml);
+
+        if ($answer !== null) {
+            $this->markProcessed($this->store(SimulatorMessage::FROM_SYSTEM, $answer));
+            app(InboundMessageSink::class)->handle($answer);
+        }
     }
 
     /**
@@ -86,7 +106,10 @@ final class SimulatorTransport implements SepaTransport
         $processed = 0;
 
         foreach ($this->unprocessed(SimulatorMessage::TO_SYSTEM) as $row) {
-            $this->answer($row->xml);
+            $answer = $this->answer($row->xml);
+            if ($answer !== null) {
+                $this->store(SimulatorMessage::FROM_SYSTEM, $answer);
+            }
             $this->markProcessed($row);
             $processed++;
         }
@@ -102,17 +125,25 @@ final class SimulatorTransport implements SepaTransport
         return $processed;
     }
 
-    private function answer(string $xml): void
+    /**
+     * The system's pacs.002 for one of our messages, or null when it gives
+     * none.
+     */
+    private function answer(string $xml): ?string
     {
         try {
             $message = $this->parser->parseXml($xml);
         } catch (Throwable) {
-            return;
+            return null;
         }
 
         // Our pacs.002 answers to incoming payments need nothing more.
         if (! $message instanceof Pacs008) {
-            return;
+            return null;
+        }
+
+        if ($message->localInstrument === 'INST' && $message->creditorName === self::MAGIC_TIMEOUT) {
+            return null;
         }
 
         [$status, $reason] = $this->decide($message);
@@ -131,7 +162,7 @@ final class SimulatorTransport implements SepaTransport
             transactionStatuses: [$statusLine],
         );
 
-        $this->store(SimulatorMessage::FROM_SYSTEM, $answer->toXml());
+        return $answer->toXml();
     }
 
     /**
@@ -152,9 +183,9 @@ final class SimulatorTransport implements SepaTransport
         return ['ACSC', null];
     }
 
-    private function store(string $direction, string $xml): void
+    private function store(string $direction, string $xml): SimulatorMessage
     {
-        SimulatorMessage::query()->create([
+        return SimulatorMessage::query()->create([
             'direction'    => $direction,
             'message_type' => (string) ($this->registry->detectMessageType($xml) ?? 'unknown'),
             'xml'          => $xml,
