@@ -4,16 +4,15 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Http\Middleware\Concerns\ReadsRouteUser;
 use App\Models\User;
 use App\Support\ErrorResponse;
 use Closure;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
-use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
 use Illuminate\Routing\Router;
-use Nuwave\Lighthouse\Http\Middleware\AttemptAuthentication;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -38,6 +37,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class EnsureVerifiedEmail
 {
+    use ReadsRouteUser;
+
     /**
      * Paths an unverified account may still use.
      *
@@ -111,61 +112,5 @@ final class EnsureVerifiedEmail
     public static function refusal(): JsonResponse
     {
         return ErrorResponse::make('ERR_REG_003', null, ['reason' => 'EMAIL_NOT_VERIFIED']);
-    }
-
-    /**
-     * The guards of the route's authenticating middleware, or null when the
-     * route does not authenticate. A null guard means the default guard.
-     *
-     * @return list<string|null>|null
-     */
-    private function authenticatingGuards(Route $route): ?array
-    {
-        $guards = null;
-
-        foreach ($this->router->gatherRouteMiddleware($route) as $middleware) {
-            if (! is_string($middleware)) {
-                continue;
-            }
-
-            [$class, $parameters] = array_pad(explode(':', $middleware, 2), 2, '');
-
-            if ($class === AttemptAuthentication::class) {
-                // The schema's @guard directives use the sanctum guard, which
-                // AttemptAuthentication does not try while lighthouse.guards
-                // is null, so check it as well.
-                $configured = config('lighthouse.guards');
-                $guards = array_merge(
-                    $guards ?? [],
-                    is_array($configured) && $configured !== [] ? array_values(array_map('strval', $configured)) : [null],
-                    ['sanctum'],
-                );
-
-                continue;
-            }
-
-            if (class_exists($class) && is_a($class, AuthenticatesRequests::class, true)) {
-                $named = $parameters === '' ? [null] : explode(',', $parameters);
-                $guards = array_merge($guards ?? [], $named);
-            }
-        }
-
-        return $guards;
-    }
-
-    /**
-     * @param list<string|null> $guards
-     */
-    private function resolveUser(array $guards): ?object
-    {
-        foreach ($guards as $guard) {
-            $user = $this->auth->guard($guard)->user();
-
-            if ($user !== null) {
-                return $user;
-            }
-        }
-
-        return null;
     }
 }

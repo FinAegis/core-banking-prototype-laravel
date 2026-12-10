@@ -442,3 +442,21 @@ it('lets the same identity open a new account with a sign-in made after the dele
         ->assertOk()
         ->assertJsonPath('data.is_new_user', true);
 });
+
+it('refuses a blocked account and issues no token', function (): void {
+    $user = User::factory()->create([
+        'privy_user_id' => 'did:privy:blocked0123456789',
+        'email'         => 'blocked@example.com',
+        'blocked_at'    => now(),
+    ]);
+    $token = privy_login_jwt([
+        'sub'             => 'did:privy:blocked0123456789',
+        'linked_accounts' => [['type' => 'email', 'address' => 'blocked@example.com', 'verified_at' => time() - 100]],
+    ], $this);
+
+    $this->postJson('/api/v1/auth/privy-login', ['privy_token' => $token])
+        ->assertStatus(403)
+        ->assertJsonPath('error.code', 'ERR_AUTH_009');
+
+    expect($user->tokens()->count())->toBe(0);
+});

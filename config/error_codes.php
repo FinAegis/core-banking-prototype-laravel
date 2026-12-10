@@ -114,6 +114,7 @@ return [
     // email code. `error.reason` carries PASSWORD_LOGIN_DISABLED or
     // PASSWORD_RESET_DISABLED.
     'ERR_AUTH_008' => ['http' => 403, 'description' => 'Signing in with a password is turned off. Sign in with the code we send to your email.'],
+    'ERR_AUTH_009' => ['http' => 403, 'description' => 'This account is blocked. Contact support.'],
 
     // ─── Generic relayer sponsorship (SponsorshipRequestValidator) ────────
     // REST POST /api/v1/relayer/sponsor; GraphQL sponsorTransaction returns

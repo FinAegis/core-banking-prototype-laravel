@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\MCP\Auth;
 
+use App\Http\Middleware\RefuseBlockedAccounts;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -24,6 +25,11 @@ final class McpOAuthGuard
 
         $user = Auth::guard('api')->user();
         if ($user === null || ! method_exists($user, 'currentAccessToken')) {
+            return $this->unauthenticated();
+        }
+
+        // An account an operator blocked (user:block) is treated as signed out.
+        if (RefuseBlockedAccounts::refuses($user)) {
             return $this->unauthenticated();
         }
 

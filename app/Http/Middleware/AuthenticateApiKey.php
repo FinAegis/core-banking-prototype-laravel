@@ -72,6 +72,10 @@ class AuthenticateApiKey
             return EnsureVerifiedEmail::refusal();
         }
 
+        if (RefuseBlockedAccounts::refuses($apiKey->user)) {
+            return RefuseBlockedAccounts::refusal();
+        }
+
         $apiKey->recordUsageOnce($request);
 
         // Add API key and user to request
