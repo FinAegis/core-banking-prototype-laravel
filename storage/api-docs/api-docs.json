@@ -42126,7 +42126,7 @@
                         "description": "ERR_SEPA_006: the account was not found"
                     },
                     "422": {
-                        "description": "ERR_SEPA_001: IBAN not valid; ERR_SEPA_002: amount not valid; ERR_SEPA_003: not enough money; ERR_SEPA_004: the account holds no euro"
+                        "description": "ERR_SEPA_001: IBAN not valid; ERR_SEPA_002: amount not valid; ERR_SEPA_003: not enough money; ERR_SEPA_004: the account holds no euro; ERR_SEPA_007: the account is frozen"
                     }
                 },
                 "security": [

@@ -45,7 +45,7 @@ php artisan ops:verify-env --json    # exit 1 = blocked; FAILs only block in pro
 
 - **Web3 Integration**: `app/Infrastructure/Web3/` (EthRpcClient, AbiEncoder) — also legacy `app/Domain/Relayer/Services/EthRpcClient.php`
 - **ZK Circuits**: `storage/app/circuits/` (Circom sources + Solidity verifiers)
-- **61 domains** in `app/Domain/` (DDD bounded contexts)
+- **62 domains** in `app/Domain/` (DDD bounded contexts)
 - **Payment Protocols**: x402 (Coinbase), MPP (Stripe/Tempo), AP2 (Google)
 - **HyperSwitch** (`app/Domain/Payment/Services/HyperSwitch/`): EXPERIMENTAL but WIRED (PR #1118) — opt-in via `HYPERSWITCH_ENABLED` (off by default; Stripe is the default deposit rail). `DepositController` routes card deposits through `HyperSwitchPaymentService::startDeposit`; the webhook credits via `AccountCreditService` (amount from the stored intent, idempotent via `processed_webhook_events`, deadlock-safe — tenant-connection credit kept out of the default-connection claim txn). Intent status flows pending→processing→completed|`completion_failed` (the latter for operator reconciliation — failures are never disguised as completed). Routing-intelligence/analytics are NOT exposed yet. Webhook credit FK pitfall: `account_balances.asset_code`→`assets.code`, so MultiConnection tests must seed the asset
 - **Packages**: `packages/zelta-sdk/` (Payment SDK), `packages/zelta-cli/` (CLI binary), `packages/finaegis-mcp-stdio/` (MCP stdio wrapper)

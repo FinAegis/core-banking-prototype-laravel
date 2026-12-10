@@ -173,7 +173,7 @@ return [
     'ERR_SEPA_001' => ['http' => 422, 'description' => 'The IBAN is not valid.'],
     'ERR_SEPA_002' => ['http' => 422, 'description' => 'The amount must be more than zero, with at most two decimals.'],
     'ERR_SEPA_003' => ['http' => 422, 'description' => 'There is not enough money in the account.'],
-    'ERR_SEPA_004' => ['http' => 422, 'description' => 'Only euro payments can be sent.'],
+    'ERR_SEPA_004' => ['http' => 422, 'description' => 'This account holds no euro. SEPA payments are sent in euro only.'],
     'ERR_SEPA_005' => ['http' => 404, 'description' => 'This payment was not found.'],
     'ERR_SEPA_006' => ['http' => 404, 'description' => 'This account was not found.'],
     'ERR_SEPA_007' => ['http' => 422, 'description' => 'This account is frozen, so no payment can be sent from it.'],

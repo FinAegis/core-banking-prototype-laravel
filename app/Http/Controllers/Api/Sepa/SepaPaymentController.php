@@ -93,7 +93,7 @@ final class SepaPaymentController extends Controller
     #[OA\Parameter(name: 'Idempotency-Key', in: 'header', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\Response(response: 201, description: 'The payment')]
     #[OA\Response(response: 404, description: 'ERR_SEPA_006: the account was not found')]
-    #[OA\Response(response: 422, description: 'ERR_SEPA_001: IBAN not valid; ERR_SEPA_002: amount not valid; ERR_SEPA_003: not enough money; ERR_SEPA_004: the account holds no euro')]
+    #[OA\Response(response: 422, description: 'ERR_SEPA_001: IBAN not valid; ERR_SEPA_002: amount not valid; ERR_SEPA_003: not enough money; ERR_SEPA_004: the account holds no euro; ERR_SEPA_007: the account is frozen')]
     public function store(Request $request): JsonResponse
     {
         $input = $request->validate([
