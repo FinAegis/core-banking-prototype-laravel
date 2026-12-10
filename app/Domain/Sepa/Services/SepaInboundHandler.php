@@ -22,6 +22,9 @@ use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Enums\SepaScheme;
 use App\Domain\Sepa\Exceptions\TransportException;
 use App\Domain\Sepa\Models\SepaPayment;
+use App\Domain\Sepa\Screening\ScreeningGate;
+use App\Domain\Sepa\Screening\ScreeningResult;
+use App\Domain\Sepa\Screening\ScreeningSubject;
 use App\Domain\Sepa\ValueObjects\Iban;
 use App\Models\User;
 use DateTimeImmutable;
@@ -54,6 +57,7 @@ final class SepaInboundHandler implements InboundMessageSink
         private readonly SepaRecallService $recalls,
         private readonly SepaExceptionQueue $exceptions,
         private readonly SepaReconciliationService $reconciliation,
+        private readonly ScreeningGate $screening,
     ) {
     }
 
@@ -125,17 +129,35 @@ final class SepaInboundHandler implements InboundMessageSink
             ? Account::query()->withoutGlobalScopes()->where('uuid', $payment->account_uuid)->first()
             : null;
 
+        // Screening comes before any credit or answer. A hit is sent back
+        // (RR04) and goes to the compliance officer; without an answer the
+        // payment is rejected (MS03) rather than credited unchecked.
+        $screened = $this->screening->check(new ScreeningSubject('incoming', $payment->debtor_name, $payment->debtor_iban, $payment->amount_cents, $payment->remittance_info));
+
         $reason = match (true) {
-            $payment->currency !== 'EUR'  => 'AM03',
-            $payment->amount_cents <= 0   => 'AM12',
-            ! $account instanceof Account => 'AC01',
-            $account->frozen              => 'AC06',
-            default                       => null,
+            $screened->outcome === ScreeningResult::HIT   => 'RR04',
+            $screened->outcome !== ScreeningResult::CLEAR => 'MS03',
+            $payment->currency !== 'EUR'                  => 'AM03',
+            $payment->amount_cents <= 0                   => 'AM12',
+            ! $account instanceof Account                 => 'AC01',
+            $account->frozen                              => 'AC06',
+            default                                       => null,
         };
 
         if ($reason !== null) {
             if ($payment->moveTo(SepaPaymentStatus::Rejected, ['reason_code' => $reason, 'rejected_at' => now()])) {
                 $this->answer($payment, 'RJCT', $reason);
+
+                if ($reason === 'RR04') {
+                    $this->exceptions->open('screening_hit', $payment, [
+                        'direction'    => 'incoming',
+                        'name'         => $payment->debtor_name,
+                        'iban'         => $payment->debtor_iban,
+                        'amount'       => bcdiv((string) $payment->amount_cents, '100', 2),
+                        'list'         => $screened->listName,
+                        'matched_name' => $screened->matchedName,
+                    ]);
+                }
             }
 
             return;

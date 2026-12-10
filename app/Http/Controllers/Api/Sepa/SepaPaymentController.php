@@ -126,7 +126,7 @@ final class SepaPaymentController extends Controller
                 scheme: ($input['scheme'] ?? 'sct') === 'sct_inst' ? SepaScheme::SctInst : SepaScheme::Sct,
             ));
         } catch (SepaPaymentRefused $refused) {
-            return ErrorResponse::make($refused->errorCode);
+            return ErrorResponse::make($refused->errorCode, null, $refused->context);
         }
 
         return response()->json(['success' => true, 'data' => SepaPaymentPresenter::toArray($payment)], 201);

@@ -20,6 +20,9 @@ use App\Domain\Sepa\Enums\SepaScheme;
 use App\Domain\Sepa\Exceptions\SepaPaymentRefused;
 use App\Domain\Sepa\Exceptions\TransportException;
 use App\Domain\Sepa\Models\SepaPayment;
+use App\Domain\Sepa\Screening\ScreeningGate;
+use App\Domain\Sepa\Screening\ScreeningResult;
+use App\Domain\Sepa\Screening\ScreeningSubject;
 use App\Domain\Sepa\ValueObjects\Iban;
 use App\Models\User;
 use DateTimeImmutable;
@@ -46,6 +49,7 @@ final class SepaPaymentService
         private readonly IbanAllocator $ibans,
         private readonly SepaTransport $transport,
         private readonly SepaExceptionQueue $exceptions,
+        private readonly ScreeningGate $screening,
     ) {
     }
 
@@ -80,6 +84,8 @@ final class SepaPaymentService
         if ($account->frozen) {
             throw new SepaPaymentRefused('ERR_SEPA_007');
         }
+
+        $this->screen($user, $account, $request, $creditorIban, $cents);
 
         $debtorIban = $this->ibans->forAccount($account);
 
@@ -154,6 +160,36 @@ final class SepaPaymentService
         $payment->moveTo(SepaPaymentStatus::Submitted, ['submitted_at' => now()]);
 
         return $payment->refresh();
+    }
+
+    /**
+     * Screen the creditor before anything is recorded or debited. A hit opens
+     * a case for the compliance officer; an unavailable answer refuses the
+     * payment, because no payment leaves without an answer.
+     */
+    private function screen(User $user, Account $account, OutgoingPayment $request, Iban $creditorIban, int $cents): void
+    {
+        $name = mb_substr(trim($request->creditorName), 0, 140);
+        $result = $this->screening->check(new ScreeningSubject('outgoing', $name, $creditorIban->value(), $cents, $request->remittanceInfo));
+
+        if ($result->outcome === ScreeningResult::HIT) {
+            $this->exceptions->open('screening_hit', null, [
+                'direction'    => 'outgoing',
+                'user_id'      => $user->id,
+                'account_uuid' => $account->uuid,
+                'name'         => $name,
+                'iban'         => $creditorIban->value(),
+                'amount'       => bcdiv((string) $cents, '100', 2),
+                'list'         => $result->listName,
+                'matched_name' => $result->matchedName,
+            ]);
+
+            throw new SepaPaymentRefused('ERR_SEPA_010');
+        }
+
+        if ($result->outcome !== ScreeningResult::CLEAR) {
+            throw new SepaPaymentRefused('ERR_SEPA_011');
+        }
     }
 
     /**
