@@ -61,6 +61,7 @@ input CreateCardholderInput {
 extend type Query @module(name: "CardIssuance") {
     card(id: ID!): VirtualCard
         @guard(with: ["sanctum"])
+        @cardApi(api: "legacy")
         @field(resolver: "App\\GraphQL\\Queries\\CardIssuance\\CardQuery")
 
     cards(
@@ -68,6 +69,7 @@ extend type Query @module(name: "CardIssuance") {
         first: Int @rules(apply: ["integer", "min:1", "max:100"])
     ): [VirtualCard!]!
         @guard(with: ["sanctum"])
+        @cardApi(api: "legacy")
         @field(resolver: "App\\GraphQL\\Queries\\CardIssuance\\CardsQuery")
 
     cardTransactions(
@@ -75,39 +77,48 @@ extend type Query @module(name: "CardIssuance") {
         first: Int @rules(apply: ["integer", "min:1", "max:100"])
     ): [CardTransaction!]!
         @guard(with: ["sanctum"])
+        @cardApi(api: "legacy")
         @field(resolver: "App\\GraphQL\\Queries\\CardIssuance\\CardTransactionsQuery")
 
     cardholders: [Cardholder!]!
         @guard(with: ["sanctum"])
+        @cardApi(api: "legacy")
         @field(resolver: "App\\GraphQL\\Queries\\CardIssuance\\CardholdersQuery")
 
     cardholder(id: ID!): Cardholder
         @guard(with: ["sanctum"])
+        @cardApi(api: "legacy")
         @field(resolver: "App\\GraphQL\\Queries\\CardIssuance\\CardholderQuery")
 }
 
 extend type Mutation @module(name: "CardIssuance") {
     provisionCard(input: ProvisionCardInput! @spread): VirtualCard!
         @guard(with: ["sanctum"])
+        @cardApi(api: "legacy")
         @field(resolver: "App\\GraphQL\\Mutations\\CardIssuance\\ProvisionCardMutation")
 
     createCard(input: CreateCardInput! @spread): VirtualCard!
         @guard(with: ["sanctum"])
+        @cardApi(api: "legacy")
         @field(resolver: "App\\GraphQL\\Mutations\\CardIssuance\\CreateCardMutation")
 
     freezeCard(id: ID!): VirtualCard!
         @guard(with: ["sanctum"])
+        @cardApi(api: "legacy")
         @field(resolver: "App\\GraphQL\\Mutations\\CardIssuance\\FreezeCardMutation")
 
     unfreezeCard(id: ID!): VirtualCard!
         @guard(with: ["sanctum"])
+        @cardApi(api: "legacy")
         @field(resolver: "App\\GraphQL\\Mutations\\CardIssuance\\UnfreezeCardMutation")
 
     cancelCard(id: ID!): VirtualCard!
         @guard(with: ["sanctum"])
+        @cardApi(api: "legacy")
         @field(resolver: "App\\GraphQL\\Mutations\\CardIssuance\\CancelCardMutation")
 
     createCardholder(input: CreateCardholderInput! @spread): Cardholder!
         @guard(with: ["sanctum"])
+        @cardApi(api: "legacy")
         @field(resolver: "App\\GraphQL\\Mutations\\CardIssuance\\CreateCardholderMutation")
 }

@@ -57,7 +57,7 @@ function makeFinCardCard(User $user, int $balanceCents = 20000): Card
 }
 
 beforeEach(function () {
-    config(['cache.default' => 'array']);
+    config(['cache.default' => 'array', 'cardissuance.providers.enabled' => 'fincard']);
     Cache::flush();
 
     $this->app->instance(FinCardClient::class, new FinCardClient(

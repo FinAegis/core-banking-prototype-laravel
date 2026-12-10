@@ -26,6 +26,19 @@ return [
     'default_issuer' => env('CARD_ISSUER', 'demo'),
 
     /*
+    | The older card API (/v1/cards, /v1/cardholders) issues through
+    | CARD_ISSUER. By default it is open only with the demo issuer outside
+    | production (the demo site); a deployment that issues through it sets
+    | CARD_LEGACY_API_ENABLED=true. While it is closed it answers
+    | ERR_CARDS_022 and never calls an issuer. Zelta runs the provider-neutral
+    | card programme (/v1/cards/onboarding, /v1/cards/issued) and keeps it closed.
+    */
+    'legacy_api_enabled' => (bool) env(
+        'CARD_LEGACY_API_ENABLED',
+        env('CARD_ISSUER', 'demo') === 'demo' && env('APP_ENV', 'production') !== 'production',
+    ),
+
+    /*
     |--------------------------------------------------------------------------
     | Card providers (provider-neutral card programme)
     |--------------------------------------------------------------------------

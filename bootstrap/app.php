@@ -127,6 +127,7 @@ return Application::configure(basePath: is_string($_appBasePath) ? $_appBasePath
             // from the legacy `idempotency` alias above (cache-backed, optional
             // header). New Plan B mutating endpoints opt in via this alias.
             'idempotency.required' => App\Http\Middleware\IdempotencyKey::class,
+            'card.api'             => App\Http\Middleware\CardApiAvailable::class,
             'webhook.signature'    => App\Http\Middleware\ValidateWebhookSignature::class,
             'validate.key.access'  => App\Http\Middleware\ValidateKeyAccess::class,
             'demo'                 => App\Http\Middleware\DemoMode::class,

@@ -9,11 +9,11 @@ use App\Domain\CardIssuance\Enums\WalletType;
 use App\Domain\CardIssuance\Services\CardProvisioningService;
 use App\Domain\CardIssuance\ValueObjects\VirtualCard;
 use App\Domain\Mobile\Services\BiometricJWTService;
-use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Support\StaffRoles;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Support\Facades\Log;
 use OpenApi\Attributes as OA;
 use RuntimeException;
@@ -23,8 +23,20 @@ use Throwable;
     name: 'Card Issuance',
     description: 'Card-issuing integration adapter (virtual card provisioning). Adding cards to mobile wallets is planned, subject to the card-issuing partner\'s approval.'
 )]
-class CardController extends Controller
+class CardController implements HasMiddleware
 {
+    /**
+     * No controller middleware. Declaring it statically keeps Laravel from
+     * building the controller (and the card issuer behind it) before the
+     * route middleware runs, so `card.api:legacy` can refuse first. That is
+     * also why this controller does not extend the base Controller, whose
+     * middleware() is not static; it used none of its helpers.
+     */
+    public static function middleware(): array
+    {
+        return [];
+    }
+
     public function __construct(
         private readonly CardProvisioningService $provisioningService,
         private readonly ?BiometricJWTService $biometricJWTService = null,
@@ -118,7 +130,7 @@ class CardController extends Controller
                 'success' => false,
                 'error'   => [
                     'code'    => 'ERR_CARD_001',
-                    'message' => 'Failed to provision card: ' . $e->getMessage(),
+                    'message' => 'The card could not be provisioned right now. Please try again later.',
                 ],
             ], 400);
         }
@@ -263,7 +275,7 @@ class CardController extends Controller
                 'success' => false,
                 'error'   => [
                     'code'    => 'ERR_CARD_005',
-                    'message' => 'Failed to create card: ' . $e->getMessage(),
+                    'message' => 'The card could not be created right now. Please try again later.',
                 ],
             ], 400);
         }
@@ -361,11 +373,14 @@ class CardController extends Controller
                 'data'    => $card->toArray(),
             ]);
         } catch (Throwable $e) {
+            // The issuer's text stays in the log; the person gets a plain message.
+            Log::warning('Card update failed', ['error' => $e->getMessage(), 'user_id' => $request->user()?->id]);
+
             return response()->json([
                 'success' => false,
                 'error'   => [
                     'code'    => 'ERR_CARD_006',
-                    'message' => $e->getMessage(),
+                    'message' => 'The card could not be updated right now. Please try again later.',
                 ],
             ], 400);
         }
@@ -475,11 +490,14 @@ class CardController extends Controller
                 'message' => $result ? 'Card frozen successfully' : 'Failed to freeze card',
             ]);
         } catch (Throwable $e) {
+            // The issuer's text stays in the log; the person gets a plain message.
+            Log::warning('Card freeze failed', ['error' => $e->getMessage(), 'user_id' => $request->user()?->id]);
+
             return response()->json([
                 'success' => false,
                 'error'   => [
                     'code'    => 'ERR_CARD_002',
-                    'message' => $e->getMessage(),
+                    'message' => 'The card could not be frozen right now. Please try again later.',
                 ],
             ], 400);
         }
@@ -535,11 +553,14 @@ class CardController extends Controller
                 'message' => $result ? 'Card unfrozen successfully' : 'Failed to unfreeze card',
             ]);
         } catch (Throwable $e) {
+            // The issuer's text stays in the log; the person gets a plain message.
+            Log::warning('Card unfreeze failed', ['error' => $e->getMessage(), 'user_id' => $request->user()?->id]);
+
             return response()->json([
                 'success' => false,
                 'error'   => [
                     'code'    => 'ERR_CARD_003',
-                    'message' => $e->getMessage(),
+                    'message' => 'The card could not be unfrozen right now. Please try again later.',
                 ],
             ], 400);
         }
@@ -625,11 +646,14 @@ class CardController extends Controller
                 'message' => $result ? 'Card cancelled successfully' : 'Failed to cancel card',
             ]);
         } catch (Throwable $e) {
+            // The issuer's text stays in the log; the person gets a plain message.
+            Log::warning('Card cancel failed', ['error' => $e->getMessage(), 'user_id' => $request->user()?->id]);
+
             return response()->json([
                 'success' => false,
                 'error'   => [
                     'code'    => 'ERR_CARD_004',
-                    'message' => $e->getMessage(),
+                    'message' => 'The card could not be cancelled right now. Please try again later.',
                 ],
             ], 400);
         }
