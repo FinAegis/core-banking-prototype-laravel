@@ -11,6 +11,7 @@ use App\Domain\ISO20022\ValueObjects\Pacs004;
 use App\Domain\Sepa\DataObjects\OutgoingPayment;
 use App\Domain\Sepa\Enums\SepaDirection;
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
+use App\Domain\Sepa\Exceptions\SepaOperatorRefused;
 use App\Domain\Sepa\Exceptions\SepaRecallRefused;
 use App\Domain\Sepa\Models\SepaEvent;
 use App\Domain\Sepa\Models\SepaException;
@@ -131,7 +132,7 @@ it('recalls only settled payments, and only once', function (): void {
 it('refuses a recall by someone who is not an admin', function (): void {
     $payment = sepaRecallSend($this->user, $this->account);
 
-    expect(fn () => app(SepaRecallService::class)->recallOutgoing($payment, 'DUPL', $this->user))->toThrow(SepaRecallRefused::class);
+    expect(fn () => app(SepaRecallService::class)->recallOutgoing($payment, 'DUPL', $this->user))->toThrow(SepaOperatorRefused::class);
     expect(sepaSentToSystem('camt.056'))->toHaveCount(0);
 });
 
@@ -204,7 +205,7 @@ it('refuses an answer by someone who is not an admin', function (): void {
     app(SimulatorTransport::class)->runCycle();
     $case = SepaException::query()->where('type', 'recall_received')->firstOrFail();
 
-    expect(fn () => app(SepaRecallService::class)->answerIncoming($case, true, null, $this->user))->toThrow(SepaRecallRefused::class);
+    expect(fn () => app(SepaRecallService::class)->answerIncoming($case, true, null, $this->user))->toThrow(SepaOperatorRefused::class);
     expect($case->refresh()->status)->toBe('open')->and(sepaRecallBalance($this->account))->toBe(14000);
 });
 

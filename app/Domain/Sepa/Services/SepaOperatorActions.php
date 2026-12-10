@@ -1,0 +1,180 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Sepa\Services;
+
+use App\Domain\Account\Ledger\LedgerPostingService;
+use App\Domain\Account\Ledger\PostingLeg;
+use App\Domain\Account\Ledger\PostingRequest;
+use App\Domain\Account\Models\Account;
+use App\Domain\Sepa\Contracts\SepaTransport;
+use App\Domain\Sepa\Enums\SepaDirection;
+use App\Domain\Sepa\Enums\SepaPaymentStatus;
+use App\Domain\Sepa\Enums\SepaScheme;
+use App\Domain\Sepa\Exceptions\SepaOperatorRefused;
+use App\Domain\Sepa\Exceptions\TransportException;
+use App\Domain\Sepa\Models\SepaException;
+use App\Domain\Sepa\Models\SepaPayment;
+use App\Models\User;
+
+/**
+ * What an operator may do to a payment after checking it with the payment
+ * system: decide a payment that is stuck or unknown, and send a stored
+ * answer again. Only an admin may, every decision needs a note, and each
+ * one writes an audit row.
+ */
+final class SepaOperatorActions
+{
+    /** Cases that a decision answers. */
+    private const array DECIDED_CASES = ['stuck_pending', 'unknown_overdue', 'answer_not_sent', 'statement_missing'];
+
+    public function __construct(
+        private readonly SepaPaymentService $payments,
+        private readonly SepaExceptionQueue $exceptions,
+        private readonly LedgerPostingService $ledger,
+        private readonly SepaTransport $transport,
+    ) {
+    }
+
+    /**
+     * The outcomes an operator may choose for this payment now.
+     *
+     * @return list<string>
+     */
+    public static function outcomesFor(SepaPayment $payment): array
+    {
+        if ($payment->direction === SepaDirection::Outgoing
+            && in_array($payment->status, [SepaPaymentStatus::Pending, SepaPaymentStatus::Submitted, SepaPaymentStatus::Unknown], true)) {
+            return ['settled', 'rejected'];
+        }
+
+        if ($payment->direction === SepaDirection::Incoming && $payment->status === SepaPaymentStatus::Received) {
+            return ['credited', 'rejected'];
+        }
+
+        return [];
+    }
+
+    /**
+     * Decide a payment. Returns false when another worker moved it first.
+     */
+    public function decide(SepaPayment $payment, string $outcome, User $operator, string $note): bool
+    {
+        SepaExceptionQueue::assertAdmin($operator);
+
+        $note = trim($note);
+        if ($note === '' || mb_strlen($note) > 2000) {
+            throw new SepaOperatorRefused('A note of up to 2000 characters must say what was checked.');
+        }
+
+        $payment->refresh();
+        if (! in_array($outcome, self::outcomesFor($payment), true)) {
+            throw new SepaOperatorRefused('This payment cannot be decided in its current state.');
+        }
+
+        $moved = $payment->direction === SepaDirection::Outgoing
+            ? $this->decideOutgoing($payment, $outcome)
+            : $this->decideIncoming($payment, $outcome);
+
+        if (! $moved) {
+            return false;
+        }
+
+        SepaExceptionQueue::audit($operator, 'sepa.payment_decided', $payment, [
+            'outcome' => $outcome,
+            'note'    => $note,
+            'status'  => $payment->refresh()->status->value,
+        ]);
+
+        SepaException::query()
+            ->where('sepa_payment_id', $payment->id)
+            ->whereIn('type', self::DECIDED_CASES)
+            ->where('status', SepaException::OPEN)
+            ->get()
+            ->each(fn (SepaException $case): bool => $this->exceptions->resolve($case, $operator, $note));
+
+        return true;
+    }
+
+    /**
+     * Send the stored answer of an answer_not_sent case again. Returns false
+     * when it could not be sent; the error is added to the case note.
+     */
+    public function resendAnswer(SepaException $case, User $operator): bool
+    {
+        SepaExceptionQueue::assertAdmin($operator);
+
+        $case->refresh();
+        $payment = $case->payment;
+        $xml = $case->details['xml'] ?? null;
+        if ($case->type !== 'answer_not_sent' || $case->status !== SepaException::OPEN || ! $payment instanceof SepaPayment || ! is_string($xml)) {
+            throw new SepaOperatorRefused('Only an open case of an answer that was not sent can be sent again.');
+        }
+
+        if ($payment->scheme === SepaScheme::SctInst) {
+            throw new SepaOperatorRefused('An instant payment cannot be answered late. Decide the payment instead.');
+        }
+
+        try {
+            $this->transport->submit($xml, $payment->scheme);
+        } catch (TransportException $e) {
+            $before = trim((string) $case->note);
+            $this->exceptions->note($case, ($before !== '' ? $before . "\n" : '') . 'Sending the answer again failed: ' . mb_substr($e->getMessage(), 0, 300));
+
+            return false;
+        }
+
+        return $this->exceptions->resolve($case, $operator, 'The answer was sent again.');
+    }
+
+    private function decideOutgoing(SepaPayment $payment, string $outcome): bool
+    {
+        if ($outcome === 'settled') {
+            if (! $this->payments->hasDebit($payment)) {
+                throw new SepaOperatorRefused('This payment was never debited, so it cannot be settled. Reject it instead.');
+            }
+
+            if ($payment->status === SepaPaymentStatus::Pending) {
+                if (! $payment->moveTo(SepaPaymentStatus::Submitted, ['submitted_at' => now()])) {
+                    return false;
+                }
+                $payment->refresh();
+            }
+
+            return $payment->moveTo(SepaPaymentStatus::Settled, ['settled_at' => now()]);
+        }
+
+        if (! $payment->moveTo(SepaPaymentStatus::Rejected, ['reason_code' => 'OPER', 'rejected_at' => now()])) {
+            return false;
+        }
+
+        $this->payments->ensureRefund($payment->refresh());
+
+        return true;
+    }
+
+    private function decideIncoming(SepaPayment $payment, string $outcome): bool
+    {
+        if ($outcome === 'rejected') {
+            return $payment->moveTo(SepaPaymentStatus::Rejected, ['reason_code' => 'OPER', 'rejected_at' => now()]);
+        }
+
+        $account = $payment->account_uuid !== null
+            ? Account::query()->withoutGlobalScopes()->where('uuid', $payment->account_uuid)->first()
+            : null;
+        if (! $account instanceof Account || $payment->currency !== 'EUR' || $payment->amount_cents <= 0) {
+            throw new SepaOperatorRefused('This payment has no euro account to credit. Reject it instead.');
+        }
+
+        // The same reference as the automatic credit, so it books once.
+        $this->ledger->post(new PostingRequest(
+            reference: "sepa:in:{$payment->message_id}:{$payment->end_to_end_id}",
+            kind: 'deposit',
+            legs: [new PostingLeg($account->uuid, 'EUR', $payment->amount_cents, 'deposit', 'SEPA transfer from ' . mb_substr($payment->debtor_name, 0, 100))],
+            metadata: ['sepa_payment' => $payment->uuid],
+        ));
+
+        return $payment->moveTo(SepaPaymentStatus::Credited, ['settled_at' => now()]);
+    }
+}

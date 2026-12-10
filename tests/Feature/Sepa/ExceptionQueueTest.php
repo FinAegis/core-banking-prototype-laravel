@@ -12,7 +12,7 @@ use App\Domain\Sepa\Contracts\SepaTransport;
 use App\Domain\Sepa\Enums\SepaDirection;
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Enums\SepaScheme;
-use App\Domain\Sepa\Exceptions\SepaRecallRefused;
+use App\Domain\Sepa\Exceptions\SepaOperatorRefused;
 use App\Domain\Sepa\Exceptions\TransportException;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaPayment;
@@ -172,7 +172,7 @@ it('resolves a case once, and only by an admin', function (): void {
     $payment = sepaQueuePayment($this->account, SepaPaymentStatus::Pending);
     $case = app(SepaExceptionQueue::class)->open('stuck_pending', $payment, []);
 
-    expect(fn () => app(SepaExceptionQueue::class)->resolve($case, $this->user, 'checked'))->toThrow(SepaRecallRefused::class);
+    expect(fn () => app(SepaExceptionQueue::class)->resolve($case, $this->user, 'checked'))->toThrow(SepaOperatorRefused::class);
     expect(app(SepaExceptionQueue::class)->resolve($case, $this->admin, 'Checked with the system: not sent.'))->toBeTrue()
         ->and(app(SepaExceptionQueue::class)->resolve($case->refresh(), $this->admin, 'again'))->toBeFalse()
         ->and($case->refresh()->note)->toBe('Checked with the system: not sent.')

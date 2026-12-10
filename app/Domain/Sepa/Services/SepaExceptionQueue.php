@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Sepa\Services;
 
 use App\Domain\Compliance\Models\AuditLog;
+use App\Domain\Sepa\Exceptions\SepaOperatorRefused;
 use App\Domain\Sepa\Exceptions\SepaRecallRefused;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaPayment;
@@ -58,10 +59,6 @@ final class SepaExceptionQueue
         return $case;
     }
 
-    /**
-     * Close a case. Only an admin may; a case that is already resolved stays
-     * as it is and false is returned.
-     */
     /**
      * Close a case after the operator dealt with it. A recall from another
      * bank is never closed this way: it needs an answer (sepa:answer-recall).
@@ -136,7 +133,7 @@ final class SepaExceptionQueue
     public static function assertAdmin(User $operator): void
     {
         if (! $operator->hasRole(UserRoles::ADMIN->value)) {
-            throw new SepaRecallRefused('Only an admin can handle SEPA cases.');
+            throw new SepaOperatorRefused('Only an admin can handle SEPA cases.');
         }
     }
 
