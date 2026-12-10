@@ -242,8 +242,9 @@ final class PaymentRailRouter
         // The same limits as POST /api/v1/sepa/payments.
         $name = trim($beneficiary['name']);
         $bic = $beneficiary['bic'] ?? null;
-        if ($name === '' || mb_strlen($name) > 70
-            || ($bic !== null && $bic !== '' && preg_match('/^[A-Za-z0-9]{8}([A-Za-z0-9]{3})?$/', $bic) !== 1)) {
+        $badName = $name === '' || mb_strlen($name) > 70;
+        $badBic = $bic !== null && $bic !== '' && preg_match('/^[A-Za-z0-9]{8}([A-Za-z0-9]{3})?$/', $bic) !== 1;
+        if ($badName || $badBic) {
             throw new SepaPaymentRefused('ERR_SEPA_013');
         }
 
