@@ -225,7 +225,7 @@ it('skips the check while SEPA is off', /* sepa.transport check is SKIP */);
 **Interfaces:**
 - Consumes: `MessageParser->parseXml()`, `IbanAllocator->accountFor()`, `SepaPaymentService->applyStatus()`, `LedgerPostingService`.
 - Produces: `SepaInboundHandler->handle(string $xml): void`.
-  - For a pacs.002, it calls `applyStatus` for each transaction status.
+  - For a pacs.002, it calls `applyStatus` for each transaction status. Task 5 already built this part.
   - For a pacs.008 addressed to us, it records an `incoming` payment (`received`), credits the ledger with reference `sepa:in:{message_id}:{end_to_end_id}` (kind `deposit`) and moves the payment to `credited`.
   - It answers through the transport with a pacs.002: `ACSC`, or `RJCT` with `AC01` for an unknown IBAN or `AC06` for a frozen account. A rejected payment books nothing.
   - An unknown message type is logged and ignored.
