@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Sepa\Services;
 
 use App\Domain\Account\Ledger\Exceptions\InsufficientFunds;
+use App\Domain\Account\Ledger\Exceptions\PostingRefused;
 use App\Domain\Account\Ledger\LedgerPostingService;
 use App\Domain\Account\Ledger\PostingLeg;
 use App\Domain\Account\Ledger\PostingRequest;
@@ -22,8 +23,10 @@ use App\Domain\Sepa\ValueObjects\Iban;
 use App\Models\User;
 use DateTimeImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use Throwable;
 
 /**
  * Sends SEPA credit transfers and applies the payment system's answers.
@@ -65,7 +68,11 @@ final class SepaPaymentService
 
         $existing = $this->byKey($user, $request->idempotencyKey);
         if ($existing instanceof SepaPayment) {
-            return $existing;
+            return $this->finishRefund($existing);
+        }
+
+        if ($account->frozen) {
+            throw new SepaPaymentRefused('ERR_SEPA_007');
         }
 
         $debtorIban = $this->ibans->forAccount($account);
@@ -95,7 +102,7 @@ final class SepaPaymentService
         } catch (UniqueConstraintViolationException) {
             $existing = $this->byKey($user, $request->idempotencyKey);
             if ($existing instanceof SepaPayment) {
-                return $existing;
+                return $this->finishRefund($existing);
             }
 
             throw new SepaPaymentRefused('ERR_SEPA_005');
@@ -108,25 +115,30 @@ final class SepaPaymentService
                 legs: [new PostingLeg($account->uuid, 'EUR', -$cents, 'withdrawal', 'SEPA transfer to ' . $payment->creditor_name)],
                 metadata: ['sepa_payment' => $payment->uuid],
             ));
-        } catch (InsufficientFunds) {
+        } catch (InsufficientFunds|PostingRefused $refused) {
             // Nothing left the account and nothing was sent: forget the row.
             SepaPayment::query()->whereKey($payment->id)->where('status', SepaPaymentStatus::Pending->value)->delete();
 
-            throw new SepaPaymentRefused('ERR_SEPA_003');
+            throw new SepaPaymentRefused($refused instanceof InsufficientFunds ? 'ERR_SEPA_003' : 'ERR_SEPA_007');
         }
 
         try {
             $this->transport->submit($this->pacs008($payment)->toXml(), SepaScheme::Sct);
         } catch (TransportException $e) {
             if ($e->notSent()) {
-                if ($payment->moveTo(SepaPaymentStatus::Rejected, ['reason_code' => 'NOT_SENT', 'rejected_at' => now()])) {
-                    $this->refund($payment);
-                }
+                $payment->moveTo(SepaPaymentStatus::Rejected, ['reason_code' => 'NOT_SENT', 'rejected_at' => now()]);
 
-                return $payment->refresh();
+                return $this->finishRefund($payment->refresh());
             }
 
             // The message may have left: wait for the system's status.
+        } catch (Throwable $e) {
+            // Any other failure may have happened after the message left, so
+            // it is treated as an unknown outcome, never as "not sent".
+            Log::error('SEPA: handing a transfer to the payment system failed with an unknown outcome.', [
+                'sepa_payment' => $payment->uuid,
+                'error'        => $e->getMessage(),
+            ]);
         }
 
         $payment->moveTo(SepaPaymentStatus::Submitted, ['submitted_at' => now()]);
@@ -178,6 +190,19 @@ final class SepaPaymentService
         if ($payment->status === SepaPaymentStatus::Rejected) {
             $this->refund($payment);
         }
+    }
+
+    /**
+     * A rejected payment always has its refund. Booked once per reference,
+     * so this also completes a refund that a crash interrupted.
+     */
+    private function finishRefund(SepaPayment $payment): SepaPayment
+    {
+        if ($payment->direction === SepaDirection::Outgoing && $payment->status === SepaPaymentStatus::Rejected) {
+            $this->refund($payment);
+        }
+
+        return $payment;
     }
 
     private function refund(SepaPayment $payment): void

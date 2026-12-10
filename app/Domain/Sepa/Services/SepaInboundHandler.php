@@ -78,17 +78,22 @@ final class SepaInboundHandler implements InboundMessageSink
 
     private function receive(Pacs008 $message): void
     {
-        $account = $this->accountFor($message->creditorIban);
-        $cents = $this->cents($message->amount);
-
-        $payment = $this->record($message, $account, $cents ?? 0);
+        $found = $this->accountFor($message->creditorIban);
+        $payment = $this->record($message, $found, $this->cents($message->amount) ?? 0);
         if (! $payment instanceof SepaPayment) {
             return;
         }
 
+        // Decide from the stored row, never from a repeat's own content: a
+        // repeat that finishes a half-handled payment must book exactly what
+        // the first delivery recorded.
+        $account = $payment->account_uuid !== null
+            ? Account::query()->withoutGlobalScopes()->where('uuid', $payment->account_uuid)->first()
+            : null;
+
         $reason = match (true) {
-            $message->currency !== 'EUR'  => 'AM03',
-            $cents === null               => 'AM12',
+            $payment->currency !== 'EUR'  => 'AM03',
+            $payment->amount_cents <= 0   => 'AM12',
             ! $account instanceof Account => 'AC01',
             $account->frozen              => 'AC06',
             default                       => null,
@@ -96,7 +101,7 @@ final class SepaInboundHandler implements InboundMessageSink
 
         if ($reason !== null) {
             if ($payment->moveTo(SepaPaymentStatus::Rejected, ['reason_code' => $reason, 'rejected_at' => now()])) {
-                $this->answer($message, 'RJCT', $reason);
+                $this->answer($payment, 'RJCT', $reason);
             }
 
             return;
@@ -105,14 +110,14 @@ final class SepaInboundHandler implements InboundMessageSink
         assert($account instanceof Account);
 
         $this->ledger->post(new PostingRequest(
-            reference: "sepa:in:{$message->messageId}:{$message->endToEndId}",
+            reference: "sepa:in:{$payment->message_id}:{$payment->end_to_end_id}",
             kind: 'deposit',
-            legs: [new PostingLeg($account->uuid, 'EUR', (int) $cents, 'deposit', 'SEPA transfer from ' . mb_substr($message->debtorName, 0, 100))],
+            legs: [new PostingLeg($account->uuid, 'EUR', $payment->amount_cents, 'deposit', 'SEPA transfer from ' . mb_substr($payment->debtor_name, 0, 100))],
             metadata: ['sepa_payment' => $payment->uuid],
         ));
 
         if ($payment->moveTo(SepaPaymentStatus::Credited, ['settled_at' => now()])) {
-            $this->answer($message, 'ACSC', null);
+            $this->answer($payment, 'ACSC', null);
         }
     }
 
@@ -175,9 +180,9 @@ final class SepaInboundHandler implements InboundMessageSink
         return $cents > 0 ? $cents : null;
     }
 
-    private function answer(Pacs008 $message, string $status, ?string $reason): void
+    private function answer(SepaPayment $payment, string $status, ?string $reason): void
     {
-        $line = ['original_end_to_end_id' => $message->endToEndId, 'status' => $status];
+        $line = ['original_end_to_end_id' => $payment->end_to_end_id, 'status' => $status];
         if ($reason !== null) {
             $line['reason_code'] = $reason;
         }
@@ -185,7 +190,7 @@ final class SepaInboundHandler implements InboundMessageSink
         $report = new Pacs002(
             messageId: 'FAE' . bin2hex(random_bytes(16)),
             creationDateTime: new DateTimeImmutable(),
-            originalMessageId: $message->messageId,
+            originalMessageId: $payment->message_id,
             originalMessageType: 'pacs.008.001.08',
             groupStatus: $status,
             transactionStatuses: [$line],
@@ -195,8 +200,8 @@ final class SepaInboundHandler implements InboundMessageSink
             $this->transport->submit($report->toXml(), SepaScheme::Sct);
         } catch (TransportException $e) {
             Log::error('SEPA: the status answer to an incoming transfer could not be sent.', [
-                'message_id'    => $message->messageId,
-                'end_to_end_id' => $message->endToEndId,
+                'message_id'    => $payment->message_id,
+                'end_to_end_id' => $payment->end_to_end_id,
                 'error'         => $e->getMessage(),
             ]);
         }

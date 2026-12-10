@@ -175,3 +175,42 @@ it('keeps the payment submitted when the outcome is unknown', function (): void 
 it('binds the inbound handler as the message sink', function (): void {
     expect(app(InboundMessageSink::class))->toBeInstanceOf(SepaInboundHandler::class);
 });
+
+it('refuses to send from a frozen account, with no payment row', function (): void {
+    Account::query()->where('uuid', $this->account->uuid)->update(['frozen' => true]);
+
+    try {
+        sepaSend($this->user, $this->account);
+        $this->fail('Expected SepaPaymentRefused.');
+    } catch (SepaPaymentRefused $e) {
+        expect($e->errorCode)->toBe('ERR_SEPA_007');
+    }
+
+    expect(SepaPayment::query()->count())->toBe(0)
+        ->and(SimulatorMessage::query()->count())->toBe(0);
+});
+
+it('treats any other transport failure as an unknown outcome', function (): void {
+    $this->app->instance(SepaTransport::class, new class () implements SepaTransport {
+        public function submit(string $xml, SepaScheme $scheme): void
+        {
+            throw new RuntimeException('connection reset');
+        }
+    });
+
+    $payment = sepaSend($this->user, $this->account);
+
+    expect($payment->status)->toBe(SepaPaymentStatus::Submitted)
+        ->and(sepaBalance($this->account))->toBe(7500);
+});
+
+it('finishes the refund of a never-sent payment on a retry', function (): void {
+    $payment = sepaSend($this->user, $this->account);
+    // A crash right after the move to rejected, before the refund.
+    SepaPayment::query()->whereKey($payment->id)->update(['status' => 'rejected', 'reason_code' => 'NOT_SENT']);
+
+    $again = sepaSend($this->user, $this->account);
+
+    expect($again->uuid)->toBe($payment->uuid)
+        ->and(sepaBalance($this->account))->toBe(10000);
+});

@@ -15,7 +15,9 @@ final class SepaServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        $this->app->bind(SepaTransport::class, fn ($app): SepaTransport => config('sepa.transport') === 'centrolink'
+        // The simulator is never built in production, even when SEPA is off:
+        // controllers are resolved before the sepa.enabled middleware runs.
+        $this->app->bind(SepaTransport::class, fn ($app): SepaTransport => config('sepa.transport') === 'centrolink' || $app->environment('production')
             ? $app->make(CentrolinkTransport::class)
             : $app->make(SimulatorTransport::class));
 

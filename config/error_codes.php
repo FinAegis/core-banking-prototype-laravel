@@ -176,4 +176,5 @@ return [
     'ERR_SEPA_004' => ['http' => 422, 'description' => 'Only euro payments can be sent.'],
     'ERR_SEPA_005' => ['http' => 404, 'description' => 'This payment was not found.'],
     'ERR_SEPA_006' => ['http' => 404, 'description' => 'This account was not found.'],
+    'ERR_SEPA_007' => ['http' => 422, 'description' => 'This account is frozen, so no payment can be sent from it.'],
 ];

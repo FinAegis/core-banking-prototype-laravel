@@ -108,3 +108,15 @@ it('answers 404 for another user\'s payment', function (): void {
 it('requires an idempotency key', function (): void {
     $this->postJson('/api/v1/sepa/payments', sepaApiBody($this->account->uuid))->assertStatus(422)->assertJsonPath('error.code', 'ERR_VALIDATION_001');
 });
+
+it('answers 404, not 500, in production while SEPA is off', function (): void {
+    config(['sepa.enabled' => false, 'sepa.transport' => 'simulator']);
+    $this->app['env'] = 'production';
+
+    try {
+        expect(app(App\Http\Controllers\Api\Sepa\SepaPaymentController::class))->toBeObject();
+        $this->getJson('/api/v1/sepa/payments')->assertNotFound();
+    } finally {
+        $this->app['env'] = 'testing';
+    }
+});

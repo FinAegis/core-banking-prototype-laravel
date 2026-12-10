@@ -127,3 +127,38 @@ it('logs a malformed message and changes nothing', function (): void {
     $log->shouldHaveReceived('warning')->once();
     expect(SepaPayment::query()->count())->toBe(0);
 });
+
+it('finishes a half-handled incoming payment from the stored row', function (): void {
+    SepaPayment::query()->create([
+        'uuid'          => (string) Illuminate\Support\Str::uuid(), 'direction' => 'incoming', 'scheme' => 'sct', 'status' => 'received',
+        'account_uuid'  => $this->account->uuid, 'amount_cents' => 4000, 'currency' => 'EUR',
+        'debtor_name'   => 'Petras', 'debtor_iban' => 'DE89370400440532013000', 'creditor_name' => '',
+        'creditor_iban' => $this->iban->value(), 'end_to_end_id' => 'E2E-HALF', 'message_id' => 'SIMHALF',
+        'uetr'          => '3f1c2b4a-1d2e-4f5a-8b6c-7d8e9f0a1b2c', 'metadata' => [],
+    ]);
+    $other = Account::factory()->create();
+    LedgerBalances::seed($other->uuid, 'EUR', 0);
+
+    $xml = (new Pacs008(
+        messageId: 'SIMHALF',
+        creationDateTime: new DateTimeImmutable(),
+        numberOfTransactions: 1,
+        settlementMethod: 'CLRG',
+        instructingAgentBic: 'SIMULTXXXXX',
+        instructedAgentBic: 'FINALT21XXX',
+        endToEndId: 'E2E-HALF',
+        uetr: '3f1c2b4a-1d2e-4f5a-8b6c-7d8e9f0a1b2c',
+        amount: '99.00',
+        currency: 'EUR',
+        debtorName: 'Petras',
+        debtorIban: 'DE89370400440532013000',
+        creditorName: '',
+        creditorIban: app(IbanAllocator::class)->forAccount($other)->value(),
+    ))->toXml();
+
+    app(SepaInboundHandler::class)->handle($xml);
+
+    expect(sepaEurBalance($this->account))->toBe(4000)
+        ->and(sepaEurBalance($other))->toBe(0)
+        ->and(SepaPayment::query()->where('message_id', 'SIMHALF')->firstOrFail()->status)->toBe(SepaPaymentStatus::Credited);
+});

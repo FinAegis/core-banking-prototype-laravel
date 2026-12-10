@@ -28,7 +28,7 @@ return new class () extends Migration {
             $table->string('end_to_end_id', 35);
             $table->string('message_id', 35);
             $table->string('uetr', 36);
-            $table->string('idempotency_key', 100)->nullable();
+            $table->string('idempotency_key', 255)->nullable();
             $table->string('reason_code', 20)->nullable();
             $table->json('metadata')->nullable();
             $table->timestamp('submitted_at')->nullable();
