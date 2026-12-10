@@ -44,8 +44,10 @@ class IntelligentRoutingService
             'instant'    => true,
             'currencies' => ['EUR'],
             'min'        => 0.01,
-            'max'        => 100000.0,
-            'baseCost'   => 0.20,
+            // The 2025 scheme has no maximum; maxAmount() applies
+            // sepa.instant.max_amount when it is set.
+            'max'      => 999999999.0,
+            'baseCost' => 0.20,
         ],
         'SEPA' => [
             'instant'    => false,
@@ -93,6 +95,24 @@ class IntelligentRoutingService
     private const MAX_COST = 30.0;
 
     /**
+     * The highest amount a rail takes. SEPA Instant takes our own cap
+     * (sepa.instant.max_amount) when one is set; the scheme itself has none.
+     */
+    private function maxAmount(string $rail): float
+    {
+        if ($rail === 'SEPA_INSTANT') {
+            $cap = (string) config('sepa.instant.max_amount', '');
+            if (is_numeric($cap) && bccomp($cap, '0', 2) > 0) {
+                return (float) $cap;
+            }
+
+            return self::RAIL_CONFIG['SEPA']['max'];
+        }
+
+        return self::RAIL_CONFIG[$rail]['max'];
+    }
+
+    /**
      * Select the optimal payment rail for the given parameters.
      *
      * @return array{recommended_rail: string, score: float, alternatives: array<int, array{rail: string, score: float}>, decision_factors: array<string, mixed>}
@@ -115,7 +135,7 @@ class IntelligentRoutingService
             }
 
             // Skip rails outside amount limits
-            if ($amountFloat < $config['min'] || $amountFloat > $config['max']) {
+            if ($amountFloat < $config['min'] || $amountFloat > $this->maxAmount($rail)) {
                 continue;
             }
 

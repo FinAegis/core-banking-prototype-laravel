@@ -10,6 +10,7 @@ use App\Domain\Sepa\Enums\SepaScheme;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Services\SepaExceptionQueue;
 use App\Domain\Sepa\Services\SepaPaymentService;
+use App\Domain\Sepa\Services\SepaReconciliationService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
 use Throwable;
@@ -31,7 +32,7 @@ final class ScanExceptions extends Command
 
     protected $description = 'Scan SEPA payments for the operator exception queue';
 
-    public function handle(SepaPaymentService $payments, SepaExceptionQueue $queue): int
+    public function handle(SepaPaymentService $payments, SepaExceptionQueue $queue, SepaReconciliationService $reconciliation): int
     {
         if (! (bool) config('sepa.enabled', false)) {
             return self::SUCCESS;
@@ -70,6 +71,8 @@ final class ScanExceptions extends Command
                 $queue->openOnce('unknown_overdue', $payment, ['unknown_since' => $since->toIso8601String()]);
             }
         }
+
+        $reconciliation->flagIncomplete();
 
         return self::SUCCESS;
     }

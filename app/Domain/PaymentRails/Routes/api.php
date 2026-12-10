@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use App\Domain\PaymentRails\Services\PaymentRailRouter;
+use App\Domain\Sepa\Exceptions\SepaPaymentRefused;
+use App\Support\ErrorResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -20,22 +22,35 @@ Route::prefix('v1/payment-rails')->name('api.payment-rails.')->middleware(['auth
             'beneficiary.routing_number' => ['required_without:beneficiary.iban', 'string'],
             'beneficiary.iban'           => ['required_without:beneficiary.account_number', 'string'],
             'beneficiary.bic'            => ['nullable', 'string'],
+            // A SEPA payment while SEPA is on: the account to pay from, the
+            // Idempotency-Key header, and the payee name check confirmation.
+            'account_uuid'         => ['nullable', 'uuid'],
+            'payee_check_accepted' => ['nullable', 'boolean'],
         ]);
 
         $router = app(PaymentRailRouter::class);
         /** @var App\Models\User $user */
         $user = $request->user();
-        $result = $router->route(
-            $user->id,
-            $validated['amount'],
-            $validated['currency'],
-            $validated['country'],
-            $validated['urgency'] ?? 'normal',
-            $validated['beneficiary'],
-        );
+        $key = $request->header('Idempotency-Key');
+
+        try {
+            $result = $router->route(
+                $user->id,
+                $validated['amount'],
+                $validated['currency'],
+                $validated['country'],
+                $validated['urgency'] ?? 'normal',
+                $validated['beneficiary'],
+                isset($validated['account_uuid']) ? (string) $validated['account_uuid'] : null,
+                is_string($key) && $key !== '' ? $key : null,
+                (bool) ($validated['payee_check_accepted'] ?? false),
+            );
+        } catch (SepaPaymentRefused $refused) {
+            return ErrorResponse::make($refused->errorCode, null, $refused->context);
+        }
 
         return response()->json(['success' => true, 'data' => $result], 201);
-    })->name('send');
+    })->middleware('api.rate_limit:mutation')->name('send');
 
     Route::get('/supported/{country}', function (string $country): JsonResponse {
         return response()->json([

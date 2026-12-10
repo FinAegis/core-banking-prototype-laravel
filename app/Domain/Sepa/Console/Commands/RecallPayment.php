@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Sepa\Console\Commands;
 
 use App\Console\Commands\UserBlockCommand;
-use App\Domain\Sepa\Exceptions\SepaRecallRefused;
+use App\Domain\Sepa\Exceptions\SepaOperatorRefused;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Services\SepaRecallService;
 use Illuminate\Console\Command;
@@ -40,7 +40,7 @@ final class RecallPayment extends Command
 
         try {
             $recalls->recallOutgoing($payment, strtoupper((string) $this->option('reason')), $operator);
-        } catch (SepaRecallRefused $e) {
+        } catch (SepaOperatorRefused $e) {
             $this->error($e->getMessage());
 
             return self::FAILURE;

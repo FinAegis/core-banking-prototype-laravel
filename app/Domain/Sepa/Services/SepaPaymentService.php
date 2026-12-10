@@ -20,6 +20,11 @@ use App\Domain\Sepa\Enums\SepaScheme;
 use App\Domain\Sepa\Exceptions\SepaPaymentRefused;
 use App\Domain\Sepa\Exceptions\TransportException;
 use App\Domain\Sepa\Models\SepaPayment;
+use App\Domain\Sepa\Payee\PayeeCheckGate;
+use App\Domain\Sepa\Payee\PayeeMatch;
+use App\Domain\Sepa\Screening\ScreeningGate;
+use App\Domain\Sepa\Screening\ScreeningResult;
+use App\Domain\Sepa\Screening\ScreeningSubject;
 use App\Domain\Sepa\ValueObjects\Iban;
 use App\Models\User;
 use DateTimeImmutable;
@@ -46,6 +51,8 @@ final class SepaPaymentService
         private readonly IbanAllocator $ibans,
         private readonly SepaTransport $transport,
         private readonly SepaExceptionQueue $exceptions,
+        private readonly ScreeningGate $screening,
+        private readonly PayeeCheckGate $payeeChecks,
     ) {
     }
 
@@ -81,6 +88,18 @@ final class SepaPaymentService
             throw new SepaPaymentRefused('ERR_SEPA_007');
         }
 
+        $this->screen($user, $account, $request, $creditorIban, $cents);
+
+        // Verification of Payee: the payer decides after seeing the result.
+        $payeeCheck = $this->payeeChecks->check($creditorIban, trim($request->creditorName));
+        if ($payeeCheck->result !== PayeeMatch::Match && ! $request->payeeCheckAccepted) {
+            throw new SepaPaymentRefused('ERR_SEPA_009', ['payee_check' => $payeeCheck->toArray()]);
+        }
+        $payeeCheckRecord = $payeeCheck->toArray() + [
+            'accepted'   => $request->payeeCheckAccepted,
+            'checked_at' => now()->toIso8601String(),
+        ];
+
         $debtorIban = $this->ibans->forAccount($account);
 
         try {
@@ -103,9 +122,9 @@ final class SepaPaymentService
                 'message_id'      => 'FAE' . bin2hex(random_bytes(16)),
                 'uetr'            => (string) Str::uuid(),
                 'idempotency_key' => $request->idempotencyKey,
-                'metadata'        => $request->scheme === SepaScheme::SctInst
+                'metadata'        => ['payee_check' => $payeeCheckRecord] + ($request->scheme === SepaScheme::SctInst
                     ? ['instant_deadline_at' => now()->addSeconds((int) config('sepa.instant.timeout_seconds', 10))->toIso8601String()]
-                    : [],
+                    : []),
             ]);
         } catch (UniqueConstraintViolationException) {
             $existing = $this->byKey($user, $request->idempotencyKey);
@@ -154,6 +173,36 @@ final class SepaPaymentService
         $payment->moveTo(SepaPaymentStatus::Submitted, ['submitted_at' => now()]);
 
         return $payment->refresh();
+    }
+
+    /**
+     * Screen the creditor before anything is recorded or debited. A hit opens
+     * a case for the compliance officer; an unavailable answer refuses the
+     * payment, because no payment leaves without an answer.
+     */
+    private function screen(User $user, Account $account, OutgoingPayment $request, Iban $creditorIban, int $cents): void
+    {
+        $name = mb_substr(trim($request->creditorName), 0, 140);
+        $result = $this->screening->check(new ScreeningSubject('outgoing', $name, $creditorIban->value(), $cents, $request->remittanceInfo));
+
+        if ($result->outcome === ScreeningResult::HIT) {
+            $this->exceptions->open('screening_hit', null, [
+                'direction'    => 'outgoing',
+                'user_id'      => $user->id,
+                'account_uuid' => $account->uuid,
+                'name'         => $name,
+                'iban'         => $creditorIban->value(),
+                'amount'       => bcdiv((string) $cents, '100', 2),
+                'list'         => $result->listName,
+                'matched_name' => $result->matchedName,
+            ]);
+
+            throw new SepaPaymentRefused('ERR_SEPA_010');
+        }
+
+        if ($result->outcome !== ScreeningResult::CLEAR) {
+            throw new SepaPaymentRefused('ERR_SEPA_011');
+        }
     }
 
     /**

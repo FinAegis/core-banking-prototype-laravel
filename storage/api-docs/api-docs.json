@@ -41994,6 +41994,57 @@
                 }
             }
         },
+        "/api/v1/sepa/payee-checks": {
+            "post": {
+                "tags": [
+                    "SEPA"
+                ],
+                "summary": "Check that a payee name belongs to an IBAN",
+                "description": "Verification of Payee. Returns result match, close_match, no_match or not_possible. A close match also returns the name the account is held in, so the payer can correct it; nothing else about the account is returned. Use it before sending a payment: a payment whose check is not a match needs payee_check_accepted. Limited to 30 checks a minute per user. Answers 404 while SEPA payments are off.",
+                "operationId": "v1SepaPayeeChecksStore",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "iban": {
+                                        "type": "string",
+                                        "example": "DE89370400440532013000"
+                                    },
+                                    "name": {
+                                        "type": "string",
+                                        "maxLength": 140,
+                                        "example": "Hans Muster"
+                                    }
+                                },
+                                "required": [
+                                    "iban",
+                                    "name"
+                                ]
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The check result: {success, data: {result, suggested_name}}"
+                    },
+                    "422": {
+                        "description": "ERR_SEPA_001: the IBAN is not valid"
+                    },
+                    "429": {
+                        "description": "More than 30 checks in a minute"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
         "/api/v1/sepa/account": {
             "get": {
                 "tags": [
@@ -42114,6 +42165,11 @@
                                             "sct_inst"
                                         ],
                                         "default": "sct"
+                                    },
+                                    "payee_check_accepted": {
+                                        "type": "boolean",
+                                        "description": "Set to true to send the payment after the payee name check did not give a match. Without it such a payment is refused with ERR_SEPA_009 and the check result.",
+                                        "default": false
                                     }
                                 },
                                 "required": [
@@ -42135,7 +42191,7 @@
                         "description": "ERR_SEPA_006: the account was not found"
                     },
                     "422": {
-                        "description": "ERR_SEPA_001: IBAN not valid; ERR_SEPA_002: amount not valid; ERR_SEPA_003: not enough money; ERR_SEPA_004: the account holds no euro; ERR_SEPA_007: the account is frozen; ERR_SEPA_008: above the limit for instant payments"
+                        "description": "ERR_SEPA_001: IBAN not valid; ERR_SEPA_002: amount not valid; ERR_SEPA_003: not enough money; ERR_SEPA_004: the account holds no euro; ERR_SEPA_007: the account is frozen; ERR_SEPA_008: above the limit for instant payments; ERR_SEPA_009: the payee name does not match (error.payee_check holds the result); ERR_SEPA_010: the payment cannot be sent; ERR_SEPA_011: payments cannot be checked right now"
                     }
                 },
                 "security": [

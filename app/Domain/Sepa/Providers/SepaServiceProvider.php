@@ -5,11 +5,16 @@ declare(strict_types=1);
 namespace App\Domain\Sepa\Providers;
 
 use App\Domain\Sepa\Contracts\InboundMessageSink;
+use App\Domain\Sepa\Contracts\PayeeVerifier;
+use App\Domain\Sepa\Contracts\SepaScreening;
 use App\Domain\Sepa\Contracts\SepaTransport;
+use App\Domain\Sepa\Payee\SimulatedPayeeVerifier;
+use App\Domain\Sepa\Screening\SimulatedSepaScreening;
 use App\Domain\Sepa\Services\SepaInboundHandler;
 use App\Domain\Sepa\Transport\CentrolinkTransport;
 use App\Domain\Sepa\Transport\SimulatorTransport;
 use Illuminate\Support\ServiceProvider;
+use RuntimeException;
 
 final class SepaServiceProvider extends ServiceProvider
 {
@@ -22,5 +27,25 @@ final class SepaServiceProvider extends ServiceProvider
             : $app->make(SimulatorTransport::class));
 
         $this->app->bind(InboundMessageSink::class, SepaInboundHandler::class);
+
+        $this->app->bind(PayeeVerifier::class, function ($app): PayeeVerifier {
+            $provider = (string) config('sepa.vop.provider', 'simulated');
+
+            return match ($provider) {
+                'simulated' => $app->make(SimulatedPayeeVerifier::class),
+                default     => throw new RuntimeException("No SEPA payee name check is installed under the name {$provider}."),
+            };
+        });
+
+        // A provider name with no implementation fails here; ScreeningGate
+        // turns that into "unavailable", so payments stop instead of passing.
+        $this->app->bind(SepaScreening::class, function ($app): SepaScreening {
+            $provider = (string) config('sepa.screening.provider', 'simulated');
+
+            return match ($provider) {
+                'simulated' => $app->make(SimulatedSepaScreening::class),
+                default     => throw new RuntimeException("No SEPA screening provider is installed under the name {$provider}."),
+            };
+        });
     }
 }

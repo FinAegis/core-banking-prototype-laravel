@@ -30,6 +30,7 @@ final class MessageParser
             'pacs.028' => $this->parsePacs028($xml),
             'camt.056' => $this->parseCamt056($xml),
             'camt.029' => $this->parseCamt029($xml),
+            'camt.053' => $this->parseCamt053($xml),
             default    => $this->parseGeneric($xml),
         };
 
@@ -256,6 +257,58 @@ final class MessageParser
             'original_end_to_end_id' => (string) $tx->OrgnlEndToEndId,
             'status'                 => (string) $msg->Sts->Conf,
             'reason_code'            => isset($tx->CxlStsRsnInf->Rsn->Cd) ? (string) $tx->CxlStsRsnInf->Rsn->Cd : null,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function parseCamt053(string $xml): array
+    {
+        $msg = (new SimpleXMLElement($xml, LIBXML_NONET))->children('urn:iso:std:iso:20022:tech:xsd:camt.053.001.08')->BkToCstmrStmt;
+        $stmt = $msg->Stmt;
+
+        $balances = [];
+        $currency = '';
+        foreach ($stmt->Bal as $bal) {
+            $amount = trim((string) $bal->Amt);
+            $currency = (string) $bal->Amt->attributes()['Ccy'];
+            $isDebit = (string) $bal->CdtDbtInd === 'DBIT' && is_numeric($amount) && bccomp($amount, '0', 4) !== 0;
+            $balances[(string) $bal->Tp->CdOrPrtry->Cd] = $isDebit ? '-' . $amount : $amount;
+        }
+
+        $entries = [];
+        foreach ($stmt->Ntry as $ntry) {
+            $currency = $currency !== '' ? $currency : (string) $ntry->Amt->attributes()['Ccy'];
+            $entry = [
+                'amount'       => (string) $ntry->Amt,
+                'credit_debit' => (string) $ntry->CdtDbtInd,
+                'booking_date' => (string) $ntry->BookgDt->Dt,
+                'reference'    => (string) $ntry->NtryRef,
+                'description'  => (string) $ntry->NtryDtls->TxDtls->RmtInf->Ustrd,
+            ];
+
+            if (isset($ntry->NtryDtls->TxDtls->Refs->EndToEndId)) {
+                $entry['end_to_end_id'] = (string) $ntry->NtryDtls->TxDtls->Refs->EndToEndId;
+            }
+
+            if (isset($ntry->BkTxCd->Prtry->Cd)) {
+                $entry['bank_transaction_code'] = (string) $ntry->BkTxCd->Prtry->Cd;
+            }
+
+            $entries[] = $entry;
+        }
+
+        return [
+            'message_id'         => (string) $msg->GrpHdr->MsgId,
+            'creation_date_time' => (string) $msg->GrpHdr->CreDtTm,
+            'account_iban'       => (string) $stmt->Acct->Id->IBAN,
+            'from_date'          => (string) $stmt->FrToDt->FrDtTm,
+            'to_date'            => (string) $stmt->FrToDt->ToDtTm,
+            'opening_balance'    => $balances['OPBD'] ?? '0.00',
+            'closing_balance'    => $balances['CLBD'] ?? '0.00',
+            'currency'           => $currency,
+            'entries'            => $entries,
         ];
     }
 

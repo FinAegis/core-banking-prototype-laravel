@@ -7,14 +7,14 @@ use Illuminate\Support\Facades\Artisan;
 /**
  * @return array{name: string, category: string, result: string, detail: string}
  */
-function sepaOpsCheck(): array
+function sepaOpsCheck(string $name = 'sepa.transport'): array
 {
     Artisan::call('ops:verify-env', ['--json' => true]);
 
     /** @var array{checks: list<array{name: string, category: string, result: string, detail: string}>} $decoded */
     $decoded = json_decode(Artisan::output(), true);
 
-    return collect($decoded['checks'])->keyBy('name')->get('sepa.transport') ?? ['name' => 'sepa.transport', 'category' => '', 'result' => 'MISSING', 'detail' => ''];
+    return collect($decoded['checks'])->keyBy('name')->get($name) ?? ['name' => $name, 'category' => '', 'result' => 'MISSING', 'detail' => ''];
 }
 
 it('is off by default', function (): void {
@@ -49,4 +49,50 @@ it('passes while on with the CENTROlink transport and its codes', function (): v
     config(['sepa.enabled' => true, 'sepa.transport' => 'centrolink', 'sepa.participant_bic' => 'FINALT21XXX', 'sepa.bank_code' => '12345']);
 
     expect(sepaOpsCheck()['result'])->toBe('PASS');
+});
+
+it('fails the simulated name check and screening in production', function (): void {
+    config([
+        'sepa.enabled'            => true,
+        'sepa.transport'          => 'centrolink',
+        'sepa.participant_bic'    => 'FINALT21XXX',
+        'sepa.bank_code'          => '12345',
+        'sepa.vop.provider'       => 'simulated',
+        'sepa.screening.provider' => 'simulated',
+    ]);
+    $this->app['env'] = 'production';
+
+    try {
+        $vop = sepaOpsCheck('sepa.vop');
+        $screening = sepaOpsCheck('sepa.screening');
+    } finally {
+        $this->app['env'] = 'testing';
+    }
+
+    expect($vop['result'])->toBe('FAIL')
+        ->and($vop['detail'])->toContain('SEPA_VOP_PROVIDER')
+        ->and($screening['result'])->toBe('FAIL')
+        ->and($screening['detail'])->toContain('SEPA_SCREENING_PROVIDER');
+});
+
+it('passes the simulated name check and screening outside production with a note', function (): void {
+    config(['sepa.enabled' => true, 'sepa.transport' => 'simulator', 'sepa.participant_bic' => 'FINALT21XXX', 'sepa.bank_code' => '12345']);
+
+    expect(sepaOpsCheck('sepa.vop')['result'])->toBe('PASS')
+        ->and(sepaOpsCheck('sepa.vop')['detail'])->toContain('simulated')
+        ->and(sepaOpsCheck('sepa.screening')['result'])->toBe('PASS')
+        ->and(sepaOpsCheck('sepa.screening')['detail'])->toContain('simulated');
+});
+
+it('fails a screening provider that is not installed', function (): void {
+    config(['sepa.enabled' => true, 'sepa.transport' => 'simulator', 'sepa.participant_bic' => 'FINALT21XXX', 'sepa.bank_code' => '12345', 'sepa.screening.provider' => 'nosuchlist']);
+
+    expect(sepaOpsCheck('sepa.screening')['result'])->toBe('FAIL');
+});
+
+it('skips the name check and screening while SEPA is off', function (): void {
+    config(['sepa.enabled' => false]);
+
+    expect(sepaOpsCheck('sepa.vop')['result'])->toBe('SKIP')
+        ->and(sepaOpsCheck('sepa.screening')['result'])->toBe('SKIP');
 });

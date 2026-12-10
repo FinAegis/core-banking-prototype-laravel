@@ -37,7 +37,7 @@ use Throwable;
  */
 final class SepaRecallService
 {
-    private const array REASONS = ['DUPL', 'TECH', 'FRAD', 'AC03', 'AM09', 'CUST'];
+    public const array REASONS = ['DUPL', 'TECH', 'FRAD', 'AC03', 'AM09', 'CUST'];
 
     public function __construct(
         private readonly SepaTransport $transport,

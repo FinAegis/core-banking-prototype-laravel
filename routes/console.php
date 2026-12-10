@@ -445,6 +445,15 @@ Schedule::command('sepa:instant-deadlines')
     ->description('Ask for the status of unanswered SEPA instant payments')
     ->withoutOverlapping();
 
+// SEPA demo: at 00:15 UTC the CENTROlink simulator sends its statement for
+// the day before, and reconciliation checks it against our payments. Returns
+// at once unless SEPA_ENABLED=true with SEPA_TRANSPORT=simulator.
+Schedule::command('sepa:simulator-statement')
+    ->dailyAt('00:15')
+    ->timezone('UTC')
+    ->description('Send the CENTROlink simulator statement and reconcile it (SEPA demo)')
+    ->withoutOverlapping();
+
 // SEPA operator queue: payments stuck after their debit, refunds that were
 // never booked (booked here) and instant payments unknown for too long.
 Schedule::command('sepa:scan-exceptions')

@@ -10,6 +10,7 @@ use App\Domain\Account\Ledger\PostingRequest;
 use App\Domain\Account\Models\Account;
 use App\Domain\ISO20022\Services\MessageParser;
 use App\Domain\ISO20022\ValueObjects\Camt029;
+use App\Domain\ISO20022\ValueObjects\Camt053;
 use App\Domain\ISO20022\ValueObjects\Camt056;
 use App\Domain\ISO20022\ValueObjects\Pacs002;
 use App\Domain\ISO20022\ValueObjects\Pacs004;
@@ -21,6 +22,9 @@ use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Enums\SepaScheme;
 use App\Domain\Sepa\Exceptions\TransportException;
 use App\Domain\Sepa\Models\SepaPayment;
+use App\Domain\Sepa\Screening\ScreeningGate;
+use App\Domain\Sepa\Screening\ScreeningResult;
+use App\Domain\Sepa\Screening\ScreeningSubject;
 use App\Domain\Sepa\ValueObjects\Iban;
 use App\Models\User;
 use DateTimeImmutable;
@@ -34,7 +38,8 @@ use Throwable;
  * Takes the messages the payment system sends us: status reports (pacs.002)
  * returns (pacs.004) and recall answers (camt.029) for the transfers we
  * sent, recalls (camt.056) of the transfers we received, and credit transfers
- * (pacs.008, ordinary or instant) from other banks to our customers.
+ * (pacs.008, ordinary or instant) from other banks to our customers, and
+ * the daily statement (camt.053), which goes to reconciliation.
  *
  * An incoming transfer is recorded once per (message id, end-to-end id),
  * credited with the ledger reference sepa:in:{message_id}:{end_to_end_id},
@@ -51,6 +56,8 @@ final class SepaInboundHandler implements InboundMessageSink
         private readonly SepaTransport $transport,
         private readonly SepaRecallService $recalls,
         private readonly SepaExceptionQueue $exceptions,
+        private readonly SepaReconciliationService $reconciliation,
+        private readonly ScreeningGate $screening,
     ) {
     }
 
@@ -73,6 +80,12 @@ final class SepaInboundHandler implements InboundMessageSink
                     isset($status['reason_code']) ? (string) $status['reason_code'] : null,
                 );
             }
+
+            return;
+        }
+
+        if ($message instanceof Camt053) {
+            $this->reconciliation->reconcile($message);
 
             return;
         }
@@ -116,17 +129,46 @@ final class SepaInboundHandler implements InboundMessageSink
             ? Account::query()->withoutGlobalScopes()->where('uuid', $payment->account_uuid)->first()
             : null;
 
+        // A repeat of a payment whose credit was already booked only
+        // finishes it. Screening or a reject now would leave the customer
+        // money from a payment we answered with a rejection.
+        if ($this->ledger->find("sepa:in:{$payment->message_id}:{$payment->end_to_end_id}") !== null) {
+            if ($payment->moveTo(SepaPaymentStatus::Credited, ['settled_at' => now()]) && $payment->scheme === SepaScheme::Sct) {
+                $this->answer($payment, 'ACSC', null);
+            }
+
+            return;
+        }
+
+        // Screening comes before any credit or answer. A hit is sent back
+        // (RR04) and goes to the compliance officer; without an answer the
+        // payment is rejected (MS03) rather than credited unchecked.
+        $screened = $this->screening->check(new ScreeningSubject('incoming', $payment->debtor_name, $payment->debtor_iban, $payment->amount_cents, $payment->remittance_info));
+
         $reason = match (true) {
-            $payment->currency !== 'EUR'  => 'AM03',
-            $payment->amount_cents <= 0   => 'AM12',
-            ! $account instanceof Account => 'AC01',
-            $account->frozen              => 'AC06',
-            default                       => null,
+            $screened->outcome === ScreeningResult::HIT   => 'RR04',
+            $screened->outcome !== ScreeningResult::CLEAR => 'MS03',
+            $payment->currency !== 'EUR'                  => 'AM03',
+            $payment->amount_cents <= 0                   => 'AM12',
+            ! $account instanceof Account                 => 'AC01',
+            $account->frozen                              => 'AC06',
+            default                                       => null,
         };
 
         if ($reason !== null) {
             if ($payment->moveTo(SepaPaymentStatus::Rejected, ['reason_code' => $reason, 'rejected_at' => now()])) {
                 $this->answer($payment, 'RJCT', $reason);
+
+                if ($reason === 'RR04') {
+                    $this->exceptions->open('screening_hit', $payment, [
+                        'direction'    => 'incoming',
+                        'name'         => $payment->debtor_name,
+                        'iban'         => $payment->debtor_iban,
+                        'amount'       => bcdiv((string) $payment->amount_cents, '100', 2),
+                        'list'         => $screened->listName,
+                        'matched_name' => $screened->matchedName,
+                    ]);
+                }
             }
 
             return;
