@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace App\Domain\Sepa\Services;
 
+use App\Domain\Compliance\Models\AuditLog;
+use App\Domain\Sepa\Exceptions\SepaRecallRefused;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaPayment;
+use App\Domain\User\Values\UserRoles;
+use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -52,6 +56,65 @@ final class SepaExceptionQueue
         ]);
 
         return $case;
+    }
+
+    /**
+     * Close a case. Only an admin may; a case that is already resolved stays
+     * as it is and false is returned.
+     */
+    public function resolve(SepaException $case, User $operator, string $note): bool
+    {
+        self::assertAdmin($operator);
+
+        $resolved = SepaException::query()
+            ->whereKey($case->id)
+            ->where('status', SepaException::OPEN)
+            ->update([
+                'status'      => SepaException::RESOLVED,
+                'open_marker' => null,
+                'note'        => mb_substr($note, 0, 2000),
+                'resolved_by' => $operator->getKey(),
+                'resolved_at' => now(),
+                'updated_at'  => now(),
+            ]) === 1;
+
+        if ($resolved) {
+            $case->refresh();
+            self::audit($operator, 'sepa.exception_resolved', $case->payment, ['case' => $case->uuid, 'type' => $case->type]);
+        }
+
+        return $resolved;
+    }
+
+    /**
+     * Leave a note on an open case without closing it.
+     */
+    public function note(SepaException $case, string $note): void
+    {
+        SepaException::query()->whereKey($case->id)->update(['note' => mb_substr($note, 0, 2000), 'updated_at' => now()]);
+        $case->refresh();
+    }
+
+    public static function assertAdmin(User $operator): void
+    {
+        if (! $operator->hasRole(UserRoles::ADMIN->value)) {
+            throw new SepaRecallRefused('Only an admin can work SEPA cases.');
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $metadata
+     */
+    public static function audit(User $operator, string $action, ?SepaPayment $payment, array $metadata): void
+    {
+        $log = new AuditLog();
+        $log->user_uuid = $operator->uuid;
+        $log->action = $action;
+        $log->auditable_type = SepaPayment::class;
+        $log->auditable_id = $payment !== null ? (string) $payment->getKey() : null;
+        $log->metadata = $metadata + ['operator_id' => $operator->getKey()];
+        $log->tags = 'sepa';
+        $log->save();
     }
 
     private function openCase(string $type, ?SepaPayment $payment): ?SepaException

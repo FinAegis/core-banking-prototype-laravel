@@ -6,6 +6,8 @@ namespace App\Domain\Sepa\Transport;
 
 use App\Domain\ISO20022\Services\MessageParser;
 use App\Domain\ISO20022\Services\MessageRegistry;
+use App\Domain\ISO20022\ValueObjects\Camt029;
+use App\Domain\ISO20022\ValueObjects\Camt056;
 use App\Domain\ISO20022\ValueObjects\Pacs002;
 use App\Domain\ISO20022\ValueObjects\Pacs004;
 use App\Domain\ISO20022\ValueObjects\Pacs008;
@@ -13,6 +15,7 @@ use App\Domain\ISO20022\ValueObjects\Pacs028;
 use App\Domain\Sepa\Contracts\InboundMessageSink;
 use App\Domain\Sepa\Contracts\SepaTransport;
 use App\Domain\Sepa\Enums\SepaScheme;
+use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Models\SimulatorMessage;
 use App\Domain\Sepa\ValueObjects\Iban;
 use DateTimeImmutable;
@@ -111,6 +114,27 @@ final class SimulatorTransport implements SepaTransport
     }
 
     /**
+     * The simulated other bank recalls a payment it sent to one of our
+     * customers. The camt.056 reaches us in the next cycle.
+     */
+    public function recallIncoming(SepaPayment $payment): void
+    {
+        $this->store(SimulatorMessage::FROM_SYSTEM, (new Camt056(
+            messageId: 'SIM' . bin2hex(random_bytes(16)),
+            creationDateTime: new DateTimeImmutable(),
+            caseId: 'SIM-RCL-' . strtoupper(Str::random(12)),
+            originalMessageId: $payment->message_id,
+            originalMessageType: 'pacs.008.001.08',
+            originalEndToEndId: $payment->end_to_end_id,
+            originalUetr: $payment->uetr,
+            amount: bcdiv((string) $payment->amount_cents, '100', 2),
+            currency: $payment->currency,
+            reasonCode: 'DUPL',
+            reasonInfo: 'Sent twice by mistake.',
+        ))->toXml());
+    }
+
+    /**
      * Run one settlement cycle. Returns how many messages it processed.
      */
     public function runCycle(): int
@@ -152,8 +176,12 @@ final class SimulatorTransport implements SepaTransport
             return null;
         }
 
+        if ($message instanceof Camt056) {
+            return $this->answerRecall($message);
+        }
+
         if ($message instanceof Pacs028) {
-            $message = $this->original($message);
+            $message = $this->original($message->originalMessageId, $message->originalEndToEndId);
             if ($message === null) {
                 return null;
             }
@@ -199,6 +227,43 @@ final class SimulatorTransport implements SepaTransport
         }
 
         return ['ACSC', null];
+    }
+
+    /**
+     * The simulated receiving bank answers our recall: the money comes back
+     * in a pacs.004, unless the creditor's name starts with "REFUSE RECALL",
+     * which refuses it with a camt.029.
+     */
+    private function answerRecall(Camt056 $recall): ?string
+    {
+        $payment = $this->original($recall->originalMessageId, $recall->originalEndToEndId);
+        if ($payment === null) {
+            return null;
+        }
+
+        if (str_starts_with($payment->creditorName, 'REFUSE RECALL')) {
+            return (new Camt029(
+                messageId: 'SIM' . bin2hex(random_bytes(16)),
+                creationDateTime: new DateTimeImmutable(),
+                caseId: $recall->caseId,
+                originalMessageId: $payment->messageId,
+                originalEndToEndId: $payment->endToEndId,
+                status: 'RJCR',
+                reasonCode: 'CUST',
+            ))->toXml();
+        }
+
+        return (new Pacs004(
+            messageId: 'SIM' . bin2hex(random_bytes(16)),
+            creationDateTime: new DateTimeImmutable(),
+            originalMessageId: $payment->messageId,
+            originalMessageType: 'pacs.008.001.08',
+            originalEndToEndId: $payment->endToEndId,
+            returnedAmount: $payment->amount,
+            returnedCurrency: $payment->currency,
+            returnReasonCode: 'FOCR',
+            returnReasonInfo: 'Returned after the recall was accepted.',
+        ))->toXml();
     }
 
     /**
@@ -248,20 +313,20 @@ final class SimulatorTransport implements SepaTransport
      * system answers an inquiry with the payment's own outcome; a payment it
      * never saw gets no answer.
      */
-    private function original(Pacs028 $inquiry): ?Pacs008
+    private function original(string $messageId, string $endToEndId): ?Pacs008
     {
         $rows = SimulatorMessage::query()
             ->where('direction', SimulatorMessage::TO_SYSTEM)
             ->where('message_type', 'pacs.008')
-            ->where('xml', 'like', '%' . $inquiry->originalEndToEndId . '%')
+            ->where('xml', 'like', '%' . $endToEndId . '%')
             ->get();
 
         foreach ($rows as $row) {
             $payment = $this->parser->parseXml($row->xml);
             if (
                 $payment instanceof Pacs008
-                && $payment->messageId === $inquiry->originalMessageId
-                && $payment->endToEndId === $inquiry->originalEndToEndId
+                && $payment->messageId === $messageId
+                && $payment->endToEndId === $endToEndId
             ) {
                 return $payment;
             }

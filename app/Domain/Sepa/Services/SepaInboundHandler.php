@@ -9,6 +9,8 @@ use App\Domain\Account\Ledger\PostingLeg;
 use App\Domain\Account\Ledger\PostingRequest;
 use App\Domain\Account\Models\Account;
 use App\Domain\ISO20022\Services\MessageParser;
+use App\Domain\ISO20022\ValueObjects\Camt029;
+use App\Domain\ISO20022\ValueObjects\Camt056;
 use App\Domain\ISO20022\ValueObjects\Pacs002;
 use App\Domain\ISO20022\ValueObjects\Pacs004;
 use App\Domain\ISO20022\ValueObjects\Pacs008;
@@ -30,7 +32,8 @@ use Throwable;
 
 /**
  * Takes the messages the payment system sends us: status reports (pacs.002)
- * and returns (pacs.004) for the transfers we sent, and credit transfers
+ * returns (pacs.004) and recall answers (camt.029) for the transfers we
+ * sent, recalls (camt.056) of the transfers we received, and credit transfers
  * (pacs.008, ordinary or instant) from other banks to our customers.
  *
  * An incoming transfer is recorded once per (message id, end-to-end id),
@@ -46,6 +49,7 @@ final class SepaInboundHandler implements InboundMessageSink
         private readonly IbanAllocator $ibans,
         private readonly LedgerPostingService $ledger,
         private readonly SepaTransport $transport,
+        private readonly SepaRecallService $recalls,
     ) {
     }
 
@@ -68,6 +72,18 @@ final class SepaInboundHandler implements InboundMessageSink
                     isset($status['reason_code']) ? (string) $status['reason_code'] : null,
                 );
             }
+
+            return;
+        }
+
+        if ($message instanceof Camt056) {
+            $this->recalls->receive($message);
+
+            return;
+        }
+
+        if ($message instanceof Camt029) {
+            $this->recalls->applyAnswer($message);
 
             return;
         }

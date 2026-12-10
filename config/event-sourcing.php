@@ -475,6 +475,8 @@ return [
         'mobile_device_trusted'       => App\Domain\Mobile\Events\MobileDeviceTrusted::class,
         'mobile_device_registered'    => App\Domain\Mobile\Events\MobileDeviceRegistered::class,
         'sepa_payment_status_changed' => App\Domain\Sepa\Events\SepaPaymentStatusChanged::class,
+        'sepa_recall_requested'       => App\Domain\Sepa\Events\SepaRecallRequested::class,
+        'sepa_recall_answered'        => App\Domain\Sepa\Events\SepaRecallAnswered::class,
         'biometric_auth_succeeded'    => App\Domain\Mobile\Events\BiometricAuthSucceeded::class,
         'biometric_auth_failed'       => App\Domain\Mobile\Events\BiometricAuthFailed::class,
         'push_notification_sent'      => App\Domain\Mobile\Events\PushNotificationSent::class,

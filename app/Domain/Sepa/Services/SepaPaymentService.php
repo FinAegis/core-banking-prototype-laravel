@@ -241,6 +241,12 @@ final class SepaPaymentService
         if ($payment->status === SepaPaymentStatus::Settled) {
             $payment->moveTo(SepaPaymentStatus::Returned, ['reason_code' => mb_substr($reasonCode, 0, 20)]);
             $payment->refresh();
+
+            // The money after an accepted recall: record the recall's outcome.
+            $recall = $payment->metadata['recall'] ?? null;
+            if ($reasonCode === 'FOCR' && is_array($recall) && ! isset($recall['outcome'])) {
+                $payment->mergeMetadata(['recall' => array_merge($recall, ['outcome' => 'accepted', 'answered_at' => now()->toIso8601String()])]);
+            }
         }
 
         // Booked once per reference, so this also finishes a refund that a
