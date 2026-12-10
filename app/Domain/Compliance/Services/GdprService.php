@@ -29,6 +29,7 @@ use App\Domain\MobilePayment\Models\PaymentIntent;
 use App\Domain\MobilePayment\Models\PaymentReceipt;
 use App\Domain\Payment\Models\HyperSwitchDepositIntent;
 use App\Domain\Privacy\Models\RailgunWallet;
+use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Subscription\Models\Cue;
 use App\Domain\Subscription\Models\IapReceipt;
 use App\Domain\Subscription\Models\IapSubscription;
@@ -157,6 +158,7 @@ class GdprService
         'card_transactions'            => self::EXCL_LEGACY,
         'card_waitlist'                => self::EXCL_LEGACY,
         'card_waitlist_deposits'       => self::EXCL_LEGACY,
+        'sepa_payments'                => 'SEPA credit transfers sent and received (amounts, IBANs and names of both sides, payment reference, status). Payment records kept for the anti-money-laundering retention period under Art. 17(3)(b). Exported under sepa_payments.',
         'card_topups'                  => 'Card top-ups: USDC deposits converted and loaded onto a card (amounts, network, transaction hash, status). Financial records retained under Art. 17(3)(b); no direct identifiers beyond the user FK. Exported with the card data.',
         'card_withdrawals'             => 'Card withdrawals: money sent from a card to the user\'s own wallet (amounts, network, destination address, transaction hash, status). Financial records retained under Art. 17(3)(b); no direct identifiers beyond the user FK. Exported with the card data.',
         'card_funding_accounts'        => 'Card funding account at the card provider (Lepo): status, currency and balance of the money loaded for cards. A financial-account record retained under Art. 17(3)(b); no direct identifiers beyond the user FK and the provider account id. Exported with the cardholder data.',
@@ -300,6 +302,7 @@ class GdprService
             'devices'         => $this->getDeviceData($user),
             'api_usage'       => $this->getApiUsageData($user),
             'cards'           => $this->getCardData($user),
+            'sepa_payments'   => $this->getSepaPaymentData($user),
         ];
     }
 
@@ -757,6 +760,32 @@ class GdprService
                 ]
             )->all(),
         ];
+    }
+
+    /**
+     * SEPA credit transfers the user sent or received. Internal fields
+     * (metadata, idempotency key, message ids) are left out.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    protected function getSepaPaymentData(User $user): array
+    {
+        return SepaPayment::query()->where('user_id', $user->id)->orderBy('id')->get()->map(
+            fn (SepaPayment $payment): array => [
+                'id'              => $payment->uuid,
+                'direction'       => $payment->direction->value,
+                'status'          => $payment->status->value,
+                'amount'          => bcdiv((string) $payment->amount_cents, '100', 2),
+                'currency'        => $payment->currency,
+                'debtor_name'     => $payment->debtor_name,
+                'debtor_iban'     => $payment->debtor_iban,
+                'creditor_name'   => $payment->creditor_name,
+                'creditor_iban'   => $payment->creditor_iban,
+                'remittance_info' => $payment->remittance_info,
+                'reason_code'     => $payment->reason_code,
+                'created_at'      => $payment->created_at,
+            ]
+        )->all();
     }
 
     /**
