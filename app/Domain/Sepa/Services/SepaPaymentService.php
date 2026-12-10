@@ -78,7 +78,7 @@ final class SepaPaymentService
         $debtorIban = $this->ibans->forAccount($account);
 
         try {
-            $payment = SepaPayment::query()->create([
+            $payment = SepaPayment::open([
                 'uuid'            => (string) Str::uuid(),
                 'direction'       => SepaDirection::Outgoing,
                 'scheme'          => SepaScheme::Sct,

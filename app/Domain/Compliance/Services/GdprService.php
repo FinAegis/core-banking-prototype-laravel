@@ -30,6 +30,7 @@ use App\Domain\MobilePayment\Models\PaymentReceipt;
 use App\Domain\Payment\Models\HyperSwitchDepositIntent;
 use App\Domain\Privacy\Models\RailgunWallet;
 use App\Domain\Sepa\Models\SepaPayment;
+use App\Domain\Sepa\Support\SepaPaymentPresenter;
 use App\Domain\Subscription\Models\Cue;
 use App\Domain\Subscription\Models\IapReceipt;
 use App\Domain\Subscription\Models\IapSubscription;
@@ -770,22 +771,9 @@ class GdprService
      */
     protected function getSepaPaymentData(User $user): array
     {
-        return SepaPayment::query()->where('user_id', $user->id)->orderBy('id')->get()->map(
-            fn (SepaPayment $payment): array => [
-                'id'              => $payment->uuid,
-                'direction'       => $payment->direction->value,
-                'status'          => $payment->status->value,
-                'amount'          => bcdiv((string) $payment->amount_cents, '100', 2),
-                'currency'        => $payment->currency,
-                'debtor_name'     => $payment->debtor_name,
-                'debtor_iban'     => $payment->debtor_iban,
-                'creditor_name'   => $payment->creditor_name,
-                'creditor_iban'   => $payment->creditor_iban,
-                'remittance_info' => $payment->remittance_info,
-                'reason_code'     => $payment->reason_code,
-                'created_at'      => $payment->created_at,
-            ]
-        )->all();
+        return SepaPayment::query()->where('user_id', $user->id)->orderBy('id')->get()
+            ->map(fn (SepaPayment $payment): array => SepaPaymentPresenter::toArray($payment))
+            ->all();
     }
 
     /**

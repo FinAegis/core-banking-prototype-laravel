@@ -8,6 +8,7 @@ use App\Domain\Sepa\DataObjects\OutgoingPayment;
 use App\Domain\Sepa\Exceptions\SepaPaymentRefused;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Services\SepaPaymentService;
+use App\Domain\Sepa\Support\SepaPaymentPresenter;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Support\ErrorResponse;
@@ -42,7 +43,7 @@ final class SepaPaymentController extends Controller
 
         return response()->json([
             'success' => true,
-            'data'    => array_map(fn (SepaPayment $p): array => $this->present($p), $page->items()),
+            'data'    => array_map(fn (SepaPayment $p): array => SepaPaymentPresenter::toArray($p), $page->items()),
             'meta'    => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()],
         ]);
     }
@@ -68,7 +69,7 @@ final class SepaPaymentController extends Controller
             return ErrorResponse::make('ERR_SEPA_005');
         }
 
-        return response()->json(['success' => true, 'data' => $this->present($found)]);
+        return response()->json(['success' => true, 'data' => SepaPaymentPresenter::toArray($found)]);
     }
 
     #[OA\Post(
@@ -124,28 +125,6 @@ final class SepaPaymentController extends Controller
             return ErrorResponse::make($refused->errorCode);
         }
 
-        return response()->json(['success' => true, 'data' => $this->present($payment)], 201);
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function present(SepaPayment $payment): array
-    {
-        return [
-            'id'              => $payment->uuid,
-            'direction'       => $payment->direction->value,
-            'scheme'          => $payment->scheme->value,
-            'status'          => $payment->status->value,
-            'amount'          => bcdiv((string) $payment->amount_cents, '100', 2),
-            'currency'        => $payment->currency,
-            'creditor_name'   => $payment->creditor_name,
-            'creditor_iban'   => $payment->creditor_iban,
-            'debtor_name'     => $payment->debtor_name,
-            'debtor_iban'     => $payment->debtor_iban,
-            'remittance_info' => $payment->remittance_info,
-            'reason_code'     => $payment->reason_code,
-            'created_at'      => $payment->created_at->toIso8601String(),
-        ];
+        return response()->json(['success' => true, 'data' => SepaPaymentPresenter::toArray($payment)], 201);
     }
 }

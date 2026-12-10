@@ -129,7 +129,7 @@ final class SepaInboundHandler implements InboundMessageSink
     private function record(Pacs008 $message, ?Account $account, int $cents): ?SepaPayment
     {
         try {
-            return SepaPayment::query()->create([
+            return SepaPayment::open([
                 'uuid'            => (string) Str::uuid(),
                 'direction'       => SepaDirection::Incoming,
                 'scheme'          => SepaScheme::Sct,
