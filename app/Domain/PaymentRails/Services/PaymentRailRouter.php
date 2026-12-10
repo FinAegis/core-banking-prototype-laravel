@@ -239,15 +239,22 @@ final class PaymentRailRouter
             throw new SepaPaymentRefused('ERR_SEPA_012');
         }
 
+        // The same limits as POST /api/v1/sepa/payments.
+        $name = trim($beneficiary['name']);
+        $bic = $beneficiary['bic'] ?? null;
+        if ($name === '' || mb_strlen($name) > 70
+            || ($bic !== null && $bic !== '' && preg_match('/^[A-Za-z0-9]{8}([A-Za-z0-9]{3})?$/', $bic) !== 1)) {
+            throw new SepaPaymentRefused('ERR_SEPA_013');
+        }
+
         $user = User::query()->find($userId);
         if (! $user instanceof User) {
             throw new SepaPaymentRefused('ERR_SEPA_006');
         }
 
-        $bic = $beneficiary['bic'] ?? null;
         $payment = $this->sepa->send($user, new OutgoingPayment(
             accountUuid: $accountUuid,
-            creditorName: $beneficiary['name'],
+            creditorName: $name,
             creditorIban: $beneficiary['iban'] ?? '',
             creditorBic: $bic !== null && $bic !== '' ? $bic : null,
             amount: $amount,

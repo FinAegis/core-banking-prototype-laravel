@@ -277,3 +277,28 @@ it('counts a payment that a statement settled on that statement day only', funct
         ->and($today?->booked_net_cents)->toBe(0)
         ->and(SepaException::query()->count())->toBe(0);
 });
+
+it('opens a case for a statement whose check stopped halfway', function (): void {
+    $statement = sepaReconStatement('STMT-HALF', [
+        ['amount' => '9.99', 'credit_debit' => 'CRDT', 'booking_date' => now()->format('Y-m-d'), 'reference' => 'NOBODY', 'description' => 'x'],
+    ], '0.00', '9.99');
+
+    // The first run dies after it wrote its row.
+    SepaStatementEntry::creating(fn (): never => throw new RuntimeException('database went away'));
+    expect(fn () => app(SepaReconciliationService::class)->reconcile($statement))->toThrow(RuntimeException::class, 'database went away');
+    SepaStatementEntry::flushEventListeners();
+    expect(SepaReconciliation::query()->sole()->status)->toBe('processing');
+
+    // A redelivery soon after is still left alone: the first run may be busy.
+    expect(app(SepaReconciliationService::class)->reconcile($statement))->toBeNull()
+        ->and(SepaException::query()->count())->toBe(0);
+
+    $this->travel(11)->minutes();
+    $this->artisan('sepa:scan-exceptions')->assertSuccessful();
+    $this->artisan('sepa:scan-exceptions')->assertSuccessful();
+
+    $case = SepaException::query()->sole();
+    expect($case->type)->toBe('statement_incomplete')
+        ->and($case->details['statement'] ?? null)->toBe('STMT-HALF')
+        ->and(SepaReconciliation::query()->sole()->status)->toBe('incomplete');
+});

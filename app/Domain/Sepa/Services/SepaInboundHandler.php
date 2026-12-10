@@ -129,6 +129,17 @@ final class SepaInboundHandler implements InboundMessageSink
             ? Account::query()->withoutGlobalScopes()->where('uuid', $payment->account_uuid)->first()
             : null;
 
+        // A repeat of a payment whose credit was already booked only
+        // finishes it. Screening or a reject now would leave the customer
+        // money from a payment we answered with a rejection.
+        if ($this->ledger->find("sepa:in:{$payment->message_id}:{$payment->end_to_end_id}") !== null) {
+            if ($payment->moveTo(SepaPaymentStatus::Credited, ['settled_at' => now()]) && $payment->scheme === SepaScheme::Sct) {
+                $this->answer($payment, 'ACSC', null);
+            }
+
+            return;
+        }
+
         // Screening comes before any credit or answer. A hit is sent back
         // (RR04) and goes to the compliance officer; without an answer the
         // payment is rejected (MS03) rather than credited unchecked.

@@ -146,6 +146,7 @@ it('settles an unknown instant payment without a refund', function (): void {
 
 it('settles a pending payment through submitted', function (): void {
     $payment = sepaOpPayment($this->account, SepaPaymentStatus::Pending);
+    $this->travel(16)->minutes();
 
     expect(app(SepaOperatorActions::class)->decide($payment, 'settled', $this->admin, 'The system settled it.'))->toBeTrue();
 
@@ -212,6 +213,7 @@ it('refuses to send a late answer for an instant payment', function (): void {
 
 it('decides a payment from the command line', function (): void {
     $payment = sepaOpPayment($this->account, SepaPaymentStatus::Pending);
+    $this->travel(16)->minutes();
     $this->admin->update(['email' => 'ops-admin@example.test']);
 
     $this->artisan('sepa:decide', ['payment' => $payment->uuid, 'outcome' => 'rejected', '--operator-email' => 'ops-admin@example.test'])
@@ -225,9 +227,34 @@ it('decides a payment from the command line', function (): void {
 
 it('will not settle a payment that was never debited', function (): void {
     $payment = sepaOpPayment($this->account, SepaPaymentStatus::Pending);
+    $this->travel(16)->minutes();
     LedgerPosting::query()->where('reference', "sepa:out:{$payment->uuid}")->delete();
 
     expect(fn () => app(SepaOperatorActions::class)->decide($payment, 'settled', $this->admin, 'Checked.'))
         ->toThrow(SepaOperatorRefused::class, 'This payment was never debited, so it cannot be settled. Reject it instead.');
     expect($payment->refresh()->status)->toBe(SepaPaymentStatus::Pending);
+});
+
+it('offers no decision on a payment that is still being handled', function (): void {
+    $payment = sepaOpPayment($this->account, SepaPaymentStatus::Pending);
+
+    expect(SepaOperatorActions::outcomesFor($payment))->toBe([]);
+    expect(fn () => app(SepaOperatorActions::class)->decide($payment, 'rejected', $this->admin, 'Too early.'))
+        ->toThrow(SepaOperatorRefused::class, 'This payment cannot be decided in its current state.');
+    expect(sepaOpBalance($this->account))->toBe(7500);
+
+    $this->travel(16)->minutes();
+    expect(SepaOperatorActions::outcomesFor($payment->refresh()))->toBe(['settled', 'rejected']);
+});
+
+it('refuses to reject an incoming payment that was already credited', function (): void {
+    $payment = sepaOpIncoming($this->account, SepaScheme::Sct);
+    expect(sepaOpBalance($this->account))->toBe(14000);
+    SepaPayment::query()->whereKey($payment->id)->update(['status' => SepaPaymentStatus::Received->value]);
+    app(SepaExceptionQueue::class)->open('stuck_pending', $payment->refresh(), []);
+
+    expect(fn () => app(SepaOperatorActions::class)->decide($payment, 'rejected', $this->admin, 'Looks stuck.'))
+        ->toThrow(SepaOperatorRefused::class, 'This payment was already credited. Credit it instead.');
+    expect($payment->refresh()->status)->toBe(SepaPaymentStatus::Received)
+        ->and(sepaOpBalance($this->account))->toBe(14000);
 });

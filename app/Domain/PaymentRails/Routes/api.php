@@ -50,7 +50,7 @@ Route::prefix('v1/payment-rails')->name('api.payment-rails.')->middleware(['auth
         }
 
         return response()->json(['success' => true, 'data' => $result], 201);
-    })->name('send');
+    })->middleware('api.rate_limit:mutation')->name('send');
 
     Route::get('/supported/{country}', function (string $country): JsonResponse {
         return response()->json([

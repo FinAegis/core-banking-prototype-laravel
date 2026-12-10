@@ -129,6 +129,7 @@ it('shows a notification and changes nothing when the payment was already recall
 
 it('decides a stuck pending payment and refunds it', function (): void {
     $payment = sepaAdminPending($this->account);
+    $this->travel(16)->minutes();
     expect(sepaAdminBalance($this->account))->toBe(7500);
 
     Livewire::test(ListSepaPayments::class)

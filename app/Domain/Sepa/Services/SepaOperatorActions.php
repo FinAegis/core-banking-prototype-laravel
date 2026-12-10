@@ -44,16 +44,30 @@ final class SepaOperatorActions
      */
     public static function outcomesFor(SepaPayment $payment): array
     {
-        if ($payment->direction === SepaDirection::Outgoing
-            && in_array($payment->status, [SepaPaymentStatus::Pending, SepaPaymentStatus::Submitted, SepaPaymentStatus::Unknown], true)) {
-            return ['settled', 'rejected'];
+        $outcomes = match (true) {
+            $payment->direction === SepaDirection::Outgoing
+                && in_array($payment->status, [SepaPaymentStatus::Pending, SepaPaymentStatus::Submitted, SepaPaymentStatus::Unknown], true) => ['settled', 'rejected'],
+            $payment->direction === SepaDirection::Incoming && $payment->status === SepaPaymentStatus::Received                             => ['credited', 'rejected'],
+            default                                                                                                                         => [],
+        };
+
+        // A pending, submitted or received payment may still be in the hands
+        // of a worker (the debit booked, the message on its way). It is
+        // offered only once it is old enough to count as stuck, or once a
+        // case was opened for it. An unknown payment is always offered.
+        if ($outcomes !== [] && $payment->status !== SepaPaymentStatus::Unknown) {
+            $minutes = (int) config('sepa.exceptions.stuck_pending_minutes', 15);
+            $stuck = $payment->created_at !== null && $payment->created_at->lte(now()->subMinutes($minutes));
+            $hasCase = SepaException::query()
+                ->where('sepa_payment_id', $payment->id)
+                ->where('status', SepaException::OPEN)
+                ->exists();
+            if (! $stuck && ! $hasCase) {
+                return [];
+            }
         }
 
-        if ($payment->direction === SepaDirection::Incoming && $payment->status === SepaPaymentStatus::Received) {
-            return ['credited', 'rejected'];
-        }
-
-        return [];
+        return $outcomes;
     }
 
     /**
@@ -157,6 +171,12 @@ final class SepaOperatorActions
     private function decideIncoming(SepaPayment $payment, string $outcome): bool
     {
         if ($outcome === 'rejected') {
+            // A crash can leave a payment received after its credit was
+            // booked. Rejecting it then would leave the customer the money.
+            if ($this->ledger->find("sepa:in:{$payment->message_id}:{$payment->end_to_end_id}") !== null) {
+                throw new SepaOperatorRefused('This payment was already credited. Credit it instead.');
+            }
+
             return $payment->moveTo(SepaPaymentStatus::Rejected, ['reason_code' => 'OPER', 'rejected_at' => now()]);
         }
 

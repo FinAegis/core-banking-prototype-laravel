@@ -58,9 +58,11 @@ final class SepaReconciliationService
                 'booked_net_cents'     => 0,
                 'entry_count'          => 0,
                 'matched_count'        => 0,
-                'status'               => SepaReconciliation::DIFFERENCES,
+                'status'               => SepaReconciliation::PROCESSING,
             ]);
         } catch (UniqueConstraintViolationException) {
+            $this->flagIncomplete();
+
             return null;
         }
 
@@ -137,6 +139,40 @@ final class SepaReconciliationService
         }
 
         return $recon->refresh();
+    }
+
+    /**
+     * A statement whose check stopped halfway (a crash after its row was
+     * written) is never checked again, because a redelivery stops at the row.
+     * After a grace period it gets a statement_incomplete case, once, so an
+     * operator checks that day by hand. Returns the number of cases opened.
+     */
+    public function flagIncomplete(int $graceMinutes = 10): int
+    {
+        $opened = 0;
+        $stale = SepaReconciliation::query()
+            ->where('status', SepaReconciliation::PROCESSING)
+            ->where('updated_at', '<=', now()->subMinutes($graceMinutes))
+            ->get();
+
+        foreach ($stale as $recon) {
+            $claimed = SepaReconciliation::query()
+                ->whereKey($recon->id)
+                ->where('status', SepaReconciliation::PROCESSING)
+                ->update(['status' => SepaReconciliation::INCOMPLETE]);
+            if ($claimed !== 1) {
+                continue;
+            }
+
+            $this->exceptions->open('statement_incomplete', null, [
+                'statement'       => $recon->statement_message_id,
+                'business_date'   => $recon->business_date->format('Y-m-d'),
+                'entries_checked' => SepaStatementEntry::query()->where('sepa_reconciliation_id', $recon->id)->count(),
+            ]);
+            $opened++;
+        }
+
+        return $opened;
     }
 
     /**

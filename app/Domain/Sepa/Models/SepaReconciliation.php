@@ -28,6 +28,12 @@ class SepaReconciliation extends Model
 
     public const DIFFERENCES = 'differences';
 
+    /** Being checked; a row left in this state means the check stopped. */
+    public const PROCESSING = 'processing';
+
+    /** The check stopped halfway; a statement_incomplete case was opened. */
+    public const INCOMPLETE = 'incomplete';
+
     protected $table = 'sepa_reconciliations';
 
     protected $guarded = ['id'];

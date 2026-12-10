@@ -187,3 +187,19 @@ it('does not hit a name that only contains part of a listed name', function (): 
         ->and($screening->screen(new ScreeningSubject('outgoing', 'Mr. Sanctioned  Person', 'DE89370400440532013000', 100, null))->outcome)->toBe(ScreeningResult::HIT)
         ->and($screening->screen(new ScreeningSubject('incoming', 'Blöcked Company, Ltd', 'DE89370400440532013000', 100, null))->outcome)->toBe(ScreeningResult::HIT);
 });
+
+it('finishes a repeat of a credited payment without screening it again', function (): void {
+    $payment = sepaScreenIncoming($this->account, 'Petras Petraitis', SepaScheme::Sct);
+    expect(sepaScreenBalance($this->account))->toBe(14000);
+
+    // The first delivery credited the money and stopped before the state change.
+    SepaPayment::query()->whereKey($payment->id)->update(['status' => SepaPaymentStatus::Received->value]);
+    $xml = SimulatorMessage::query()->where('direction', SimulatorMessage::FROM_SYSTEM)->where('message_type', 'pacs.008')->latest('id')->firstOrFail()->xml;
+    sepaScreenBind(fn (): ScreeningResult => throw new RuntimeException('screening down'));
+
+    app(App\Domain\Sepa\Services\SepaInboundHandler::class)->handle($xml);
+
+    expect($payment->refresh()->status)->toBe(SepaPaymentStatus::Credited)
+        ->and(sepaScreenBalance($this->account))->toBe(14000)
+        ->and(collect(sepaScreenAnswers($payment))->pluck('status')->unique()->all())->toBe(['ACSC']);
+});

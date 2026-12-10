@@ -113,3 +113,21 @@ it('routes a large instant payment by our own cap only', function (): void {
     config(['sepa.instant.max_amount' => '100000.00']);
     expect(app(IntelligentRoutingService::class)->selectOptimalRail('150000.00', 'EUR', 'DE', 'instant')['recommended_rail'])->toBe('SEPA');
 });
+
+it('checks the payee name and BIC like the SEPA route', function (array $beneficiary): void {
+    $this->postJson('/api/v1/payment-rails/send', sepaRailBody($this->account->uuid, ['beneficiary' => $beneficiary]), ['Idempotency-Key' => 'rail-key-000000009'])
+        ->assertStatus(422)
+        ->assertJsonPath('error.code', 'ERR_SEPA_013');
+
+    expect(SepaPayment::query()->count())->toBe(0)
+        ->and(sepaRailBalance($this->account))->toBe(10000);
+})->with([
+    'long name' => [['name' => str_repeat('A', 71), 'iban' => 'DE89370400440532013000']],
+    'bad BIC'   => [['name' => 'Hans Muster', 'iban' => 'DE89370400440532013000', 'bic' => 'NOT-A-BIC']],
+]);
+
+it('limits how often the send route can be called', function (): void {
+    $middleware = Illuminate\Support\Facades\Route::getRoutes()->getByName('api.payment-rails.send')?->gatherMiddleware() ?? [];
+
+    expect($middleware)->toContain('api.rate_limit:mutation');
+});

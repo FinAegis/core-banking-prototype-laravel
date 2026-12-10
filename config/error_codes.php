@@ -182,4 +182,5 @@ return [
     'ERR_SEPA_010' => ['http' => 422, 'description' => 'This payment cannot be sent. Please contact support.'],
     'ERR_SEPA_011' => ['http' => 422, 'description' => 'Payments cannot be checked right now. Please try again in a few minutes.'],
     'ERR_SEPA_012' => ['http' => 422, 'description' => 'A SEPA payment needs the account to pay from and an Idempotency-Key header.'],
+    'ERR_SEPA_013' => ['http' => 422, 'description' => 'The payee\'s name or BIC is not valid. The name can have up to 70 characters. A BIC has 8 or 11 letters and digits.'],
 ];
