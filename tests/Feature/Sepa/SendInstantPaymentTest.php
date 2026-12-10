@@ -83,7 +83,7 @@ it('refuses an instant payment above the own limit before any debit', function (
     config(['sepa.instant.max_amount' => '100.00']);
 
     expect(fn () => sepaSendInstant($this->user, $this->account, amount: '100.01'))
-        ->toThrow(fn (SepaPaymentRefused $e) => expect($e->errorCode)->toBe('ERR_SEPA_008'));
+        ->toThrow(SepaPaymentRefused::class, 'This amount is above the limit for instant payments.');
     expect(SepaPayment::query()->count())->toBe(0)
         ->and(sepaInstantBalance($this->account))->toBe(100000);
 
@@ -109,6 +109,6 @@ it('refuses instant payments while the own limit is set to something that is not
     config(['sepa.instant.max_amount' => '15 000']);
 
     expect(fn () => sepaSendInstant($this->user, $this->account, amount: '1.00'))
-        ->toThrow(fn (SepaPaymentRefused $e) => expect($e->errorCode)->toBe('ERR_SEPA_008'));
+        ->toThrow(SepaPaymentRefused::class, 'This amount is above the limit for instant payments.');
     expect(sepaInstantBalance($this->account))->toBe(100000);
 });

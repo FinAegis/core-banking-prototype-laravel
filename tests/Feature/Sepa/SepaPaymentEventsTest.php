@@ -50,12 +50,17 @@ function sepaEventsPayment(?int $userId, SepaPaymentStatus $status = SepaPayment
 /** @return list<array{from: string|null, to: string, version: int}> */
 function sepaStream(SepaPayment $payment): array
 {
-    return SepaEvent::query()->where('aggregate_uuid', $payment->uuid)->orderBy('aggregate_version')->get()
-        ->map(fn (SepaEvent $e): array => [
-            'from'    => $e->event_properties['from'] ?? null,
-            'to'      => $e->event_properties['to'],
-            'version' => (int) $e->aggregate_version,
-        ])->all();
+    $stream = [];
+    foreach (SepaEvent::query()->where('aggregate_uuid', $payment->uuid)->orderBy('aggregate_version')->get() as $event) {
+        $from = $event->event_properties['from'] ?? null;
+        $stream[] = [
+            'from'    => is_string($from) ? $from : null,
+            'to'      => (string) $event->event_properties['to'],
+            'version' => (int) $event->aggregate_version,
+        ];
+    }
+
+    return $stream;
 }
 
 it('broadcasts each state change to the payment owner', function (): void {
@@ -139,6 +144,10 @@ it('keeps the old status when the event cannot be recorded', function (): void {
     $payment = sepaEventsPayment(null);
 
     app()->bind(SepaEventRepository::class, fn () => new class () extends SepaEventRepository {
+        /**
+         * @param array<int, ShouldBeStored> $events
+         * @return Illuminate\Support\LazyCollection<int, Spatie\EventSourcing\StoredEvents\StoredEvent>
+         */
         public function persistMany(array $events, ?string $uuid = null): Illuminate\Support\LazyCollection
         {
             throw new RuntimeException('event store down');
@@ -171,6 +180,10 @@ it('creates no payment row when its first event cannot be recorded', function ()
     $before = SepaPayment::query()->count();
 
     app()->bind(SepaEventRepository::class, fn () => new class () extends SepaEventRepository {
+        /**
+         * @param array<int, ShouldBeStored> $events
+         * @return Illuminate\Support\LazyCollection<int, Spatie\EventSourcing\StoredEvents\StoredEvent>
+         */
         public function persistMany(array $events, ?string $uuid = null): Illuminate\Support\LazyCollection
         {
             throw new RuntimeException('event store down');

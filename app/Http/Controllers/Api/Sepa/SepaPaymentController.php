@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\Sepa;
 
 use App\Domain\Sepa\DataObjects\OutgoingPayment;
+use App\Domain\Sepa\Enums\SepaScheme;
 use App\Domain\Sepa\Exceptions\SepaPaymentRefused;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Services\SepaPaymentService;
@@ -27,7 +28,7 @@ final class SepaPaymentController extends Controller
         operationId: 'v1SepaPaymentsIndex',
         tags: ['SEPA'],
         summary: 'List SEPA payments',
-        description: 'The user\'s sent and received SEPA credit transfers, newest first, 20 per page. Each has id, direction (outgoing or incoming), scheme, status (pending, submitted, settled, rejected, received, credited), amount (euro decimal string), currency, creditor_name, creditor_iban, debtor_name, debtor_iban, remittance_info, reason_code and created_at.',
+        description: 'The user\'s sent and received SEPA credit transfers, newest first, 20 per page. Each has id, direction (outgoing or incoming), scheme, status (pending, submitted, unknown, settled, returned, rejected, received, credited; unknown means an instant payment whose outcome the payment system has not given yet), amount (euro decimal string), currency, creditor_name, creditor_iban, debtor_name, debtor_iban, remittance_info, reason_code and created_at.',
         security: [['sanctum' => []]],
     )]
     #[OA\Parameter(name: 'page', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1))]
@@ -76,8 +77,8 @@ final class SepaPaymentController extends Controller
         path: '/api/v1/sepa/payments',
         operationId: 'v1SepaPaymentsStore',
         tags: ['SEPA'],
-        summary: 'Send a SEPA credit transfer',
-        description: 'Sends euro from one of the user\'s accounts to an IBAN in a SEPA country. The money leaves the account at once and comes back if the payment is rejected. Needs the Idempotency-Key header; the same key returns the same payment.',
+        summary: 'Send a SEPA credit transfer or a SEPA instant payment',
+        description: 'Sends euro from one of the user\'s accounts to an IBAN in a SEPA country. The money leaves the account at once and comes back if the payment is rejected or returned. With scheme sct_inst the payment is answered within seconds, usually in this response; if no answer comes in time its status is unknown until the payment system decides, and it is never shown as failed while it may still settle. Needs the Idempotency-Key header; the same key returns the same payment.',
         security: [['sanctum' => []]],
         requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(
             required: ['account_uuid', 'creditor_name', 'creditor_iban', 'amount'],
@@ -88,13 +89,14 @@ final class SepaPaymentController extends Controller
                 new OA\Property(property: 'creditor_bic', type: 'string', nullable: true),
                 new OA\Property(property: 'amount', type: 'string', example: '25.00'),
                 new OA\Property(property: 'remittance_info', type: 'string', maxLength: 140, nullable: true),
+                new OA\Property(property: 'scheme', type: 'string', enum: ['sct', 'sct_inst'], default: 'sct', description: 'sct for an ordinary transfer, sct_inst for an instant payment'),
             ],
         )),
     )]
     #[OA\Parameter(name: 'Idempotency-Key', in: 'header', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\Response(response: 201, description: 'The payment')]
     #[OA\Response(response: 404, description: 'ERR_SEPA_006: the account was not found')]
-    #[OA\Response(response: 422, description: 'ERR_SEPA_001: IBAN not valid; ERR_SEPA_002: amount not valid; ERR_SEPA_003: not enough money; ERR_SEPA_004: the account holds no euro; ERR_SEPA_007: the account is frozen')]
+    #[OA\Response(response: 422, description: 'ERR_SEPA_001: IBAN not valid; ERR_SEPA_002: amount not valid; ERR_SEPA_003: not enough money; ERR_SEPA_004: the account holds no euro; ERR_SEPA_007: the account is frozen; ERR_SEPA_008: above the limit for instant payments')]
     public function store(Request $request): JsonResponse
     {
         $input = $request->validate([
@@ -104,6 +106,7 @@ final class SepaPaymentController extends Controller
             'creditor_bic'    => ['nullable', 'string', 'regex:/^[A-Za-z0-9]{8}([A-Za-z0-9]{3})?$/'],
             'amount'          => ['required', 'max:20'],
             'remittance_info' => ['nullable', 'string', 'max:140'],
+            'scheme'          => ['nullable', 'string', 'in:sct,sct_inst'],
         ]);
 
         $user = $request->user();
@@ -120,6 +123,7 @@ final class SepaPaymentController extends Controller
                 amount: is_scalar($input['amount']) ? (string) $input['amount'] : '',
                 remittanceInfo: isset($input['remittance_info']) ? (string) $input['remittance_info'] : null,
                 idempotencyKey: (string) $request->header('Idempotency-Key'),
+                scheme: ($input['scheme'] ?? 'sct') === 'sct_inst' ? SepaScheme::SctInst : SepaScheme::Sct,
             ));
         } catch (SepaPaymentRefused $refused) {
             return ErrorResponse::make($refused->errorCode);

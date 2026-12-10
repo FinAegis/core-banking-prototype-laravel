@@ -51,8 +51,12 @@ function sepaInquiries(): int
 /** @return list<string> */
 function sepaDeadlineStates(SepaPayment $payment): array
 {
-    return SepaEvent::query()->where('aggregate_uuid', $payment->uuid)->orderBy('aggregate_version')->get()
-        ->map(fn (SepaEvent $e): string => (string) $e->event_properties['to'])->all();
+    $states = [];
+    foreach (SepaEvent::query()->where('aggregate_uuid', $payment->uuid)->orderBy('aggregate_version')->get() as $event) {
+        $states[] = (string) $event->event_properties['to'];
+    }
+
+    return $states;
 }
 
 function sepaStatusAnswer(SepaPayment $payment, string $status, ?string $reason = null): void

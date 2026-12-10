@@ -192,6 +192,22 @@ Non-custodial flow. Privy holds the keys (passkey-controlled smart accounts on E
 | Pimlico down or refusing | Alchemy is the fallback when `WALLET_EVM_USEROP_PROVIDERS=pimlico,alchemy` and `ALCHEMY_GAS_POLICY_ID` plus its key are set (`UserOpProviders`). Prepare tries them in order (nothing is broadcast there); one that cannot be reached is skipped for 5 minutes. The send keeps `metadata.userop_provider`, and submit and the confirmation poller use only that provider, because its paymaster signed the operation and its fees. The Alchemy policy's sponsorship expiry must not exceed `ALCHEMY_GAS_SPONSORSHIP_VALID_SECONDS` (the poller fails an unknown-outcome send after it). Either order works (`alchemy,pimlico` makes Alchemy first). Reads go to a second node per network (`*_RPC_FALLBACK_URL`) when `*_RPC_URL` gives no answer; writes never do. `ALCHEMY_GAS_SPONSORSHIP=bundler` (v7.19.23) uses Alchemy's Bundler Sponsored Operations instead of its paymaster: zero fees, no `paymasterAndData`, header `x-alchemy-policy-id` on the estimate and the send, policy of the Gas Sponsorship type; Alchemy checks the policy only at the send, so a refusal there fails that send and moves the next sends to the next provider. Check with `php artisan wallet:check-userop-providers` (read-only) |
 | Concurrent submit of one intent | Submit holds a per-intent cache lock; a second submit gets 409 `SUBMIT_IN_PROGRESS` instead of broadcasting again |
 
+## SEPA through CENTROlink (FinAegis, off by default)
+
+SEPA credit transfers and SEPA instant payments for FinAegis accounts. Domain: `app/Domain/Sepa/`. Spec: `docs/superpowers/specs/2026-12-10-sepa-centrolink-connector-design.md`. It works only against the built-in CENTROlink simulator (`SEPA_TRANSPORT=simulator`, never in production); the real connection (`CentrolinkTransport`) is not built.
+
+- Switches: `SEPA_ENABLED`, `SEPA_TRANSPORT`, `SEPA_PARTICIPANT_BIC`, `SEPA_BANK_CODE` (five digits of our IBANs), `SEPA_INSTANT_MAX_AMOUNT` (own cap; empty = none, a value that is not an amount refuses all instant payments).
+- API: `GET /api/v1/sepa/account`, `GET|POST /api/v1/sepa/payments` (`scheme` `sct` or `sct_inst`, `Idempotency-Key` header), `GET /api/v1/sepa/payments/{id}`. The app gets `sepa.payment.updated` on `private-user.{id}`.
+- States: pending → submitted → settled → returned; pending/submitted/unknown → rejected; an instant payment without an answer after 10 s plus 5 s grace becomes `unknown` and a pacs.028 is sent (`sepa:instant-deadlines`, every minute). Incoming: received → credited → returned (accepted recall), or rejected.
+- Event stream: each payment has its own Spatie stream (`sepa_events`, `SepaPaymentAggregate`); `sepa_payments` is its read model. Create rows only with `SepaPayment::open()` and change state only with `moveTo()`, which writes the row and the event in one transaction.
+- Operator commands: `sepa:exceptions`, `sepa:resolve-exception {case} --note= --operator-email=`, `sepa:recall {payment} --reason= --operator-email=`, `sepa:answer-recall {case} accept|refuse --operator-email=`. `sepa:scan-exceptions` runs every five minutes. Simulator: `sepa:simulator-cycle` every minute; creditor names `REJECT XXXX`, `TIMEOUT`, `RETURN XXXX` and `REFUSE RECALL ...` drive its answers in tests and the demo.
+
+| Pitfall | Fix |
+|---|---|
+| Booking a refund twice | An outgoing payment has one refund reference, `sepa:out:{uuid}:refund`, for a rejection, a return and an accepted recall alike, and it is booked only when the debit `sepa:out:{uuid}` exists |
+| Showing an instant payment as failed on a timeout | It stays `unknown` until the status inquiry, a late pacs.002 or a return decides (an anti-goal of the spec) |
+| Returning money on a recall automatically | A recall of a credited payment always waits for the operator; accepting debits `sepa:in:{msg}:{e2e}:return` once, and a spent balance keeps the case open with a note |
+
 ## Card Issuing — Lepo Finance (v7.18.0+)
 
 Virtual consumer cards. Lepo Finance is the first provider (issuer Interlace, identity checks by SumSub); FinCard moves onto the same layer later. Domain: `app/Domain/CardIssuance/` (Lepo code in `Providers/Lepo/`). API: `/api/v1/cards/onboarding`, `/api/v1/cards/issued`, `/api/v1/cards/issued/{id}/topups`, `/api/v1/cards/issued/{id}/withdrawals` (estimate, start, `{w}/confirm`, `{w}/resend-code`), `GET /api/v1/cards/issued/{id}/3ds/code`; Lepo webhooks at `POST /api/v1/webhooks/lepo`. The partner documentation and keys live outside the repo — never commit them.

@@ -42034,7 +42034,7 @@
                     "SEPA"
                 ],
                 "summary": "List SEPA payments",
-                "description": "The user's sent and received SEPA credit transfers, newest first, 20 per page. Each has id, direction (outgoing or incoming), scheme, status (pending, submitted, settled, rejected, received, credited), amount (euro decimal string), currency, creditor_name, creditor_iban, debtor_name, debtor_iban, remittance_info, reason_code and created_at.",
+                "description": "The user's sent and received SEPA credit transfers, newest first, 20 per page. Each has id, direction (outgoing or incoming), scheme, status (pending, submitted, unknown, settled, returned, rejected, received, credited; unknown means an instant payment whose outcome the payment system has not given yet), amount (euro decimal string), currency, creditor_name, creditor_iban, debtor_name, debtor_iban, remittance_info, reason_code and created_at.",
                 "operationId": "v1SepaPaymentsIndex",
                 "parameters": [
                     {
@@ -42062,8 +42062,8 @@
                 "tags": [
                     "SEPA"
                 ],
-                "summary": "Send a SEPA credit transfer",
-                "description": "Sends euro from one of the user's accounts to an IBAN in a SEPA country. The money leaves the account at once and comes back if the payment is rejected. Needs the Idempotency-Key header; the same key returns the same payment.",
+                "summary": "Send a SEPA credit transfer or a SEPA instant payment",
+                "description": "Sends euro from one of the user's accounts to an IBAN in a SEPA country. The money leaves the account at once and comes back if the payment is rejected or returned. With scheme sct_inst the payment is answered within seconds, usually in this response; if no answer comes in time its status is unknown until the payment system decides, and it is never shown as failed while it may still settle. Needs the Idempotency-Key header; the same key returns the same payment.",
                 "operationId": "v1SepaPaymentsStore",
                 "parameters": [
                     {
@@ -42105,6 +42105,15 @@
                                         "type": "string",
                                         "nullable": true,
                                         "maxLength": 140
+                                    },
+                                    "scheme": {
+                                        "type": "string",
+                                        "description": "sct for an ordinary transfer, sct_inst for an instant payment",
+                                        "enum": [
+                                            "sct",
+                                            "sct_inst"
+                                        ],
+                                        "default": "sct"
                                     }
                                 },
                                 "required": [
@@ -42126,7 +42135,7 @@
                         "description": "ERR_SEPA_006: the account was not found"
                     },
                     "422": {
-                        "description": "ERR_SEPA_001: IBAN not valid; ERR_SEPA_002: amount not valid; ERR_SEPA_003: not enough money; ERR_SEPA_004: the account holds no euro; ERR_SEPA_007: the account is frozen"
+                        "description": "ERR_SEPA_001: IBAN not valid; ERR_SEPA_002: amount not valid; ERR_SEPA_003: not enough money; ERR_SEPA_004: the account holds no euro; ERR_SEPA_007: the account is frozen; ERR_SEPA_008: above the limit for instant payments"
                     }
                 },
                 "security": [

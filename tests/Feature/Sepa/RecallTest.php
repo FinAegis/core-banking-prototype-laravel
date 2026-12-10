@@ -68,11 +68,11 @@ function sepaRecallIncoming(Account $account, string $amount = '40.00'): SepaPay
     return SepaPayment::query()->where('direction', SepaDirection::Incoming->value)->where('end_to_end_id', $endToEndId)->firstOrFail();
 }
 
-/** @return list<object> */
+/** @return array<int, object> */
 function sepaSentToSystem(string $type): array
 {
     return SimulatorMessage::query()->where('direction', 'to_system')->where('message_type', $type)->orderBy('id')->get()
-        ->map(fn (SimulatorMessage $m): object => app(MessageParser::class)->parseXml($m->xml))->all();
+        ->map(fn (SimulatorMessage $m): object => app(MessageParser::class)->parseXml($m->xml))->values()->all();
 }
 
 it('recalls a settled payment and gets the money back', function (): void {
