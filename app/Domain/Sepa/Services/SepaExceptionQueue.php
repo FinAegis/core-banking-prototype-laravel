@@ -62,10 +62,48 @@ final class SepaExceptionQueue
      * Close a case. Only an admin may; a case that is already resolved stays
      * as it is and false is returned.
      */
+    /**
+     * Close a case after the operator dealt with it. A recall from another
+     * bank is never closed this way: it needs an answer (sepa:answer-recall).
+     */
     public function resolve(SepaException $case, User $operator, string $note): bool
     {
         self::assertAdmin($operator);
 
+        if ($case->type === 'recall_received') {
+            throw new SepaRecallRefused('A recall from another bank is closed only by answering it with sepa:answer-recall.');
+        }
+
+        return $this->markResolved($case, $operator, $note);
+    }
+
+    /**
+     * Close a recall case once its answer was sent. Only the recall service
+     * calls this.
+     */
+    public function resolveAnswered(SepaException $case, User $operator, string $note): bool
+    {
+        self::assertAdmin($operator);
+
+        return $this->markResolved($case, $operator, $note);
+    }
+
+    /**
+     * Open a case only if this payment never had one of this type. Used by
+     * the scan, so a case the operator closed is not opened again for the
+     * same payment every five minutes.
+     *
+     * @param array<string, mixed> $details
+     */
+    public function openOnce(string $type, SepaPayment $payment, array $details): ?SepaException
+    {
+        $handled = SepaException::query()->where('type', $type)->where('sepa_payment_id', $payment->id)->exists();
+
+        return $handled ? null : $this->open($type, $payment, $details);
+    }
+
+    private function markResolved(SepaException $case, User $operator, string $note): bool
+    {
         $resolved = SepaException::query()
             ->whereKey($case->id)
             ->where('status', SepaException::OPEN)

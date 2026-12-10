@@ -207,6 +207,8 @@ SEPA credit transfers and SEPA instant payments for FinAegis accounts. Domain: `
 | Booking a refund twice | An outgoing payment has one refund reference, `sepa:out:{uuid}:refund`, for a rejection, a return and an accepted recall alike, and it is booked only when the debit `sepa:out:{uuid}` exists |
 | Showing an instant payment as failed on a timeout | It stays `unknown` until the status inquiry, a late pacs.002 or a return decides (an anti-goal of the spec) |
 | Returning money on a recall automatically | A recall of a credited payment always waits for the operator; accepting debits `sepa:in:{msg}:{e2e}:return` once, and a spent balance keeps the case open with a note |
+| Closing a recall case without answering it | `sepa:resolve-exception` refuses `recall_received`; only `sepa:answer-recall` closes it, and once the `:return` debit exists only an acceptance can finish it |
+| Crediting an incoming instant payment first | For SCT Inst our positive pacs.002 goes out first and the credit follows; an answer that was not sent rejects the payment, an unclear one leaves it received and uncredited with an `answer_not_sent` case |
 
 ## Card Issuing — Lepo Finance (v7.18.0+)
 

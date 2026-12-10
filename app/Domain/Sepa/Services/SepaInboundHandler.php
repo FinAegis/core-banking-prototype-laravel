@@ -19,6 +19,7 @@ use App\Domain\Sepa\Contracts\SepaTransport;
 use App\Domain\Sepa\Enums\SepaDirection;
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Enums\SepaScheme;
+use App\Domain\Sepa\Exceptions\TransportException;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\ValueObjects\Iban;
 use App\Models\User;
@@ -133,16 +134,43 @@ final class SepaInboundHandler implements InboundMessageSink
 
         assert($account instanceof Account);
 
+        // An instant payment is credited only after our positive answer went
+        // out: without it the system rejects the payment after its time
+        // limit and the money never reaches us.
+        if ($payment->scheme === SepaScheme::SctInst) {
+            $sent = $this->answer($payment, 'ACSC', null);
+            if ($sent === false) {
+                $payment->moveTo(SepaPaymentStatus::Rejected, ['rejected_at' => now()]);
+
+                return;
+            }
+            if ($sent === null) {
+                // It may have reached the system. The payment stays received
+                // and uncredited, and the operator checks it from the case.
+                return;
+            }
+
+            $this->credit($payment, $account);
+            $payment->moveTo(SepaPaymentStatus::Credited, ['settled_at' => now()]);
+
+            return;
+        }
+
+        $this->credit($payment, $account);
+
+        if ($payment->moveTo(SepaPaymentStatus::Credited, ['settled_at' => now()])) {
+            $this->answer($payment, 'ACSC', null);
+        }
+    }
+
+    private function credit(SepaPayment $payment, Account $account): void
+    {
         $this->ledger->post(new PostingRequest(
             reference: "sepa:in:{$payment->message_id}:{$payment->end_to_end_id}",
             kind: 'deposit',
             legs: [new PostingLeg($account->uuid, 'EUR', $payment->amount_cents, 'deposit', 'SEPA transfer from ' . mb_substr($payment->debtor_name, 0, 100))],
             metadata: ['sepa_payment' => $payment->uuid],
         ));
-
-        if ($payment->moveTo(SepaPaymentStatus::Credited, ['settled_at' => now()])) {
-            $this->answer($payment, 'ACSC', null);
-        }
     }
 
     /**
@@ -204,7 +232,12 @@ final class SepaInboundHandler implements InboundMessageSink
         return $cents > 0 ? $cents : null;
     }
 
-    private function answer(SepaPayment $payment, string $status, ?string $reason): void
+    /**
+     * Send our status answer. Returns true when it was sent, false when it
+     * certainly was not, and null when it is not known; the last two open an
+     * answer_not_sent case.
+     */
+    private function answer(SepaPayment $payment, string $status, ?string $reason): ?bool
     {
         $line = ['original_end_to_end_id' => $payment->end_to_end_id, 'status' => $status];
         if ($reason !== null) {
@@ -222,6 +255,8 @@ final class SepaInboundHandler implements InboundMessageSink
 
         try {
             $this->transport->submit($report->toXml(), $payment->scheme);
+
+            return true;
         } catch (Throwable $e) {
             // The money is already decided; the system still needs our answer,
             // so an operator sends it again from the case.
@@ -230,7 +265,14 @@ final class SepaInboundHandler implements InboundMessageSink
                 'end_to_end_id' => $payment->end_to_end_id,
                 'error'         => $e->getMessage(),
             ]);
-            $this->exceptions->open('answer_not_sent', $payment, ['xml' => $report->toXml(), 'error' => mb_substr($e->getMessage(), 0, 500)]);
+            $notSent = $e instanceof TransportException && $e->notSent();
+            $this->exceptions->open('answer_not_sent', $payment, [
+                'xml'     => $report->toXml(),
+                'outcome' => $notSent ? 'not_sent' : 'unknown',
+                'error'   => mb_substr($e->getMessage(), 0, 500),
+            ]);
+
+            return $notSent ? false : null;
         }
     }
 }

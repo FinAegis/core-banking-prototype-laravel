@@ -18,10 +18,12 @@ use App\Domain\Sepa\Enums\SepaDirection;
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Enums\SepaScheme;
 use App\Domain\Sepa\Exceptions\SepaRecallRefused;
+use App\Domain\Sepa\Exceptions\TransportException;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Models\User;
 use DateTimeImmutable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -56,20 +58,30 @@ final class SepaRecallService
             throw new SepaRecallRefused('Only a settled payment that we sent can be recalled.');
         }
 
-        if (isset($payment->metadata['recall'])) {
+        $caseId = 'FAE-RCL-' . $payment->uuid;
+
+        // Claim the recall under the row lock, so two operators cannot both
+        // send one. The claim is taken back if the request is not sent.
+        $claimed = DB::transaction(function () use ($payment, $caseId, $reasonCode, $operator): bool {
+            $locked = SepaPayment::query()->whereKey($payment->id)->lockForUpdate()->first();
+            if (! $locked instanceof SepaPayment || isset($locked->metadata['recall'])) {
+                return false;
+            }
+
+            $locked->metadata = array_merge($locked->metadata ?? [], ['recall' => [
+                'case_id'      => $caseId,
+                'reason'       => $reasonCode,
+                'operator_id'  => $operator->getKey(),
+                'requested_at' => now()->toIso8601String(),
+            ]]);
+            $locked->save();
+
+            return true;
+        });
+
+        if (! $claimed) {
             throw new SepaRecallRefused('This payment was already recalled.');
         }
-
-        $caseId = 'FAE-RCL-' . $payment->uuid;
-        $payment->mergeMetadata(['recall' => [
-            'case_id'      => $caseId,
-            'reason'       => $reasonCode,
-            'operator_id'  => $operator->getKey(),
-            'requested_at' => now()->toIso8601String(),
-        ]]);
-
-        SepaPaymentAggregate::retrieve($payment->uuid)->recordRecallRequested($caseId, $reasonCode, (int) $operator->getKey())->persist();
-        SepaExceptionQueue::audit($operator, 'sepa.recall_requested', $payment, ['case_id' => $caseId, 'reason' => $reasonCode]);
 
         $request = new Camt056(
             messageId: 'FAEC' . bin2hex(random_bytes(15)),
@@ -85,7 +97,22 @@ final class SepaRecallService
             reasonInfo: null,
         );
 
-        $this->transport->submit($request->toXml(), $payment->scheme);
+        try {
+            $this->transport->submit($request->toXml(), $payment->scheme);
+        } catch (TransportException $e) {
+            if ($e->notSent()) {
+                $payment->mergeMetadata(['recall' => null]);
+
+                throw new SepaRecallRefused('The recall could not be sent, so it was not recorded. Try again later.');
+            }
+
+            // It may have reached the system, so it stays recorded.
+            Log::warning('SEPA: it is not known whether a recall reached the system.', ['sepa_payment' => $payment->uuid, 'error' => $e->getMessage()]);
+        }
+
+        $payment->refresh();
+        SepaPaymentAggregate::retrieve($payment->uuid)->recordRecallRequested($caseId, $reasonCode, (int) $operator->getKey())->persist();
+        SepaExceptionQueue::audit($operator, 'sepa.recall_requested', $payment, ['case_id' => $caseId, 'reason' => $reasonCode]);
     }
 
     /**
@@ -113,14 +140,15 @@ final class SepaRecallService
     }
 
     /**
-     * Another bank asks for a payment we received. A credited payment goes
-     * to the operator queue; a payment we never credited is refused at once.
+     * Another bank asks for a payment we received. A payment whose credit was
+     * booked goes to the operator queue; a payment we never credited is
+     * refused at once.
      */
     public function receive(Camt056 $request): void
     {
         $payment = $this->payment(SepaDirection::Incoming, $request->originalMessageId, $request->originalEndToEndId);
 
-        if ($payment instanceof SepaPayment && in_array($payment->status, [SepaPaymentStatus::Credited, SepaPaymentStatus::Received], true)) {
+        if ($payment instanceof SepaPayment && $this->wasCredited($payment)) {
             $this->exceptions->open('recall_received', $payment, [
                 'case_id'           => mb_substr($request->caseId, 0, 35),
                 'recall_message_id' => mb_substr($request->messageId, 0, 35),
@@ -160,7 +188,16 @@ final class SepaRecallService
 
         $caseId = (string) ($case->details['case_id'] ?? '');
 
+        $returnReference = "sepa:in:{$payment->message_id}:{$payment->end_to_end_id}:return";
+
         if (! $accept) {
+            // Once the money for the return was taken, only the acceptance may
+            // finish this case: a refusal would keep money that belongs to
+            // nobody here.
+            if ($this->ledger->find($returnReference) !== null) {
+                throw new SepaRecallRefused('The money for this return was already taken from the account. Accept the recall again to finish sending it back.');
+            }
+
             $reason = $reasonCode ?? 'CUST';
             $this->send((new Camt029(
                 messageId: $this->messageId('FAEA', $case),
@@ -179,9 +216,15 @@ final class SepaRecallService
             return false;
         }
 
+        if (! $this->wasCredited($payment)) {
+            $this->exceptions->note($case, 'This payment was never credited, so there is nothing to send back. Refuse the recall.');
+
+            return false;
+        }
+
         try {
             $this->ledger->post(new PostingRequest(
-                reference: "sepa:in:{$payment->message_id}:{$payment->end_to_end_id}:return",
+                reference: $returnReference,
                 kind: 'withdrawal',
                 legs: [new PostingLeg($payment->account_uuid, 'EUR', -$payment->amount_cents, 'withdrawal', 'SEPA transfer sent back after a recall')],
                 metadata: ['sepa_payment' => $payment->uuid, 'sepa_case' => $case->uuid],
@@ -210,6 +253,11 @@ final class SepaRecallService
             returnReasonInfo: 'Returned after an accepted recall.',
         ))->toXml(), $payment);
 
+        // A payment whose credit was booked but whose row stayed received
+        // (a crash between the two) is first brought up to date.
+        if ($payment->status === SepaPaymentStatus::Received) {
+            $payment->moveTo(SepaPaymentStatus::Credited, ['settled_at' => now()]);
+        }
         if ($payment->status === SepaPaymentStatus::Credited) {
             $payment->moveTo(SepaPaymentStatus::Returned, ['reason_code' => 'FOCR']);
         }
@@ -219,7 +267,7 @@ final class SepaRecallService
 
     private function close(SepaException $case, SepaPayment $payment, User $operator, string $outcome, string $reason, string $note): bool
     {
-        if (! $this->exceptions->resolve($case, $operator, $note)) {
+        if (! $this->exceptions->resolveAnswered($case, $operator, $note)) {
             return false;
         }
 
@@ -229,6 +277,13 @@ final class SepaRecallService
         SepaExceptionQueue::audit($operator, 'sepa.recall_answered', $payment, ['case' => $case->uuid, 'outcome' => $outcome, 'reason' => $reason]);
 
         return true;
+    }
+
+    private function wasCredited(SepaPayment $payment): bool
+    {
+        return $payment->status === SepaPaymentStatus::Credited
+            || ($payment->status === SepaPaymentStatus::Received
+                && $this->ledger->find("sepa:in:{$payment->message_id}:{$payment->end_to_end_id}") !== null);
     }
 
     private function send(string $xml, ?SepaPayment $payment): void

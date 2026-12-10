@@ -40,6 +40,9 @@ return [
     'exceptions' => [
         'stuck_pending_minutes' => 15,
         'unknown_hours'         => 1,
+        // Rejected and returned payments changed in this many days are
+        // checked for a missing refund. Older ones were checked already.
+        'refund_scan_days' => 7,
     ],
 
     'simulator' => [

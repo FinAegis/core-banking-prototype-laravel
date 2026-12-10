@@ -6,6 +6,7 @@ namespace App\Domain\Sepa\Console\Commands;
 
 use App\Console\Commands\UserBlockCommand;
 use App\Domain\Sepa\Exceptions\SepaRecallRefused;
+use App\Domain\Sepa\Exceptions\TransportException;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Services\SepaRecallService;
 use Illuminate\Console\Command;
@@ -53,6 +54,10 @@ final class AnswerRecall extends Command
             $done = $recalls->answerIncoming($case, $decision === 'accept', is_string($reason) && $reason !== '' ? strtoupper($reason) : null, $operator);
         } catch (SepaRecallRefused $e) {
             $this->error($e->getMessage());
+
+            return self::FAILURE;
+        } catch (TransportException $e) {
+            $this->error('The answer could not be sent: ' . $e->getMessage() . ' The case stays open. Run the same command again to finish it.');
 
             return self::FAILURE;
         }

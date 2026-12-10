@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Sepa\Console\Commands;
 
 use App\Console\Commands\UserBlockCommand;
+use App\Domain\Sepa\Exceptions\SepaRecallRefused;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Services\SepaExceptionQueue;
 use Illuminate\Console\Command;
@@ -45,7 +46,15 @@ final class ResolveException extends Command
             return self::FAILURE;
         }
 
-        if (! $queue->resolve($case, $operator, $note)) {
+        try {
+            $resolved = $queue->resolve($case, $operator, $note);
+        } catch (SepaRecallRefused $e) {
+            $this->error($e->getMessage());
+
+            return self::FAILURE;
+        }
+
+        if (! $resolved) {
             $this->warn('This case was already resolved.');
 
             return self::FAILURE;
