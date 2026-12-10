@@ -45,6 +45,7 @@ final class SepaPaymentService
         private readonly LedgerPostingService $ledger,
         private readonly IbanAllocator $ibans,
         private readonly SepaTransport $transport,
+        private readonly SepaExceptionQueue $exceptions,
     ) {
     }
 
@@ -197,6 +198,54 @@ final class SepaPaymentService
         // Booked once per reference, so this also completes a refund that a
         // crash interrupted after the status moved.
         if ($payment->status === SepaPaymentStatus::Rejected) {
+            $this->refund($payment);
+        }
+    }
+
+    /**
+     * Apply a return (pacs.004) of a payment we sent. A return proves that the
+     * payment settled, so a submitted or unknown payment settles first. The
+     * money comes back with the payment's single refund reference, so a
+     * repeated return, or a return after a rejection, books nothing more. A
+     * return of another amount books nothing and goes to the operator queue.
+     */
+    public function applyReturn(string $originalMessageId, string $originalEndToEndId, int $returnedCents, string $reasonCode): void
+    {
+        $payment = SepaPayment::query()
+            ->where('direction', SepaDirection::Outgoing->value)
+            ->where('message_id', $originalMessageId)
+            ->where('end_to_end_id', $originalEndToEndId)
+            ->first();
+
+        if (! $payment instanceof SepaPayment) {
+            Log::warning('SEPA: a return names a payment we do not know.', ['original_message_id' => $originalMessageId]);
+
+            return;
+        }
+
+        if ($returnedCents !== $payment->amount_cents) {
+            $this->exceptions->open('return_amount_mismatch', $payment, [
+                'returned_cents' => $returnedCents,
+                'payment_cents'  => $payment->amount_cents,
+                'reason_code'    => $reasonCode,
+            ]);
+
+            return;
+        }
+
+        if (in_array($payment->status, [SepaPaymentStatus::Submitted, SepaPaymentStatus::Unknown], true)) {
+            $payment->moveTo(SepaPaymentStatus::Settled, ['settled_at' => now()]);
+            $payment->refresh();
+        }
+
+        if ($payment->status === SepaPaymentStatus::Settled) {
+            $payment->moveTo(SepaPaymentStatus::Returned, ['reason_code' => mb_substr($reasonCode, 0, 20)]);
+            $payment->refresh();
+        }
+
+        // Booked once per reference, so this also finishes a refund that a
+        // crash interrupted after the status moved.
+        if ($payment->status === SepaPaymentStatus::Returned) {
             $this->refund($payment);
         }
     }

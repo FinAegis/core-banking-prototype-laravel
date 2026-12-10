@@ -10,6 +10,7 @@ use App\Domain\Account\Ledger\PostingRequest;
 use App\Domain\Account\Models\Account;
 use App\Domain\ISO20022\Services\MessageParser;
 use App\Domain\ISO20022\ValueObjects\Pacs002;
+use App\Domain\ISO20022\ValueObjects\Pacs004;
 use App\Domain\ISO20022\ValueObjects\Pacs008;
 use App\Domain\Sepa\Contracts\InboundMessageSink;
 use App\Domain\Sepa\Contracts\SepaTransport;
@@ -29,8 +30,8 @@ use Throwable;
 
 /**
  * Takes the messages the payment system sends us: status reports (pacs.002)
- * for the transfers we sent, and credit transfers (pacs.008) from other
- * banks to our customers.
+ * and returns (pacs.004) for the transfers we sent, and credit transfers
+ * (pacs.008, ordinary or instant) from other banks to our customers.
  *
  * An incoming transfer is recorded once per (message id, end-to-end id),
  * credited with the ledger reference sepa:in:{message_id}:{end_to_end_id},
@@ -67,6 +68,13 @@ final class SepaInboundHandler implements InboundMessageSink
                     isset($status['reason_code']) ? (string) $status['reason_code'] : null,
                 );
             }
+
+            return;
+        }
+
+        if ($message instanceof Pacs004) {
+            $cents = $message->returnedCurrency === 'EUR' ? $this->cents($message->returnedAmount) : null;
+            $this->payments->applyReturn($message->originalMessageId, $message->originalEndToEndId, $cents ?? 0, $message->returnReasonCode);
 
             return;
         }
@@ -132,7 +140,7 @@ final class SepaInboundHandler implements InboundMessageSink
             return SepaPayment::open([
                 'uuid'            => (string) Str::uuid(),
                 'direction'       => SepaDirection::Incoming,
-                'scheme'          => SepaScheme::Sct,
+                'scheme'          => $message->localInstrument === 'INST' ? SepaScheme::SctInst : SepaScheme::Sct,
                 'status'          => SepaPaymentStatus::Received,
                 'account_uuid'    => $account?->uuid,
                 'user_id'         => $account instanceof Account ? User::query()->where('uuid', $account->user_uuid)->value('id') : null,
@@ -197,7 +205,7 @@ final class SepaInboundHandler implements InboundMessageSink
         );
 
         try {
-            $this->transport->submit($report->toXml(), SepaScheme::Sct);
+            $this->transport->submit($report->toXml(), $payment->scheme);
         } catch (TransportException $e) {
             Log::error('SEPA: the status answer to an incoming transfer could not be sent.', [
                 'message_id'    => $payment->message_id,

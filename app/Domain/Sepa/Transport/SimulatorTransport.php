@@ -7,6 +7,7 @@ namespace App\Domain\Sepa\Transport;
 use App\Domain\ISO20022\Services\MessageParser;
 use App\Domain\ISO20022\Services\MessageRegistry;
 use App\Domain\ISO20022\ValueObjects\Pacs002;
+use App\Domain\ISO20022\ValueObjects\Pacs004;
 use App\Domain\ISO20022\ValueObjects\Pacs008;
 use App\Domain\ISO20022\ValueObjects\Pacs028;
 use App\Domain\Sepa\Contracts\InboundMessageSink;
@@ -36,6 +37,9 @@ final class SimulatorTransport implements SepaTransport
 
     /** An instant payment to this creditor gets no answer in time. */
     private const string MAGIC_TIMEOUT = 'TIMEOUT';
+
+    /** A payment to this creditor settles, then comes back in the next cycle. */
+    private const string MAGIC_RETURN = '/^RETURN ([A-Z0-9]{4})$/';
 
     public function __construct(
         private readonly MessageParser $parser,
@@ -72,7 +76,7 @@ final class SimulatorTransport implements SepaTransport
      * Pay one of our IBANs from the simulated other bank. The payment reaches
      * us in the next cycle. Returns its end-to-end id.
      */
-    public function deliverIncoming(string $debtorName, Iban $debtorIban, Iban $creditorIban, string $amount, ?string $remittance): string
+    public function deliverIncoming(string $debtorName, Iban $debtorIban, Iban $creditorIban, string $amount, ?string $remittance, SepaScheme $scheme = SepaScheme::Sct): string
     {
         $endToEndId = 'SIM-' . strtoupper(Str::random(20));
 
@@ -92,9 +96,16 @@ final class SimulatorTransport implements SepaTransport
             creditorName: '',
             creditorIban: $creditorIban->value(),
             remittanceInfo: $remittance,
+            localInstrument: $scheme === SepaScheme::SctInst ? 'INST' : null,
         );
 
-        $this->store(SimulatorMessage::FROM_SYSTEM, $message->toXml());
+        $row = $this->store(SimulatorMessage::FROM_SYSTEM, $message->toXml());
+
+        // An instant payment reaches us at once, not in the next cycle.
+        if ($scheme === SepaScheme::SctInst) {
+            $this->markProcessed($row);
+            app(InboundMessageSink::class)->handle($message->toXml());
+        }
 
         return $endToEndId;
     }
@@ -105,6 +116,9 @@ final class SimulatorTransport implements SepaTransport
     public function runCycle(): int
     {
         $processed = 0;
+
+        // Payments to "RETURN <code>" settled in an earlier cycle come back now.
+        $this->queueReturns();
 
         foreach ($this->unprocessed(SimulatorMessage::TO_SYSTEM) as $row) {
             $answer = $this->answer($row->xml);
@@ -185,6 +199,48 @@ final class SimulatorTransport implements SepaTransport
         }
 
         return ['ACSC', null];
+    }
+
+    /**
+     * Send a pacs.004 for every payment to "RETURN <code>" that this
+     * simulated system already settled and has not returned yet.
+     */
+    private function queueReturns(): void
+    {
+        $sent = SimulatorMessage::query()
+            ->where('direction', SimulatorMessage::TO_SYSTEM)
+            ->where('message_type', 'pacs.008')
+            ->whereNotNull('processed_at')
+            ->where('xml', 'like', '%<Cdtr><Nm>RETURN %')
+            ->get();
+
+        foreach ($sent as $row) {
+            $payment = $this->parser->parseXml($row->xml);
+            if (! $payment instanceof Pacs008 || preg_match(self::MAGIC_RETURN, $payment->creditorName, $m) !== 1) {
+                continue;
+            }
+
+            $alreadyReturned = SimulatorMessage::query()
+                ->where('direction', SimulatorMessage::FROM_SYSTEM)
+                ->where('message_type', 'pacs.004')
+                ->where('xml', 'like', '%<OrgnlEndToEndId>' . $payment->endToEndId . '</OrgnlEndToEndId>%')
+                ->exists();
+            if ($alreadyReturned) {
+                continue;
+            }
+
+            $this->store(SimulatorMessage::FROM_SYSTEM, (new Pacs004(
+                messageId: 'SIM' . bin2hex(random_bytes(16)),
+                creationDateTime: new DateTimeImmutable(),
+                originalMessageId: $payment->messageId,
+                originalMessageType: 'pacs.008.001.08',
+                originalEndToEndId: $payment->endToEndId,
+                returnedAmount: $payment->amount,
+                returnedCurrency: $payment->currency,
+                returnReasonCode: $m[1],
+                returnReasonInfo: 'Returned by the simulated receiving bank.',
+            ))->toXml());
+        }
     }
 
     /**
