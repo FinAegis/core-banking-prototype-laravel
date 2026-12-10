@@ -437,6 +437,14 @@ Schedule::command('sepa:simulator-cycle')
     ->description('Run one CENTROlink simulator cycle (SEPA demo)')
     ->withoutOverlapping();
 
+// SEPA Instant: a payment without a final answer after 10 seconds (plus 5
+// seconds grace) becomes "unknown" and a status inquiry is sent; unknown
+// payments are asked again each minute. Returns at once while SEPA is off.
+Schedule::command('sepa:instant-deadlines')
+    ->everyMinute()
+    ->description('Ask for the status of unanswered SEPA instant payments')
+    ->withoutOverlapping();
+
 // Nightly backup (spatie/laravel-backup): the database dump (the event store
 // is the ledger) plus the stored files listed in config/backup.php
 // (regulatory and reconciliation reports, contracts, public uploads), in one

@@ -11,6 +11,7 @@ use App\Domain\Account\Ledger\PostingLeg;
 use App\Domain\Account\Ledger\PostingRequest;
 use App\Domain\Account\Models\Account;
 use App\Domain\ISO20022\ValueObjects\Pacs008;
+use App\Domain\ISO20022\ValueObjects\Pacs028;
 use App\Domain\Sepa\Contracts\SepaTransport;
 use App\Domain\Sepa\DataObjects\OutgoingPayment;
 use App\Domain\Sepa\Enums\SepaDirection;
@@ -174,7 +175,7 @@ final class SepaPaymentService
             if ($payment->status === SepaPaymentStatus::Pending) {
                 $payment->moveTo(SepaPaymentStatus::Submitted, ['submitted_at' => now()]);
             }
-            if ($payment->status === SepaPaymentStatus::Submitted) {
+            if (in_array($payment->status, [SepaPaymentStatus::Submitted, SepaPaymentStatus::Unknown], true)) {
                 $payment->moveTo(SepaPaymentStatus::Settled, ['settled_at' => now()]);
             }
 
@@ -185,7 +186,7 @@ final class SepaPaymentService
             return;
         }
 
-        if (in_array($payment->status, [SepaPaymentStatus::Pending, SepaPaymentStatus::Submitted], true)) {
+        if (in_array($payment->status, [SepaPaymentStatus::Pending, SepaPaymentStatus::Submitted, SepaPaymentStatus::Unknown], true)) {
             $payment->moveTo(SepaPaymentStatus::Rejected, [
                 'reason_code' => $reasonCode !== null ? mb_substr($reasonCode, 0, 20) : null,
                 'rejected_at' => now(),
@@ -197,6 +198,49 @@ final class SepaPaymentService
         // crash interrupted after the status moved.
         if ($payment->status === SepaPaymentStatus::Rejected) {
             $this->refund($payment);
+        }
+    }
+
+    /**
+     * An instant payment had no final answer in time. It is never shown as
+     * failed while it may still settle: it becomes unknown, and we ask the
+     * system for its status. Returns false when it was no longer submitted.
+     */
+    public function markUnknown(SepaPayment $payment): bool
+    {
+        if ($payment->scheme !== SepaScheme::SctInst || ! $payment->moveTo(SepaPaymentStatus::Unknown)) {
+            return false;
+        }
+
+        $this->inquire($payment);
+
+        return true;
+    }
+
+    /**
+     * Send a status inquiry (pacs.028) for an unknown payment. A failure is
+     * logged; the deadline command asks again a minute later.
+     */
+    public function inquire(SepaPayment $payment): void
+    {
+        $payment->mergeMetadata(['last_inquiry_at' => now()->toIso8601String()]);
+
+        $inquiry = new Pacs028(
+            messageId: 'FAEQ' . bin2hex(random_bytes(15)),
+            creationDateTime: new DateTimeImmutable(),
+            originalMessageId: $payment->message_id,
+            originalMessageType: 'pacs.008.001.08',
+            originalEndToEndId: $payment->end_to_end_id,
+            originalUetr: $payment->uetr,
+        );
+
+        try {
+            $this->transport->submit($inquiry->toXml(), $payment->scheme);
+        } catch (Throwable $e) {
+            Log::warning('SEPA: the status inquiry for an unknown instant payment could not be sent.', [
+                'sepa_payment' => $payment->uuid,
+                'error'        => $e->getMessage(),
+            ]);
         }
     }
 

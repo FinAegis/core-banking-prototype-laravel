@@ -8,6 +8,7 @@ use App\Domain\ISO20022\Services\MessageParser;
 use App\Domain\ISO20022\Services\MessageRegistry;
 use App\Domain\ISO20022\ValueObjects\Pacs002;
 use App\Domain\ISO20022\ValueObjects\Pacs008;
+use App\Domain\ISO20022\ValueObjects\Pacs028;
 use App\Domain\Sepa\Contracts\InboundMessageSink;
 use App\Domain\Sepa\Contracts\SepaTransport;
 use App\Domain\Sepa\Enums\SepaScheme;
@@ -137,12 +138,15 @@ final class SimulatorTransport implements SepaTransport
             return null;
         }
 
-        // Our pacs.002 answers to incoming payments need nothing more.
-        if (! $message instanceof Pacs008) {
+        if ($message instanceof Pacs028) {
+            $message = $this->original($message);
+            if ($message === null) {
+                return null;
+            }
+        } elseif (! $message instanceof Pacs008) {
+            // Our pacs.002 answers to incoming payments need nothing more.
             return null;
-        }
-
-        if ($message->localInstrument === 'INST' && $message->creditorName === self::MAGIC_TIMEOUT) {
+        } elseif ($message->localInstrument === 'INST' && $message->creditorName === self::MAGIC_TIMEOUT) {
             return null;
         }
 
@@ -181,6 +185,33 @@ final class SimulatorTransport implements SepaTransport
         }
 
         return ['ACSC', null];
+    }
+
+    /**
+     * The payment a status inquiry asks about, as the system received it. The
+     * system answers an inquiry with the payment's own outcome; a payment it
+     * never saw gets no answer.
+     */
+    private function original(Pacs028 $inquiry): ?Pacs008
+    {
+        $rows = SimulatorMessage::query()
+            ->where('direction', SimulatorMessage::TO_SYSTEM)
+            ->where('message_type', 'pacs.008')
+            ->where('xml', 'like', '%' . $inquiry->originalEndToEndId . '%')
+            ->get();
+
+        foreach ($rows as $row) {
+            $payment = $this->parser->parseXml($row->xml);
+            if (
+                $payment instanceof Pacs008
+                && $payment->messageId === $inquiry->originalMessageId
+                && $payment->endToEndId === $inquiry->originalEndToEndId
+            ) {
+                return $payment;
+            }
+        }
+
+        return null;
     }
 
     private function store(string $direction, string $xml): SimulatorMessage

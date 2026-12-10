@@ -71,6 +71,23 @@ class SepaPayment extends Model
         return DB::transaction(fn (): self => self::query()->create($attributes));
     }
 
+    /**
+     * Add keys to the payment's metadata. Metadata is informational (deadlines,
+     * inquiry times, recall details); state changes go through moveTo().
+     *
+     * @param array<string, mixed> $values
+     */
+    public function mergeMetadata(array $values): void
+    {
+        DB::transaction(function () use ($values): void {
+            $row = self::query()->whereKey($this->id)->lockForUpdate()->firstOrFail();
+            $row->metadata = array_merge($row->metadata ?? [], $values);
+            $row->save();
+        });
+
+        $this->refresh();
+    }
+
     protected function casts(): array
     {
         return [
