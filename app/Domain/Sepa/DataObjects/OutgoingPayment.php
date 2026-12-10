@@ -21,6 +21,7 @@ final readonly class OutgoingPayment
         public ?string $remittanceInfo,
         public string $idempotencyKey,
         public SepaScheme $scheme = SepaScheme::Sct,
+        public bool $payeeCheckAccepted = false,
     ) {
     }
 }

@@ -90,23 +90,25 @@ final class SepaPaymentController extends Controller
                 new OA\Property(property: 'amount', type: 'string', example: '25.00'),
                 new OA\Property(property: 'remittance_info', type: 'string', maxLength: 140, nullable: true),
                 new OA\Property(property: 'scheme', type: 'string', enum: ['sct', 'sct_inst'], default: 'sct', description: 'sct for an ordinary transfer, sct_inst for an instant payment'),
+                new OA\Property(property: 'payee_check_accepted', type: 'boolean', default: false, description: 'Set to true to send the payment after the payee name check did not give a match. Without it such a payment is refused with ERR_SEPA_009 and the check result.'),
             ],
         )),
     )]
     #[OA\Parameter(name: 'Idempotency-Key', in: 'header', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\Response(response: 201, description: 'The payment')]
     #[OA\Response(response: 404, description: 'ERR_SEPA_006: the account was not found')]
-    #[OA\Response(response: 422, description: 'ERR_SEPA_001: IBAN not valid; ERR_SEPA_002: amount not valid; ERR_SEPA_003: not enough money; ERR_SEPA_004: the account holds no euro; ERR_SEPA_007: the account is frozen; ERR_SEPA_008: above the limit for instant payments')]
+    #[OA\Response(response: 422, description: 'ERR_SEPA_001: IBAN not valid; ERR_SEPA_002: amount not valid; ERR_SEPA_003: not enough money; ERR_SEPA_004: the account holds no euro; ERR_SEPA_007: the account is frozen; ERR_SEPA_008: above the limit for instant payments; ERR_SEPA_009: the payee name does not match (error.payee_check holds the result); ERR_SEPA_010: the payment cannot be sent; ERR_SEPA_011: payments cannot be checked right now')]
     public function store(Request $request): JsonResponse
     {
         $input = $request->validate([
-            'account_uuid'    => ['required', 'uuid'],
-            'creditor_name'   => ['required', 'string', 'max:70'],
-            'creditor_iban'   => ['required', 'string', 'max:50'],
-            'creditor_bic'    => ['nullable', 'string', 'regex:/^[A-Za-z0-9]{8}([A-Za-z0-9]{3})?$/'],
-            'amount'          => ['required', 'max:20'],
-            'remittance_info' => ['nullable', 'string', 'max:140'],
-            'scheme'          => ['nullable', 'string', 'in:sct,sct_inst'],
+            'account_uuid'         => ['required', 'uuid'],
+            'creditor_name'        => ['required', 'string', 'max:70'],
+            'creditor_iban'        => ['required', 'string', 'max:50'],
+            'creditor_bic'         => ['nullable', 'string', 'regex:/^[A-Za-z0-9]{8}([A-Za-z0-9]{3})?$/'],
+            'amount'               => ['required', 'max:20'],
+            'remittance_info'      => ['nullable', 'string', 'max:140'],
+            'scheme'               => ['nullable', 'string', 'in:sct,sct_inst'],
+            'payee_check_accepted' => ['nullable', 'boolean'],
         ]);
 
         $user = $request->user();
@@ -124,6 +126,7 @@ final class SepaPaymentController extends Controller
                 remittanceInfo: isset($input['remittance_info']) ? (string) $input['remittance_info'] : null,
                 idempotencyKey: (string) $request->header('Idempotency-Key'),
                 scheme: ($input['scheme'] ?? 'sct') === 'sct_inst' ? SepaScheme::SctInst : SepaScheme::Sct,
+                payeeCheckAccepted: (bool) ($input['payee_check_accepted'] ?? false),
             ));
         } catch (SepaPaymentRefused $refused) {
             return ErrorResponse::make($refused->errorCode, null, $refused->context);

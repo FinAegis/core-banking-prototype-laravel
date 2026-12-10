@@ -178,6 +178,7 @@ return [
     'ERR_SEPA_006' => ['http' => 404, 'description' => 'This account was not found.'],
     'ERR_SEPA_007' => ['http' => 422, 'description' => 'This account is frozen, so no payment can be sent from it.'],
     'ERR_SEPA_008' => ['http' => 422, 'description' => 'This amount is above the limit for instant payments.'],
+    'ERR_SEPA_009' => ['http' => 422, 'description' => 'The payee\'s name does not match this IBAN. Check the name, or confirm that you want to send the payment anyway.'],
     'ERR_SEPA_010' => ['http' => 422, 'description' => 'This payment cannot be sent. Please contact support.'],
     'ERR_SEPA_011' => ['http' => 422, 'description' => 'Payments cannot be checked right now. Please try again in a few minutes.'],
 ];

@@ -1,0 +1,57 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Api\Sepa;
+
+use App\Domain\Sepa\Payee\PayeeCheckGate;
+use App\Domain\Sepa\ValueObjects\Iban;
+use App\Http\Controllers\Controller;
+use App\Support\ErrorResponse;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use InvalidArgumentException;
+use OpenApi\Attributes as OA;
+
+final class PayeeCheckController extends Controller
+{
+    public function __construct(private readonly PayeeCheckGate $checks)
+    {
+    }
+
+    #[OA\Post(
+        path: '/api/v1/sepa/payee-checks',
+        operationId: 'v1SepaPayeeChecksStore',
+        tags: ['SEPA'],
+        summary: 'Check that a payee name belongs to an IBAN',
+        description: 'Verification of Payee. Returns result match, close_match, no_match or not_possible. A close match also returns the name the account is held in, so the payer can correct it; nothing else about the account is returned. Use it before sending a payment: a payment whose check is not a match needs payee_check_accepted. Limited to 30 checks a minute per user. Answers 404 while SEPA payments are off.',
+        security: [['sanctum' => []]],
+        requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(
+            required: ['iban', 'name'],
+            properties: [
+                new OA\Property(property: 'iban', type: 'string', example: 'DE89370400440532013000'),
+                new OA\Property(property: 'name', type: 'string', maxLength: 140, example: 'Hans Muster'),
+            ],
+        )),
+    )]
+    #[OA\Response(response: 200, description: 'The check result: {success, data: {result, suggested_name}}')]
+    #[OA\Response(response: 422, description: 'ERR_SEPA_001: the IBAN is not valid')]
+    #[OA\Response(response: 429, description: 'More than 30 checks in a minute')]
+    public function store(Request $request): JsonResponse
+    {
+        $input = $request->validate([
+            'iban' => ['required', 'string', 'max:50'],
+            'name' => ['required', 'string', 'max:140'],
+        ]);
+
+        try {
+            $iban = Iban::fromString((string) $input['iban']);
+        } catch (InvalidArgumentException) {
+            return ErrorResponse::make('ERR_SEPA_001');
+        }
+
+        $check = $this->checks->check($iban, trim((string) $input['name']));
+
+        return response()->json(['success' => true, 'data' => $check->toArray()]);
+    }
+}

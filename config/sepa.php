@@ -45,6 +45,14 @@ return [
         'refund_scan_days' => 7,
     ],
 
+    // Verification of Payee: the payee's name is checked against the IBAN
+    // before a payment is sent. A result other than a match needs the
+    // customer's confirmation (payee_check_accepted). simulated = the demo
+    // check (ops:verify-env fails it in production).
+    'vop' => [
+        'provider' => (string) env('SEPA_VOP_PROVIDER', 'simulated'),
+    ],
+
     // Sanctions and anti-money-laundering screening of the other party, on
     // both paths. simulated = a made-up list for the demo (ops:verify-env
     // fails it in production). An error, or an answer slower than budget_ms,

@@ -20,6 +20,8 @@ use App\Domain\Sepa\Enums\SepaScheme;
 use App\Domain\Sepa\Exceptions\SepaPaymentRefused;
 use App\Domain\Sepa\Exceptions\TransportException;
 use App\Domain\Sepa\Models\SepaPayment;
+use App\Domain\Sepa\Payee\PayeeCheckGate;
+use App\Domain\Sepa\Payee\PayeeMatch;
 use App\Domain\Sepa\Screening\ScreeningGate;
 use App\Domain\Sepa\Screening\ScreeningResult;
 use App\Domain\Sepa\Screening\ScreeningSubject;
@@ -50,6 +52,7 @@ final class SepaPaymentService
         private readonly SepaTransport $transport,
         private readonly SepaExceptionQueue $exceptions,
         private readonly ScreeningGate $screening,
+        private readonly PayeeCheckGate $payeeChecks,
     ) {
     }
 
@@ -87,6 +90,16 @@ final class SepaPaymentService
 
         $this->screen($user, $account, $request, $creditorIban, $cents);
 
+        // Verification of Payee: the payer decides after seeing the result.
+        $payeeCheck = $this->payeeChecks->check($creditorIban, trim($request->creditorName));
+        if ($payeeCheck->result !== PayeeMatch::Match && ! $request->payeeCheckAccepted) {
+            throw new SepaPaymentRefused('ERR_SEPA_009', ['payee_check' => $payeeCheck->toArray()]);
+        }
+        $payeeCheckRecord = $payeeCheck->toArray() + [
+            'accepted'   => $request->payeeCheckAccepted,
+            'checked_at' => now()->toIso8601String(),
+        ];
+
         $debtorIban = $this->ibans->forAccount($account);
 
         try {
@@ -109,9 +122,9 @@ final class SepaPaymentService
                 'message_id'      => 'FAE' . bin2hex(random_bytes(16)),
                 'uetr'            => (string) Str::uuid(),
                 'idempotency_key' => $request->idempotencyKey,
-                'metadata'        => $request->scheme === SepaScheme::SctInst
+                'metadata'        => ['payee_check' => $payeeCheckRecord] + ($request->scheme === SepaScheme::SctInst
                     ? ['instant_deadline_at' => now()->addSeconds((int) config('sepa.instant.timeout_seconds', 10))->toIso8601String()]
-                    : [],
+                    : []),
             ]);
         } catch (UniqueConstraintViolationException) {
             $existing = $this->byKey($user, $request->idempotencyKey);
