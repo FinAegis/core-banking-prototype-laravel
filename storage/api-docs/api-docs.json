@@ -41994,6 +41994,181 @@
                 }
             }
         },
+        "/api/v1/sepa/account": {
+            "get": {
+                "tags": [
+                    "SEPA"
+                ],
+                "summary": "The IBAN and BIC of an account",
+                "description": "Returns {iban, bic, account_uuid}. Other banks send euro to this IBAN. The IBAN is given out on the first call and never changes. Answers 404 while SEPA payments are off.",
+                "operationId": "v1SepaAccount",
+                "parameters": [
+                    {
+                        "name": "account_uuid",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The account IBAN"
+                    },
+                    "404": {
+                        "description": "ERR_SEPA_006: the account was not found"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/sepa/payments": {
+            "get": {
+                "tags": [
+                    "SEPA"
+                ],
+                "summary": "List SEPA payments",
+                "description": "The user's sent and received SEPA credit transfers, newest first, 20 per page. Each has id, direction (outgoing or incoming), scheme, status (pending, submitted, settled, rejected, received, credited), amount (euro decimal string), currency, creditor_name, creditor_iban, debtor_name, debtor_iban, remittance_info, reason_code and created_at.",
+                "operationId": "v1SepaPaymentsIndex",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Payments"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "SEPA"
+                ],
+                "summary": "Send a SEPA credit transfer",
+                "description": "Sends euro from one of the user's accounts to an IBAN in a SEPA country. The money leaves the account at once and comes back if the payment is rejected. Needs the Idempotency-Key header; the same key returns the same payment.",
+                "operationId": "v1SepaPaymentsStore",
+                "parameters": [
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "account_uuid": {
+                                        "type": "string",
+                                        "format": "uuid"
+                                    },
+                                    "creditor_name": {
+                                        "type": "string",
+                                        "maxLength": 70
+                                    },
+                                    "creditor_iban": {
+                                        "type": "string",
+                                        "example": "DE89370400440532013000"
+                                    },
+                                    "creditor_bic": {
+                                        "type": "string",
+                                        "nullable": true
+                                    },
+                                    "amount": {
+                                        "type": "string",
+                                        "example": "25.00"
+                                    },
+                                    "remittance_info": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "maxLength": 140
+                                    }
+                                },
+                                "required": [
+                                    "account_uuid",
+                                    "creditor_name",
+                                    "creditor_iban",
+                                    "amount"
+                                ]
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "description": "The payment"
+                    },
+                    "404": {
+                        "description": "ERR_SEPA_006: the account was not found"
+                    },
+                    "422": {
+                        "description": "ERR_SEPA_001: IBAN not valid; ERR_SEPA_002: amount not valid; ERR_SEPA_003: not enough money; ERR_SEPA_004: the account holds no euro; ERR_SEPA_007: the account is frozen"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/sepa/payments/{payment}": {
+            "get": {
+                "tags": [
+                    "SEPA"
+                ],
+                "summary": "One SEPA payment",
+                "operationId": "v1SepaPaymentsShow",
+                "parameters": [
+                    {
+                        "name": "payment",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The payment"
+                    },
+                    "404": {
+                        "description": "ERR_SEPA_005: the payment was not found"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
         "/api/settings": {
             "get": {
                 "tags": [
@@ -63528,6 +63703,10 @@
         {
             "name": "Rewards",
             "description": "Rewards"
+        },
+        {
+            "name": "SEPA",
+            "description": "SEPA"
         },
         {
             "name": "Transaction Monitoring",

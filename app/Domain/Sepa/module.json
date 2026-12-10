@@ -1,0 +1,26 @@
+{
+    "$schema": "https://finaegis.io/schemas/module.json",
+    "name": "finaegis/sepa",
+    "version": "1.0.0",
+    "description": "SEPA credit transfers through the Bank of Lithuania's CENTROlink, with a built-in simulator",
+    "type": "feature",
+    "dependencies": {
+        "required": {
+            "finaegis/shared": "^1.0",
+            "finaegis/iso20022": "^1.0",
+            "finaegis/account": "^1.0"
+        },
+        "optional": {}
+    },
+    "provides": {
+        "interfaces": [],
+        "events": [],
+        "commands": []
+    },
+    "paths": {
+        "routes": "Routes/api.php",
+        "migrations": null,
+        "config": null,
+        "tests": null
+    }
+}

@@ -1,0 +1,26 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Sepa\Providers;
+
+use App\Domain\Sepa\Contracts\InboundMessageSink;
+use App\Domain\Sepa\Contracts\SepaTransport;
+use App\Domain\Sepa\Services\SepaInboundHandler;
+use App\Domain\Sepa\Transport\CentrolinkTransport;
+use App\Domain\Sepa\Transport\SimulatorTransport;
+use Illuminate\Support\ServiceProvider;
+
+final class SepaServiceProvider extends ServiceProvider
+{
+    public function register(): void
+    {
+        // The simulator is never built in production, even when SEPA is off:
+        // controllers are resolved before the sepa.enabled middleware runs.
+        $this->app->bind(SepaTransport::class, fn ($app): SepaTransport => config('sepa.transport') === 'centrolink' || $app->environment('production')
+            ? $app->make(CentrolinkTransport::class)
+            : $app->make(SimulatorTransport::class));
+
+        $this->app->bind(InboundMessageSink::class, SepaInboundHandler::class);
+    }
+}
