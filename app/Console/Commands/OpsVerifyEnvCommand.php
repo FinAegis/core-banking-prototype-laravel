@@ -6,6 +6,8 @@ namespace App\Console\Commands;
 
 use App\Domain\CardIssuance\Providers\CardProviderSelector;
 use App\Domain\CardIssuance\Providers\Lepo\LepoWithdrawals;
+use App\Domain\Sepa\Contracts\PayeeVerifier;
+use App\Domain\Sepa\Contracts\SepaScreening;
 use App\Domain\User\Values\UserRoles;
 use App\Domain\Wallet\Services\Send\SolanaSponsorSigner;
 use App\Domain\Wallet\Services\Send\UserOpProviders;
@@ -555,6 +557,7 @@ class OpsVerifyEnvCommand extends Command
 
         $this->checkPrivacyProviders();
         $this->checkSepaTransport();
+        $this->checkSepaProviders();
         $this->checkPimlicoBundlerUrl();
         $this->checkUserOpProviders();
         $this->checkWalletOwnershipVerification();
@@ -725,6 +728,57 @@ class OpsVerifyEnvCommand extends Command
         }
 
         $this->add(self::CATEGORY_CONDITIONAL, 'sepa.transport', self::PASS, "SEPA payments are on with the {$transport} transport.");
+    }
+
+    /**
+     * The payee name check and the sanctions screening of SEPA payments. The
+     * built-in simulated ones check nobody for real, so production needs a
+     * real provider for each; a provider name with nothing installed under
+     * it would stop every payment.
+     */
+    private function checkSepaProviders(): void
+    {
+        $checks = [
+            'sepa.vop' => [
+                'key'      => 'sepa.vop.provider',
+                'env'      => 'SEPA_VOP_PROVIDER',
+                'contract' => PayeeVerifier::class,
+                'what'     => 'payee name check',
+            ],
+            'sepa.screening' => [
+                'key'      => 'sepa.screening.provider',
+                'env'      => 'SEPA_SCREENING_PROVIDER',
+                'contract' => SepaScreening::class,
+                'what'     => 'sanctions screening',
+            ],
+        ];
+
+        foreach ($checks as $name => $check) {
+            if (! (bool) config('sepa.enabled', false)) {
+                $this->add(self::CATEGORY_CONDITIONAL, $name, self::SKIP, 'SEPA payments are off (SEPA_ENABLED=false).');
+
+                continue;
+            }
+
+            $provider = $this->configString($check['key']);
+            if ($provider === 'simulated' && $this->laravel->environment('production')) {
+                $this->add(self::CATEGORY_CONDITIONAL, $name, self::FAIL, "{$check['env']}=simulated checks nobody for real and must not run in production. Install a real {$check['what']} provider, or set SEPA_ENABLED=false.");
+
+                continue;
+            }
+
+            try {
+                $this->laravel->make($check['contract']);
+            } catch (Throwable) {
+                $this->add(self::CATEGORY_CONDITIONAL, $name, self::FAIL, "{$check['env']}={$provider} names no installed {$check['what']} provider, so every SEPA payment would stop.");
+
+                continue;
+            }
+
+            $this->add(self::CATEGORY_CONDITIONAL, $name, self::PASS, $provider === 'simulated'
+                ? "The {$check['what']} is simulated. That is fine for the demo, never for production."
+                : "The {$check['what']} uses the {$provider} provider.");
+        }
     }
 
     private function checkPrivacyProviders(): void
