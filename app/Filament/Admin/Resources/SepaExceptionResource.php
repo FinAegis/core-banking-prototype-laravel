@@ -1,0 +1,186 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Filament\Admin\Resources;
+
+use App\Domain\Sepa\Enums\SepaScheme;
+use App\Domain\Sepa\Models\SepaException;
+use App\Domain\Sepa\Models\SepaPayment;
+use App\Domain\Sepa\Services\SepaExceptionQueue;
+use App\Domain\Sepa\Services\SepaOperatorActions;
+use App\Domain\Sepa\Services\SepaRecallService;
+use App\Filament\Admin\Resources\SepaExceptionResource\Pages;
+use App\Filament\Admin\Traits\RespectsModuleVisibility;
+use Filament\Forms\Components\Radio;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Form;
+use Filament\Forms\Get;
+use Filament\Notifications\Notification;
+use Filament\Resources\Resource;
+use Filament\Tables;
+use Filament\Tables\Actions\Action;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Table;
+use Illuminate\Support\HtmlString;
+
+/**
+ * The SEPA operator queue: cases that need a person, with the actions to
+ * close them. Hidden while SEPA is off.
+ */
+class SepaExceptionResource extends Resource
+{
+    use RespectsModuleVisibility {
+        shouldRegisterNavigation as moduleShowsNavigation;
+    }
+
+    /** Reasons for refusing a recall from another bank (camt.029). */
+    private const array REFUSAL_REASONS = [
+        'CUST' => 'CUST: the customer does not agree',
+        'NOAS' => 'NOAS: the customer did not answer',
+        'LEGL' => 'LEGL: a legal decision',
+        'AC04' => 'AC04: the account is closed',
+        'ARDT' => 'ARDT: already returned',
+    ];
+
+    protected static ?string $model = SepaException::class;
+
+    protected static ?string $navigationIcon = 'heroicon-o-exclamation-triangle';
+
+    protected static ?string $navigationGroup = 'Banking';
+
+    protected static ?string $navigationLabel = 'SEPA cases';
+
+    protected static ?string $modelLabel = 'SEPA case';
+
+    protected static ?int $navigationSort = 41;
+
+    public static function canAccess(): bool
+    {
+        return (bool) config('sepa.enabled', false) && parent::canAccess();
+    }
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        return static::canAccess() && static::moduleShowsNavigation();
+    }
+
+    public static function canCreate(): bool
+    {
+        return false;
+    }
+
+    public static function form(Form $form): Form
+    {
+        return $form->schema([]);
+    }
+
+    public static function table(Table $table): Table
+    {
+        $open = fn (SepaException $record): bool => $record->status === SepaException::OPEN;
+
+        return $table
+            ->columns([
+                Tables\Columns\TextColumn::make('type')->badge()->searchable(),
+                Tables\Columns\TextColumn::make('payment.uuid')
+                    ->label('Payment')
+                    ->limit(8)
+                    ->placeholder('—')
+                    ->url(fn (SepaException $record): ?string => $record->payment instanceof SepaPayment
+                        ? SepaPaymentResource::getUrl('view', ['record' => $record->payment])
+                        : null),
+                Tables\Columns\TextColumn::make('status')->badge()
+                    ->color(fn (string $state): string => $state === SepaException::OPEN ? 'warning' : 'gray'),
+                Tables\Columns\TextColumn::make('created_at')->label('Opened')->dateTime('Y-m-d H:i')->sortable(),
+                Tables\Columns\TextColumn::make('note')->limit(60)->placeholder('—')
+                    ->tooltip(fn (SepaException $record): ?string => $record->note),
+            ])
+            ->defaultSort('id', 'desc')
+            ->filters([
+                SelectFilter::make('status')
+                    ->options([SepaException::OPEN => 'open', SepaException::RESOLVED => 'resolved'])
+                    ->default(SepaException::OPEN),
+                SelectFilter::make('type')->options(fn (): array => SepaException::query()->distinct()->orderBy('type')->pluck('type', 'type')->all()),
+            ])
+            ->actions([
+                Action::make('details')
+                    ->label('Details')
+                    ->icon('heroicon-o-document-text')
+                    ->modalSubmitAction(false)
+                    ->modalCancelActionLabel('Close')
+                    ->modalContent(fn (SepaException $record): HtmlString => new HtmlString(
+                        '<pre class="text-xs whitespace-pre-wrap break-all">' . e(self::detailsJson($record)) . '</pre>'
+                    )),
+                Action::make('resolve')
+                    ->label('Resolve')
+                    ->icon('heroicon-o-check')
+                    ->color('success')
+                    ->visible(fn (SepaException $record): bool => $open($record) && $record->type !== 'recall_received')
+                    ->modalDescription('Resolve the case after you dealt with it. This moves no money.')
+                    ->form([
+                        Textarea::make('note')->label('What was checked or done')->required()->maxLength(2000),
+                    ])
+                    ->action(fn (SepaException $record, array $data) => SepaPaymentResource::attempt(function () use ($record, $data): void {
+                        $resolved = app(SepaExceptionQueue::class)->resolve($record, SepaPaymentResource::operator(), (string) $data['note']);
+                        $resolved
+                            ? Notification::make()->title('The case is resolved.')->success()->send()
+                            : Notification::make()->title('This case was already resolved.')->warning()->send();
+                    })),
+                Action::make('answerRecall')
+                    ->label('Answer recall')
+                    ->icon('heroicon-o-arrow-uturn-left')
+                    ->color('warning')
+                    ->visible(fn (SepaException $record): bool => $open($record) && $record->type === 'recall_received')
+                    ->modalDescription('Another bank asks for this payment back. Accepting takes the money from the customer\'s account and sends it back. Refusing keeps it with the customer.')
+                    ->form([
+                        Radio::make('decision')
+                            ->label('Answer')
+                            ->options(['accept' => 'Accept and send the money back', 'refuse' => 'Refuse'])
+                            ->required()
+                            ->live(),
+                        Select::make('reason')
+                            ->label('Reason for refusing')
+                            ->options(self::REFUSAL_REASONS)
+                            ->visible(fn (Get $get): bool => $get('decision') === 'refuse')
+                            ->required(fn (Get $get): bool => $get('decision') === 'refuse'),
+                    ])
+                    ->action(fn (SepaException $record, array $data) => SepaPaymentResource::attempt(function () use ($record, $data): void {
+                        $accept = ($data['decision'] ?? null) === 'accept';
+                        $done = app(SepaRecallService::class)->answerIncoming($record, $accept, $accept ? null : (string) ($data['reason'] ?? 'CUST'), SepaPaymentResource::operator());
+                        $done
+                            ? Notification::make()->title('The recall was answered.')->success()->send()
+                            : Notification::make()->title('The recall could not be answered. The case note says why.')->warning()->send();
+                    })),
+                Action::make('resendAnswer')
+                    ->label('Send answer again')
+                    ->icon('heroicon-o-paper-airplane')
+                    ->visible(fn (SepaException $record): bool => $open($record)
+                        && $record->type === 'answer_not_sent'
+                        && $record->payment instanceof SepaPayment
+                        && $record->payment->scheme === SepaScheme::Sct)
+                    ->requiresConfirmation()
+                    ->modalDescription('This sends our stored answer to the payment system again.')
+                    ->action(fn (SepaException $record) => SepaPaymentResource::attempt(function () use ($record): void {
+                        $sent = app(SepaOperatorActions::class)->resendAnswer($record, SepaPaymentResource::operator());
+                        $sent
+                            ? Notification::make()->title('The answer was sent and the case is resolved.')->success()->send()
+                            : Notification::make()->title('The answer could not be sent. The case note has the error.')->danger()->send();
+                    })),
+            ]);
+    }
+
+    private static function detailsJson(SepaException $case): string
+    {
+        $json = json_encode($case->details ?? [], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+
+        return $json === false ? '{}' : $json;
+    }
+
+    public static function getPages(): array
+    {
+        return [
+            'index' => Pages\ListSepaExceptions::route('/'),
+        ];
+    }
+}
