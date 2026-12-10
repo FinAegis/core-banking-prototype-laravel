@@ -26,6 +26,10 @@ final class MessageParser
             'pain.001' => $this->parsePain001($xml),
             'pacs.008' => $this->parsePacs008($xml),
             'pacs.002' => $this->parsePacs002($xml),
+            'pacs.004' => $this->parsePacs004($xml),
+            'pacs.028' => $this->parsePacs028($xml),
+            'camt.056' => $this->parseCamt056($xml),
+            'camt.029' => $this->parseCamt029($xml),
             default    => $this->parseGeneric($xml),
         };
 
@@ -170,6 +174,87 @@ final class MessageParser
             'original_message_type' => (string) $orgnlGroup->OrgnlMsgNmId,
             'group_status'          => (string) $orgnlGroup->GrpSts,
             'transaction_statuses'  => $transactionStatuses,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function parsePacs004(string $xml): array
+    {
+        $msg = (new SimpleXMLElement($xml, LIBXML_NONET))->children('urn:iso:std:iso:20022:tech:xsd:pacs.004.001.09')->PmtRtr;
+        $tx = $msg->TxInf;
+
+        return [
+            'message_id'             => (string) $msg->GrpHdr->MsgId,
+            'creation_date_time'     => (string) $msg->GrpHdr->CreDtTm,
+            'original_message_id'    => (string) $tx->OrgnlGrpInf->OrgnlMsgId,
+            'original_message_type'  => (string) $tx->OrgnlGrpInf->OrgnlMsgNmId,
+            'original_end_to_end_id' => (string) $tx->OrgnlEndToEndId,
+            'returned_amount'        => (string) $tx->RtrdIntrBkSttlmAmt,
+            'returned_currency'      => (string) $tx->RtrdIntrBkSttlmAmt->attributes()['Ccy'],
+            'return_reason_code'     => (string) $tx->RtrRsnInf->Rsn->Cd,
+            'return_reason_info'     => (string) $tx->RtrRsnInf->AddtlInf,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function parsePacs028(string $xml): array
+    {
+        $msg = (new SimpleXMLElement($xml, LIBXML_NONET))->children('urn:iso:std:iso:20022:tech:xsd:pacs.028.001.03')->FIToFIPmtStsReq;
+        $tx = $msg->TxInf;
+
+        return [
+            'message_id'             => (string) $msg->GrpHdr->MsgId,
+            'creation_date_time'     => (string) $msg->GrpHdr->CreDtTm,
+            'original_message_id'    => (string) $tx->OrgnlGrpInf->OrgnlMsgId,
+            'original_message_type'  => (string) $tx->OrgnlGrpInf->OrgnlMsgNmId,
+            'original_end_to_end_id' => (string) $tx->OrgnlEndToEndId,
+            'original_uetr'          => (string) $tx->OrgnlUETR,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function parseCamt056(string $xml): array
+    {
+        $msg = (new SimpleXMLElement($xml, LIBXML_NONET))->children('urn:iso:std:iso:20022:tech:xsd:camt.056.001.08')->FIToFIPmtCxlReq;
+        $tx = $msg->Undrlyg->TxInf;
+
+        return [
+            'message_id'             => (string) $msg->Assgnmt->Id,
+            'creation_date_time'     => (string) $msg->Assgnmt->CreDtTm,
+            'case_id'                => (string) $msg->Case->Id,
+            'original_message_id'    => (string) $tx->OrgnlGrpInf->OrgnlMsgId,
+            'original_message_type'  => (string) $tx->OrgnlGrpInf->OrgnlMsgNmId,
+            'original_end_to_end_id' => (string) $tx->OrgnlEndToEndId,
+            'original_uetr'          => (string) $tx->OrgnlUETR,
+            'amount'                 => (string) $tx->OrgnlIntrBkSttlmAmt,
+            'currency'               => (string) $tx->OrgnlIntrBkSttlmAmt->attributes()['Ccy'],
+            'reason_code'            => (string) $tx->CxlRsnInf->Rsn->Cd,
+            'reason_info'            => isset($tx->CxlRsnInf->AddtlInf) ? (string) $tx->CxlRsnInf->AddtlInf : null,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function parseCamt029(string $xml): array
+    {
+        $msg = (new SimpleXMLElement($xml, LIBXML_NONET))->children('urn:iso:std:iso:20022:tech:xsd:camt.029.001.09')->RsltnOfInvstgtn;
+        $tx = $msg->CxlDtls->TxInfAndSts;
+
+        return [
+            'message_id'             => (string) $msg->Assgnmt->Id,
+            'creation_date_time'     => (string) $msg->Assgnmt->CreDtTm,
+            'case_id'                => (string) $msg->RslvdCase->Id,
+            'original_message_id'    => (string) $tx->OrgnlGrpInf->OrgnlMsgId,
+            'original_end_to_end_id' => (string) $tx->OrgnlEndToEndId,
+            'status'                 => (string) $msg->Sts->Conf,
+            'reason_code'            => isset($tx->CxlStsRsnInf->Rsn->Cd) ? (string) $tx->CxlStsRsnInf->Rsn->Cd : null,
         ];
     }
 

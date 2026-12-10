@@ -55,19 +55,21 @@ final readonly class Pacs004
 
     public function toXml(): string
     {
+        $e = static fn (string $text): string => htmlspecialchars($text, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+
         return '<?xml version="1.0" encoding="UTF-8"?>'
             . '<Document xmlns="urn:iso:std:iso:20022:tech:xsd:pacs.004.001.09">'
             . '<PmtRtr>'
-            . "<GrpHdr><MsgId>{$this->messageId}</MsgId>"
+            . '<GrpHdr><MsgId>' . $e($this->messageId) . '</MsgId>'
             . "<CreDtTm>{$this->creationDateTime->format('Y-m-d\TH:i:s')}</CreDtTm>"
             . '<NbOfTxs>1</NbOfTxs></GrpHdr>'
             . '<TxInf>'
-            . "<OrgnlGrpInf><OrgnlMsgId>{$this->originalMessageId}</OrgnlMsgId>"
-            . "<OrgnlMsgNmId>{$this->originalMessageType}</OrgnlMsgNmId></OrgnlGrpInf>"
-            . "<OrgnlEndToEndId>{$this->originalEndToEndId}</OrgnlEndToEndId>"
-            . "<RtrdIntrBkSttlmAmt Ccy=\"{$this->returnedCurrency}\">{$this->returnedAmount}</RtrdIntrBkSttlmAmt>"
-            . "<RtrRsnInf><Rsn><Cd>{$this->returnReasonCode}</Cd></Rsn>"
-            . "<AddtlInf>{$this->returnReasonInfo}</AddtlInf></RtrRsnInf>"
+            . '<OrgnlGrpInf><OrgnlMsgId>' . $e($this->originalMessageId) . '</OrgnlMsgId>'
+            . '<OrgnlMsgNmId>' . $e($this->originalMessageType) . '</OrgnlMsgNmId></OrgnlGrpInf>'
+            . '<OrgnlEndToEndId>' . $e($this->originalEndToEndId) . '</OrgnlEndToEndId>'
+            . '<RtrdIntrBkSttlmAmt Ccy="' . $e($this->returnedCurrency) . '">' . $e($this->returnedAmount) . '</RtrdIntrBkSttlmAmt>'
+            . '<RtrRsnInf><Rsn><Cd>' . $e($this->returnReasonCode) . '</Cd></Rsn>'
+            . '<AddtlInf>' . $e($this->returnReasonInfo) . '</AddtlInf></RtrRsnInf>'
             . '</TxInf>'
             . '</PmtRtr></Document>';
     }
