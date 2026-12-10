@@ -430,6 +430,13 @@ Schedule::command('fincard:reconcile-balances')
     ->appendOutputTo(storage_path('logs/fincard-reconcile.log'))
     ->withoutOverlapping();
 
+// SEPA demo: one CENTROlink simulator cycle a minute. Returns at once
+// unless SEPA_ENABLED=true with SEPA_TRANSPORT=simulator (never in production).
+Schedule::command('sepa:simulator-cycle')
+    ->everyMinute()
+    ->description('Run one CENTROlink simulator cycle (SEPA demo)')
+    ->withoutOverlapping();
+
 // Nightly backup (spatie/laravel-backup): the database dump (the event store
 // is the ledger) plus the stored files listed in config/backup.php
 // (regulatory and reconciliation reports, contracts, public uploads), in one
