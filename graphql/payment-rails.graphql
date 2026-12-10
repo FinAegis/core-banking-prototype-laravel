@@ -48,6 +48,12 @@ extend type Mutation @module(name: "PaymentRails") {
         country: String!
         urgency: String
         beneficiary: BeneficiaryInput!
+        "The account to pay from. Needed for SEPA while SEPA payments are on."
+        accountUuid: ID
+        "A unique key per payment. Needed for SEPA; the same key returns the same payment."
+        idempotencyKey: String
+        "Send although the payee name check did not give a match."
+        payeeCheckAccepted: Boolean
     ): SendPaymentResult!
         @guard(with: ["sanctum"])
         @field(resolver: "App\\GraphQL\\Mutations\\PaymentRails\\SendPaymentMutation")

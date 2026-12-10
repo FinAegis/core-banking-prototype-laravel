@@ -7,11 +7,21 @@ namespace App\Domain\PaymentRails\Services;
 use App\Domain\Banking\Services\IntelligentRoutingService;
 use App\Domain\PaymentRails\Enums\PaymentRail;
 use App\Domain\PaymentRails\Models\PaymentRailTransaction;
+use App\Domain\Sepa\DataObjects\OutgoingPayment;
+use App\Domain\Sepa\Enums\SepaDirection;
+use App\Domain\Sepa\Enums\SepaScheme;
+use App\Domain\Sepa\Exceptions\SepaPaymentRefused;
+use App\Domain\Sepa\Models\SepaPayment;
+use App\Domain\Sepa\Services\SepaPaymentService;
+use App\Models\User;
 use InvalidArgumentException;
 
 /**
  * Thin router that delegates to IntelligentRoutingService to select the
  * optimal payment rail, then dispatches to the appropriate rail service.
+ * While SEPA is on (sepa.enabled), SEPA and SEPA Instant go through the
+ * SEPA connector (SepaPaymentService), which needs the account to pay from
+ * and an idempotency key.
  *
  * Supported beneficiary keys:
  *   name, account_number, routing_number, iban (optional), bic (optional)
@@ -24,6 +34,7 @@ final class PaymentRailRouter
         private readonly FedwireService $fedwire,
         private readonly RtpService $rtp,
         private readonly FedNowService $fednow,
+        private readonly SepaPaymentService $sepa,
     ) {
     }
 
@@ -46,6 +57,9 @@ final class PaymentRailRouter
         string $country,
         string $urgency,
         array $beneficiary,
+        ?string $accountUuid = null,
+        ?string $idempotencyKey = null,
+        bool $payeeCheckAccepted = false,
     ): array {
         // Normalize to numeric-string for bcmath operations downstream
         if (! is_numeric($amount)) {
@@ -57,7 +71,9 @@ final class PaymentRailRouter
 
         $recommendedRail = $decision['recommended_rail'];
 
-        $result = $this->dispatch($userId, $recommendedRail, $normalizedAmount, $currency, $beneficiary);
+        $result = $this->isConnectedSepaRail($recommendedRail)
+            ? $this->dispatchSepa($userId, $recommendedRail, $normalizedAmount, $beneficiary, $accountUuid, $idempotencyKey, $payeeCheckAccepted)
+            : $this->dispatch($userId, $recommendedRail, $normalizedAmount, $currency, $beneficiary);
 
         $this->routing->logDecision(
             rail: $recommendedRail,
@@ -142,7 +158,7 @@ final class PaymentRailRouter
             ->first();
 
         if ($transaction === null) {
-            return null;
+            return $this->sepaStatus($transactionId, $userId);
         }
 
         return [
@@ -182,6 +198,10 @@ final class PaymentRailRouter
         string $currency,
         array $beneficiary,
     ): array {
+        // The routing service names rails in upper case (SEPA_INSTANT), the
+        // PaymentRail enum in lower case (sepa_instant).
+        $rail = strtolower($rail);
+
         return match ($rail) {
             PaymentRail::ACH->value     => $this->dispatchAch($userId, $amount, $currency, $beneficiary),
             PaymentRail::FEDWIRE->value => $this->dispatchFedwire($userId, $amount, $currency, $beneficiary),
@@ -191,6 +211,81 @@ final class PaymentRailRouter
             // record a stub transaction so routing still returns a transaction ID.
             default => $this->dispatchFallback($userId, $rail, $amount, $currency, $beneficiary),
         };
+    }
+
+    private function isConnectedSepaRail(string $rail): bool
+    {
+        return (bool) config('sepa.enabled', false)
+            && in_array(strtolower($rail), [PaymentRail::SEPA->value, PaymentRail::SEPA_INSTANT->value], true);
+    }
+
+    /**
+     * Send a SEPA or SEPA Instant payment through the SEPA connector.
+     *
+     * @param  numeric-string $amount
+     * @param  array{name: string, account_number?: string, routing_number?: string, iban?: string, bic?: string} $beneficiary
+     * @return array{transaction_id: string, status: string}
+     */
+    private function dispatchSepa(
+        int $userId,
+        string $rail,
+        string $amount,
+        array $beneficiary,
+        ?string $accountUuid,
+        ?string $idempotencyKey,
+        bool $payeeCheckAccepted,
+    ): array {
+        if ($accountUuid === null || $accountUuid === '' || $idempotencyKey === null || $idempotencyKey === '') {
+            throw new SepaPaymentRefused('ERR_SEPA_012');
+        }
+
+        $user = User::query()->find($userId);
+        if (! $user instanceof User) {
+            throw new SepaPaymentRefused('ERR_SEPA_006');
+        }
+
+        $bic = $beneficiary['bic'] ?? null;
+        $payment = $this->sepa->send($user, new OutgoingPayment(
+            accountUuid: $accountUuid,
+            creditorName: $beneficiary['name'],
+            creditorIban: $beneficiary['iban'] ?? '',
+            creditorBic: $bic !== null && $bic !== '' ? $bic : null,
+            amount: $amount,
+            remittanceInfo: null,
+            idempotencyKey: $idempotencyKey,
+            scheme: strtolower($rail) === PaymentRail::SEPA_INSTANT->value ? SepaScheme::SctInst : SepaScheme::Sct,
+            payeeCheckAccepted: $payeeCheckAccepted,
+        ));
+
+        return [
+            'transaction_id' => $payment->uuid,
+            'status'         => $payment->status->value,
+        ];
+    }
+
+    /**
+     * The user's own SEPA payment in the shape of a rail transaction.
+     *
+     * @return array{transaction_id: string, rail: string, amount: string, currency: string, status: string, direction: string, external_id: string|null, completed_at: string|null, created_at: string}|null
+     */
+    private function sepaStatus(string $transactionId, int $userId): ?array
+    {
+        $payment = SepaPayment::query()->where('uuid', $transactionId)->where('user_id', $userId)->first();
+        if (! $payment instanceof SepaPayment) {
+            return null;
+        }
+
+        return [
+            'transaction_id' => $payment->uuid,
+            'rail'           => $payment->scheme === SepaScheme::SctInst ? PaymentRail::SEPA_INSTANT->value : PaymentRail::SEPA->value,
+            'amount'         => bcdiv((string) $payment->amount_cents, '100', 2),
+            'currency'       => $payment->currency,
+            'status'         => $payment->status->value,
+            'direction'      => $payment->direction === SepaDirection::Outgoing ? 'debit' : 'credit',
+            'external_id'    => $payment->end_to_end_id,
+            'completed_at'   => $payment->settled_at?->toIso8601String(),
+            'created_at'     => $payment->created_at->toIso8601String(),
+        ];
     }
 
     /**

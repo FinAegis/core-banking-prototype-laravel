@@ -10,6 +10,7 @@ use App\Domain\PaymentRails\Services\NachaFileGenerator;
 use App\Domain\PaymentRails\Services\NachaFileParser;
 use App\Domain\PaymentRails\Services\PaymentRailRouter;
 use App\Domain\PaymentRails\Services\RtpService;
+use App\Domain\Sepa\Services\SepaPaymentService;
 
 uses(Tests\TestCase::class);
 
@@ -28,6 +29,7 @@ function makeRouter(): PaymentRailRouter
         fedwire: new FedwireService(),
         rtp: new RtpService(),
         fednow: new FedNowService(),
+        sepa: app(SepaPaymentService::class),
     );
 }
 
@@ -46,8 +48,9 @@ it('route method has correct parameter count', function (): void {
     $reflection = new ReflectionClass(PaymentRailRouter::class);
     $method = $reflection->getMethod('route');
 
-    // userId, amount, currency, country, urgency, beneficiary
-    expect($method->getNumberOfParameters())->toBe(6);
+    // userId, amount, currency, country, urgency, beneficiary, then the
+    // optional SEPA accountUuid, idempotencyKey and payeeCheckAccepted
+    expect($method->getNumberOfParameters())->toBe(9);
     expect($method->getNumberOfRequiredParameters())->toBe(6);
 });
 
