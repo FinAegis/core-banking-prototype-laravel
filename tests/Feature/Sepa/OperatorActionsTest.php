@@ -240,7 +240,7 @@ it('offers no decision on a payment that is still being handled', function (): v
 
     expect(SepaOperatorActions::outcomesFor($payment))->toBe([]);
     expect(fn () => app(SepaOperatorActions::class)->decide($payment, 'rejected', $this->admin, 'Too early.'))
-        ->toThrow(SepaOperatorRefused::class, 'This payment cannot be decided in its current state.');
+        ->toThrow(SepaOperatorRefused::class, 'This payment may still be on its way. Decide it after 15 minutes, or once a case is open for it.');
     expect(sepaOpBalance($this->account))->toBe(7500);
 
     $this->travel(16)->minutes();

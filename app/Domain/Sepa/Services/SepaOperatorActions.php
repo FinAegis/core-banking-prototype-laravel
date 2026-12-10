@@ -44,12 +44,7 @@ final class SepaOperatorActions
      */
     public static function outcomesFor(SepaPayment $payment): array
     {
-        $outcomes = match (true) {
-            $payment->direction === SepaDirection::Outgoing
-                && in_array($payment->status, [SepaPaymentStatus::Pending, SepaPaymentStatus::Submitted, SepaPaymentStatus::Unknown], true) => ['settled', 'rejected'],
-            $payment->direction === SepaDirection::Incoming && $payment->status === SepaPaymentStatus::Received                             => ['credited', 'rejected'],
-            default                                                                                                                         => [],
-        };
+        $outcomes = self::outcomesByStatus($payment);
 
         // A pending, submitted or received payment may still be in the hands
         // of a worker (the debit booked, the message on its way). It is
@@ -71,6 +66,19 @@ final class SepaOperatorActions
     }
 
     /**
+     * @return list<string>
+     */
+    private static function outcomesByStatus(SepaPayment $payment): array
+    {
+        return match (true) {
+            $payment->direction === SepaDirection::Outgoing
+                && in_array($payment->status, [SepaPaymentStatus::Pending, SepaPaymentStatus::Submitted, SepaPaymentStatus::Unknown], true) => ['settled', 'rejected'],
+            $payment->direction === SepaDirection::Incoming && $payment->status === SepaPaymentStatus::Received                             => ['credited', 'rejected'],
+            default                                                                                                                         => [],
+        };
+    }
+
+    /**
      * Decide a payment. Returns false when another worker moved it first.
      */
     public function decide(SepaPayment $payment, string $outcome, User $operator, string $note): bool
@@ -84,6 +92,13 @@ final class SepaOperatorActions
 
         $payment->refresh();
         if (! in_array($outcome, self::outcomesFor($payment), true)) {
+            if (in_array($outcome, self::outcomesByStatus($payment), true)) {
+                throw new SepaOperatorRefused(sprintf(
+                    'This payment may still be on its way. Decide it after %d minutes, or once a case is open for it.',
+                    (int) config('sepa.exceptions.stuck_pending_minutes', 15),
+                ));
+            }
+
             throw new SepaOperatorRefused('This payment cannot be decided in its current state.');
         }
 
