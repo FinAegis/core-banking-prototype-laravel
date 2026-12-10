@@ -483,10 +483,11 @@ class DeviceFingerprintService
 
         // Find devices used by same users
         if (! empty($device->associated_users)) {
+            $associatedUsers = $device->associated_users;
             $relatedDevices = DeviceFingerprint::where('id', '!=', $deviceId)
                 ->where(
-                    function ($query) use ($device) {
-                        foreach ($device->associated_users as $userId) {
+                    function ($query) use ($associatedUsers) {
+                        foreach ($associatedUsers as $userId) {
                             $query->orWhereJsonContains('associated_users', $userId);
                         }
                     }

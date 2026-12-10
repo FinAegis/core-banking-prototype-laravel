@@ -106,10 +106,21 @@ Route::prefix('v1/open-banking')->name('api.open-banking.')->middleware(['auth:s
             'creditor_iban' => ['required', 'string'],
             'amount'        => ['required', 'string'],
             'currency'      => ['required', 'string', 'size:3'],
+            'creditor_name' => ['nullable', 'string', 'max:140'],
             'reference'     => ['nullable', 'string'],
         ]);
 
-        $result = app(PispService::class)->initiatePayment($consentId, $tppId, (int) Auth::id(), $validated);
+        $paymentData = [
+            'creditor_account' => (string) $validated['creditor_iban'],
+            'creditor_name'    => (string) ($validated['creditor_name'] ?? ''),
+            'amount'           => (string) $validated['amount'],
+            'currency'         => (string) $validated['currency'],
+        ];
+        if (isset($validated['reference'])) {
+            $paymentData['remittance_info'] = (string) $validated['reference'];
+        }
+
+        $result = app(PispService::class)->initiatePayment($consentId, $tppId, (int) Auth::id(), $paymentData);
 
         return response()->json(['success' => true, 'data' => $result], 201);
     })->name('payments.create');

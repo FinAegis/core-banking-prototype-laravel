@@ -167,6 +167,7 @@ class StablecoinController extends Controller
         $validated['total_supply'] = 0;
         $validated['total_collateral_value'] = 0;
 
+        /** @var array<model-property<Stablecoin>, mixed> $validated */
         $stablecoin = Stablecoin::create($validated);
 
         return response()->json(

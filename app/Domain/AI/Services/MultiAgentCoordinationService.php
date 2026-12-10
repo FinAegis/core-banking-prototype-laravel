@@ -33,7 +33,7 @@ class MultiAgentCoordinationService
     private array $registeredAgents = [];
 
     /**
-     * @var array<string, array{agent: string, status: string, started_at: string}>
+     * @var array<string, array{agent: string, status: string, started_at: string, completed_at?: string, error?: string}>
      */
     private array $activeTasks = [];
 
@@ -183,11 +183,12 @@ class MultiAgentCoordinationService
         User $user
     ): array {
         // Record task assignment
-        $this->activeTasks[$taskId] = [
+        $task = [
             'agent'      => $agentName,
             'status'     => 'executing',
             'started_at' => now()->toIso8601String(),
         ];
+        $this->activeTasks[$taskId] = $task;
 
         // Update agent load
         $this->updateAgentLoad($agentName, 0.2);
@@ -197,8 +198,7 @@ class MultiAgentCoordinationService
             $result = $this->executeAgentWorkflow($agentName, $taskType, $parameters, $user);
 
             // Update task status
-            $this->activeTasks[$taskId]['status'] = 'completed';
-            $this->activeTasks[$taskId]['completed_at'] = now()->toIso8601String();
+            $this->activeTasks[$taskId] = [...$task, 'status' => 'completed', 'completed_at' => now()->toIso8601String()];
 
             // Decrease agent load
             $this->updateAgentLoad($agentName, -0.2);
@@ -212,8 +212,7 @@ class MultiAgentCoordinationService
             ];
         } catch (Exception $e) {
             // Handle failure
-            $this->activeTasks[$taskId]['status'] = 'failed';
-            $this->activeTasks[$taskId]['error'] = $e->getMessage();
+            $this->activeTasks[$taskId] = [...$task, 'status' => 'failed', 'error' => $e->getMessage()];
             $this->updateAgentLoad($agentName, -0.2);
 
             return [
