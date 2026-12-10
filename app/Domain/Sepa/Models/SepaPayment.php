@@ -73,7 +73,7 @@ class SepaPayment extends Model
         }
 
         $values = array_merge($attributes, ['status' => $next->value, 'updated_at' => now()]);
-        $moved = self::query()->whereKey($this->id)->where('status', $this->status->value)->update($values) === 1;
+        $moved = self::query()->whereKey($this->id)->where('status', $this->status->value)->toBase()->update($values) === 1;
 
         if ($moved) {
             $this->refresh();
