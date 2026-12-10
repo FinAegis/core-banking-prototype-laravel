@@ -120,7 +120,7 @@ function ghsa385wCardsSentTo(string $path): bool
 
 describe('C03/D15 FinCard open and top-up require the caller\'s funding account', function (): void {
     beforeEach(function (): void {
-        config(['cache.default' => 'array']);
+        config(['cache.default' => 'array', 'cardissuance.providers.enabled' => 'fincard']);
         Cache::flush();
 
         $this->app->instance(FinCardClient::class, new FinCardClient(
@@ -599,7 +599,7 @@ describe('D10 unsigned FinCard webhooks are accepted only in local and testing',
 
 describe('Review K1/K2 FinCard order numbers and one funding account per user', function (): void {
     beforeEach(function (): void {
-        config(['cache.default' => 'array']);
+        config(['cache.default' => 'array', 'cardissuance.providers.enabled' => 'fincard']);
         Cache::flush();
 
         $this->app->instance(FinCardClient::class, new FinCardClient(

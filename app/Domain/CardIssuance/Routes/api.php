@@ -49,10 +49,10 @@ Route::prefix('v1/cards')->name('api.cards.fincard.')
         // Provider-neutral: Lepo is served by CardOnboardingController, FinCard
         // users are handed on to the FinCard controllers.
         Route::get('/onboarding', [CardOnboardingController::class, 'onboarding'])->name('onboarding');
-        Route::get('/reference/card-types', [FinCardOnboardingController::class, 'cardTypes'])->name('reference.card-types');
+        Route::get('/reference/card-types', [FinCardOnboardingController::class, 'cardTypes'])->middleware('card.api:fincard')->name('reference.card-types');
         Route::get('/cardholder', [CardOnboardingController::class, 'status'])->name('cardholder.status');
         Route::post('/kyc/documents', [FinCardOnboardingController::class, 'uploadDocument'])
-            ->middleware('api.rate_limit:mutation')
+            ->middleware(['card.api:fincard', 'api.rate_limit:mutation'])
             ->name('kyc.documents');
         Route::post('/cardholder', [CardOnboardingController::class, 'createCardholder'])
             ->middleware(['idempotency.required', 'api.rate_limit:mutation'])
@@ -63,9 +63,9 @@ Route::prefix('v1/cards')->name('api.cards.fincard.')
             ->middleware('api.rate_limit:mutation')
             ->name('kyc.session');
         Route::get('/account', [CardOnboardingController::class, 'account'])->name('account');
-        Route::get('/account/coins', [FinCardAccountController::class, 'coins'])->name('account.coins');
+        Route::get('/account/coins', [FinCardAccountController::class, 'coins'])->middleware('card.api:fincard')->name('account.coins');
         Route::post('/account/deposit-address', [FinCardAccountController::class, 'depositAddress'])
-            ->middleware(['idempotency.required', 'api.rate_limit:mutation'])
+            ->middleware(['card.api:fincard', 'idempotency.required', 'api.rate_limit:mutation'])
             ->name('account.deposit-address');
 
         // DEV/QA ONLY — simulate an inbound deposit to exercise the funding UI
@@ -116,7 +116,7 @@ Route::prefix('v1/cards')->name('api.cards.fincard.')
 
         // Card lifecycle (Phase 4) — namespaced under /fincard/* to avoid the
         // generic card routes. Sensitive PAN/CVV is fetched on demand, never stored.
-        Route::prefix('/fincard')->name('cards.')->group(function (): void {
+        Route::prefix('/fincard')->name('cards.')->middleware('card.api:fincard')->group(function (): void {
             Route::get('/', [FinCardCardController::class, 'index'])->name('index');
             Route::post('/open', [FinCardCardController::class, 'open'])
                 ->middleware(['idempotency.required', 'api.rate_limit:mutation'])->name('open');
@@ -134,8 +134,9 @@ Route::prefix('v1/cards')->name('api.cards.fincard.')
     });
 
 Route::prefix('v1/cards')->name('api.cards.')->group(function () {
-    // Authenticated endpoints
-    Route::middleware(['auth:sanctum'])->group(function () {
+    // Authenticated endpoints. Closed unless the older card API is on
+    // (CARD_LEGACY_API_ENABLED; by default only with the demo issuer).
+    Route::middleware(['auth:sanctum', 'card.api:legacy'])->group(function () {
         Route::get('/', [CardController::class, 'index'])->name('index');
         Route::post('/', [CardController::class, 'store'])
             ->middleware('transaction.rate_limit:card_provision')
@@ -161,7 +162,7 @@ Route::post('webhooks/stripe/cards', [CardWaitlistWebhookController::class, 'han
     ->name('api.webhooks.stripe.cards');
 
 // Cardholder management
-Route::prefix('v1/cardholders')->name('api.cardholders.')->middleware(['auth:sanctum'])->group(function () {
+Route::prefix('v1/cardholders')->name('api.cardholders.')->middleware(['auth:sanctum', 'card.api:legacy'])->group(function () {
     Route::get('/', [CardholderController::class, 'index'])->name('index');
     Route::post('/', [CardholderController::class, 'store'])->name('store');
     Route::get('/{id}', [CardholderController::class, 'show'])->name('show');

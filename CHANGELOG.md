@@ -12,6 +12,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- The FinCard-only card endpoints are closed while FinCard is not an enabled card provider. These are `/api/v1/cards/reference/card-types`, `/api/v1/cards/kyc/documents`, `/api/v1/cards/account/coins`, `/api/v1/cards/account/deposit-address` and `/api/v1/cards/fincard/*`. They answer 403 `ERR_CARDS_022` and no longer call FinCard. Before, a person could reach them on a deployment without FinCard and got a 502.
+- The older card API (`/api/v1/cards` and `/api/v1/cardholders`, issued through `CARD_ISSUER`) is closed the same way unless `CARD_LEGACY_API_ENABLED=true`. By default it stays open only with the demo issuer outside production. Before, a person could reach a live card issuer through it.
+- The same card operations in GraphQL (`card`, `cards`, `cardTransactions`, `cardholder`, `cardholders`, `provisionCard`, `createCard`, `freezeCard`, `unfreezeCard`, `cancelCard` and `createCardholder`) follow the same switch through the new `@cardApi` directive. While it is off they answer "Cards are not available for your account yet." and call no issuer.
+- That API no longer sends the card issuer's error text to the caller. The text goes to the log only.
+- The provider-neutral endpoints (`/api/v1/cards/onboarding`, `/api/v1/cards/cardholder`, `/api/v1/cards/account`, `/api/v1/cards/issued/*`) are unchanged.
+
+### Fixed
 - An app review account with early prices no longer pays the card top-up fee. Until now only the Pro offer left review accounts out.
 - The card top-up estimate and start accept at most two decimals (whole cents). Trailing zeros are still fine, so "25.550000" passes. A third decimal used to be cut from the answer, and a wallet send for the answer's amount then missed the top-up and went out without its fee. More decimals now get a 422 validation error on `amount`. The app already limits the field to two decimals.
 

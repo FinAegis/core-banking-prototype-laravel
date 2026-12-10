@@ -126,6 +126,7 @@ function grrfqVirtualCard(string $token): VirtualCard
 
 function grrfqFinCardSetup(): void
 {
+    config(['cardissuance.providers.enabled' => 'fincard']);
     app()->instance(FinCardClient::class, new FinCardClient(
         baseUrl: 'https://sandbox.finhub.cloud/api/v2.1/fincard/virtual',
         tenantId: 't',
