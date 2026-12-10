@@ -58,11 +58,13 @@
 - [ ] **Step 4: Run them.** Expected: PASS. Also run `tests/Unit/Domain/ISO20022`.
 - [ ] **Step 5: Commit.** `feat(iso20022): pacs.028, camt.056 and camt.029`
 
-### Task 2: New states and state-change events
+### Task 2: New states, the payment event stream and state-change events
+
+**Event sourcing (owner's note, 2026-12-10):** each payment gets its own event stream in our Spatie event store. `SepaPaymentAggregate` (aggregate uuid = the payment uuid) records `SepaPaymentStatusChanged(paymentUuid, from, to, reasonCode, occurredAt)` into its own table `sepa_events` (repository `SepaEventRepository`, model `SepaEvent` extending the plain `EloquentStoredEvent`, default connection, never the tenant base class). The creation of a row records the first event (from null). `moveTo()` writes the conditional row update and the event in one `DB::transaction()` on the default connection (no ledger call and no tenant model inside it), so the row and the stream never disagree. The `sepa_payments` row stays the read model used for queries and the conditional update. Event aliases are registered in `config/event-sourcing.php` `event_class_map` (`sepa_payment_status_changed`, and later `sepa_recall_requested`, `sepa_recall_answered`). Tasks 6 and 7 record recall and resolution facts on the same stream.
 
 **Files:**
 - Modify: `app/Domain/Sepa/Enums/SepaPaymentStatus.php`, `app/Domain/Sepa/Models/SepaPayment.php`
-- Create: `app/Domain/Sepa/Events/SepaPaymentUpdated.php` (broadcast), `app/Domain/Sepa/Support/SepaPaymentPresenter.php` (the one payment JSON shape, moved out of `SepaPaymentController::present()`)
+- Create: migration `sepa_events` (same columns as `mobile_events`, unique (`aggregate_uuid`, `aggregate_version`)), `app/Domain/Sepa/Aggregates/SepaPaymentAggregate.php`, `app/Domain/Sepa/Events/SepaPaymentStatusChanged.php` (`ShouldBeStored`), `app/Domain/Sepa/Models/SepaEvent.php`, `app/Domain/Sepa/Repositories/SepaEventRepository.php`, `app/Domain/Sepa/Events/SepaPaymentUpdated.php` (broadcast), `app/Domain/Sepa/Support/SepaPaymentPresenter.php` (the one payment JSON shape, moved out of `SepaPaymentController::present()`)
 - Test: `tests/Unit/Domain/Sepa/SepaPaymentStatusTest.php` (extend), `tests/Feature/Sepa/SepaPaymentEventsTest.php`
 
 **Interfaces:**
@@ -78,6 +80,8 @@
   - The new moves are allowed. Settled → rejected is still refused. Unknown → submitted is refused.
   - `Event::fake([SepaPaymentUpdated::class])`. A successful `moveTo` dispatches once with the new status. A lost race (stale model) dispatches nothing.
   - The broadcast payload has no `metadata` and no `idempotency_key`.
+  - Sending a payment that settles leaves a stream in `sepa_events` with `null→pending`, `pending→submitted`, `submitted→settled`, in that order, with aggregate versions 1, 2 and 3. A lost race records no event.
+  - If recording the event throws, the row keeps its old status (the transaction rolls back).
 - [ ] **Step 2: Run them.** Expected: FAIL.
 - [ ] **Step 3: Implement.** The controller uses the presenter (no change in the JSON).
 - [ ] **Step 4: Run them, and all of `tests/Feature/Sepa`.** Expected: PASS.
