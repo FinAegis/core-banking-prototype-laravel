@@ -65,7 +65,9 @@ final class PayeeNameMatcher
 
     /**
      * Each word of $short is the same word of $full, or its first letter
-     * ("j smith" against "john smith"); at least one is an initial.
+     * ("j smith" against "john smith"); at least one is an initial and at
+     * least one is a whole word. Initials alone ("j j") never match, so a
+     * close match cannot be used to read the holder's name letter by letter.
      *
      * @param list<string> $short
      * @param list<string> $full
@@ -77,8 +79,11 @@ final class PayeeNameMatcher
         }
 
         $initials = 0;
+        $whole = 0;
         foreach ($short as $i => $word) {
             if ($word === $full[$i]) {
+                $whole += strlen($word) > 1 ? 1 : 0;
+
                 continue;
             }
             if (strlen($word) === 1 && str_starts_with($full[$i], $word)) {
@@ -90,6 +95,6 @@ final class PayeeNameMatcher
             return false;
         }
 
-        return $initials > 0;
+        return $initials > 0 && $whole > 0;
     }
 }
