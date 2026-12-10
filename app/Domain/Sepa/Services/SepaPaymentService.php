@@ -48,7 +48,7 @@ final class SepaPaymentService
     {
         $account = Account::query()->withoutGlobalScopes()->where('uuid', $request->accountUuid)->first();
         if (! $account instanceof Account || $account->user_uuid !== $user->uuid) {
-            throw new SepaPaymentRefused('ERR_SEPA_005');
+            throw new SepaPaymentRefused('ERR_SEPA_006');
         }
 
         try {

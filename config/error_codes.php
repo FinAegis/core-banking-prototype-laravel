@@ -175,4 +175,5 @@ return [
     'ERR_SEPA_003' => ['http' => 422, 'description' => 'There is not enough money in the account.'],
     'ERR_SEPA_004' => ['http' => 422, 'description' => 'Only euro payments can be sent.'],
     'ERR_SEPA_005' => ['http' => 404, 'description' => 'This payment was not found.'],
+    'ERR_SEPA_006' => ['http' => 404, 'description' => 'This account was not found.'],
 ];

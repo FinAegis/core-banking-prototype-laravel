@@ -139,7 +139,7 @@ it('refuses an account the user does not own', function (): void {
         app(SepaPaymentService::class)->send($this->user, new OutgoingPayment($other->uuid, 'Hans', 'DE89370400440532013000', null, '1.00', null, 'k-x'));
         $this->fail('Expected SepaPaymentRefused.');
     } catch (SepaPaymentRefused $e) {
-        expect($e->errorCode)->toBe('ERR_SEPA_005');
+        expect($e->errorCode)->toBe('ERR_SEPA_006');
     }
 });
 
