@@ -40,7 +40,6 @@ function sepaAnswersToSystem(): array
         ->map(fn (SimulatorMessage $m): object => app(MessageParser::class)->parseXml($m->xml))
         ->filter(fn (object $m): bool => $m instanceof Pacs002)
         ->values()->all();
-
 }
 
 function sepaEurBalance(Account $account): int

@@ -115,7 +115,7 @@ final class SepaPaymentService
                 legs: [new PostingLeg($account->uuid, 'EUR', -$cents, 'withdrawal', 'SEPA transfer to ' . $payment->creditor_name)],
                 metadata: ['sepa_payment' => $payment->uuid],
             ));
-        } catch (InsufficientFunds|PostingRefused $refused) {
+        } catch (InsufficientFunds | PostingRefused $refused) {
             // Nothing left the account and nothing was sent: forget the row.
             SepaPayment::query()->whereKey($payment->id)->where('status', SepaPaymentStatus::Pending->value)->delete();
 

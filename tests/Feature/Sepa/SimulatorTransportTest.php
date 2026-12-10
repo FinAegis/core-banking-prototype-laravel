@@ -13,20 +13,17 @@ use App\Domain\Sepa\Transport\CentrolinkTransport;
 use App\Domain\Sepa\Transport\SimulatorTransport;
 use App\Domain\Sepa\ValueObjects\Iban;
 
-final class RecordingSink implements InboundMessageSink
-{
-    /** @var list<string> */
-    public array $received = [];
-
-    public function handle(string $xml): void
-    {
-        $this->received[] = $xml;
-    }
-}
-
 beforeEach(function (): void {
     config(['sepa.participant_bic' => 'FINALT21XXX', 'sepa.bank_code' => '12345']);
-    $this->sink = new RecordingSink();
+    $this->sink = new class () implements InboundMessageSink {
+        /** @var list<string> */
+        public array $received = [];
+
+        public function handle(string $xml): void
+        {
+            $this->received[] = $xml;
+        }
+    };
     $this->app->instance(InboundMessageSink::class, $this->sink);
 });
 
@@ -51,7 +48,7 @@ function simulatorOutgoing(string $creditorName, string $creditorIban): string
 }
 
 /** @return list<Pacs002> */
-function simulatorAnswers(RecordingSink $sink): array
+function simulatorAnswers(object $sink): array
 {
     return array_values(array_filter(
         array_map(fn (string $xml): object => app(MessageParser::class)->parseXml($xml), $sink->received),
