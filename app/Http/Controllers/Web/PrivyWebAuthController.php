@@ -218,6 +218,14 @@ final class PrivyWebAuthController extends Controller
                 ->with('error_code', 'EMAIL_ALREADY_EXISTS');
         }
 
+        // An operator blocked this account (user:block): no session.
+        if ($user->isBlocked()) {
+            return redirect()
+                ->route('login')
+                ->withErrors(['email' => __('This account is blocked. Contact support.')])
+                ->with('error_code', 'ERR_AUTH_009');
+        }
+
         // Every team-aware Blade view dereferences Auth::user()->currentTeam,
         // so a teamless user 500s on the dashboard. Provision on every login
         // (not just signup) — this also heals users left teamless by a

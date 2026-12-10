@@ -203,6 +203,8 @@ return Application::configure(basePath: is_string($_appBasePath) ? $_appBasePath
             // An account with an unverified email cannot use signed-in routes
             // while AUTH_REQUIRE_VERIFIED_EMAIL is on.
             App\Http\Middleware\EnsureVerifiedEmail::class,
+            // An account an operator blocked (user:block) cannot use signed-in routes.
+            App\Http\Middleware\RefuseBlockedAccounts::class,
         ]);
 
         // Apply security headers to web routes
@@ -232,6 +234,9 @@ return Application::configure(basePath: is_string($_appBasePath) ? $_appBasePath
         $middleware->prependToGroup('web', App\Http\Middleware\RefuseWebPagesOnServiceSubdomains::class);
 
         $middleware->appendToGroup('web', App\Http\Middleware\EnsureVerifiedEmail::class);
+
+        // A blocked account loses its web session on its next signed-in page.
+        $middleware->appendToGroup('web', App\Http\Middleware\RefuseBlockedAccounts::class);
 
         // Refuses the Fortify password login, two-factor step and password
         // reset routes while AUTH_PASSWORD_LOGIN_ENABLED is off.

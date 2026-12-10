@@ -33,6 +33,8 @@ use Spatie\Permission\Traits\HasRoles;
  * @property int $sponsored_tx_used
  * @property int $sponsored_tx_limit
  * @property \Illuminate\Support\Carbon|null $last_login_at
+ * @property \Illuminate\Support\Carbon|null $blocked_at
+ * @property string|null $blocked_reason
  */
 class User extends Authenticatable implements FilamentUser
 {
@@ -136,6 +138,7 @@ class User extends Authenticatable implements FilamentUser
     {
         return [
             'email_verified_at'          => 'datetime',
+            'blocked_at'                 => 'datetime',
             'password'                   => 'hashed',
             'privy_linked_at'            => 'datetime',
             'kyc_submitted_at'           => 'datetime',
@@ -159,6 +162,14 @@ class User extends Authenticatable implements FilamentUser
             'kyc_completed_at'      => 'datetime',
             'last_login_at'         => 'datetime',
         ];
+    }
+
+    /**
+     * Whether an operator blocked this account (`php artisan user:block`).
+     */
+    public function isBlocked(): bool
+    {
+        return $this->blocked_at !== null;
     }
 
     /**

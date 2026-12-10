@@ -92,6 +92,10 @@ class AuthenticateApiOrSanctum
             return EnsureVerifiedEmail::refusal();
         }
 
+        if (RefuseBlockedAccounts::refuses($apiKey->user)) {
+            return RefuseBlockedAccounts::refusal();
+        }
+
         $apiKey->recordUsageOnce($request);
 
         $request->attributes->set(self::API_KEY_ATTRIBUTE, $apiKey);
@@ -130,6 +134,10 @@ class AuthenticateApiOrSanctum
 
                 if (EnsureVerifiedEmail::refuses(auth('sanctum')->user())) {
                     return EnsureVerifiedEmail::refusal();
+                }
+
+                if (RefuseBlockedAccounts::refuses(auth('sanctum')->user())) {
+                    return RefuseBlockedAccounts::refusal();
                 }
 
                 // Set the authenticated user on the request

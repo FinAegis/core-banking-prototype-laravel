@@ -10,6 +10,7 @@ use App\Domain\Mobile\Services\BiometricJWTService;
 use App\Domain\User\Exceptions\RegistrationNotAllowedException;
 use App\Http\Controllers\Concerns\ProvisionsPersonalTeam;
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\RefuseBlockedAccounts;
 use App\Models\User;
 use App\Services\IpBlockingService;
 use App\Traits\HasApiScopes;
@@ -143,6 +144,10 @@ class LoginController extends Controller
         // Regenerate session to prevent session fixation attacks (only for web)
         if ($request->hasSession()) {
             $request->session()->regenerate();
+        }
+
+        if ($user->isBlocked()) {
+            return RefuseBlockedAccounts::refusal();
         }
 
         // Create access/refresh token pair
@@ -322,6 +327,11 @@ class LoginController extends Controller
             ], 409);
         }
 
+        // An operator blocked this account (user:block): no new token.
+        if ($user->isBlocked()) {
+            return RefuseBlockedAccounts::refusal();
+        }
+
         if (! $user->wasRecentlyCreated && $timezone !== null && $user->timezone !== $timezone) {
             // Returning user with a new device tz — update silently. The user
             // explicitly setting tz from the profile screen takes precedence
@@ -496,6 +506,10 @@ class LoginController extends Controller
         $baseName = str_ends_with($refreshTokenName, '-refresh')
             ? substr($refreshTokenName, 0, -8)
             : $refreshTokenName;
+
+        if ($user->isBlocked()) {
+            return RefuseBlockedAccounts::refusal();
+        }
 
         // Revoke the old token pair
         $this->revokeTokenPairByName($user, $baseName);

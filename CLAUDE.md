@@ -23,6 +23,8 @@ php artisan user:create --admin      # Create user (--admin for admin role)
 php artisan user:promote user@email  # Promote existing user to admin
 php artisan user:demote user@email   # Remove admin role
 php artisan user:admins              # List all admin users
+php artisan user:block user@email --reason="..." --operator-email=admin@...  # Block an account and end all its access
+php artisan user:unblock user@email --operator-email=admin@...                # Lift the block
 
 # Reviewer / demo accounts (operator-only; requires admin role)
 php artisan account:provision-reviewer --email=appreview@... --operator-email=admin@...
