@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Domain\Sepa\Models;
 
+use App\Domain\Sepa\Aggregates\SepaPaymentAggregate;
 use App\Domain\Sepa\Enums\SepaDirection;
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Enums\SepaScheme;
+use App\Domain\Sepa\Events\SepaPaymentUpdated;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use LogicException;
 
 /**
@@ -46,6 +49,45 @@ class SepaPayment extends Model
 
     protected $guarded = ['id'];
 
+    protected static function booted(): void
+    {
+        // The first event of the payment's stream. Rows are created through
+        // open(), so the row and its first event are written together.
+        static::created(function (self $payment): void {
+            SepaPaymentAggregate::retrieve($payment->uuid)
+                ->recordStatusChange(null, $payment->status->value, $payment->reason_code)
+                ->persist();
+        });
+    }
+
+    /**
+     * Create a payment row together with the first event of its stream, in
+     * one transaction on the default connection.
+     *
+     * @param array<string, mixed> $attributes
+     */
+    public static function open(array $attributes): self
+    {
+        return DB::transaction(fn (): self => self::query()->create($attributes));
+    }
+
+    /**
+     * Add keys to the payment's metadata. Metadata is informational (deadlines,
+     * inquiry times, recall details); state changes go through moveTo().
+     *
+     * @param array<string, mixed> $values
+     */
+    public function mergeMetadata(array $values): void
+    {
+        DB::transaction(function () use ($values): void {
+            $row = self::query()->whereKey($this->id)->lockForUpdate()->firstOrFail();
+            $row->metadata = array_merge($row->metadata ?? [], $values);
+            $row->save();
+        });
+
+        $this->refresh();
+    }
+
     protected function casts(): array
     {
         return [
@@ -72,11 +114,30 @@ class SepaPayment extends Model
             throw new LogicException("A SEPA payment cannot move from {$this->status->value} to {$next->value}.");
         }
 
+        $from = $this->status;
         $values = array_merge($attributes, ['status' => $next->value, 'updated_at' => now()]);
-        $moved = self::query()->whereKey($this->id)->where('status', $this->status->value)->toBase()->update($values) === 1;
+
+        // The row update and the stream event are written together: a lost
+        // race records nothing, and a failed event write keeps the old state.
+        $moved = DB::transaction(function () use ($from, $next, $values): bool {
+            $updated = self::query()->whereKey($this->id)->where('status', $from->value)->toBase()->update($values) === 1;
+
+            if ($updated) {
+                $reason = $values['reason_code'] ?? null;
+                SepaPaymentAggregate::retrieve($this->uuid)
+                    ->recordStatusChange($from->value, $next->value, is_string($reason) ? $reason : null)
+                    ->persist();
+            }
+
+            return $updated;
+        });
 
         if ($moved) {
             $this->refresh();
+
+            if ($this->user_id !== null) {
+                SepaPaymentUpdated::dispatch($this);
+            }
         }
 
         return $moved;

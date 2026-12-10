@@ -177,4 +177,5 @@ return [
     'ERR_SEPA_005' => ['http' => 404, 'description' => 'This payment was not found.'],
     'ERR_SEPA_006' => ['http' => 404, 'description' => 'This account was not found.'],
     'ERR_SEPA_007' => ['http' => 422, 'description' => 'This account is frozen, so no payment can be sent from it.'],
+    'ERR_SEPA_008' => ['http' => 422, 'description' => 'This amount is above the limit for instant payments.'],
 ];

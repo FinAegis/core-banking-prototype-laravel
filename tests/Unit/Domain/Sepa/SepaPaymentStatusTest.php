@@ -23,12 +23,22 @@ it('allows only the documented moves', function (S $from, S $to, bool $allowed):
     [S::Credited, S::Rejected, false],
     [S::Rejected, S::Settled, false],
     [S::Pending, S::Settled, false],
+    [S::Submitted, S::Unknown, true],
+    [S::Unknown, S::Settled, true],
+    [S::Unknown, S::Rejected, true],
+    [S::Settled, S::Returned, true],
+    [S::Credited, S::Returned, true],
+    [S::Unknown, S::Submitted, false],
+    [S::Returned, S::Settled, false],
+    [S::Pending, S::Unknown, false],
 ]);
 
 it('knows the final states', function (): void {
-    expect(S::Settled->isFinal())->toBeTrue()
-        ->and(S::Rejected->isFinal())->toBeTrue()
-        ->and(S::Credited->isFinal())->toBeTrue()
+    expect(S::Rejected->isFinal())->toBeTrue()
+        ->and(S::Returned->isFinal())->toBeTrue()
+        ->and(S::Settled->isFinal())->toBeFalse()
+        ->and(S::Credited->isFinal())->toBeFalse()
+        ->and(S::Unknown->isFinal())->toBeFalse()
         ->and(S::Submitted->isFinal())->toBeFalse();
 });
 

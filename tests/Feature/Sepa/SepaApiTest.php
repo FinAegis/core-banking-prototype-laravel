@@ -120,3 +120,42 @@ it('answers 404, not 500, in production while SEPA is off', function (): void {
         $this->app['env'] = 'testing';
     }
 });
+
+it('sends an instant payment that settles at once', function (): void {
+    $this->postJson('/api/v1/sepa/payments', sepaApiBody($this->account->uuid, ['scheme' => 'sct_inst']), ['Idempotency-Key' => 'sepa-test-key-inst1'])
+        ->assertCreated()
+        ->assertJsonPath('data.status', 'settled')
+        ->assertJsonPath('data.scheme', 'sct_inst');
+
+    expect(sepaBalanceOf($this->account->uuid))->toBe(8750);
+});
+
+it('refuses an unknown scheme', function (): void {
+    $this->postJson('/api/v1/sepa/payments', sepaApiBody($this->account->uuid, ['scheme' => 'foo']), ['Idempotency-Key' => 'sepa-test-key-foo01'])
+        ->assertStatus(422);
+
+    expect(sepaBalanceOf($this->account->uuid))->toBe(10000);
+});
+
+it('refuses an instant payment above the own limit with ERR_SEPA_008', function (): void {
+    config(['sepa.instant.max_amount' => '10.00']);
+
+    $this->postJson('/api/v1/sepa/payments', sepaApiBody($this->account->uuid, ['scheme' => 'sct_inst']), ['Idempotency-Key' => 'sepa-test-key-cap01'])
+        ->assertStatus(422)
+        ->assertJsonPath('error.code', 'ERR_SEPA_008');
+});
+
+it('lists returned and unknown payments with their reason', function (): void {
+    $this->postJson('/api/v1/sepa/payments', sepaApiBody($this->account->uuid, ['creditor_name' => 'RETURN AC04']), ['Idempotency-Key' => 'sepa-test-key-ret01'])->assertCreated();
+    $this->postJson('/api/v1/sepa/payments', sepaApiBody($this->account->uuid, ['creditor_name' => 'TIMEOUT', 'scheme' => 'sct_inst']), ['Idempotency-Key' => 'sepa-test-key-tmo01'])->assertCreated();
+    app(App\Domain\Sepa\Transport\SimulatorTransport::class)->runCycle();
+    app(App\Domain\Sepa\Transport\SimulatorTransport::class)->runCycle();
+    $timeout = App\Domain\Sepa\Models\SepaPayment::query()->where('creditor_name', 'TIMEOUT')->firstOrFail();
+    $timeout->moveTo(App\Domain\Sepa\Enums\SepaPaymentStatus::Unknown);
+
+    $rows = collect($this->getJson('/api/v1/sepa/payments')->assertOk()->json('data'))->keyBy('creditor_name');
+
+    expect($rows['RETURN AC04']['status'])->toBe('returned')
+        ->and($rows['RETURN AC04']['reason_code'])->toBe('AC04')
+        ->and($rows['TIMEOUT']['status'])->toBe('unknown');
+});

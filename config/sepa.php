@@ -24,6 +24,27 @@ return [
     'participant_bic' => (string) env('SEPA_PARTICIPANT_BIC', ''),
     'bank_code'       => (string) env('SEPA_BANK_CODE', ''),
 
+    // SEPA Instant: the scheme answers within 10 seconds. A payment without a
+    // final status after the limit plus the grace time becomes "unknown" and
+    // a status inquiry (pacs.028) is sent. The scheme has no maximum amount
+    // since the 2025 rulebook; max_amount is an optional cap of our own.
+    'instant' => [
+        'max_amount'      => (string) env('SEPA_INSTANT_MAX_AMOUNT', ''),
+        'timeout_seconds' => 10,
+        'grace_seconds'   => 5,
+    ],
+
+    // Operator exception queue (sepa:scan-exceptions every five minutes): a
+    // payment still pending this many minutes after its debit, and an
+    // instant payment unknown for this many hours, each open a case.
+    'exceptions' => [
+        'stuck_pending_minutes' => 15,
+        'unknown_hours'         => 1,
+        // Rejected and returned payments changed in this many days are
+        // checked for a missing refund. Older ones were checked already.
+        'refund_scan_days' => 7,
+    ],
+
     'simulator' => [
         // The BIC of the simulated other bank that pays FinAegis customers.
         'counterparty_bic' => (string) env('SEPA_SIMULATOR_COUNTERPARTY_BIC', 'SIMULTXXXXX'),

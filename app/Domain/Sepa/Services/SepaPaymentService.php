@@ -11,6 +11,7 @@ use App\Domain\Account\Ledger\PostingLeg;
 use App\Domain\Account\Ledger\PostingRequest;
 use App\Domain\Account\Models\Account;
 use App\Domain\ISO20022\ValueObjects\Pacs008;
+use App\Domain\ISO20022\ValueObjects\Pacs028;
 use App\Domain\Sepa\Contracts\SepaTransport;
 use App\Domain\Sepa\DataObjects\OutgoingPayment;
 use App\Domain\Sepa\Enums\SepaDirection;
@@ -44,6 +45,7 @@ final class SepaPaymentService
         private readonly LedgerPostingService $ledger,
         private readonly IbanAllocator $ibans,
         private readonly SepaTransport $transport,
+        private readonly SepaExceptionQueue $exceptions,
     ) {
     }
 
@@ -62,6 +64,10 @@ final class SepaPaymentService
 
         $cents = $this->cents($request->amount);
 
+        if ($request->scheme === SepaScheme::SctInst && $cents > $this->instantCapCents()) {
+            throw new SepaPaymentRefused('ERR_SEPA_008');
+        }
+
         if ($account->getBalanceForAsset('EUR') === null) {
             throw new SepaPaymentRefused('ERR_SEPA_004');
         }
@@ -78,10 +84,10 @@ final class SepaPaymentService
         $debtorIban = $this->ibans->forAccount($account);
 
         try {
-            $payment = SepaPayment::query()->create([
+            $payment = SepaPayment::open([
                 'uuid'            => (string) Str::uuid(),
                 'direction'       => SepaDirection::Outgoing,
-                'scheme'          => SepaScheme::Sct,
+                'scheme'          => $request->scheme,
                 'status'          => SepaPaymentStatus::Pending,
                 'account_uuid'    => $account->uuid,
                 'user_id'         => $user->id,
@@ -97,7 +103,9 @@ final class SepaPaymentService
                 'message_id'      => 'FAE' . bin2hex(random_bytes(16)),
                 'uetr'            => (string) Str::uuid(),
                 'idempotency_key' => $request->idempotencyKey,
-                'metadata'        => [],
+                'metadata'        => $request->scheme === SepaScheme::SctInst
+                    ? ['instant_deadline_at' => now()->addSeconds((int) config('sepa.instant.timeout_seconds', 10))->toIso8601String()]
+                    : [],
             ]);
         } catch (UniqueConstraintViolationException) {
             $existing = $this->byKey($user, $request->idempotencyKey);
@@ -123,7 +131,9 @@ final class SepaPaymentService
         }
 
         try {
-            $this->transport->submit($this->pacs008($payment)->toXml(), SepaScheme::Sct);
+            // An instant answer may arrive inside this call and settle or
+            // reject the payment before it is marked submitted below.
+            $this->transport->submit($this->pacs008($payment)->toXml(), $payment->scheme);
         } catch (TransportException $e) {
             if ($e->notSent()) {
                 $payment->moveTo(SepaPaymentStatus::Rejected, ['reason_code' => 'NOT_SENT', 'rejected_at' => now()]);
@@ -166,7 +176,7 @@ final class SepaPaymentService
             if ($payment->status === SepaPaymentStatus::Pending) {
                 $payment->moveTo(SepaPaymentStatus::Submitted, ['submitted_at' => now()]);
             }
-            if ($payment->status === SepaPaymentStatus::Submitted) {
+            if (in_array($payment->status, [SepaPaymentStatus::Submitted, SepaPaymentStatus::Unknown], true)) {
                 $payment->moveTo(SepaPaymentStatus::Settled, ['settled_at' => now()]);
             }
 
@@ -177,7 +187,7 @@ final class SepaPaymentService
             return;
         }
 
-        if (in_array($payment->status, [SepaPaymentStatus::Pending, SepaPaymentStatus::Submitted], true)) {
+        if (in_array($payment->status, [SepaPaymentStatus::Pending, SepaPaymentStatus::Submitted, SepaPaymentStatus::Unknown], true)) {
             $payment->moveTo(SepaPaymentStatus::Rejected, [
                 'reason_code' => $reasonCode !== null ? mb_substr($reasonCode, 0, 20) : null,
                 'rejected_at' => now(),
@@ -189,6 +199,105 @@ final class SepaPaymentService
         // crash interrupted after the status moved.
         if ($payment->status === SepaPaymentStatus::Rejected) {
             $this->refund($payment);
+        }
+    }
+
+    /**
+     * Apply a return (pacs.004) of a payment we sent. A return proves that the
+     * payment settled, so a submitted or unknown payment settles first. The
+     * money comes back with the payment's single refund reference, so a
+     * repeated return, or a return after a rejection, books nothing more. A
+     * return of another amount books nothing and goes to the operator queue.
+     */
+    public function applyReturn(string $originalMessageId, string $originalEndToEndId, int $returnedCents, string $reasonCode): void
+    {
+        $payment = SepaPayment::query()
+            ->where('direction', SepaDirection::Outgoing->value)
+            ->where('message_id', $originalMessageId)
+            ->where('end_to_end_id', $originalEndToEndId)
+            ->first();
+
+        if (! $payment instanceof SepaPayment) {
+            Log::warning('SEPA: a return names a payment we do not know.', ['original_message_id' => $originalMessageId]);
+
+            return;
+        }
+
+        if ($returnedCents !== $payment->amount_cents) {
+            $this->exceptions->open('return_amount_mismatch', $payment, [
+                'returned_cents' => $returnedCents,
+                'payment_cents'  => $payment->amount_cents,
+                'reason_code'    => $reasonCode,
+            ]);
+
+            return;
+        }
+
+        if (in_array($payment->status, [SepaPaymentStatus::Submitted, SepaPaymentStatus::Unknown], true)) {
+            $payment->moveTo(SepaPaymentStatus::Settled, ['settled_at' => now()]);
+            $payment->refresh();
+        }
+
+        if ($payment->status === SepaPaymentStatus::Settled) {
+            $payment->moveTo(SepaPaymentStatus::Returned, ['reason_code' => mb_substr($reasonCode, 0, 20)]);
+            $payment->refresh();
+
+            // The money after an accepted recall: record the recall's outcome.
+            $recall = $payment->metadata['recall'] ?? null;
+            if ($reasonCode === 'FOCR' && is_array($recall) && ! isset($recall['outcome'])) {
+                $payment->mergeMetadata(['recall' => array_merge($recall, ['outcome' => 'accepted', 'answered_at' => now()->toIso8601String()])]);
+            }
+        }
+
+        // Booked once per reference, so this also finishes a refund that a
+        // crash interrupted after the status moved.
+        if ($payment->status === SepaPaymentStatus::Returned) {
+            $this->refund($payment);
+        }
+    }
+
+    /**
+     * An instant payment had no final answer in time. It is never shown as
+     * failed while it may still settle: it becomes unknown, and we ask the
+     * system for its status. Returns false when it was no longer submitted.
+     */
+    public function markUnknown(SepaPayment $payment): bool
+    {
+        if ($payment->scheme !== SepaScheme::SctInst || ! $payment->moveTo(SepaPaymentStatus::Unknown)) {
+            return false;
+        }
+
+        $payment->mergeMetadata(['unknown_since' => now()->toIso8601String()]);
+
+        $this->inquire($payment);
+
+        return true;
+    }
+
+    /**
+     * Send a status inquiry (pacs.028) for an unknown payment. A failure is
+     * logged; the deadline command asks again a minute later.
+     */
+    public function inquire(SepaPayment $payment): void
+    {
+        $payment->mergeMetadata(['last_inquiry_at' => now()->toIso8601String()]);
+
+        $inquiry = new Pacs028(
+            messageId: 'FAEQ' . bin2hex(random_bytes(15)),
+            creationDateTime: new DateTimeImmutable(),
+            originalMessageId: $payment->message_id,
+            originalMessageType: 'pacs.008.001.08',
+            originalEndToEndId: $payment->end_to_end_id,
+            originalUetr: $payment->uetr,
+        );
+
+        try {
+            $this->transport->submit($inquiry->toXml(), $payment->scheme);
+        } catch (Throwable $e) {
+            Log::warning('SEPA: the status inquiry for an unknown instant payment could not be sent.', [
+                'sepa_payment' => $payment->uuid,
+                'error'        => $e->getMessage(),
+            ]);
         }
     }
 
@@ -205,9 +314,35 @@ final class SepaPaymentService
         return $payment;
     }
 
+    /**
+     * A rejected or returned payment we sent always gets its refund. Safe to
+     * call any number of times: the refund reference books once.
+     */
+    public function ensureRefund(SepaPayment $payment): void
+    {
+        if (
+            $payment->direction === SepaDirection::Outgoing
+            && in_array($payment->status, [SepaPaymentStatus::Rejected, SepaPaymentStatus::Returned], true)
+        ) {
+            $this->refund($payment);
+        }
+    }
+
+    public function hasDebit(SepaPayment $payment): bool
+    {
+        return $this->ledger->find("sepa:out:{$payment->uuid}") !== null;
+    }
+
+    public function hasRefund(SepaPayment $payment): bool
+    {
+        return $this->ledger->find("sepa:out:{$payment->uuid}:refund") !== null;
+    }
+
     private function refund(SepaPayment $payment): void
     {
-        if ($payment->account_uuid === null) {
+        // Only money that left is paid back: a payment whose debit was never
+        // booked gets no refund.
+        if ($payment->account_uuid === null || ! $this->hasDebit($payment)) {
             return;
         }
 
@@ -237,7 +372,31 @@ final class SepaPaymentService
             creditorName: $payment->creditor_name,
             creditorIban: $payment->creditor_iban,
             remittanceInfo: $payment->remittance_info,
+            localInstrument: $payment->scheme === SepaScheme::SctInst ? 'INST' : null,
         );
+    }
+
+    /**
+     * Our own cap for one instant payment, in cents. The scheme has no
+     * maximum since the 2025 rulebook; an empty setting means no cap. A
+     * setting that is not an amount refuses every instant payment, so a typo
+     * never lifts the cap.
+     */
+    private function instantCapCents(): int
+    {
+        $cap = trim((string) config('sepa.instant.max_amount', ''));
+
+        if ($cap === '') {
+            return PHP_INT_MAX;
+        }
+
+        if (preg_match('/^\d{1,9}(\.\d{1,2})?$/', $cap) !== 1 || ! is_numeric($cap)) {
+            Log::warning('SEPA: SEPA_INSTANT_MAX_AMOUNT is not an amount, so instant payments are refused.');
+
+            return 0;
+        }
+
+        return (int) bcmul($cap, '100', 0);
     }
 
     /**

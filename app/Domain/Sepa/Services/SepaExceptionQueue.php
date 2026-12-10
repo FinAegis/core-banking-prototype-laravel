@@ -1,0 +1,170 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Sepa\Services;
+
+use App\Domain\Compliance\Models\AuditLog;
+use App\Domain\Sepa\Exceptions\SepaRecallRefused;
+use App\Domain\Sepa\Models\SepaException;
+use App\Domain\Sepa\Models\SepaPayment;
+use App\Domain\User\Values\UserRoles;
+use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use RuntimeException;
+
+/**
+ * The operator exception queue. There is at most one open case per type and
+ * payment: opening it again returns the open case.
+ */
+final class SepaExceptionQueue
+{
+    /**
+     * @param array<string, mixed> $details
+     */
+    public function open(string $type, ?SepaPayment $payment, array $details): SepaException
+    {
+        $existing = $this->openCase($type, $payment);
+        if ($existing instanceof SepaException) {
+            return $existing;
+        }
+
+        try {
+            $case = SepaException::query()->create([
+                'uuid'            => (string) Str::uuid(),
+                'type'            => $type,
+                'sepa_payment_id' => $payment?->id,
+                'status'          => SepaException::OPEN,
+                'open_marker'     => true,
+                'details'         => $details,
+            ]);
+        } catch (UniqueConstraintViolationException) {
+            $raced = $this->openCase($type, $payment);
+            if ($raced instanceof SepaException) {
+                return $raced;
+            }
+
+            throw new RuntimeException("A SEPA exception case of type {$type} could not be opened.");
+        }
+
+        Log::warning('SEPA: a case was opened in the exception queue.', [
+            'case'         => $case->uuid,
+            'type'         => $type,
+            'sepa_payment' => $payment?->uuid,
+        ]);
+
+        return $case;
+    }
+
+    /**
+     * Close a case. Only an admin may; a case that is already resolved stays
+     * as it is and false is returned.
+     */
+    /**
+     * Close a case after the operator dealt with it. A recall from another
+     * bank is never closed this way: it needs an answer (sepa:answer-recall).
+     */
+    public function resolve(SepaException $case, User $operator, string $note): bool
+    {
+        self::assertAdmin($operator);
+
+        if ($case->type === 'recall_received') {
+            throw new SepaRecallRefused('A recall from another bank is closed only by answering it with sepa:answer-recall.');
+        }
+
+        return $this->markResolved($case, $operator, $note);
+    }
+
+    /**
+     * Close a recall case once its answer was sent. Only the recall service
+     * calls this.
+     */
+    public function resolveAnswered(SepaException $case, User $operator, string $note): bool
+    {
+        self::assertAdmin($operator);
+
+        return $this->markResolved($case, $operator, $note);
+    }
+
+    /**
+     * Open a case only if this payment never had one of this type. Used by
+     * the scan, so a case the operator closed is not opened again for the
+     * same payment every five minutes.
+     *
+     * @param array<string, mixed> $details
+     */
+    public function openOnce(string $type, SepaPayment $payment, array $details): ?SepaException
+    {
+        $handled = SepaException::query()->where('type', $type)->where('sepa_payment_id', $payment->id)->exists();
+
+        return $handled ? null : $this->open($type, $payment, $details);
+    }
+
+    private function markResolved(SepaException $case, User $operator, string $note): bool
+    {
+        $resolved = SepaException::query()
+            ->whereKey($case->id)
+            ->where('status', SepaException::OPEN)
+            ->update([
+                'status'      => SepaException::RESOLVED,
+                'open_marker' => null,
+                'note'        => mb_substr($note, 0, 2000),
+                'resolved_by' => $operator->getKey(),
+                'resolved_at' => now(),
+                'updated_at'  => now(),
+            ]) === 1;
+
+        if ($resolved) {
+            $case->refresh();
+            self::audit($operator, 'sepa.exception_resolved', $case->payment, ['case' => $case->uuid, 'type' => $case->type]);
+        }
+
+        return $resolved;
+    }
+
+    /**
+     * Leave a note on an open case without closing it.
+     */
+    public function note(SepaException $case, string $note): void
+    {
+        SepaException::query()->whereKey($case->id)->update(['note' => mb_substr($note, 0, 2000), 'updated_at' => now()]);
+        $case->refresh();
+    }
+
+    public static function assertAdmin(User $operator): void
+    {
+        if (! $operator->hasRole(UserRoles::ADMIN->value)) {
+            throw new SepaRecallRefused('Only an admin can handle SEPA cases.');
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $metadata
+     */
+    public static function audit(User $operator, string $action, ?SepaPayment $payment, array $metadata): void
+    {
+        $log = new AuditLog();
+        $log->user_uuid = $operator->uuid;
+        $log->action = $action;
+        $log->auditable_type = SepaPayment::class;
+        $log->auditable_id = $payment !== null ? (string) $payment->getKey() : null;
+        $log->metadata = $metadata + ['operator_id' => $operator->getKey()];
+        $log->tags = 'sepa';
+        $log->save();
+    }
+
+    private function openCase(string $type, ?SepaPayment $payment): ?SepaException
+    {
+        if (! $payment instanceof SepaPayment) {
+            return null;
+        }
+
+        return SepaException::query()
+            ->where('type', $type)
+            ->where('sepa_payment_id', $payment->id)
+            ->where('status', SepaException::OPEN)
+            ->first();
+    }
+}
