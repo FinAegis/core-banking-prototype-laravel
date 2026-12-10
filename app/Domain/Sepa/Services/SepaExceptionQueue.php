@@ -136,7 +136,7 @@ final class SepaExceptionQueue
     public static function assertAdmin(User $operator): void
     {
         if (! $operator->hasRole(UserRoles::ADMIN->value)) {
-            throw new SepaRecallRefused('Only an admin can work SEPA cases.');
+            throw new SepaRecallRefused('Only an admin can handle SEPA cases.');
         }
     }
 
