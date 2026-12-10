@@ -267,6 +267,8 @@ final class SepaPaymentService
             return false;
         }
 
+        $payment->mergeMetadata(['unknown_since' => now()->toIso8601String()]);
+
         $this->inquire($payment);
 
         return true;
@@ -312,9 +314,35 @@ final class SepaPaymentService
         return $payment;
     }
 
+    /**
+     * A rejected or returned payment we sent always gets its refund. Safe to
+     * call any number of times: the refund reference books once.
+     */
+    public function ensureRefund(SepaPayment $payment): void
+    {
+        if (
+            $payment->direction === SepaDirection::Outgoing
+            && in_array($payment->status, [SepaPaymentStatus::Rejected, SepaPaymentStatus::Returned], true)
+        ) {
+            $this->refund($payment);
+        }
+    }
+
+    public function hasDebit(SepaPayment $payment): bool
+    {
+        return $this->ledger->find("sepa:out:{$payment->uuid}") !== null;
+    }
+
+    public function hasRefund(SepaPayment $payment): bool
+    {
+        return $this->ledger->find("sepa:out:{$payment->uuid}:refund") !== null;
+    }
+
     private function refund(SepaPayment $payment): void
     {
-        if ($payment->account_uuid === null) {
+        // Only money that left is paid back: a payment whose debit was never
+        // booked gets no refund.
+        if ($payment->account_uuid === null || ! $this->hasDebit($payment)) {
             return;
         }
 

@@ -34,6 +34,14 @@ return [
         'grace_seconds'   => 5,
     ],
 
+    // Operator exception queue (sepa:scan-exceptions every five minutes): a
+    // payment still pending this many minutes after its debit, and an
+    // instant payment unknown for this many hours, each open a case.
+    'exceptions' => [
+        'stuck_pending_minutes' => 15,
+        'unknown_hours'         => 1,
+    ],
+
     'simulator' => [
         // The BIC of the simulated other bank that pays FinAegis customers.
         'counterparty_bic' => (string) env('SEPA_SIMULATOR_COUNTERPARTY_BIC', 'SIMULTXXXXX'),

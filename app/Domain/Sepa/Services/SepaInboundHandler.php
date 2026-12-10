@@ -19,7 +19,6 @@ use App\Domain\Sepa\Contracts\SepaTransport;
 use App\Domain\Sepa\Enums\SepaDirection;
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Enums\SepaScheme;
-use App\Domain\Sepa\Exceptions\TransportException;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\ValueObjects\Iban;
 use App\Models\User;
@@ -50,6 +49,7 @@ final class SepaInboundHandler implements InboundMessageSink
         private readonly LedgerPostingService $ledger,
         private readonly SepaTransport $transport,
         private readonly SepaRecallService $recalls,
+        private readonly SepaExceptionQueue $exceptions,
     ) {
     }
 
@@ -222,12 +222,15 @@ final class SepaInboundHandler implements InboundMessageSink
 
         try {
             $this->transport->submit($report->toXml(), $payment->scheme);
-        } catch (TransportException $e) {
+        } catch (Throwable $e) {
+            // The money is already decided; the system still needs our answer,
+            // so an operator sends it again from the case.
             Log::error('SEPA: the status answer to an incoming transfer could not be sent.', [
                 'message_id'    => $payment->message_id,
                 'end_to_end_id' => $payment->end_to_end_id,
                 'error'         => $e->getMessage(),
             ]);
+            $this->exceptions->open('answer_not_sent', $payment, ['xml' => $report->toXml(), 'error' => mb_substr($e->getMessage(), 0, 500)]);
         }
     }
 }
