@@ -24,7 +24,7 @@
                     @if (config('sepa.enabled'))
                     <div class="mb-8 border-2 border-indigo-200 dark:border-indigo-700 rounded-lg p-6">
                         <h3 class="text-lg font-semibold text-gray-900 dark:text-white">Send euro by SEPA</h3>
-                        <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">Euro leave this account as a SEPA payment to any SEPA IBAN, as an ordinary transfer or an instant payment.</p>
+                        <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">You can send euro to any SEPA IBAN, as an ordinary transfer or as an instant payment.</p>
                         <a href="{{ route('wallet.sepa.create') }}" class="mt-4 inline-flex items-center px-4 py-2 bg-indigo-600 text-white rounded-md text-sm font-medium hover:bg-indigo-700">Send a SEPA payment</a>
                     </div>
                     @endif

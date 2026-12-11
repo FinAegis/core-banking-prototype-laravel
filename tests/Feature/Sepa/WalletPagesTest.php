@@ -300,7 +300,24 @@ it('sends euro withdrawals to the SEPA page while SEPA is on', function (): void
 
     $this->post('/wallet/withdraw/bank', $form)
         ->assertRedirect(route('wallet.sepa.create'))
-        ->assertSessionHas('sepa_error', 'Euro leave this account as a SEPA payment. Please use this form.');
+        ->assertSessionHas('sepa_error', 'To send euro, please use this SEPA payment form.');
 
     expect(Account::query()->where('uuid', $this->account->uuid)->firstOrFail()->getBalance('EUR'))->toBe(10000);
+});
+
+it('explains a rejection in words instead of a code', function (): void {
+    $payment = walletSepaPayment($this->user, $this->account);
+    $payment->moveTo(SepaPaymentStatus::Rejected, ['reason_code' => 'RR04', 'rejected_at' => now()]);
+
+    $this->get("/wallet/sepa/payments/{$payment->uuid}")
+        ->assertOk()
+        ->assertSee('The payment was stopped by the sanctions check.')
+        ->assertDontSee('RR04');
+});
+
+it('offers SEPA payments on the wallet page only while SEPA is on', function (): void {
+    $this->get('/wallet')->assertOk()->assertSee(route('wallet.sepa.index'));
+
+    config(['sepa.enabled' => false]);
+    $this->get('/wallet')->assertOk()->assertDontSee('/wallet/sepa');
 });

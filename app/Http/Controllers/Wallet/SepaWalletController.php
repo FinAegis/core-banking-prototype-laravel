@@ -40,9 +40,27 @@ final class SepaWalletController extends Controller
         'unknown'   => 'Waiting for the answer',
         'received'  => 'Received, being checked',
         'settled'   => 'Done',
-        'credited'  => 'Done',
+        'credited'  => 'Paid into your account',
         'rejected'  => 'Rejected',
         'returned'  => 'Returned',
+    ];
+
+    /** Plain words for the reason codes a customer can meet. */
+    private const array REASONS = [
+        'AC01' => 'The account number is not valid.',
+        'AC04' => 'The account is closed.',
+        'AC06' => 'The account is blocked.',
+        'AM03' => 'The payment was not in euro.',
+        'AM04' => 'There was not enough money.',
+        'AM12' => 'The amount is not valid.',
+        'AB05' => 'The payment system did not answer in time.',
+        'AB06' => 'The payment system did not answer in time.',
+        'MS03' => 'The payment could not be checked in time.',
+        'RR04' => 'The payment was stopped by the sanctions check.',
+        'DUPL' => 'The payment was sent twice by mistake.',
+        'CUST' => 'The customer asked for it.',
+        'FOCR' => 'The payment was recalled.',
+        'TECH' => 'There was a technical problem.',
     ];
 
     private const array OPEN_STATUSES = ['pending', 'submitted', 'unknown', 'received'];
@@ -61,6 +79,15 @@ final class SepaWalletController extends Controller
     public static function statusLabel(string $status): string
     {
         return self::STATUS_LABELS[$status] ?? $status;
+    }
+
+    public static function reason(?string $code): ?string
+    {
+        if ($code === null || $code === '') {
+            return null;
+        }
+
+        return self::REASONS[$code] ?? 'The payment system gave no reason in words.';
     }
 
     public function index(Request $request): View
@@ -151,7 +178,7 @@ final class SepaWalletController extends Controller
             }
             $history[] = [
                 'label'  => self::statusLabel($props['to']),
-                'reason' => isset($props['reasonCode']) && is_string($props['reasonCode']) ? $props['reasonCode'] : null,
+                'reason' => self::reason(isset($props['reasonCode']) && is_string($props['reasonCode']) ? $props['reasonCode'] : null),
                 'at'     => Carbon::parse((string) $event->getRawOriginal('created_at'))->format('Y-m-d H:i:s'),
             ];
         }
@@ -181,8 +208,8 @@ final class SepaWalletController extends Controller
         $account = $this->account($user);
 
         $input = $request->validate([
-            'debtor_name' => ['required', 'string', 'min:1', 'max:70'],
-            'amount'      => ['required', 'string', 'regex:/^\d{1,7}(\.\d{1,2})?$/'],
+            'debtor_name'     => ['required', 'string', 'min:1', 'max:70'],
+            'amount'          => ['required', 'string', 'regex:/^\d{1,7}(\.\d{1,2})?$/'],
             'remittance_info' => ['nullable', 'string', 'max:140'],
             'scheme'          => ['required', 'in:sct,sct_inst'],
         ]);

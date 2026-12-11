@@ -115,6 +115,21 @@
                                 </div>
                             </a>
 
+                            @if (config('sepa.enabled'))
+                            <!-- SEPA payments -->
+                            <a href="{{ route('wallet.sepa.index') }}" class="group relative bg-white dark:bg-gray-700 border-2 border-gray-200 dark:border-gray-600 rounded-xl p-6 hover:border-indigo-500 transition-colors">
+                                <div class="flex flex-col items-center">
+                                    <div class="p-3 bg-indigo-100 dark:bg-indigo-900 rounded-full mb-3 group-hover:scale-110 transition-transform">
+                                        <svg class="w-6 h-6 text-indigo-600 dark:text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"></path>
+                                        </svg>
+                                    </div>
+                                    <span class="font-medium text-gray-900 dark:text-white">SEPA payments</span>
+                                    <span class="text-xs text-gray-500 dark:text-gray-400 mt-1">Send and receive euro</span>
+                                </div>
+                            </a>
+                            @endif
+
                             <!-- Convert -->
                             <a href="{{ route('wallet.convert') }}" class="group relative bg-white dark:bg-gray-700 border-2 border-gray-200 dark:border-gray-600 rounded-xl p-6 hover:border-yellow-500 transition-all hover:shadow-lg">
                                 <div class="flex flex-col items-center">

@@ -33,8 +33,8 @@
                     </div>
                     @if ($payment->reason_code)
                         <div>
-                            <dt class="text-gray-500 dark:text-gray-400">Reason code from the payment system</dt>
-                            <dd class="font-mono text-gray-900 dark:text-white">{{ $payment->reason_code }}</dd>
+                            <dt class="text-gray-500 dark:text-gray-400">Reason</dt>
+                            <dd class="text-gray-900 dark:text-white">{{ \App\Http\Controllers\Wallet\SepaWalletController::reason($payment->reason_code) }}</dd>
                         </div>
                     @endif
                 </dl>
@@ -45,7 +45,7 @@
                 <ol class="space-y-2 text-sm">
                     @foreach ($history as $step)
                         <li class="flex justify-between gap-4">
-                            <span class="text-gray-900 dark:text-white">{{ $step['label'] }}@if ($step['reason']) <span class="font-mono text-gray-500">({{ $step['reason'] }})</span>@endif</span>
+                            <span class="text-gray-900 dark:text-white">{{ $step['label'] }}@if ($step['reason']) <span class="block text-gray-500">{{ $step['reason'] }}</span>@endif</span>
                             <span class="text-gray-500 dark:text-gray-400">{{ $step['at'] }} UTC</span>
                         </li>
                     @endforeach

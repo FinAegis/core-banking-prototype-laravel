@@ -106,7 +106,7 @@ class WithdrawalController extends Controller
         // this older form would only debit the ledger.
         if ($request->currency === 'EUR' && (bool) config('sepa.enabled', false)) {
             return redirect()->route('wallet.sepa.create')
-                ->with('sepa_error', 'Euro leave this account as a SEPA payment. Please use this form.');
+                ->with('sepa_error', 'To send euro, please use this SEPA payment form.');
         }
 
         // Exact cents: a float product truncates amounts such as 10.29 to 1028.
