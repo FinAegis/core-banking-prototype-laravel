@@ -163,7 +163,7 @@ it('freezes incoming payments from a listed name: accepted, never credited, neve
     $case = SepaException::query()->where('sepa_payment_id', $payment->id)->sole();
     expect($case->type)->toBe('screening_hit')
         ->and($case->details['direction'] ?? null)->toBe('incoming')
-        ->and($case->details['action'] ?? null)->toBe('frozen')
+        ->and((string) $case->note)->toContain('The payment is frozen')
         ->and($case->details['name'] ?? null)->toBe('Blocked Company Ltd.');
 })->with([
     'ordinary' => [SepaScheme::Sct],

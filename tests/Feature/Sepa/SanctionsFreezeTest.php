@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Domain\Account\Models\Account;
 use App\Domain\ISO20022\Services\MessageParser;
 use App\Domain\ISO20022\ValueObjects\Camt029;
+use App\Domain\Sepa\Contracts\SepaScreening;
 use App\Domain\Sepa\Contracts\SepaTransport;
 use App\Domain\Sepa\Enums\SepaDirection;
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
@@ -15,7 +16,12 @@ use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Models\SepaReconciliation;
 use App\Domain\Sepa\Models\SimulatorMessage;
+use App\Domain\Sepa\Screening\ScreeningGate;
+use App\Domain\Sepa\Screening\ScreeningResult;
+use App\Domain\Sepa\Screening\ScreeningSubject;
 use App\Domain\Sepa\Services\IbanAllocator;
+use App\Domain\Sepa\Services\SepaExceptionQueue;
+use App\Domain\Sepa\Services\SepaInboundHandler;
 use App\Domain\Sepa\Services\SepaOperatorActions;
 use App\Domain\Sepa\Transport\SimulatorTransport;
 use App\Domain\Sepa\ValueObjects\Iban;
@@ -143,4 +149,85 @@ it('freezes, never credits, an instant sanctions hit whose answer may not have a
         ->and($payment->refresh()->status)->toBe(SepaPaymentStatus::Frozen)
         ->and(sepaFrozenBalance($this->account))->toBe(10000)
         ->and(SepaException::query()->where('type', 'screening_hit')->sole()->status)->toBe('open');
+});
+
+/**
+ * An instant sanctions hit whose acceptance answer timed out: it stays received.
+ */
+function sepaFrozenUnclearInstant(Account $account): SepaPayment
+{
+    $simulator = app(SimulatorTransport::class);
+    app()->instance(SepaTransport::class, new class ($simulator) implements SepaTransport {
+        public function __construct(private SimulatorTransport $simulator)
+        {
+        }
+
+        public function submit(string $xml, SepaScheme $scheme): void
+        {
+            if (str_contains($xml, 'xsd:pacs.002.')) {
+                throw TransportException::outcomeUnknown('timeout');
+            }
+            $this->simulator->submit($xml, $scheme);
+        }
+    });
+    $endToEndId = $simulator->deliverIncoming('SANCTIONED PERSON', Iban::fromString('DE89370400440532013000'), app(IbanAllocator::class)->forAccount($account), '40.00', 'Rent', SepaScheme::SctInst);
+    app()->forgetInstance(SepaTransport::class);
+
+    return SepaPayment::query()->where('end_to_end_id', $endToEndId)->sole();
+}
+
+it('keeps an unclear instant hit from being credited even when its case is gone', function (): void {
+    $payment = sepaFrozenUnclearInstant($this->account);
+    $case = SepaException::query()->where('type', 'screening_hit')->sole();
+
+    expect(fn () => app(SepaExceptionQueue::class)->resolve($case, $this->admin, 'Done.'))->toThrow(SepaOperatorRefused::class);
+
+    SepaException::query()->whereKey($case->id)->delete();
+    expect(SepaOperatorActions::outcomesFor($payment->refresh()))->toBe(['frozen', 'rejected']);
+});
+
+it('does not screen a held hit again when the same payment is delivered again', function (): void {
+    $payment = sepaFrozenUnclearInstant($this->account);
+    app()->instance(SepaScreening::class, new class () implements SepaScreening {
+        public function screen(ScreeningSubject $subject): ScreeningResult
+        {
+            return ScreeningResult::clear();
+        }
+    });
+    app()->forgetInstance(ScreeningGate::class);
+    app()->forgetInstance(SepaInboundHandler::class);
+
+    $row = SimulatorMessage::query()->where('direction', SimulatorMessage::FROM_SYSTEM)->where('message_type', 'pacs.008')->sole();
+    app(SepaInboundHandler::class)->handle($row->xml);
+
+    expect($payment->refresh()->status)->toBe(SepaPaymentStatus::Frozen)
+        ->and(sepaFrozenBalance($this->account))->toBe(10000);
+});
+
+it('refuses a recall of an unclear instant hit for legal reasons', function (): void {
+    $payment = sepaFrozenUnclearInstant($this->account);
+    app(SimulatorTransport::class)->recallIncoming($payment);
+    app(SimulatorTransport::class)->runCycle();
+
+    $answer = app(MessageParser::class)->parseXml(SimulatorMessage::query()->where('direction', SimulatorMessage::TO_SYSTEM)->where('message_type', 'camt.029')->sole()->xml);
+    assert($answer instanceof Camt029);
+    expect($answer->reasonCode)->toBe('LEGL');
+});
+
+it('rejects a sanctions hit with no amount instead of accepting it', function (): void {
+    $endToEndId = app(SimulatorTransport::class)->deliverIncoming('SANCTIONED PERSON', Iban::fromString('DE89370400440532013000'), app(IbanAllocator::class)->forAccount($this->account), '0.00', null);
+    app(SimulatorTransport::class)->runCycle();
+
+    $payment = SepaPayment::query()->where('end_to_end_id', $endToEndId)->sole();
+    expect($payment->status)->toBe(SepaPaymentStatus::Rejected)
+        ->and($payment->reason_code)->toBe('AM12');
+});
+
+it('keeps a sanctions hit to an unknown account frozen with nothing to choose', function (): void {
+    $endToEndId = app(SimulatorTransport::class)->deliverIncoming('SANCTIONED PERSON', Iban::fromString('DE89370400440532013000'), Iban::lithuanian('12345', '99999999999'), '40.00', null);
+    app(SimulatorTransport::class)->runCycle();
+
+    $payment = SepaPayment::query()->where('end_to_end_id', $endToEndId)->sole();
+    expect($payment->status)->toBe(SepaPaymentStatus::Frozen)
+        ->and(SepaOperatorActions::outcomesFor($payment))->toBe([]);
 });

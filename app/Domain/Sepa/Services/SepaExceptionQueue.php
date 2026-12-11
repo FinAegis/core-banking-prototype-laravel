@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Sepa\Services;
 
 use App\Domain\Compliance\Models\AuditLog;
+use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Exceptions\SepaOperatorRefused;
 use App\Domain\Sepa\Exceptions\SepaRecallRefused;
 use App\Domain\Sepa\Models\SepaException;
@@ -69,6 +70,15 @@ final class SepaExceptionQueue
 
         if ($case->type === 'recall_received') {
             throw new SepaRecallRefused('A recall from another bank is closed only by answering it with sepa:answer-recall.');
+        }
+
+        // A sanctions case stays open while its money is held: it closes
+        // when the payment is released or rejected.
+        if ($case->type === 'screening_hit') {
+            $status = $case->payment?->status;
+            if ($status === SepaPaymentStatus::Received || $status === SepaPaymentStatus::Frozen) {
+                throw new SepaOperatorRefused('This sanctions case closes when its payment is released or rejected with sepa:decide.');
+            }
         }
 
         return $this->markResolved($case, $operator, $note);
