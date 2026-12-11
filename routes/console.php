@@ -454,6 +454,15 @@ Schedule::command('sepa:simulator-statement')
     ->description('Send the CENTROlink simulator statement and reconcile it (SEPA demo)')
     ->withoutOverlapping();
 
+// SEPA screening: import the EU consolidated sanctions list every three
+// hours. Returns at once unless SEPA_ENABLED=true with
+// SEPA_SCREENING_PROVIDER=eu. A list not checked for 48 hours stops payments.
+Schedule::command('sepa:sanctions-import')
+    ->everyThreeHours()
+    ->withoutOverlapping()
+    ->onOneServer()
+    ->description('Import the EU consolidated sanctions list (SEPA screening)');
+
 // SEPA operator queue: payments stuck after their debit, refunds that were
 // never booked (booked here) and instant payments unknown for too long.
 Schedule::command('sepa:scan-exceptions')

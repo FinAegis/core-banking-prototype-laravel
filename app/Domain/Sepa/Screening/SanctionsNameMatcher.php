@@ -1,0 +1,172 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Sepa\Screening;
+
+/**
+ * Decides whether a normalised subject name hits a normalised listed name.
+ * The owner's rule (2026-12-11): a similar name counts as a hit. The money is
+ * then frozen, and an operator releases it after checking.
+ *
+ * Words are compared as a set (a repeated word counts once). Two words are
+ * "alike" when they are equal, or when both have at least five letters and
+ * differ by one letter (two for words of eight letters or more): YEVGENY and
+ * YEVGENIY, ALEKSANDR and ALEXANDR, WLADIMIR and VLADIMIR.
+ *
+ * 1. The same words in any order hit, for strong and weak names.
+ * 2. A strong listed name hits a subject that holds an alike word for each of
+ *    its words ("SADDAM HUSSEIN AL TIKRITI JUNIOR").
+ * 3. A strong listed person hits a subject whose words are all alike to words
+ *    of the listed name, when the subject also holds the listed name's first
+ *    and last word: a payment often leaves out the middle name or patronymic
+ *    ("VLADIMIR PUTIN" against "VLADIMIR VLADIMIROVICH PUTIN"). Two common
+ *    words from the middle of a long name do not hit, and neither does a short
+ *    company name inside a longer listed one.
+ * 4. A strong listed name of two or more words at least 85% alike to the
+ *    subject hits, with the words sorted on both sides.
+ *
+ * Rules 2 and 3 ignore one-letter words and need at least two other words
+ * with six letters or more between them, so initials ("E S") hit nobody. A
+ * one-word listed name only hits the same single word. Weak names
+ * (strong="false") only hit through rule 1.
+ */
+final class SanctionsNameMatcher
+{
+    public const float SIMILAR = 0.85;
+
+    private const int MIN_FUZZY_LENGTH = 4;
+
+    private const float MAX_LENGTH_DIFFERENCE = 0.15;
+
+    private const int MIN_CONTAINED_LETTERS = 6;
+
+    public function matches(string $subject, string $listed, bool $strong, bool $person = true): bool
+    {
+        $subjectWords = self::words($subject);
+        $listedWords = self::words($listed);
+        if ($subjectWords === [] || $listedWords === []) {
+            return false;
+        }
+
+        $sortedSubject = $subjectWords;
+        $sortedListed = $listedWords;
+        sort($sortedSubject);
+        sort($sortedListed);
+        if ($sortedSubject === $sortedListed) {
+            return true;
+        }
+
+        if (! $strong) {
+            return false;
+        }
+
+        $subjectLong = self::withoutInitials($subjectWords);
+        $listedLong = self::withoutInitials($listedWords);
+
+        if (self::significant($listedLong) && self::allAlikeIn($listedLong, $subjectLong)) {
+            return true;
+        }
+
+        if ($person && self::shortenedPerson($subjectLong, $listedLong)) {
+            return true;
+        }
+
+        return count($listedWords) >= 2 && self::similar(implode(' ', $sortedSubject), implode(' ', $sortedListed));
+    }
+
+    /**
+     * Rule 3: the subject is the listed person's name with words left out,
+     * and still holds its first and last word.
+     *
+     * @param list<string> $subject
+     * @param list<string> $listed
+     */
+    private static function shortenedPerson(array $subject, array $listed): bool
+    {
+        if (! self::significant($subject) || count($listed) < 2) {
+            return false;
+        }
+
+        $ends = [$listed[0], $listed[count($listed) - 1]];
+
+        return self::allAlikeIn($subject, $listed) && self::allAlikeIn($ends, $subject);
+    }
+
+    public static function alike(string $a, string $b): bool
+    {
+        if ($a === $b) {
+            return true;
+        }
+
+        $shorter = min(strlen($a), strlen($b));
+        if ($shorter < 5) {
+            return false;
+        }
+
+        return levenshtein($a, $b) <= ($shorter >= 8 ? 2 : 1);
+    }
+
+    /**
+     * @param list<string> $needles
+     * @param list<string> $haystack
+     */
+    private static function allAlikeIn(array $needles, array $haystack): bool
+    {
+        foreach ($needles as $needle) {
+            $found = false;
+            foreach ($haystack as $word) {
+                if (self::alike($needle, $word)) {
+                    $found = true;
+                    break;
+                }
+            }
+            if (! $found) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * At least two words, with six letters or more between them.
+     *
+     * @param list<string> $words
+     */
+    private static function significant(array $words): bool
+    {
+        return count($words) >= 2 && strlen(implode('', $words)) >= self::MIN_CONTAINED_LETTERS;
+    }
+
+    private static function similar(string $a, string $b): bool
+    {
+        $shorter = min(strlen($a), strlen($b));
+        $longer = max(strlen($a), strlen($b));
+        if ($shorter < self::MIN_FUZZY_LENGTH || ($longer - $shorter) / $longer > self::MAX_LENGTH_DIFFERENCE) {
+            return false;
+        }
+
+        return 1 - levenshtein($a, $b) / $longer >= self::SIMILAR;
+    }
+
+    /**
+     * The distinct words in their order.
+     *
+     * @return list<string>
+     */
+    private static function words(string $name): array
+    {
+        return array_values(array_unique(array_filter(explode(' ', $name), static fn (string $word): bool => $word !== '')));
+    }
+
+    /**
+     * @param list<string> $words
+     *
+     * @return list<string>
+     */
+    private static function withoutInitials(array $words): array
+    {
+        return array_values(array_filter($words, static fn (string $word): bool => strlen($word) > 1));
+    }
+}

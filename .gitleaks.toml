@@ -12,7 +12,10 @@ regexes = [
     '''(your|YOUR|example|EXAMPLE|test|TEST|demo|DEMO|placeholder|PLACEHOLDER)[\s_\-]*(api|API)?[\s_\-]*(key|KEY|token|TOKEN|secret|SECRET)''',
     '''(api_key|apiKey|api_token|bearer_token|access_token|refresh_token|webhook_secret|client_secret)\s*[:=]\s*[\'"]?\$|process\.env|env\(|getenv\(|ENV\[|environ\[''',
     '''[\'"]?(secret|token|key|password)[\'"]?\s*[:=]\s*[\'"]?(test|demo|example|placeholder|your_.*|my_.*|\*+|xxx+|\.\.\.+|<.*>|\$\{.*\})[\'"]?''',
-    '''test-santander-secret'''
+    '''test-santander-secret''',
+    # The European Commission's public download token for the EU sanctions
+    # list (base64 of "token-2017"); it is published, not a secret.
+    '''dG9rZW4tMjAxNw'''
 ]
 paths = [
     '''.*\.(md|MD|txt|TXT|rst|RST)$''',
