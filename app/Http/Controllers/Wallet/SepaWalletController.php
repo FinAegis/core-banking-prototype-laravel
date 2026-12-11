@@ -44,6 +44,7 @@ final class SepaWalletController extends Controller
         'credited'  => 'Paid into your account',
         'rejected'  => 'Rejected',
         'returned'  => 'Returned',
+        'frozen'    => 'Held for a compliance check',
     ];
 
     /** Plain words for the reason codes a customer can meet. */

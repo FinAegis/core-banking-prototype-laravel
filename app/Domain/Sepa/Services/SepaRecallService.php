@@ -166,7 +166,12 @@ final class SepaRecallService
             originalMessageId: $request->originalMessageId,
             originalEndToEndId: $request->originalEndToEndId,
             status: 'RJCR',
-            reasonCode: $payment instanceof SepaPayment ? 'ARDT' : 'NOOR',
+            // Frozen money (a sanctions hit) is never sent back: legal reasons.
+            reasonCode: match (true) {
+                ! $payment instanceof SepaPayment              => 'NOOR',
+                $payment->status === SepaPaymentStatus::Frozen => 'LEGL',
+                default                                        => 'ARDT',
+            },
         ))->toXml(), $payment);
     }
 
@@ -213,6 +218,12 @@ final class SepaRecallService
         }
 
         if ($payment->account_uuid === null) {
+            return false;
+        }
+
+        if ($payment->status === SepaPaymentStatus::Frozen) {
+            $this->exceptions->note($case, 'This payment is frozen after a sanctions hit. Frozen money is not sent back without the authority\'s permission. Refuse the recall with reason LEGL.');
+
             return false;
         }
 

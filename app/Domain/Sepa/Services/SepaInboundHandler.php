@@ -140,13 +140,19 @@ final class SepaInboundHandler implements InboundMessageSink
             return;
         }
 
-        // Screening comes before any credit or answer. A hit is sent back
-        // (RR04) and goes to the compliance officer; without an answer the
-        // payment is rejected (MS03) rather than credited unchecked.
+        // Screening comes before any credit or answer. Without an answer the
+        // payment is rejected (MS03) rather than credited unchecked. A hit is
+        // frozen: EU sanctions rules forbid making money available to a
+        // listed person, and sending it back would do exactly that.
         $screened = $this->screening->check(new ScreeningSubject('incoming', $payment->debtor_name, $payment->debtor_iban, $payment->amount_cents, $payment->remittance_info));
 
+        if ($screened->outcome === ScreeningResult::HIT) {
+            $this->freeze($payment, $screened);
+
+            return;
+        }
+
         $reason = match (true) {
-            $screened->outcome === ScreeningResult::HIT   => 'RR04',
             $screened->outcome !== ScreeningResult::CLEAR => 'MS03',
             $payment->currency !== 'EUR'                  => 'AM03',
             $payment->amount_cents <= 0                   => 'AM12',
@@ -158,17 +164,6 @@ final class SepaInboundHandler implements InboundMessageSink
         if ($reason !== null) {
             if ($payment->moveTo(SepaPaymentStatus::Rejected, ['reason_code' => $reason, 'rejected_at' => now()])) {
                 $this->answer($payment, 'RJCT', $reason);
-
-                if ($reason === 'RR04') {
-                    $this->exceptions->open('screening_hit', $payment, [
-                        'direction'    => 'incoming',
-                        'name'         => $payment->debtor_name,
-                        'iban'         => $payment->debtor_iban,
-                        'amount'       => bcdiv((string) $payment->amount_cents, '100', 2),
-                        'list'         => $screened->listName,
-                        'matched_name' => $screened->matchedName,
-                    ]);
-                }
             }
 
             return;
@@ -203,6 +198,46 @@ final class SepaInboundHandler implements InboundMessageSink
         if ($payment->moveTo(SepaPaymentStatus::Credited, ['settled_at' => now()])) {
             $this->answer($payment, 'ACSC', null);
         }
+    }
+
+    /**
+     * Accept the payment from the system, so the money reaches our position,
+     * but book nothing on the customer's balance. The compliance officer
+     * reports it and decides; only a release (sepa:decide credited) books it.
+     */
+    private function freeze(SepaPayment $payment, ScreeningResult $screened): void
+    {
+        // An ordinary transfer is already in settlement: it is frozen first,
+        // and an answer that fails is sent again from its own case.
+        if ($payment->scheme === SepaScheme::Sct) {
+            $payment->moveTo(SepaPaymentStatus::Frozen, ['settled_at' => now()]);
+            $this->answer($payment, 'ACSC', null);
+            $sent = true;
+        } else {
+            $sent = $this->answer($payment, 'ACSC', null);
+        }
+
+        if ($sent === false) {
+            // Our acceptance never left: the system rejects the payment after
+            // its time limit and the money never reaches us.
+            $payment->moveTo(SepaPaymentStatus::Rejected, ['reason_code' => 'RR04', 'rejected_at' => now()]);
+        } elseif ($sent === true && $payment->status === SepaPaymentStatus::Received) {
+            $payment->moveTo(SepaPaymentStatus::Frozen, ['settled_at' => now()]);
+        }
+
+        $this->exceptions->open('screening_hit', $payment, [
+            'direction' => 'incoming',
+            'action'    => match ($sent) {
+                true    => 'frozen',
+                false   => 'not_received',
+                default => 'answer_unclear',
+            },
+            'name'         => $payment->debtor_name,
+            'iban'         => $payment->debtor_iban,
+            'amount'       => bcdiv((string) $payment->amount_cents, '100', 2),
+            'list'         => $screened->listName,
+            'matched_name' => $screened->matchedName,
+        ]);
     }
 
     private function credit(SepaPayment $payment, Account $account): void

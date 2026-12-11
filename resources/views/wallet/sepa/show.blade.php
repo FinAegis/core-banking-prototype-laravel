@@ -17,6 +17,9 @@
                 @if ($open)
                     <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">This page updates itself every few seconds until the payment is finished.</p>
                 @endif
+                @if ($payment->status->value === 'frozen')
+                    <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">We received this payment and are holding it for a compliance check. It is not on your balance yet. We will add it to your balance if the check clears it.</p>
+                @endif
                 @if ($payment->status->value === 'unknown')
                     <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">The payment system has not answered yet. We have asked it for the status. The money stays reserved until the answer comes.</p>
                 @endif

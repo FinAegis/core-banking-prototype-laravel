@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Domain\Account\Ledger\Models\LedgerPosting;
 use App\Domain\Account\Models\Account;
 use App\Domain\ISO20022\Services\MessageParser;
 use App\Domain\ISO20022\ValueObjects\Pacs002;
@@ -150,18 +151,19 @@ it('counts a slow answer as unavailable', function (): void {
     expect($result->outcome)->toBe(ScreeningResult::UNAVAILABLE);
 });
 
-it('rejects incoming payments from a listed name with RR04 and never credits them', function (SepaScheme $scheme): void {
+it('freezes incoming payments from a listed name: accepted, never credited, never sent back', function (SepaScheme $scheme): void {
     $payment = sepaScreenIncoming($this->account, 'Blocked Company Ltd.', $scheme);
 
-    expect($payment->status)->toBe(SepaPaymentStatus::Rejected)
-        ->and($payment->reason_code)->toBe('RR04')
+    expect($payment->status)->toBe(SepaPaymentStatus::Frozen)
+        ->and($payment->settled_at)->not->toBeNull()
         ->and(sepaScreenBalance($this->account))->toBe(10000)
-        ->and(collect(sepaScreenAnswers($payment))->pluck('status')->all())->toBe(['RJCT'])
-        ->and(sepaScreenAnswers($payment)[0]['reason_code'] ?? null)->toBe('RR04');
+        ->and(collect(sepaScreenAnswers($payment))->pluck('status')->all())->toBe(['ACSC'])
+        ->and(LedgerPosting::query()->where('reference', 'like', "sepa:in:{$payment->message_id}%")->count())->toBe(0);
 
     $case = SepaException::query()->where('sepa_payment_id', $payment->id)->sole();
     expect($case->type)->toBe('screening_hit')
         ->and($case->details['direction'] ?? null)->toBe('incoming')
+        ->and($case->details['action'] ?? null)->toBe('frozen')
         ->and($case->details['name'] ?? null)->toBe('Blocked Company Ltd.');
 })->with([
     'ordinary' => [SepaScheme::Sct],
