@@ -4,7 +4,7 @@
 >
 > Some documents in this repository describe concepts, plans or demo features; none of them describe a licensed service.
 
-This is the documentation for FinAegis, an open-source reference platform for core banking software. It covers the 61 domain modules, the APIs and how to run the platform. The current release is v7.20.1.
+This is the documentation for FinAegis, an open-source reference platform for core banking software. It covers the 61 domain modules, the APIs and how to run the platform. The current release is v7.20.2.
 
 ## Start here
 
@@ -131,9 +131,10 @@ These runbooks are for operators of the hosted Zelta deployment.
 
 ## Platform status
 
-FinAegis is an open-source reference platform. The current release is v7.20.1, from 11 December 2026.
+FinAegis is an open-source reference platform. The current release is v7.20.2, from 11 December 2026.
 
 ### Recent releases
+- **v7.20.2** freezes an incoming SEPA payment from a name on the sanctions list instead of sending it back.
 - **v7.20.1** adds SEPA pages to the web wallet of the demo, with a simulated bank that can pay a visitor.
 - **v7.20.0** adds SEPA credit transfers and instant payments, tested against a simulator and switched off by default. It also lets an operator block an account.
 - **v7.19.36** lets an operator show Zelta's prices early to chosen people and give Zelta Pro as a gift.
