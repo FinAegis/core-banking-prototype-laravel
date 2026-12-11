@@ -3254,6 +3254,12 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.20.1 — SEPA in the Demo Wallet (December 2026)
+**Theme**: A visitor of the demo can try SEPA payments in the web wallet.
+### Added
+- The wallet shows the account's IBAN and its SEPA payments. A payment can be sent after a payee name check and followed until it is done (#1419).
+- A simulated bank can pay a visitor's own IBAN, with limits per person (#1419).
+
 ## Version 7.20.0 — SEPA Payments Against a Simulator (December 2026)
 **Theme**: FinAegis can send and receive SEPA payments. It works against a built-in simulator of the Bank of Lithuania's CENTROlink system and is switched off by default.
 ### Added
