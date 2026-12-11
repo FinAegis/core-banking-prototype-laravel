@@ -3254,6 +3254,13 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.20.3 — SEPA on the Public Pages (December 2026)
+
+**Theme**: The public pages say what the SEPA connector does and what it has been tested against.
+
+### Changed
+- The payment rails page gives each part of the SEPA connector its status, lists what a company needs besides FinAegis, and links to the demo wallet. The ISO 20022, features, about and developers pages point to the connector (#1423).
+
 ## Version 7.20.2 — Sanctions Hits Are Frozen (December 2026)
 
 **Theme**: Money from a person on a sanctions list is frozen, as EU sanctions rules require, instead of being sent back.
