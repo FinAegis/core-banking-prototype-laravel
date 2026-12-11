@@ -29,7 +29,10 @@ use Tests\Support\LedgerBalances;
  */
 
 beforeEach(function (): void {
+    // CI runs on Redis: keys from earlier tests (the cached names, the hourly
+    // log guard) would leak in.
     config([
+        'cache.default'                   => 'array',
         'sepa.enabled'                    => true,
         'sepa.transport'                  => 'simulator',
         'sepa.participant_bic'            => 'FINALT21XXX',

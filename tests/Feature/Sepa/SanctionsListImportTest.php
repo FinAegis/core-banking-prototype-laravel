@@ -35,7 +35,8 @@ function euFixtureCopy(string $globalFileId, ?callable $change = null): string
 }
 
 beforeEach(function () {
-    config(['sepa.screening.eu.min_entities' => 1]);
+    // CI runs on Redis: keys from earlier tests would leak in.
+    config(['cache.default' => 'array', 'sepa.screening.eu.min_entities' => 1]);
 });
 
 it('imports the file as the active list with normalised names', function () {
