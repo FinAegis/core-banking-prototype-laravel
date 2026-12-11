@@ -193,10 +193,10 @@ final class EuSanctionsListImporter
                     }
                     $entities++;
                     array_push($rows, ...$this->names($node));
-                    $reader->next();
-                    if ($reader->nodeType === XMLReader::END_ELEMENT && $reader->depth === 0) {
-                        $closed = true;
-                    }
+                    // No next() here: read() walks on through the subject's
+                    // children (ignored by depth). next() followed by read()
+                    // skipped the following subject when no whitespace
+                    // separated the two.
                 }
             }
 

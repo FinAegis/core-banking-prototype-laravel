@@ -8,6 +8,7 @@ use App\Domain\Sepa\Models\SepaSanctionsList;
 use App\Domain\Sepa\Screening\EuSanctionsListImporter;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
@@ -40,6 +41,9 @@ final class ImportSanctionsList extends Command
         try {
             $outcome = $file !== null ? $importer->importFile($file) : $importer->importFromUrl();
         } catch (Throwable $e) {
+            Log::critical('SEPA: the EU sanctions list import failed. The active list stays; after 48 hours without a successful check every SEPA payment stops.', [
+                'error' => mb_substr($e->getMessage(), 0, 300),
+            ]);
             $this->error($e->getMessage());
 
             return self::FAILURE;

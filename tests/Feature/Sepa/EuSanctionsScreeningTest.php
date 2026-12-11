@@ -18,6 +18,7 @@ use App\Domain\Sepa\Services\IbanAllocator;
 use App\Domain\Sepa\Transport\SimulatorTransport;
 use App\Domain\Sepa\ValueObjects\Iban;
 use App\Models\User;
+use Illuminate\Support\Facades\Log;
 use Laravel\Sanctum\Sanctum;
 use Tests\Support\LedgerBalances;
 
@@ -127,7 +128,9 @@ it('answers within the time limit for a list of the real size', function (): voi
     assert($list instanceof SepaSanctionsList);
     $rows = [];
     for ($i = 0; $i < 32000; $i++) {
-        $name = 'PERSON' . base_convert((string) ($i * 7919), 10, 36) . ' FAMILY' . base_convert((string) ($i * 104729), 10, 36);
+        // Words of five to nine letters, so every word comparison really runs.
+        $name = strtoupper(substr(md5('a' . $i), 0, 5 + $i % 5) . ' ' . substr(md5('b' . $i), 0, 6 + $i % 4) . ' ' . substr(md5('c' . $i), 0, 7));
+        $name = (string) preg_replace('/[0-9]/', 'K', $name);
         $rows[] = [
             'list_id'      => $list->id,
             'entity_id'    => (string) (100000 + $i),
@@ -144,10 +147,20 @@ it('answers within the time limit for a list of the real size', function (): voi
 
     foreach (['cold', 'warm'] as $round) {
         $started = hrtime(true);
-        $result = app(ScreeningGate::class)->check(new ScreeningSubject('incoming', 'Ona Onaite', 'DE89370400440532013000', 4000, null));
+        $result = app(ScreeningGate::class)->check(new ScreeningSubject('incoming', 'Kazimieras Petrauskas Jonaitis', 'DE89370400440532013000', 4000, null));
         $elapsedMs = (hrtime(true) - $started) / 1_000_000;
 
         expect($result->outcome)->toBe(ScreeningResult::CLEAR, "{$round} check")
-            ->and($elapsedMs)->toBeLessThan(1500.0);
+            ->and($elapsedMs)->toBeLessThan($round === 'warm' ? 300.0 : 1500.0);
     }
+});
+
+it('tells the operator once an hour when screening stops because the list is stale', function (): void {
+    $log = Log::spy();
+    $this->travel(49)->hours();
+
+    euScreen('Ona Onaite');
+    euScreen('Ona Onaite');
+
+    $log->shouldHaveReceived('critical')->once();
 });

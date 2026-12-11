@@ -67,3 +67,52 @@ it('matches a short form of a strong listed name, such as a name without the pat
         ->and($matcher->matches('PUTIN', 'VLADIMIR VLADIMIROVICH PUTIN', true))->toBeFalse()
         ->and($matcher->matches('VLADIMIR PUTIN', 'VLADIMIR VLADIMIROVICH PUTIN', false))->toBeFalse();
 });
+
+it('does not let a listed name of one repeated word hit a longer name', function () {
+    expect((new SanctionsNameMatcher())->matches('FATIMA SAID', 'SAID SAID', true))->toBeFalse();
+});
+
+it('catches a listed person whose words are spelled a little differently', function (string $subject, string $listed) {
+    expect((new SanctionsNameMatcher())->matches($subject, $listed, true))->toBeTrue();
+})->with([
+    'missing patronymic and one letter' => ['YEVGENY PRIGOZHIN', 'YEVGENIY VIKTOROVICH PRIGOZHIN'],
+    'ks for x'                          => ['ALEKSANDR LUKASHENKO', 'ALEXANDR GRIGORIEVICH LUKASHENKO'],
+    'german spelling'                   => ['WLADIMIR PUTIN', 'VLADIMIR VLADIMIROVICH PUTIN'],
+    'german spelling of a surname'      => ['DMITRI MEDWEDEW', 'DMITRIY ANATOLYEVICH MEDVEDEV'],
+]);
+
+it('does not hit on two common words taken from the middle of a long listed name', function () {
+    $matcher = new SanctionsNameMatcher();
+
+    expect($matcher->matches('MOHAMMED AHMED', 'IBRAHIM AHMED ABDEL SATTAR MOHAMMED AL TIKRITI', true))->toBeFalse()
+        ->and($matcher->matches('JOSE FERNANDEZ', 'OMAR JOSE PRIETO FERNANDEZ', true))->toBeFalse();
+});
+
+it('does not hit a short company name inside a longer listed company name', function () {
+    expect((new SanctionsNameMatcher())->matches('NATIONAL BANK', 'NATIONAL BANK OF EXAMPLELAND', true, false))->toBeFalse();
+});
+
+it('ignores one-letter words when one name holds the other', function () {
+    $matcher = new SanctionsNameMatcher();
+
+    expect($matcher->matches('E S MULLER', 'E S', true))->toBeFalse()
+        ->and($matcher->matches('H M', 'MGMOAA MONOLYNK SH M H', true, false))->toBeFalse()
+        ->and($matcher->matches('L N PETERSEN', 'L N', true))->toBeFalse();
+});
+
+it('transliterates Russian names the way payments spell them', function () {
+    expect(SanctionsNameNormaliser::normalise('Михаил Владимирович Мишустин'))->toBe('MIHAIL VLADIMIROVICH MISHUSTIN')
+        ->and(SanctionsNameNormaliser::normalise('Евгений Пригожин'))->toBe('EVGENIY PRIGOZHIN');
+
+    expect((new SanctionsNameMatcher())->matches(
+        SanctionsNameNormaliser::normalise('Mikhail Mishustin'),
+        SanctionsNameNormaliser::normalise('Михаил Владимирович Мишустин'),
+        true,
+    ))->toBeTrue();
+});
+
+it('keeps name parts that hold an apostrophe', function () {
+    expect(SanctionsNameNormaliser::normalise("Sa'id Ahmed"))->toBe('SAID AHMED')
+        ->and(SanctionsNameNormaliser::normalise("Abu Sa'd"))->toBe('ABU SAD')
+        ->and(SanctionsNameNormaliser::normalise('O’Brien'))->toBe('OBRIEN');
+});

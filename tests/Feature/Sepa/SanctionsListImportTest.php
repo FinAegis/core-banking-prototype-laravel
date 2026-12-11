@@ -7,6 +7,7 @@ use App\Domain\Sepa\Models\SepaSanctionsName;
 use App\Domain\Sepa\Screening\EuSanctionsListImporter;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 /*
  * The EU consolidated sanctions list is imported as a new list that becomes
@@ -190,4 +191,23 @@ it('uses the public EU link when the address setting is empty', function () {
 
     expect(app(EuSanctionsListImporter::class)->importFromUrl())->toBe('imported');
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'xmlFullSanctionsList_1_1'));
+});
+
+it('reads every subject of a file without spaces between the tags', function () {
+    $compact = euFixtureCopy('900002', fn (string $xml): string => (string) preg_replace('/>\s+</', '><', $xml));
+
+    expect(app(EuSanctionsListImporter::class)->importFile($compact))->toBe('imported');
+
+    $list = SepaSanctionsList::active(SepaSanctionsList::SOURCE_EU);
+    expect($list?->entity_count)->toBe(3)
+        ->and($list?->name_count)->toBe(5);
+});
+
+it('logs a failed import for the operator', function () {
+    $log = Log::spy();
+    config(['sepa.screening.eu.min_entities' => 1000]);
+
+    $this->artisan('sepa:sanctions-import', ['--file' => euFixture()])->assertFailed();
+
+    $log->shouldHaveReceived('critical')->once()->withArgs(fn (string $message): bool => str_contains($message, 'sanctions list'));
 });

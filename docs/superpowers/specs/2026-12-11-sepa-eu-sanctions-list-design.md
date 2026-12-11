@@ -40,3 +40,28 @@ SEPA screening has a contract (`SepaScreening`) and a made-up list for the demo.
 - Checking birth dates, countries or identity numbers. Payment messages do not carry them reliably.
 - Switching the demo to the real list. The demo keeps the made-up list, so visitors can still try a hit with "SANCTIONED PERSON".
 - Any change to what happens after a hit. That stays as built in v7.20.2: an incoming payment is frozen, and an outgoing one is refused.
+
+## Changes after the final review (2026-12-11)
+
+A review against the real list found misses and false hits. The rules now work as follows.
+
+- Cyrillic is transliterated the Russian way, which gives the spellings payments use: "Mishustin" instead of "Misustin". Apostrophes are removed instead of splitting a word.
+- Words count as alike when they are equal, or when they have five or more letters and differ by one letter. Words of eight or more letters may differ by two. This catches "Yevgeny" against "Yevgeniy" and "Wladimir" against "Vladimir".
+- The rule for a name without the patronymic now applies to persons only. The payment name must also hold the first and last word of the listed name. Two common words from the middle of a long name no longer hit.
+- One-letter words and repeated words do not count.
+- Screening keeps a word index and checks only the listed names that share a word close to the payment name.
+- A failed import and an unavailable screening each write a critical log line.
+
+Measured against the real list:
+
+| Common names tested | Hits |
+|---|---|
+| Lithuanian and Polish | 0 of 288 |
+| English, German, Southern European and East Asian | 1 to 5 of about 140 per group |
+| Russian | 109 of 306 |
+| Arabic and Turkish | 60 of 204 |
+
+Most of these hits are real listed people with the same name.
+
+- Exact one-word names such as ESO, AMD and HM hit.
+- Known names that still pass are Lithuanian and German forms with two letters changed in a short word ("Putinas", "Lawrow"), a lone initial ("V. Putin"), and a company named in a longer phrase ("Sberbank of Russia").
