@@ -97,8 +97,9 @@ it('gives the send form a fresh idempotency key each time', function (): void {
 
     preg_match('/name="idempotency_key" value="([0-9a-f-]{36})"/', (string) $first, $a);
     preg_match('/name="idempotency_key" value="([0-9a-f-]{36})"/', (string) $second, $b);
-    expect($a[1] ?? null)->not->toBeNull()
-        ->and($a[1])->not->toBe($b[1] ?? null);
+    $firstKey = $a[1] ?? null;
+    expect($firstKey)->not->toBeNull()
+        ->and($firstKey)->not->toBe($b[1] ?? null);
 });
 
 it('shows the result of the payee name check', function (string $name, string $text): void {
