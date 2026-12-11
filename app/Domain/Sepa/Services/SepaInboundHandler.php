@@ -48,6 +48,8 @@ use Throwable;
  */
 final class SepaInboundHandler implements InboundMessageSink
 {
+    private const string FROZEN_NOTE = 'The payment is frozen and is not on the customer\'s balance. Report it to the authority. Release it only after clearance (sepa:decide credited); never send it back without the authority\'s permission.';
+
     public function __construct(
         private readonly MessageParser $parser,
         private readonly SepaPaymentService $payments,
@@ -140,35 +142,40 @@ final class SepaInboundHandler implements InboundMessageSink
             return;
         }
 
-        // Screening comes before any credit or answer. A hit is sent back
-        // (RR04) and goes to the compliance officer; without an answer the
-        // payment is rejected (MS03) rather than credited unchecked.
-        $screened = $this->screening->check(new ScreeningSubject('incoming', $payment->debtor_name, $payment->debtor_iban, $payment->amount_cents, $payment->remittance_info));
+        // Screening comes before any credit or answer. Without an answer the
+        // payment is rejected (MS03) rather than credited unchecked. A hit is
+        // frozen: EU sanctions rules forbid making money available to a
+        // listed person, and sending it back would do exactly that. A payment
+        // already marked as a hit is never screened again: a changed list
+        // must not credit it. A payment we cannot read (not euro, no amount)
+        // never settles, so it is rejected even on a hit.
+        $hit = self::sanctionsHit($payment);
+        $screened = $hit === null
+            ? $this->screening->check(new ScreeningSubject('incoming', $payment->debtor_name, $payment->debtor_iban, $payment->amount_cents, $payment->remittance_info))
+            : null;
+        if ($screened !== null && $screened->outcome === ScreeningResult::HIT) {
+            $hit = ['list' => $screened->listName, 'matched_name' => $screened->matchedName];
+        }
 
         $reason = match (true) {
-            $screened->outcome === ScreeningResult::HIT   => 'RR04',
-            $screened->outcome !== ScreeningResult::CLEAR => 'MS03',
-            $payment->currency !== 'EUR'                  => 'AM03',
-            $payment->amount_cents <= 0                   => 'AM12',
-            ! $account instanceof Account                 => 'AC01',
-            $account->frozen                              => 'AC06',
-            default                                       => null,
+            $payment->currency !== 'EUR'                   => 'AM03',
+            $payment->amount_cents <= 0                    => 'AM12',
+            $hit !== null                                  => null,
+            $screened?->outcome !== ScreeningResult::CLEAR => 'MS03',
+            ! $account instanceof Account                  => 'AC01',
+            $account->frozen                               => 'AC06',
+            default                                        => null,
         };
+
+        if ($reason === null && $hit !== null) {
+            $this->freeze($payment, $hit);
+
+            return;
+        }
 
         if ($reason !== null) {
             if ($payment->moveTo(SepaPaymentStatus::Rejected, ['reason_code' => $reason, 'rejected_at' => now()])) {
                 $this->answer($payment, 'RJCT', $reason);
-
-                if ($reason === 'RR04') {
-                    $this->exceptions->open('screening_hit', $payment, [
-                        'direction'    => 'incoming',
-                        'name'         => $payment->debtor_name,
-                        'iban'         => $payment->debtor_iban,
-                        'amount'       => bcdiv((string) $payment->amount_cents, '100', 2),
-                        'list'         => $screened->listName,
-                        'matched_name' => $screened->matchedName,
-                    ]);
-                }
             }
 
             return;
@@ -202,6 +209,67 @@ final class SepaInboundHandler implements InboundMessageSink
 
         if ($payment->moveTo(SepaPaymentStatus::Credited, ['settled_at' => now()])) {
             $this->answer($payment, 'ACSC', null);
+        }
+    }
+
+    /**
+     * The sanctions hit recorded on this payment, if any.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function sanctionsHit(SepaPayment $payment): ?array
+    {
+        $hit = $payment->metadata['sanctions_hit'] ?? null;
+
+        return is_array($hit) ? $hit : null;
+    }
+
+    /**
+     * Accept the payment from the system, so the money reaches our position,
+     * but book nothing on the customer's balance. The compliance officer
+     * reports it and decides; only a release (sepa:decide credited) books it.
+     * The hit is recorded on the payment and the case opened before any
+     * answer leaves, so a crash cannot lose either.
+     *
+     * @param array<string, mixed> $hit
+     */
+    private function freeze(SepaPayment $payment, array $hit): void
+    {
+        if (self::sanctionsHit($payment) === null) {
+            $payment->mergeMetadata(['sanctions_hit' => $hit]);
+        }
+
+        $case = $this->exceptions->open('screening_hit', $payment, [
+            'direction'    => 'incoming',
+            'name'         => $payment->debtor_name,
+            'iban'         => $payment->debtor_iban,
+            'amount'       => bcdiv((string) $payment->amount_cents, '100', 2),
+            'list'         => $hit['list'] ?? null,
+            'matched_name' => $hit['matched_name'] ?? null,
+        ]);
+
+        // An ordinary transfer is already in settlement: it is frozen, then
+        // accepted, and an answer that fails is sent again from its own case.
+        if ($payment->scheme === SepaScheme::Sct) {
+            if ($payment->moveTo(SepaPaymentStatus::Frozen, ['settled_at' => now()])) {
+                $this->answer($payment, 'ACSC', null);
+                $this->exceptions->note($case, self::FROZEN_NOTE);
+            }
+
+            return;
+        }
+
+        $sent = $this->answer($payment, 'ACSC', null);
+        if ($sent === false) {
+            // Our acceptance never left: the system rejects the payment after
+            // its time limit and the money never reaches us.
+            $payment->moveTo(SepaPaymentStatus::Rejected, ['reason_code' => 'RR04', 'rejected_at' => now()]);
+            $this->exceptions->note($case, 'Our acceptance was not sent, so the payment did not reach us. Report the attempt to the authority.');
+        } elseif ($sent === true) {
+            $payment->moveTo(SepaPaymentStatus::Frozen, ['settled_at' => now()]);
+            $this->exceptions->note($case, self::FROZEN_NOTE);
+        } else {
+            $this->exceptions->note($case, 'It is not known whether our acceptance reached the system. If the statement shows the money, freeze the payment (sepa:decide frozen); if not, reject it. Never credit it.');
         }
     }
 

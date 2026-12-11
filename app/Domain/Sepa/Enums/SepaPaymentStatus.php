@@ -9,8 +9,11 @@ namespace App\Domain\Sepa\Enums;
  * rejected when the message surely never left). An instant payment without
  * an answer in time moves submitted → unknown, and from there to settled or
  * rejected once the status inquiry answers. A settled payment can still be
- * returned. Incoming: received → credited | rejected, and credited → returned
- * when we send the money back after an accepted recall.
+ * returned. Incoming: received → credited | rejected | frozen, and credited →
+ * returned when we send the money back after an accepted recall. A payment
+ * from a name on a sanctions list is frozen: accepted from the system but
+ * kept off the customer's balance until a compliance decision releases it
+ * (frozen → credited). EU sanctions rules forbid sending it back.
  */
 enum SepaPaymentStatus: string
 {
@@ -22,6 +25,7 @@ enum SepaPaymentStatus: string
     case Credited = 'credited';
     case Unknown = 'unknown';
     case Returned = 'returned';
+    case Frozen = 'frozen';
 
     public function canMoveTo(self $next): bool
     {
@@ -30,7 +34,8 @@ enum SepaPaymentStatus: string
             self::Submitted => [self::Settled, self::Rejected, self::Unknown],
             self::Unknown   => [self::Settled, self::Rejected],
             self::Settled   => [self::Returned],
-            self::Received  => [self::Credited, self::Rejected],
+            self::Received  => [self::Credited, self::Rejected, self::Frozen],
+            self::Frozen    => [self::Credited],
             self::Credited  => [self::Returned],
             default         => [],
         }, true);

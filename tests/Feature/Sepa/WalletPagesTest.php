@@ -231,12 +231,17 @@ it('pays an ordinary transfer in after a simulator cycle', function (): void {
     expect(SepaPayment::query()->sole()->status)->toBe(SepaPaymentStatus::Credited);
 });
 
-it('rejects a pay-in from a name on the simulated sanctions list', function (): void {
+it('freezes a pay-in from a name on the simulated sanctions list', function (): void {
     $this->post('/wallet/sepa/other-bank', ['debtor_name' => 'SANCTIONED PERSON', 'amount' => '15.00', 'scheme' => 'sct_inst'])
         ->assertRedirect('/wallet/sepa');
 
-    expect(SepaPayment::query()->sole()->status)->toBe(SepaPaymentStatus::Rejected);
-    $this->get('/wallet/sepa')->assertSee('Rejected');
+    expect(SepaPayment::query()->sole()->status)->toBe(SepaPaymentStatus::Frozen)
+        ->and(Account::query()->where('uuid', $this->account->uuid)->firstOrFail()->getBalance('EUR'))->toBe(0);
+    $this->get('/wallet/sepa')->assertSee('Held for a compliance check');
+    $this->get('/wallet/sepa/payments/' . SepaPayment::query()->sole()->uuid)
+        ->assertSee('We received this payment and are holding it for a compliance check.')
+        ->assertSee('It is not on your balance yet.')
+        ->assertDontSee('http-equiv="refresh"', false);
 });
 
 it('refuses a pay-in above the demo limit', function (): void {

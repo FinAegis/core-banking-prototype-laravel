@@ -269,7 +269,7 @@ final class SepaReconciliationService
 
     /**
      * Our own movements of the business date, from the payments' event
-     * streams: settled counts as money out, credited as money in, and
+     * streams: settled counts as money out, credited or frozen as money in, and
      * returned as money back in (outgoing) or out (incoming). A payment the
      * statement itself settled counts on that statement's day.
      *
@@ -290,7 +290,7 @@ final class SepaReconciliationService
             ->get()
             ->each(function (EloquentStoredEvent $event) use (&$moves): void {
                 $to = $event->event_properties['to'] ?? null;
-                if (is_string($to) && in_array($to, ['settled', 'credited', 'returned'], true) && is_string($event->aggregate_uuid)) {
+                if (is_string($to) && in_array($to, ['settled', 'credited', 'returned', 'frozen'], true) && is_string($event->aggregate_uuid)) {
                     $moves[$event->aggregate_uuid . '|' . $to] = $to;
                 }
             });
@@ -312,11 +312,31 @@ final class SepaReconciliationService
             ->get()
             ->keyBy('uuid');
 
+        // A frozen payment reached our position when it was frozen; its later
+        // release moves no money at the system and is not counted again.
+        $released = [];
+        foreach ($moves as $key => $to) {
+            if ($to === 'credited') {
+                $released[] = explode('|', $key)[0];
+            }
+        }
+        $wasFrozen = $released === [] ? [] : SepaEvent::query()
+            ->whereIn('aggregate_uuid', $released)
+            ->select(['aggregate_uuid', 'event_properties'])
+            ->get()
+            ->filter(static fn (EloquentStoredEvent $event): bool => ($event->event_properties['to'] ?? null) === 'frozen')
+            ->pluck('aggregate_uuid')
+            ->flip()
+            ->all();
+
         $net = 0;
         $movements = [];
         foreach ($moves as $key => $to) {
             $payment = $payments->get(explode('|', $key)[0]);
             if (! $payment instanceof SepaPayment) {
+                continue;
+            }
+            if ($to === 'credited' && isset($wasFrozen[$payment->uuid])) {
                 continue;
             }
 
@@ -327,10 +347,10 @@ final class SepaReconciliationService
             }
 
             [$kind, $sign] = match (true) {
-                $to === 'settled'  => ['payment_out', -1],
-                $to === 'credited' => ['payment_in', 1],
-                $outgoing          => ['return_in', 1],
-                default            => ['return_out', -1],
+                $to === 'settled'                    => ['payment_out', -1],
+                $to === 'credited', $to === 'frozen' => ['payment_in', 1],
+                $outgoing                            => ['return_in', 1],
+                default                              => ['return_out', -1],
             };
 
             $net += $sign * $payment->amount_cents;

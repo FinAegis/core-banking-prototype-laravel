@@ -28,7 +28,7 @@ final class SepaPaymentController extends Controller
         operationId: 'v1SepaPaymentsIndex',
         tags: ['SEPA'],
         summary: 'List SEPA payments',
-        description: 'The user\'s sent and received SEPA credit transfers, newest first, 20 per page. Each has id, direction (outgoing or incoming), scheme, status (pending, submitted, unknown, settled, returned, rejected, received, credited; unknown means an instant payment whose outcome the payment system has not given yet), amount (euro decimal string), currency, creditor_name, creditor_iban, debtor_name, debtor_iban, remittance_info, reason_code and created_at.',
+        description: 'The user\'s sent and received SEPA credit transfers, newest first, 20 per page. Each has id, direction (outgoing or incoming), scheme, status (pending, submitted, unknown, settled, returned, rejected, received, credited, frozen; unknown means an instant payment whose outcome the payment system has not given yet, and frozen means an incoming payment held after a sanctions hit until a compliance decision), amount (euro decimal string), currency, creditor_name, creditor_iban, debtor_name, debtor_iban, remittance_info, reason_code and created_at.',
         security: [['sanctum' => []]],
     )]
     #[OA\Parameter(name: 'page', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1))]

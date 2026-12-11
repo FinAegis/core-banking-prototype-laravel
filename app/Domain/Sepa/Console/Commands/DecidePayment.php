@@ -19,7 +19,7 @@ final class DecidePayment extends Command
 {
     protected $signature = 'sepa:decide
                             {payment : The payment uuid}
-                            {outcome : settled or rejected for a sent payment, credited or rejected for a received one}
+                            {outcome : settled or rejected for a sent payment; credited or rejected for a received one; frozen for a received sanctions hit; credited releases a frozen one}
                             {--note= : What was checked with the payment system}
                             {--operator-email= : The admin who decides}';
 

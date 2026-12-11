@@ -50,7 +50,7 @@ final class SepaOperatorActions
         // of a worker (the debit booked, the message on its way). It is
         // offered only once it is old enough to count as stuck, or once a
         // case was opened for it. An unknown payment is always offered.
-        if ($outcomes !== [] && $payment->status !== SepaPaymentStatus::Unknown) {
+        if ($outcomes !== [] && ! in_array($payment->status, [SepaPaymentStatus::Unknown, SepaPaymentStatus::Frozen], true) && SepaInboundHandler::sanctionsHit($payment) === null) {
             $minutes = (int) config('sepa.exceptions.stuck_pending_minutes', 15);
             $stuck = $payment->created_at !== null && $payment->created_at->lte(now()->subMinutes($minutes));
             $hasCase = SepaException::query()
@@ -73,9 +73,20 @@ final class SepaOperatorActions
         return match (true) {
             $payment->direction === SepaDirection::Outgoing
                 && in_array($payment->status, [SepaPaymentStatus::Pending, SepaPaymentStatus::Submitted, SepaPaymentStatus::Unknown], true) => ['settled', 'rejected'],
-            $payment->direction === SepaDirection::Incoming && $payment->status === SepaPaymentStatus::Received                             => ['credited', 'rejected'],
-            default                                                                                                                         => [],
+            // A sanctions hit whose answer may have reached the system is
+            // frozen once the money is seen, never credited.
+            $payment->direction === SepaDirection::Incoming && $payment->status === SepaPaymentStatus::Received => SepaInboundHandler::sanctionsHit($payment) !== null ? ['frozen', 'rejected'] : ['credited', 'rejected'],
+            // Frozen money is only ever released, never sent back. Without a
+            // euro account to take it, it stays frozen until the authority
+            // decides; there is nothing to choose here.
+            $payment->direction === SepaDirection::Incoming && $payment->status === SepaPaymentStatus::Frozen => self::creditable($payment) ? ['credited'] : [],
+            default                                                                                           => [],
         };
+    }
+
+    private static function creditable(SepaPayment $payment): bool
+    {
+        return $payment->account_uuid !== null && $payment->currency === 'EUR' && $payment->amount_cents > 0;
     }
 
     /**
@@ -102,6 +113,9 @@ final class SepaOperatorActions
             throw new SepaOperatorRefused('This payment cannot be decided in its current state.');
         }
 
+        // Releasing frozen money is the compliance decision on the hit.
+        $released = $payment->status === SepaPaymentStatus::Frozen;
+
         $moved = $payment->direction === SepaDirection::Outgoing
             ? $this->decideOutgoing($payment, $outcome)
             : $this->decideIncoming($payment, $outcome);
@@ -118,7 +132,7 @@ final class SepaOperatorActions
 
         SepaException::query()
             ->where('sepa_payment_id', $payment->id)
-            ->whereIn('type', self::DECIDED_CASES)
+            ->whereIn('type', $released ? [...self::DECIDED_CASES, 'screening_hit'] : self::DECIDED_CASES)
             ->where('status', SepaException::OPEN)
             ->get()
             ->each(fn (SepaException $case): bool => $this->exceptions->resolve($case, $operator, $note));
@@ -185,6 +199,10 @@ final class SepaOperatorActions
 
     private function decideIncoming(SepaPayment $payment, string $outcome): bool
     {
+        if ($outcome === 'frozen') {
+            return $payment->moveTo(SepaPaymentStatus::Frozen, ['settled_at' => now()]);
+        }
+
         if ($outcome === 'rejected') {
             // A crash can leave a payment received after its credit was
             // booked. Rejecting it then would leave the customer the money.
