@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- The public pages now describe the SEPA connector as it is. The payment rails page has a table that gives each part its status: ordinary and instant credit transfers, returns, recalls, the daily reconciliation, the payee name check and sanctions screening were tested against the CENTROlink simulator, direct debits are messages only, and the connection to the Bank of Lithuania is not included. The page lists the four things a company needs besides FinAegis (a licence, a participant agreement with the Bank of Lithuania, adherence to the SEPA schemes, and its own technical connection with its tests) and says that screening, freezing and reporting stay the company's duty. It links to the demo wallet while SEPA is on. The old 100,000 euro instant limit is gone from the page, because the code sets no such limit. The ISO 20022, features, about and developers pages point to the connector.
+
 ## [7.20.2] - 2026-12-11
 
 ### Changed
