@@ -271,3 +271,36 @@ it('has no other bank unless the transport is the simulator', function (): void 
     $this->get('/wallet/sepa/other-bank')->assertNotFound();
     $this->post('/wallet/sepa/other-bank', ['debtor_name' => 'X', 'amount' => '1.00', 'scheme' => 'sct'])->assertNotFound();
 });
+
+it('shows the IBAN on the bank deposit page while SEPA is on, and not while off', function (): void {
+    $iban = app(IbanAllocator::class)->forAccount($this->account)->value();
+
+    $this->get('/wallet/deposit/bank')->assertOk()->assertSee($iban)->assertSee(route('wallet.sepa.index'));
+
+    config(['sepa.enabled' => false]);
+    $this->get('/wallet/deposit/bank')->assertOk()->assertDontSee($iban)->assertDontSee('/wallet/sepa');
+});
+
+it('links the bank withdrawal page to the SEPA send page while SEPA is on', function (): void {
+    $this->get('/wallet/withdraw/bank')->assertOk()->assertSee(route('wallet.sepa.create'));
+
+    config(['sepa.enabled' => false]);
+    $this->get('/wallet/withdraw/bank')->assertOk()->assertDontSee('/wallet/sepa');
+});
+
+it('sends euro withdrawals to the SEPA page while SEPA is on', function (): void {
+    LedgerBalances::seed($this->account->uuid, 'EUR', 10000);
+    $form = [
+        'amount'              => '19.99',
+        'currency'            => 'EUR',
+        'bank_name'           => 'Example Bank',
+        'account_number'      => '12345678',
+        'account_holder_name' => 'Ada Lovelace',
+    ];
+
+    $this->post('/wallet/withdraw/bank', $form)
+        ->assertRedirect(route('wallet.sepa.create'))
+        ->assertSessionHas('sepa_error', 'Euro leave this account as a SEPA payment. Please use this form.');
+
+    expect(Account::query()->where('uuid', $this->account->uuid)->firstOrFail()->getBalance('EUR'))->toBe(10000);
+});

@@ -29,6 +29,16 @@
                         </p>
 
                         <div class="space-y-4">
+                            @if (config('sepa.enabled') && $account)
+                            <!-- SEPA transfer to the account's own IBAN -->
+                            <a href="{{ route('wallet.sepa.index') }}" class="block">
+                                <div class="border-2 border-indigo-200 dark:border-indigo-700 rounded-lg p-6 hover:border-indigo-500 dark:hover:border-indigo-400 transition-colors cursor-pointer">
+                                    <h4 class="text-lg font-semibold text-gray-900 dark:text-white">SEPA transfer in euro</h4>
+                                    <p class="text-sm text-gray-600 dark:text-gray-400">Send euro from any SEPA bank to this IBAN.</p>
+                                    <p class="mt-2 font-mono text-gray-900 dark:text-white break-all">{{ app(\App\Domain\Sepa\Services\IbanAllocator::class)->forAccount($account)->value() }}</p>
+                                </div>
+                            </a>
+                            @endif
                             @if(config('custodians.paysera.enabled'))
                             <!-- Paysera Option -->
                             <a href="{{ route('wallet.deposit.paysera') }}" class="block">
