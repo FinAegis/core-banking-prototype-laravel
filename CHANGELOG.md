@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- SEPA pages in the web wallet, for the demo. A customer sees the account's IBAN, sends an ordinary or instant SEPA payment after a payee name check, and follows each payment until it is done. A page that plays another bank in the simulator lets a visitor receive money into their own IBAN, up to 1,000 euro at a time, 5 times a minute and 20 times a day. That page exists only with the simulator. While SEPA is on, the bank deposit page shows the IBAN, and the older bank withdrawal form sends euro to the SEPA page.
+
 ## [7.20.0] - 2026-12-11
 
 ### Added

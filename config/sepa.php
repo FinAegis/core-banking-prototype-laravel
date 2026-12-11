@@ -66,5 +66,9 @@ return [
     'simulator' => [
         // The BIC of the simulated other bank that pays FinAegis customers.
         'counterparty_bic' => (string) env('SEPA_SIMULATOR_COUNTERPARTY_BIC', 'SIMULTXXXXX'),
+        // The account of the simulated other bank that pays demo visitors
+        // (the wallet's "other bank" page), and its largest payment.
+        'counterparty_iban' => (string) env('SEPA_SIMULATOR_COUNTERPARTY_IBAN', 'DE89370400440532013000'),
+        'pay_in_max_amount' => (string) env('SEPA_SIMULATOR_PAY_IN_MAX_AMOUNT', '1000.00'),
     ],
 ];

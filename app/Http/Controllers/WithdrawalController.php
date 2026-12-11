@@ -102,6 +102,13 @@ class WithdrawalController extends Controller
             return back()->with('error', 'No account found.');
         }
 
+        // While SEPA is on, euro leave the account only as a SEPA payment;
+        // this older form would only debit the ledger.
+        if ($request->currency === 'EUR' && (bool) config('sepa.enabled', false)) {
+            return redirect()->route('wallet.sepa.create')
+                ->with('sepa_error', 'To send euro, please use this SEPA payment form.');
+        }
+
         // Exact cents: a float product truncates amounts such as 10.29 to 1028.
         $amount = DecimalString::fromNumeric($request->input('amount'), 2);
         if ($amount === null) {

@@ -808,6 +808,21 @@ Route::middleware([
     Route::prefix('wallet')->name('wallet.')->group(function () {
         Route::get('/', [App\Http\Controllers\WalletController::class, 'index'])->name('index');
 
+        // SEPA pages (404 unless SEPA_ENABLED=true). The other-bank pages
+        // answer 404 unless the transport is the CENTROlink simulator.
+        Route::prefix('sepa')->name('sepa.')->middleware('sepa.enabled')->group(function () {
+            Route::get('/', [App\Http\Controllers\Wallet\SepaWalletController::class, 'index'])->name('index');
+            Route::get('/send', [App\Http\Controllers\Wallet\SepaWalletController::class, 'create'])->name('create');
+            Route::post('/check', [App\Http\Controllers\Wallet\SepaWalletController::class, 'checkPayee'])
+                ->middleware('throttle:30,1')->name('check');
+            Route::post('/send', [App\Http\Controllers\Wallet\SepaWalletController::class, 'store'])
+                ->middleware('throttle:20,1')->name('store');
+            Route::get('/payments/{uuid}', [App\Http\Controllers\Wallet\SepaWalletController::class, 'show'])
+                ->whereUuid('uuid')->name('show');
+            Route::get('/other-bank', [App\Http\Controllers\Wallet\SepaWalletController::class, 'otherBank'])->name('other-bank');
+            Route::post('/other-bank', [App\Http\Controllers\Wallet\SepaWalletController::class, 'payIn'])->name('pay-in');
+        });
+
         Route::get('/bank-allocation', function () {
             return view('wallet.bank-allocation');
         })->name('bank-allocation');
