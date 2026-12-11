@@ -3254,6 +3254,13 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.20.4 — EU Sanctions List for SEPA (December 2026)
+
+**Theme**: SEPA payments can be screened against the EU consolidated sanctions list.
+
+### Added
+- A screening provider that imports the European Commission's free EU consolidated sanctions list every three hours and checks the other party of every SEPA payment against it. A similar name counts as a hit. A list not checked for 48 hours stops payments. It is off by default, and the demo keeps the made-up list (#1425).
+
 ## Version 7.20.3 — SEPA on the Public Pages (December 2026)
 
 **Theme**: The public pages say what the SEPA connector does and what it has been tested against.
