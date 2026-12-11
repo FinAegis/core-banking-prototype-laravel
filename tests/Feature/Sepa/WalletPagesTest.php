@@ -321,3 +321,42 @@ it('offers SEPA payments on the wallet page only while SEPA is on', function ():
     config(['sepa.enabled' => false]);
     $this->get('/wallet')->assertOk()->assertDontSee('/wallet/sepa');
 });
+
+it('does not let a confirmation for one checked payee cover another IBAN', function (): void {
+    LedgerBalances::seed($this->account->uuid, 'EUR', 10000);
+
+    $this->post('/wallet/sepa/check', walletSendForm(['creditor_name' => 'VOP NO MATCH']))
+        ->assertSessionHas('payee_check');
+
+    $this->post('/wallet/sepa/send', walletSendForm([
+        'creditor_name'        => 'VOP NO MATCH',
+        'creditor_iban'        => 'FR1420041010050500013M02606',
+        'payee_check_accepted' => '1',
+    ]))->assertRedirect('/wallet/sepa/send')
+        ->assertSessionHas('sepa_error', config('error_codes.ERR_SEPA_009.description'));
+
+    expect(SepaPayment::query()->count())->toBe(0);
+});
+
+it('sends a visitor without an account to the wallet page', function (): void {
+    $this->actingAs(User::factory()->create());
+
+    $this->get('/wallet/sepa')->assertRedirect('/wallet');
+    $this->get('/wallet/sepa/send')->assertRedirect('/wallet');
+});
+
+it('refuses to reuse a used form for a different payment', function (): void {
+    LedgerBalances::seed($this->account->uuid, 'EUR', 10000);
+    $form = walletSendForm();
+    $this->post('/wallet/sepa/send', $form);
+
+    $this->post('/wallet/sepa/send', array_merge($form, ['amount' => '20.00']))
+        ->assertRedirect('/wallet/sepa/send')
+        ->assertSessionHas('sepa_error', 'This form was already used for another payment. Please check the details and send again.');
+
+    expect(SepaPayment::query()->count())->toBe(1);
+});
+
+it('keeps the send form out of the browser cache', function (): void {
+    expect((string) $this->get('/wallet/sepa/send')->headers->get('Cache-Control'))->toContain('no-store');
+});

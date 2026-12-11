@@ -20,6 +20,7 @@ use App\Models\User;
 use App\Support\DecimalString;
 use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -64,6 +65,8 @@ final class SepaWalletController extends Controller
     ];
 
     private const array OPEN_STATUSES = ['pending', 'submitted', 'unknown', 'received'];
+
+    private const string CHECKED_PAYEE = 'sepa_checked_payee';
 
     private const int PAY_IN_PER_MINUTE = 5;
 
@@ -128,6 +131,7 @@ final class SepaWalletController extends Controller
         }
 
         $check = $this->payeeChecks->check($iban, trim((string) $input['creditor_name']));
+        $request->session()->put(self::CHECKED_PAYEE, $this->payeeKey($iban->value(), (string) $input['creditor_name']));
 
         return redirect()->route('wallet.sepa.create')->withInput()
             ->with('payee_check', $check->toArray());
@@ -139,6 +143,11 @@ final class SepaWalletController extends Controller
         $account = $this->account($user);
         $input = $this->validateSend($request);
 
+        // A confirmation counts only for the name and IBAN the customer saw
+        // the check result for.
+        $accepted = (bool) ($input['payee_check_accepted'] ?? false)
+            && $request->session()->get(self::CHECKED_PAYEE) === $this->payeeKey((string) $input['creditor_iban'], (string) $input['creditor_name']);
+
         try {
             $payment = $this->payments->send($user, new OutgoingPayment(
                 accountUuid: $account->uuid,
@@ -149,16 +158,25 @@ final class SepaWalletController extends Controller
                 remittanceInfo: isset($input['remittance_info']) ? (string) $input['remittance_info'] : null,
                 idempotencyKey: (string) $input['idempotency_key'],
                 scheme: SepaScheme::from((string) $input['scheme']),
-                payeeCheckAccepted: (bool) ($input['payee_check_accepted'] ?? false),
+                payeeCheckAccepted: $accepted,
             ));
         } catch (SepaPaymentRefused $refused) {
             $back = redirect()->route('wallet.sepa.create')->withInput()
                 ->with('sepa_error', (string) config("error_codes.{$refused->errorCode}.description"));
             if (isset($refused->context['payee_check']) && is_array($refused->context['payee_check'])) {
                 $back->with('payee_check', $refused->context['payee_check']);
+                $request->session()->put(self::CHECKED_PAYEE, $this->payeeKey((string) $input['creditor_iban'], (string) $input['creditor_name']));
             }
 
             return $back;
+        }
+
+        // The same key brings back the payment it was first used for. If the
+        // form was changed since (the back button), nothing new was sent.
+        $cents = DecimalString::toMinorUnitsInt($input['amount'], 2);
+        if ($payment->amount_cents !== $cents || $payment->creditor_iban !== $this->normalIban((string) $input['creditor_iban'])) {
+            return redirect()->route('wallet.sepa.create')->withInput($request->except('idempotency_key'))
+                ->with('sepa_error', 'This form was already used for another payment. Please check the details and send again.');
         }
 
         return redirect()->route('wallet.sepa.show', $payment->uuid);
@@ -256,6 +274,20 @@ final class SepaWalletController extends Controller
         ]);
     }
 
+    private function payeeKey(string $iban, string $name): string
+    {
+        return hash('sha256', $this->normalIban($iban) . '|' . mb_strtolower(trim($name)));
+    }
+
+    private function normalIban(string $iban): string
+    {
+        try {
+            return Iban::fromString($iban)->value();
+        } catch (InvalidArgumentException) {
+            return strtoupper((string) preg_replace('/\s+/', '', $iban));
+        }
+    }
+
     private function countPayIn(User $user): bool
     {
         $minute = "sepa:payin:m:{$user->id}";
@@ -293,7 +325,10 @@ final class SepaWalletController extends Controller
     private function account(User $user): Account
     {
         $account = $user->accounts()->first();
-        abort_unless($account instanceof Account, 404);
+        if (! $account instanceof Account) {
+            // The wallet page tells the visitor to open an account first.
+            throw new HttpResponseException(redirect()->route('wallet.index'));
+        }
 
         return $account;
     }
