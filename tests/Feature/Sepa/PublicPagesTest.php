@@ -27,7 +27,7 @@ function sepaPublicViews(): array
 it('shows a status for each part of the SEPA connector', function () {
     $html = sepaPublicPage('features.payment-rails');
 
-    foreach ([
+    $parts = [
         'Ordinary credit transfers',
         'Instant credit transfers',
         'Returns',
@@ -35,7 +35,9 @@ it('shows a status for each part of the SEPA connector', function () {
         'Daily reconciliation',
         'Payee name check',
         'Sanctions screening',
-    ] as $part) {
+    ];
+
+    foreach ($parts as $part) {
         expect($html)->toContain($part);
     }
 
@@ -85,7 +87,9 @@ it('never claims a certification or a live connection for SEPA', function () {
         $sentences = preg_split('/(?<=[.!?])\s+/', (string) preg_replace('/\s+/', ' ', $text)) ?: [];
         $about = array_filter(
             $sentences,
-            fn (string $s): bool => str_contains($s, 'sepa') || str_contains($s, 'centrolink') || str_contains($s, 'bank of lithuania'),
+            fn (string $s): bool => str_contains($s, 'sepa')
+                || str_contains($s, 'centrolink')
+                || str_contains($s, 'bank of lithuania'),
         );
 
         expect($about)->not->toBeEmpty("{$view} says nothing about SEPA");
