@@ -14,7 +14,7 @@
     $faqText = [
         'status' => [
             'question' => 'What is the current status of ' . $faqBrand . '?',
-            'intro' => $faqBrand . ' is an open-source reference platform for core banking software. The current version is v7.20.1. You can try it for free in the sandbox.',
+            'intro' => $faqBrand . ' is an open-source reference platform for core banking software. The current version is v7.20.2. You can try it for free in the sandbox.',
             'items' => [
                 'The platform has 61 domain modules. They include decentralised finance, cross-chain transfers, privacy, rewards and a Model Context Protocol server for AI agents.',
                 'It offers more than 1,000 API routes and a GraphQL API that covers 43 domains.',
@@ -349,9 +349,10 @@
                     </button>
                     <div class="faq-answer px-6 py-4 bg-white rounded-b-lg">
                         <p class="text-slate-500">
-                            Version 7.20.1 is the latest release.
+                            Version 7.20.2 is the latest release.
                         </p>
                         <ul class="list-disc list-inside mt-2 text-slate-500 space-y-1">
+                            <li>Version 7.20.2 freezes an incoming SEPA payment from a name on the sanctions list instead of sending it back.</li>
                             <li>Version 7.20.0 adds SEPA transfers and instant payments. They work only against a simulator for now and are switched off by default.</li>
                             <li>Version 7.19.0 moved every change to a custodial balance onto one ledger service. A retried payment is now booked only once.</li>
                             <li>Version 7.19.2 shows a feature in the app only when it can work.</li>

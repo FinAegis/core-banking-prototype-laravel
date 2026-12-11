@@ -3254,6 +3254,13 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.20.2 — Sanctions Hits Are Frozen (December 2026)
+
+**Theme**: Money from a person on a sanctions list is frozen, as EU sanctions rules require, instead of being sent back.
+
+### Changed
+- An incoming SEPA payment from a name on the sanctions list is accepted but kept off the customer's balance. It is never sent back, also not after a recall. Only a compliance decision releases it (#1421).
+
 ## Version 7.20.1 — SEPA in the Demo Wallet (December 2026)
 **Theme**: A visitor of the demo can try SEPA payments in the web wallet.
 ### Added

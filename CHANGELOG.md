@@ -11,8 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [7.20.2] - 2026-12-11
+
 ### Changed
-- An incoming SEPA payment from a name on the sanctions list is now frozen instead of sent back. EU sanctions rules require a payment service provider to freeze such money and forbid making money available to a listed person, and sending it back would do exactly that. The payment is accepted from the payment system, shown as `frozen`, kept off the customer's balance and put in the operator queue as a `screening_hit` case. It is never sent back, also not after a recall. Only a compliance decision releases it to the customer (`sepa:decide {payment} credited`). The daily reconciliation counts it as money in on the day it was frozen. The report to the authorities stays the duty of the company that runs FinAegis.
+- An incoming SEPA payment from a name on the sanctions list is now frozen instead of sent back. EU sanctions rules require a payment service provider to freeze such money and forbid making money available to a listed person, and sending it back would do exactly that. The payment is accepted from the payment system, shown as `frozen`, kept off the customer's balance and put in the operator queue as a `screening_hit` case. It is never sent back, also not after a recall. Only a compliance decision releases it to the customer (`sepa:decide {payment} credited`). The daily reconciliation counts it as money in on the day it was frozen. The report to the authorities stays the duty of the company that runs FinAegis. Before a real sanctions list is connected, a compliance officer or a lawyer should confirm this behaviour (#1421).
 
 ## [7.20.1] - 2026-12-11
 
