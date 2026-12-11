@@ -58,3 +58,12 @@ it('does not match different names or an empty subject', function () {
         ->and($matcher->matches('', 'JOHN SMITH', true))->toBeFalse()
         ->and($matcher->matches('JOHN SMITH', '', true))->toBeFalse();
 });
+
+it('matches a short form of a strong listed name, such as a name without the patronymic', function () {
+    $matcher = new SanctionsNameMatcher();
+
+    expect($matcher->matches('VLADIMIR PUTIN', 'VLADIMIR VLADIMIROVICH PUTIN', true))->toBeTrue()
+        ->and($matcher->matches('PUTIN VLADIMIR', 'VLADIMIR VLADIMIROVICH PUTIN', true))->toBeTrue()
+        ->and($matcher->matches('PUTIN', 'VLADIMIR VLADIMIROVICH PUTIN', true))->toBeFalse()
+        ->and($matcher->matches('VLADIMIR PUTIN', 'VLADIMIR VLADIMIROVICH PUTIN', false))->toBeFalse();
+});

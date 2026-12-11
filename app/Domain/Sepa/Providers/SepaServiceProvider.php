@@ -9,6 +9,7 @@ use App\Domain\Sepa\Contracts\PayeeVerifier;
 use App\Domain\Sepa\Contracts\SepaScreening;
 use App\Domain\Sepa\Contracts\SepaTransport;
 use App\Domain\Sepa\Payee\SimulatedPayeeVerifier;
+use App\Domain\Sepa\Screening\EuSanctionsScreening;
 use App\Domain\Sepa\Screening\SimulatedSepaScreening;
 use App\Domain\Sepa\Services\SepaInboundHandler;
 use App\Domain\Sepa\Transport\CentrolinkTransport;
@@ -44,6 +45,7 @@ final class SepaServiceProvider extends ServiceProvider
 
             return match ($provider) {
                 'simulated' => $app->make(SimulatedSepaScreening::class),
+                'eu'        => $app->make(EuSanctionsScreening::class),
                 default     => throw new RuntimeException("No SEPA screening provider is installed under the name {$provider}."),
             };
         });

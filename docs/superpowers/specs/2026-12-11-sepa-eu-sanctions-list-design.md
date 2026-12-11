@@ -25,9 +25,10 @@ SEPA screening has a contract (`SepaScreening`) and a made-up list for the demo.
 - **Matching.** Names are normalised the same way on both sides: transliterated to Latin letters, upper case, punctuation removed, and legal-form words and titles dropped. A subject is a hit when any listed name:
   1. has the same words in any order (strong and weak names); or
   2. has at least two words, is a strong name, and all its words appear in the subject's name ("Mr Saddam Hussein Al Tikriti" hits "Saddam Hussein Al-Tikriti"); or
-  3. is a strong name that is at least 85% alike to the subject's name, with the words sorted on both sides. **This is the owner's rule: a similar name counts as a hit.** The money is frozen, and an operator releases it after checking.
+  3. is a strong name that holds every word of a subject name of at least two words. A payment often carries only the first name and the surname ("Vladimir Putin" against the listed "Vladimir Vladimirovich Putin"). This rule was added after a check against the real list on 2026-12-11, where that name passed without it; or
+  4. is a strong name that is at least 85% alike to the subject's name, with the words sorted on both sides. **This is the owner's rule: a similar name counts as a hit.** The money is frozen, and an operator releases it after checking.
 
-  A one-word listed name hits only an identical one-word subject, so a common word does not hit everyone. Weak names (`strong="false"`) hit only through rule 1.
+  A one-word listed name hits only an identical one-word subject, so a common word does not hit everyone. Weak names (`strong="false"`) hit only through rule 1. Rules 1 to 3 compare whole words, so a spelling difference inside a word ("Sergey" and "Sergei") is caught only by rule 4 when the whole names are alike.
 - **Answer.** `ScreeningResult::hit('EU consolidated sanctions list', '<wholeName> (<euReferenceNumber>)')`. An empty subject name is `unavailable`. With no active list, the answer is also `unavailable`.
 - **Speed.** The normalised names of the active list are cached per list id. One check must finish well inside the gate's 2,000 ms budget. A test with 32,000 names checks this.
 - **Operations.** The provider name is `eu` (`SEPA_SCREENING_PROVIDER=eu`). The URL comes from `SEPA_EU_SANCTIONS_URL`, which defaults to the public link above. The token in it is public, not a secret. `ops:verify-env` fails when the provider is `eu` and there is no active list or the list is stale.

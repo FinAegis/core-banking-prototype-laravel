@@ -12,7 +12,10 @@ namespace App\Domain\Sepa\Screening;
  * 1. The same words in any order hit, for strong and weak names.
  * 2. A strong name of two or more words hits a subject that holds all of its
  *    words ("SADDAM HUSSEIN AL TIKRITI JUNIOR").
- * 3. A strong name at least 85% alike to the subject hits, with the words
+ * 3. A subject of two or more words hits a strong name that holds all of
+ *    them: a payment often carries only the first name and the surname
+ *    ("VLADIMIR PUTIN" against "VLADIMIR VLADIMIROVICH PUTIN").
+ * 4. A strong name at least 85% alike to the subject hits, with the words
  *    sorted on both sides.
  *
  * A one-word listed name only hits the same single word, so a common word
@@ -45,6 +48,10 @@ final class SanctionsNameMatcher
         }
 
         if (count($listedWords) >= 2 && array_diff($listedWords, $subjectWords) === []) {
+            return true;
+        }
+
+        if (count($subjectWords) >= 2 && array_diff($subjectWords, $listedWords) === []) {
             return true;
         }
 
