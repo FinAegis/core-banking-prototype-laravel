@@ -8,6 +8,7 @@ use App\Domain\CardIssuance\Providers\CardProviderSelector;
 use App\Domain\CardIssuance\Providers\Lepo\LepoWithdrawals;
 use App\Domain\Sepa\Contracts\PayeeVerifier;
 use App\Domain\Sepa\Contracts\SepaScreening;
+use App\Domain\Sepa\Models\SepaSanctionsList;
 use App\Domain\User\Values\UserRoles;
 use App\Domain\Wallet\Services\Send\SolanaSponsorSigner;
 use App\Domain\Wallet\Services\Send\UserOpProviders;
@@ -775,10 +776,49 @@ class OpsVerifyEnvCommand extends Command
                 continue;
             }
 
+            if ($name === 'sepa.screening' && $provider === 'eu') {
+                $this->checkEuSanctionsList();
+
+                continue;
+            }
+
             $this->add(self::CATEGORY_CONDITIONAL, $name, self::PASS, $provider === 'simulated'
                 ? "The {$check['what']} is simulated. That is fine for the demo, never for production."
                 : "The {$check['what']} uses the {$provider} provider.");
         }
+    }
+
+    /**
+     * SEPA_SCREENING_PROVIDER=eu needs an imported, recently checked list:
+     * without one, screening answers "unavailable" and every payment stops.
+     */
+    private function checkEuSanctionsList(): void
+    {
+        $list = SepaSanctionsList::active(SepaSanctionsList::SOURCE_EU);
+        if ($list === null) {
+            $this->add(self::CATEGORY_CONDITIONAL, 'sepa.screening', self::FAIL, 'No EU sanctions list has been imported yet, so every SEPA payment stops. Run php artisan sepa:sanctions-import.');
+
+            return;
+        }
+
+        $maxAge = max(1, (int) config('sepa.screening.eu.max_age_hours', 48));
+        $checked = $list->checked_at;
+        if ($checked === null || $checked->lt(now()->subHours($maxAge))) {
+            $this->add(self::CATEGORY_CONDITIONAL, 'sepa.screening', self::FAIL, sprintf(
+                'The EU sanctions list was last checked %s, more than %d hours ago, so every SEPA payment stops. Check the scheduled sepa:sanctions-import.',
+                $checked?->toDateTimeString() ?? 'never',
+                $maxAge,
+            ));
+
+            return;
+        }
+
+        $this->add(self::CATEGORY_CONDITIONAL, 'sepa.screening', self::PASS, sprintf(
+            'The sanctions screening uses the EU consolidated list generated %s with %d subjects, last checked %s.',
+            $list->generated_at?->toDateString() ?? 'at an unknown date',
+            $list->entity_count,
+            $checked->toDateTimeString(),
+        ));
     }
 
     private function checkPrivacyProviders(): void

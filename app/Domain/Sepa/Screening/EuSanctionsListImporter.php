@@ -29,13 +29,16 @@ final class EuSanctionsListImporter
 {
     public const string NAMESPACE = 'http://eu.europa.ec/fpi/fsd/export';
 
+    /** The public download link of the European Commission (the token is public). */
+    public const string DEFAULT_URL = 'https://webgate.ec.europa.eu/fsd/fsf/public/files/xmlFullSanctionsList_1_1/content?token=dG9rZW4tMjAxNw';
+
     private const int CHUNK = 1000;
 
     public function importFromUrl(): string
     {
-        $url = (string) config('sepa.screening.eu.url', '');
+        $url = trim((string) config('sepa.screening.eu.url', ''));
         if ($url === '') {
-            throw new RuntimeException('No address is set for the EU sanctions list (SEPA_EU_SANCTIONS_URL).');
+            $url = self::DEFAULT_URL;
         }
 
         $path = tempnam(sys_get_temp_dir(), 'sepa-eu-list');

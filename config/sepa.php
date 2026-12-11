@@ -65,11 +65,12 @@ return [
         // provider "eu": the EU consolidated sanctions list (Financial
         // Sanctions Files, published by the European Commission), imported by
         // sepa:sanctions-import every three hours. The token in the default
-        // address is the public one, not a secret. A list not checked for
+        // address is a public one, not a secret. A list not checked for
         // max_age_hours makes screening answer "unavailable". A file with
         // fewer than min_entities subjects never replaces the active list.
         'eu' => [
-            'url'             => (string) env('SEPA_EU_SANCTIONS_URL', 'https://webgate.ec.europa.eu/fsd/fsf/public/files/xmlFullSanctionsList_1_1/content?token=dG9rZW4tMjAxNw'),
+            // Empty = EuSanctionsListImporter::DEFAULT_URL, the public link.
+            'url'             => (string) env('SEPA_EU_SANCTIONS_URL', ''),
             'max_age_hours'   => 48,
             'min_entities'    => 1000,
             'max_bytes'       => 209715200,

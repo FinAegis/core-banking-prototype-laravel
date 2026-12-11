@@ -183,3 +183,11 @@ it('stops when another import holds the lock', function () {
 
     $lock->release();
 });
+
+it('uses the public EU link when the address setting is empty', function () {
+    config(['sepa.screening.eu.url' => '']);
+    Http::fake(['webgate.ec.europa.eu/*' => Http::response((string) file_get_contents(euFixture()), 200)]);
+
+    expect(app(EuSanctionsListImporter::class)->importFromUrl())->toBe('imported');
+    Http::assertSent(fn ($request): bool => str_contains($request->url(), 'xmlFullSanctionsList_1_1'));
+});

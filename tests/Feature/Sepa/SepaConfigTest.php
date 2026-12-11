@@ -96,3 +96,33 @@ it('skips the name check and screening while SEPA is off', function (): void {
     expect(sepaOpsCheck('sepa.vop')['result'])->toBe('SKIP')
         ->and(sepaOpsCheck('sepa.screening')['result'])->toBe('SKIP');
 });
+
+it('fails the EU list screening before the first import', function (): void {
+    config(['sepa.enabled' => true, 'sepa.transport' => 'simulator', 'sepa.participant_bic' => 'FINALT21XXX', 'sepa.bank_code' => '12345', 'sepa.screening.provider' => 'eu']);
+
+    $check = sepaOpsCheck('sepa.screening');
+    expect($check['result'])->toBe('FAIL')
+        ->and($check['detail'])->toContain('sepa:sanctions-import');
+});
+
+it('fails the EU list screening when the list is stale, and passes a fresh one', function (): void {
+    config([
+        'sepa.enabled'                   => true,
+        'sepa.transport'                 => 'simulator',
+        'sepa.participant_bic'           => 'FINALT21XXX',
+        'sepa.bank_code'                 => '12345',
+        'sepa.screening.provider'        => 'eu',
+        'sepa.screening.eu.min_entities' => 1,
+    ]);
+    app(App\Domain\Sepa\Screening\EuSanctionsListImporter::class)->importFile(base_path('tests/Fixtures/sepa/eu-fsf-sample.xml'));
+
+    $fresh = sepaOpsCheck('sepa.screening');
+    expect($fresh['result'])->toBe('PASS')
+        ->and($fresh['detail'])->toContain('2026-12-10');
+
+    $this->travel(49)->hours();
+
+    $stale = sepaOpsCheck('sepa.screening');
+    expect($stale['result'])->toBe('FAIL')
+        ->and($stale['detail'])->toContain('48 hours');
+});

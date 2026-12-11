@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- SEPA screening against the EU consolidated sanctions list (off by default, `SEPA_SCREENING_PROVIDER=eu`). The list comes from the European Commission's Financial Sanctions Files, which are free and public. `sepa:sanctions-import` downloads it every three hours, reads the whole file first, and only then makes it the active list. A broken or cut-off download never replaces the active list. Names are compared in our own database after transliteration to Latin letters, with case, punctuation, word order, legal forms and titles ignored. By the owner's decision, a similar name counts as a hit: the money is frozen, and an operator releases it after checking. A payment name that leaves out a middle name or patronymic also counts. A list that has not been checked for 48 hours stops payments instead of letting them through, and `ops:verify-env` fails then. The demo keeps the made-up list.
+
 ## [7.20.3] - 2026-12-11
 
 ### Changed
