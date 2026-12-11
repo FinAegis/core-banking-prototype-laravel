@@ -634,7 +634,7 @@
                     </div>
                     <h3 class="text-xl font-semibold mb-3">Payment Rails</h3>
                     <p class="text-slate-500 mb-4">
-                        These modules build Automated Clearing House files, FedNow messages and SEPA messages for direct debits and instant credit transfers. They track Fedwire and Real-Time Payments transfer requests. Routing logic picks a rail for each payment. They work at the message layer and do not settle real payments.
+                        These modules build Automated Clearing House files and FedNow messages, and they track Fedwire and Real-Time Payments transfer requests. A SEPA connector sends and receives euro payments through a simulator of the Bank of Lithuania payment system. Routing logic picks a rail for each payment. Nothing is settled in a live scheme.
                     </p>
                     <a href="{{ route('features.show', 'payment-rails') }}" class="text-orange-600 font-medium hover:text-orange-700">
                         Learn more &rarr;

@@ -688,7 +688,7 @@
                                         <span class="text-xs text-slate-400">Five payment rails in the United States and Europe</span>
                                     </div>
                                 </div>
-                                <p class="text-slate-500 text-sm mb-3">These modules build Automated Clearing House files, FedNow messages and SEPA messages. They track Fedwire and Real-Time Payments transfer requests. Routing logic picks a rail for each payment. They work at the message layer and do not settle real payments.</p>
+                                <p class="text-slate-500 text-sm mb-3">These modules build Automated Clearing House files, FedNow messages and SEPA messages. They track Fedwire and Real-Time Payments transfer requests. A SEPA connector sends and receives euro payments through a simulator. Routing logic picks a rail for each payment. They do not settle real payments.</p>
                                 <span class="text-orange-600 text-sm font-medium group-hover:text-orange-700">View endpoints &rarr;</span>
                             </div>
                         </a>
