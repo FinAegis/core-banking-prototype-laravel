@@ -5,7 +5,7 @@
 @section('seo')
     @include('partials.seo', [
         'title' => 'Changelog | ' . config('brand.name', 'Zelta'),
-        'description' => 'Release history for the ' . config('brand.name') . ' open-source core banking platform. Each entry lists what was added, changed and fixed from v7.0 to v7.19.36.',
+        'description' => 'Release history for the ' . config('brand.name') . ' open-source core banking platform. Each entry lists what was added, changed and fixed from v7.0 to v7.20.0.',
         'keywords' => 'changelog, release notes, updates, ' . config('brand.name', 'Zelta') . ', version history, core banking',
     ])
 
@@ -43,6 +43,21 @@
 
             @php
                 $releases = [
+                    [
+                        'version' => 'v7.20.0',
+                        'date' => 'December 11, 2026',
+                        'label' => 'SEPA',
+                        'label_color' => 'slate',
+                        'badge_color' => 'bg-slate-100 text-slate-700 border-slate-200',
+                        'dot_color' => 'bg-slate-500',
+                        'items' => [
+                            'The platform can send and receive SEPA transfers and instant payments. For now it works only against a built-in simulator, so no real money moves, and it is switched off by default.',
+                            'Each day the bank statement is compared with our own payments, and every difference opens a case for an operator.',
+                            'Before a payment goes out, the customer can check that the name matches the account. Every payment is also checked against a sanctions list.',
+                            'Operators see SEPA payments and cases in the admin panel.',
+                            'An operator can block an account. A blocked account cannot sign in and its tokens stop working.',
+                        ],
+                    ],
                     [
                         'version' => 'v7.19.36',
                         'date' => 'December 8, 2026',

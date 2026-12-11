@@ -3254,6 +3254,18 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.20.0 — SEPA Payments Against a Simulator (December 2026)
+**Theme**: FinAegis can send and receive SEPA payments. It works against a built-in simulator of the Bank of Lithuania's CENTROlink system and is switched off by default.
+### Added
+- Lithuanian account numbers, ordinary SEPA transfers in and out, and the simulator (#1415).
+- Instant payments, returns, recalls in both directions and an operator case queue (#1416).
+- Daily statement reconciliation, a payee name check before sending, sanctions screening, and SEPA pages in the admin panel (#1417).
+- The payment rails router sends SEPA payments through the new connector. The old service that never sent anything is removed (#1417).
+- An operator can block an account (#1414).
+### Fixed
+- Card endpoints of providers that are switched off are closed (#1413).
+- Card top-up amounts are whole cents, and app review accounts never pay the early-price fee (#1412).
+
 ## Version 7.19.36 — Early Prices and Pro Gifts (December 2026)
 **Theme**: An operator can show Zelta's prices to chosen people before the start date and give Zelta Pro without a store purchase.
 ### Added
