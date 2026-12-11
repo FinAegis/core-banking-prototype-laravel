@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!-- Made-up subjects in the format of the EU Financial Sanctions Files (XML 1.1). Nobody here is on a real list. -->
+<export xmlns="http://eu.europa.ec/fpi/fsd/export" generationDate="2026-12-10T15:54:36.135+01:00" globalFileId="900001">
+    <sanctionEntity designationDetails="" unitedNationId="" euReferenceNumber="EU.9001.01" logicalId="9001">
+        <remark>Test subject</remark>
+        <regulation regulationType="regulation" organisationType="commission" publicationDate="2026-01-01" entryIntoForceDate="2026-01-01" numberTitle="1/2026" programme="TST" logicalId="1">
+            <publicationUrl>https://example.invalid/regulation</publicationUrl>
+        </regulation>
+        <subjectType code="person" classificationCode="P"/>
+        <nameAlias firstName="Ivan" middleName="" lastName="Testovich Petrenko" wholeName="Ivan Testovich Petrenko" function="" gender="M" title="" nameLanguage="" strong="true" regulationLanguage="en" logicalId="90011">
+            <regulationSummary regulationType="regulation" publicationDate="2026-01-01" numberTitle="1/2026" publicationUrl="https://example.invalid/regulation"/>
+        </nameAlias>
+        <nameAlias firstName="" middleName="" lastName="" wholeName="Vanya" function="" title="" nameLanguage="" strong="false" regulationLanguage="en" logicalId="90012">
+            <regulationSummary regulationType="regulation" publicationDate="2026-01-01" numberTitle="1/2026" publicationUrl="https://example.invalid/regulation"/>
+        </nameAlias>
+        <nameAlias firstName="Иван" middleName="" lastName="Петренко" wholeName="Иван Петренко" function="" title="" nameLanguage="RU" strong="true" regulationLanguage="en" logicalId="90013">
+            <regulationSummary regulationType="regulation" publicationDate="2026-01-01" numberTitle="1/2026" publicationUrl="https://example.invalid/regulation"/>
+        </nameAlias>
+    </sanctionEntity>
+    <sanctionEntity designationDetails="" unitedNationId="" euReferenceNumber="EU.9002.02" logicalId="9002">
+        <regulation regulationType="regulation" organisationType="commission" publicationDate="2026-01-01" entryIntoForceDate="2026-01-01" numberTitle="1/2026" programme="TST" logicalId="1">
+            <publicationUrl>https://example.invalid/regulation</publicationUrl>
+        </regulation>
+        <subjectType code="enterprise" classificationCode="E"/>
+        <nameAlias firstName="" middleName="" lastName="" wholeName="Exampleworks Trading Ltd" function="" title="" nameLanguage="EN" strong="true" regulationLanguage="en" logicalId="90021">
+            <regulationSummary regulationType="regulation" publicationDate="2026-01-01" numberTitle="1/2026" publicationUrl="https://example.invalid/regulation"/>
+        </nameAlias>
+    </sanctionEntity>
+    <sanctionEntity designationDetails="" unitedNationId="" euReferenceNumber="EU.9003.03" logicalId="9003">
+        <regulation regulationType="regulation" organisationType="commission" publicationDate="2026-01-01" entryIntoForceDate="2026-01-01" numberTitle="1/2026" programme="TST" logicalId="1">
+            <publicationUrl>https://example.invalid/regulation</publicationUrl>
+        </regulation>
+        <subjectType code="person" classificationCode="P"/>
+        <nameAlias firstName="Gretchen" middleName="" lastName="Müllerstein" wholeName="Gretchen Müllerstein" function="" gender="F" title="" nameLanguage="DE" strong="true" regulationLanguage="en" logicalId="90031">
+            <regulationSummary regulationType="regulation" publicationDate="2026-01-01" numberTitle="1/2026" publicationUrl="https://example.invalid/regulation"/>
+        </nameAlias>
+    </sanctionEntity>
+</export>
