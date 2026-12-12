@@ -57,6 +57,17 @@ it('hits a listed name in another order and with accents', function (): void {
         ->and($result->matchedName)->toEndWith('(EU.9001.01)');
 });
 
+it('does not hit a person whose birth date rules out every listed one', function (): void {
+    $subject = fn (?string $birthDate): ScreeningResult => app(EuSanctionsScreening::class)->screen(
+        new ScreeningSubject('customer', 'Ivan Testovich Petrenko', '', 0, null, $birthDate),
+    );
+
+    expect($subject('1980-01-01')->outcome)->toBe(ScreeningResult::CLEAR)
+        ->and($subject('1970-05-14')->outcome)->toBe(ScreeningResult::HIT)
+        ->and($subject('1971-09-30')->outcome)->toBe(ScreeningResult::HIT)
+        ->and($subject(null)->outcome)->toBe(ScreeningResult::HIT);
+});
+
 it('hits a similar spelling and a company name with its legal form', function (): void {
     expect(euScreen('Gretchen Mullerstien')->outcome)->toBe(ScreeningResult::HIT)
         ->and(euScreen('EXAMPLEWORKS TRADING LIMITED LLC')->outcome)->toBe(ScreeningResult::HIT)

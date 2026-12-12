@@ -1,0 +1,47 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Domain\Sepa\Screening\SanctionsBirthDates;
+
+/*
+ * A listed person whose birth dates rule out the subject's is not a hit.
+ * Only a known date on both sides can rule anything out.
+ */
+
+it('rules out a different full date and keeps the same one', function (): void {
+    expect(SanctionsBirthDates::excludes('1970-05-14', '1970-05-15'))->toBeTrue()
+        ->and(SanctionsBirthDates::excludes('1970-05-14', '1970-05-14'))->toBeFalse();
+});
+
+it('keeps any date in a listed year or month', function (): void {
+    expect(SanctionsBirthDates::excludes('1971', '1971-12-31'))->toBeFalse()
+        ->and(SanctionsBirthDates::excludes('1971', '1972-01-01'))->toBeTrue()
+        ->and(SanctionsBirthDates::excludes('1985-03', '1985-03-09'))->toBeFalse()
+        ->and(SanctionsBirthDates::excludes('1985-03', '1985-04-09'))->toBeTrue();
+});
+
+it('widens a circa date by one year either side', function (): void {
+    expect(SanctionsBirthDates::excludes('~1980', '1979-01-01'))->toBeFalse()
+        ->and(SanctionsBirthDates::excludes('~1980', '1981-12-31'))->toBeFalse()
+        ->and(SanctionsBirthDates::excludes('~1980', '1982-01-01'))->toBeTrue()
+        ->and(SanctionsBirthDates::excludes('~1970-05-14', '1971-02-02'))->toBeFalse();
+});
+
+it('keeps a year inside a range', function (): void {
+    expect(SanctionsBirthDates::excludes('1990..1992', '1991-06-01'))->toBeFalse()
+        ->and(SanctionsBirthDates::excludes('1990..1992', '1993-06-01'))->toBeTrue();
+});
+
+it('is kept when any one of several dates fits', function (): void {
+    expect(SanctionsBirthDates::excludes('1970-05-14,1971', '1971-08-08'))->toBeFalse()
+        ->and(SanctionsBirthDates::excludes('1970-05-14,1971', '1975-08-08'))->toBeTrue();
+});
+
+it('never rules out without a date on both sides', function (): void {
+    expect(SanctionsBirthDates::excludes(null, '1970-05-14'))->toBeFalse()
+        ->and(SanctionsBirthDates::excludes('', '1970-05-14'))->toBeFalse()
+        ->and(SanctionsBirthDates::excludes('1970-05-14', null))->toBeFalse()
+        ->and(SanctionsBirthDates::excludes('1970-05-14', 'not a date'))->toBeFalse()
+        ->and(SanctionsBirthDates::excludes('garbage', '1970-05-14'))->toBeFalse();
+});

@@ -138,7 +138,7 @@ final class EuSanctionsListImporter
     /**
      * Reads and checks the whole file.
      *
-     * @return array{0: array{global_file_id: string, generated_at: ?Carbon}, 1: int, 2: list<array{entity_id: string, eu_reference: ?string, subject_type: string, whole_name: string, normalised: string, strong: bool}>}
+     * @return array{0: array{global_file_id: string, generated_at: ?Carbon}, 1: int, 2: list<array{entity_id: string, eu_reference: ?string, subject_type: string, whole_name: string, normalised: string, strong: bool, birth_dates: ?string}>}
      */
     private function read(string $path): array
     {
@@ -218,7 +218,7 @@ final class EuSanctionsListImporter
     }
 
     /**
-     * @return list<array{entity_id: string, eu_reference: ?string, subject_type: string, whole_name: string, normalised: string, strong: bool}>
+     * @return list<array{entity_id: string, eu_reference: ?string, subject_type: string, whole_name: string, normalised: string, strong: bool, birth_dates: ?string}>
      */
     private function names(DOMElement $entity): array
     {
@@ -229,6 +229,7 @@ final class EuSanctionsListImporter
         }
 
         $reference = trim($entity->getAttribute('euReferenceNumber'));
+        $birthDates = SanctionsBirthDates::fromElements($entity->getElementsByTagNameNS(self::NAMESPACE, 'birthdate'));
         $rows = [];
         foreach ($entity->getElementsByTagNameNS(self::NAMESPACE, 'nameAlias') as $alias) {
             $whole = trim($alias->getAttribute('wholeName'));
@@ -244,6 +245,7 @@ final class EuSanctionsListImporter
                 'whole_name'   => mb_substr($whole, 0, 500),
                 'normalised'   => mb_substr($normalised, 0, 500),
                 'strong'       => $alias->getAttribute('strong') === 'true',
+                'birth_dates'  => $birthDates,
             ];
         }
 

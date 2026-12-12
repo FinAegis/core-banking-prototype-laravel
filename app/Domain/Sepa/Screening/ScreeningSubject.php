@@ -5,8 +5,13 @@ declare(strict_types=1);
 namespace App\Domain\Sepa\Screening;
 
 /**
- * The other party of a payment, as it is screened: the creditor of an
- * outgoing payment, the debtor of an incoming one.
+ * Who is screened: the other party of a payment (the creditor of an outgoing
+ * payment, the debtor of an incoming one), or one of our own customers
+ * (direction "customer", no IBAN).
+ *
+ * birthDate (Y-m-d) lets a listed person with other birth dates pass.
+ * clearedKeys are the entity keys an operator cleared for this subject
+ * (ScreeningClearances); a match on one of them is skipped.
  */
 final readonly class ScreeningSubject
 {
@@ -16,6 +21,9 @@ final readonly class ScreeningSubject
         public string $iban,
         public int $amountCents,
         public ?string $remittanceInfo,
+        public ?string $birthDate = null,
+        /** @var list<string> */
+        public array $clearedKeys = [],
     ) {
     }
 }

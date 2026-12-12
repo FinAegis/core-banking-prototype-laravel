@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $whole_name
  * @property string $normalised
  * @property bool $strong
+ * @property string|null $birth_dates SanctionsBirthDates tokens of the subject
  */
 class SepaSanctionsName extends Model
 {
