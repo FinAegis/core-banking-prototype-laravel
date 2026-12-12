@@ -44,9 +44,11 @@ return [
     */
 
     'ui' => [
-        'show_banner'    => env('DEMO_SHOW_BANNER', true),
-        'banner_text'    => env('DEMO_BANNER_TEXT', 'Demo Environment - No real transactions'),
-        'show_watermark' => env('DEMO_SHOW_WATERMARK', true),
+        'show_banner' => env('DEMO_SHOW_BANNER', true),
+        'banner_text' => env('DEMO_BANNER_TEXT', 'Demo Environment - No real transactions'),
+        // Off by default: the diagonal text sat over the page content, and the
+        // demo bar and the sandbox badge already say that this is a demo.
+        'show_watermark' => env('DEMO_SHOW_WATERMARK', false),
     ],
 
     /*
