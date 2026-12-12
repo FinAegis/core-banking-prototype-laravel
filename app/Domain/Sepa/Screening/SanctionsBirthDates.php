@@ -13,7 +13,9 @@ use DOMElement;
  * gives as approximate ("circa"), which widens it by one year either side.
  *
  * A listed person whose dates all rule out the subject's birth date is not
- * the subject. Nothing is ruled out unless both sides have a date.
+ * the subject. Nothing is ruled out unless both sides have a date, and a
+ * date in another calendar (the list has a few Islamic ones) or a token that
+ * cannot be read keeps the person, because it may be the subject's date.
  */
 final class SanctionsBirthDates
 {
@@ -52,7 +54,8 @@ final class SanctionsBirthDates
         foreach (explode(',', $tokens) as $token) {
             $fits = self::fits(trim($token), $year, $birthDate);
             if ($fits === null) {
-                continue;
+                // A date we cannot read could be the subject's.
+                return false;
             }
             $readable = true;
             if ($fits) {
@@ -60,7 +63,6 @@ final class SanctionsBirthDates
             }
         }
 
-        // Tokens that could not be read rule nothing out.
         return $readable;
     }
 
@@ -89,6 +91,11 @@ final class SanctionsBirthDates
 
     private static function token(DOMElement $element): ?string
     {
+        $calendar = strtoupper(trim($element->getAttribute('calendarType')));
+        if ($calendar !== '' && $calendar !== 'GREGORIAN') {
+            return '?';
+        }
+
         $circa = $element->getAttribute('circa') === 'true' ? '~' : '';
         $from = trim($element->getAttribute('yearRangeFrom'));
         $to = trim($element->getAttribute('yearRangeTo'));

@@ -175,3 +175,46 @@ it('tells the customer why a payment is held', function (): void {
         ->assertSee('Held for a compliance check')
         ->assertSee('The money has left your balance.');
 });
+
+it('never sends a held payment of a customer who was listed meanwhile', function (): void {
+    [$user, $account] = holdCustomer('Ona Onaite');
+    $payment = holdSend($user, $account, 'Sanctioned Person', SepaScheme::Sct, 'held-payer');
+
+    config(['sepa.screening.simulated_names' => ['SANCTIONED PERSON', 'BLOCKED COMPANY LTD', 'ONA ONAITE']]);
+
+    expect(fn () => app(SepaOperatorActions::class)->decide($payment, 'sent', $this->admin, 'The payee is another person.'))
+        ->toThrow(App\Domain\Sepa\Exceptions\SepaOperatorRefused::class);
+    expect($payment->refresh()->status)->toBe(SepaPaymentStatus::Held)
+        ->and(holdPacs008Count())->toBe(0)
+        ->and(SepaScreeningClearance::query()->count())->toBe(0);
+});
+
+it('keeps the case of a held payment open until the payment is decided', function (): void {
+    [$user, $account] = holdCustomer('Ona Onaite');
+    holdSend($user, $account, 'Sanctioned Person', SepaScheme::Sct, 'held-case');
+    $case = SepaException::query()->where('type', 'screening_hit')->sole();
+
+    expect(fn () => app(App\Domain\Sepa\Services\SepaExceptionQueue::class)->resolve($case, $this->admin, 'Done.'))
+        ->toThrow(App\Domain\Sepa\Exceptions\SepaOperatorRefused::class);
+    expect($case->refresh()->status)->toBe(SepaException::OPEN);
+});
+
+it('lets the stuck scan find a released payment that a crash left unsent', function (): void {
+    [$user, $account] = holdCustomer('Ona Onaite');
+    $payment = holdSend($user, $account, 'Sanctioned Person', SepaScheme::Sct, 'held-crash');
+    $this->travel(2)->hours();
+
+    // A release that died after taking the payment and before handing it over.
+    expect($payment->moveTo(SepaPaymentStatus::Pending))->toBeTrue();
+
+    // Its sanctions case is still open, so the operator sees it at once; the
+    // stuck scan counts from the release, not from the payment's creation.
+    $this->artisan('sepa:scan-exceptions')->assertSuccessful();
+    expect(SepaException::query()->where('type', 'stuck_pending')->count())->toBe(0)
+        ->and(SepaException::query()->where('type', 'screening_hit')->value('status'))->toBe(SepaException::OPEN)
+        ->and(SepaOperatorActions::outcomesFor($payment->refresh()))->toBe(['settled', 'rejected']);
+
+    $this->travel(16)->minutes();
+    $this->artisan('sepa:scan-exceptions')->assertSuccessful();
+    expect(SepaException::query()->where('type', 'stuck_pending')->count())->toBe(1);
+});

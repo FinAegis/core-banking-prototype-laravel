@@ -43,7 +43,7 @@ final class ScanExceptions extends Command
         $outgoing = SepaPayment::query()->where('direction', SepaDirection::Outgoing->value);
 
         $stuckBefore = now()->subMinutes((int) config('sepa.exceptions.stuck_pending_minutes', 15));
-        foreach ((clone $outgoing)->where('status', SepaPaymentStatus::Pending->value)->where('created_at', '<=', $stuckBefore)->lazyById(200) as $payment) {
+        foreach ((clone $outgoing)->where('status', SepaPaymentStatus::Pending->value)->where('updated_at', '<=', $stuckBefore)->lazyById(200) as $payment) {
             if ($payments->hasDebit($payment)) {
                 $queue->openOnce('stuck_pending', $payment, ['created_at' => $payment->created_at->toIso8601String()]);
             }

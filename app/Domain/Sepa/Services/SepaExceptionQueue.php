@@ -76,7 +76,7 @@ final class SepaExceptionQueue
         // when the payment is released or rejected.
         if ($case->type === 'screening_hit') {
             $status = $case->payment?->status;
-            if ($status === SepaPaymentStatus::Received || $status === SepaPaymentStatus::Frozen) {
+            if (in_array($status, [SepaPaymentStatus::Received, SepaPaymentStatus::Frozen, SepaPaymentStatus::Held], true)) {
                 throw new SepaOperatorRefused('This sanctions case closes when its payment is released or rejected with sepa:decide.');
             }
         }

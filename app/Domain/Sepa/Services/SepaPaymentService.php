@@ -170,6 +170,16 @@ final class SepaPaymentService
             return $payment->refresh();
         }
 
+        return $this->handOver($payment);
+    }
+
+    /**
+     * Hand a pending, debited payment to the payment system and mark it
+     * submitted. A message that surely did not leave is rejected and
+     * refunded; any other failure waits for the system's status.
+     */
+    private function handOver(SepaPayment $payment): SepaPayment
+    {
         try {
             // An instant answer may arrive inside this call and settle or
             // reject the payment before it is marked submitted below.
@@ -255,30 +265,18 @@ final class SepaPaymentService
 
     /**
      * Send a held payment after the operator cleared its creditor. It moves
-     * to submitted before the message leaves, so a second decision can never
-     * send it twice; a message that surely did not leave is rejected and
-     * refunded. Returns false when another worker moved it first.
+     * back to pending first, so a second decision can never send it twice,
+     * and then goes out like any other payment. A crash in between leaves it
+     * pending, where sepa:scan-exceptions finds it. Returns false when
+     * another worker moved it first.
      */
     public function submitHeld(SepaPayment $payment): bool
     {
-        if ($payment->status !== SepaPaymentStatus::Held || ! $payment->moveTo(SepaPaymentStatus::Submitted, ['submitted_at' => now()])) {
+        if ($payment->status !== SepaPaymentStatus::Held || ! $payment->moveTo(SepaPaymentStatus::Pending)) {
             return false;
         }
 
-        try {
-            $this->transport->submit($this->pacs008($payment)->toXml(), $payment->scheme);
-        } catch (TransportException $e) {
-            if ($e->notSent()) {
-                $payment->refresh();
-                $payment->moveTo(SepaPaymentStatus::Rejected, ['reason_code' => 'NOT_SENT', 'rejected_at' => now()]);
-                $this->finishRefund($payment->refresh());
-            }
-        } catch (Throwable $e) {
-            Log::error('SEPA: handing a released transfer to the payment system failed with an unknown outcome.', [
-                'sepa_payment' => $payment->uuid,
-                'error'        => $e->getMessage(),
-            ]);
-        }
+        $this->handOver($payment->refresh());
 
         return true;
     }

@@ -36,6 +36,7 @@ final class SepaOperatorActions
         private readonly LedgerPostingService $ledger,
         private readonly SepaTransport $transport,
         private readonly ScreeningClearances $clearances,
+        private readonly CustomerScreening $customers,
     ) {
     }
 
@@ -54,7 +55,9 @@ final class SepaOperatorActions
         // case was opened for it. An unknown payment is always offered.
         if ($outcomes !== [] && ! in_array($payment->status, [SepaPaymentStatus::Unknown, SepaPaymentStatus::Frozen, SepaPaymentStatus::Held], true) && SepaInboundHandler::sanctionsHit($payment) === null) {
             $minutes = (int) config('sepa.exceptions.stuck_pending_minutes', 15);
-            $stuck = $payment->created_at !== null && $payment->created_at->lte(now()->subMinutes($minutes));
+            // Measured from the last change: a released held payment is pending
+            // again from that moment, however old it is.
+            $stuck = $payment->updated_at !== null && $payment->updated_at->lte(now()->subMinutes($minutes));
             $hasCase = SepaException::query()
                 ->where('sepa_payment_id', $payment->id)
                 ->where('status', SepaException::OPEN)
@@ -194,6 +197,16 @@ final class SepaOperatorActions
             throw new SepaOperatorRefused('This payment was never debited, so it cannot be sent. Reject it instead.');
         }
 
+        // The payer may have been listed while the payment waited.
+        $payer = $payment->user_id !== null ? User::query()->find($payment->user_id) : null;
+        if (! $payer instanceof User || $this->customers->status($payer) !== CustomerScreening::CLEAR) {
+            throw new SepaOperatorRefused('The payer is not cleared by the sanctions check now, so this payment cannot be sent. Keep it held, or reject it.');
+        }
+
+        if (! $this->payments->submitHeld($payment)) {
+            return false;
+        }
+
         // The match was false: clear this payee (IBAN and name) for the list
         // entry that hit, so the next payment to them is not held.
         $hit = $payment->metadata['screening_hit'] ?? null;
@@ -210,7 +223,7 @@ final class SepaOperatorActions
             );
         }
 
-        return $this->payments->submitHeld($payment);
+        return true;
     }
 
     private function decideOutgoing(SepaPayment $payment, string $outcome): bool

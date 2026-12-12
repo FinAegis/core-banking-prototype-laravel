@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Domain\Account\Models\Account;
 use App\Domain\Sepa\Models\SepaCustomerScreening;
 use App\Domain\Sepa\Models\SepaException;
+use App\Domain\Sepa\Models\SepaSanctionsList;
 use App\Domain\Sepa\Models\SepaScreeningClearance;
 use App\Domain\Sepa\Screening\EuSanctionsListImporter;
 use App\Domain\Sepa\Services\CustomerScreening;
@@ -200,4 +201,27 @@ it('decides a hit from the command line', function (): void {
     ])->assertSuccessful();
 
     expect(app(CustomerScreening::class)->status($user))->toBe(CustomerScreening::CLEAR);
+});
+
+it('keeps a listed customer blocked while their case is open, even after a rename', function (): void {
+    $user = sepaCustomer('Sanctioned Person');
+    $screening = app(CustomerScreening::class);
+    $screening->screen($user);
+
+    $user->forceFill(['name' => 'Jane Doe'])->save();
+
+    expect($screening->screen($user)->status)->toBe('hit')
+        ->and($screening->status($user))->toBe(CustomerScreening::BLOCKED);
+});
+
+it('stops a customer with a fresh clear result once the EU list is out of date', function (): void {
+    config(['sepa.screening.provider' => 'eu']);
+    app(EuSanctionsListImporter::class)->importFile(base_path('tests/Fixtures/sepa/eu-fsf-sample.xml'));
+    $user = sepaCustomer('Ona Jonaityte');
+    $screening = app(CustomerScreening::class);
+    expect($screening->status($user))->toBe(CustomerScreening::CLEAR);
+
+    SepaSanctionsList::query()->update(['checked_at' => now()->subHours(49)]);
+
+    expect($screening->status($user))->toBe(CustomerScreening::UNAVAILABLE);
 });

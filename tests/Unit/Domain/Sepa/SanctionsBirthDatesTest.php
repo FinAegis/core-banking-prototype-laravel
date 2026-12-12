@@ -45,3 +45,17 @@ it('never rules out without a date on both sides', function (): void {
         ->and(SanctionsBirthDates::excludes('1970-05-14', 'not a date'))->toBeFalse()
         ->and(SanctionsBirthDates::excludes('garbage', '1970-05-14'))->toBeFalse();
 });
+
+it('rules nothing out with a birth date from another calendar', function (): void {
+    $doc = new DOMDocument();
+    $islamic = $doc->createElement('birthdate');
+    $islamic->setAttribute('calendarType', 'ISLAMIC');
+    $islamic->setAttribute('year', '1343');
+    $gregorian = $doc->createElement('birthdate');
+    $gregorian->setAttribute('calendarType', 'GREGORIAN');
+    $gregorian->setAttribute('year', '1960');
+
+    expect(SanctionsBirthDates::excludes(SanctionsBirthDates::fromElements([$islamic]), '1990-01-01'))->toBeFalse()
+        ->and(SanctionsBirthDates::excludes(SanctionsBirthDates::fromElements([$gregorian, $islamic]), '1990-01-01'))->toBeFalse()
+        ->and(SanctionsBirthDates::excludes(SanctionsBirthDates::fromElements([$gregorian]), '1990-01-01'))->toBeTrue();
+});

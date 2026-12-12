@@ -111,6 +111,9 @@ final class CustomerScreening
             $row->entity_key = $result->entityKey;
             $row->matched_name = $result->matchedName !== null ? mb_substr($result->matchedName, 0, 600) : null;
             $row->list_name = $result->listName !== null ? mb_substr($result->listName, 0, 100) : null;
+        } elseif ($result->outcome === ScreeningResult::CLEAR && $wasHit && $this->caseOpen($row)) {
+            // An undecided hit stays until an operator decides it, even when
+            // the name was changed since.
         } elseif ($result->outcome === ScreeningResult::CLEAR) {
             $row->status = SepaCustomerScreening::CLEAR;
             $row->entity_key = null;
@@ -221,15 +224,23 @@ final class CustomerScreening
 
     /**
      * The list the stored results belong to: the active EU list's file id,
-     * or the simulated names. Null when there is no list to check against.
+     * or the simulated names. Null when there is no list to check against,
+     * or the EU list is older than sepa.screening.eu.max_age_hours.
      */
     public function listRef(): ?string
     {
         $provider = (string) config('sepa.screening.provider', 'simulated');
         if ($provider === 'eu') {
             $list = SepaSanctionsList::active(SepaSanctionsList::SOURCE_EU);
+            $maxAge = max(1, (int) config('sepa.screening.eu.max_age_hours', 48));
 
-            return $list !== null ? 'eu:' . $list->global_file_id : null;
+            // A list that is out of date is no list: nothing checked against
+            // it stays fresh, so the next check answers unavailable.
+            if ($list === null || $list->checked_at === null || $list->checked_at->lt(now()->subHours($maxAge))) {
+                return null;
+            }
+
+            return 'eu:' . $list->global_file_id;
         }
 
         if ($provider === 'simulated') {
@@ -237,6 +248,12 @@ final class CustomerScreening
         }
 
         return $provider;
+    }
+
+    private function caseOpen(SepaCustomerScreening $row): bool
+    {
+        return $row->case_uuid !== null
+            && SepaException::query()->where('uuid', $row->case_uuid)->where('status', SepaException::OPEN)->exists();
     }
 
     private function fresh(SepaCustomerScreening $row): bool

@@ -34,7 +34,7 @@ enum SepaPaymentStatus: string
     {
         return in_array($next, match ($this) {
             self::Pending   => [self::Submitted, self::Rejected],
-            self::Held      => [self::Submitted, self::Rejected],
+            self::Held      => [self::Pending, self::Rejected],
             self::Submitted => [self::Settled, self::Rejected, self::Unknown],
             self::Unknown   => [self::Settled, self::Rejected],
             self::Settled   => [self::Returned],
