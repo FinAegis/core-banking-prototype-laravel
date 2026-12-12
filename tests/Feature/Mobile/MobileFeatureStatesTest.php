@@ -138,21 +138,28 @@ it('hides Zelta Pro by default', function (): void {
         ->assertJsonPath('data.zelta_pro', 'hidden');
 });
 
-it('answers live for Zelta Pro when switched on with no start date', function (): void {
-    config(['mobile.feature_states.zelta_pro' => 'live']);
+it('keeps Zelta Pro hidden when switched on with no start date or no notice', function (?string $startsAt): void {
+    // The Terms describe Zelta Pro (4.5) only from a valid notice day, so it
+    // is never sold without them.
+    config([
+        'mobile.feature_states.zelta_pro' => 'live',
+        'pricing.price_list.starts_at'    => $startsAt,
+        'pricing.price_list.notice_at'    => null,
+    ]);
     Sanctum::actingAs(User::factory()->create(), ['read', 'write', 'delete']);
 
     $this->getJson('/api/v1/mobile/features')
         ->assertOk()
-        ->assertJsonPath('data.zelta_pro', 'live')
+        ->assertJsonPath('data.zelta_pro', 'hidden')
         ->assertJsonPath('data.bank_transfers', 'hidden');
-});
+})->with(['no start date' => [null], 'a passed start without notice' => ['2026-01-01T00:00:00Z']]);
 
 it('keeps Zelta Pro hidden until the start date, then live', function (): void {
     $this->travelTo(Illuminate\Support\Carbon::parse('2027-01-15T12:00:00Z'));
     config([
         'mobile.feature_states.zelta_pro' => 'live',
         'pricing.price_list.starts_at'    => '2027-02-01T00:00:00Z',
+        'pricing.price_list.notice_at'    => '2026-12-31T00:00:00Z',
     ]);
     Sanctum::actingAs(User::factory()->create(), ['read', 'write', 'delete']);
 

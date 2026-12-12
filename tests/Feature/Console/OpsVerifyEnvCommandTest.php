@@ -1146,7 +1146,8 @@ it('checks the price notice and the fee switch against the start day', function 
         ->and($exitCode)->toBe($exit);
 })->with([
     'nothing set, fees off'                => [null, null, false, 'PASS', 0],
-    'a valid notice ahead'                 => ['2026-12-21T00:00:00Z', '2027-01-20T00:00:00Z', false, 'PASS', 0],
+    'a valid notice ahead'                 => ['2026-12-21T00:00:00Z', '2027-01-21T00:00:00Z', false, 'PASS', 0],
+    'a start that is not a date'           => [null, 'next spring', false, 'WARN', 0],
     'a notice less than 30 days ahead'     => ['2026-12-21T00:00:00Z', '2027-01-10T00:00:00Z', false, 'WARN', 0],
     'a notice without a start'             => ['2026-12-21T00:00:00Z', null, false, 'WARN', 0],
     'fees on with no start'                => [null, null, true, 'FAIL', 1],

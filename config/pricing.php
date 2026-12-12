@@ -75,8 +75,10 @@ return [
     | notice_at (PRICING_NOTICE_AT, ISO 8601) is the notice day: from it the
     | Zelta Terms show the new fees and zelta.app/prices is served, which is
     | the notice to people. Our Terms promise at least 30 days' notice of a
-    | new fee, so the notice day counts only when starts_at is at least 30
-    | days after it; otherwise nothing is shown and ops:verify-env warns.
+    | new fee, so the notice day counts only when starts_at leaves 30 full
+    | days after it (no earlier than 00:00 UTC on the 31st day); otherwise
+    | nothing is shown and ops:verify-env warns. The global fee switch and
+    | the sale of Zelta Pro also wait for such a notice (pricesInForce).
     |
     */
 

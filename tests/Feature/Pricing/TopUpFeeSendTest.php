@@ -21,8 +21,11 @@ const TFS_SENDER = '0x6666666666666666666666666666666666666666';
 beforeEach(function (): void {
     Cache::flush();
     config([
-        'cache.default'                 => 'array',
-        'pricing.topup_fees.enabled'    => true,
+        'cache.default'              => 'array',
+        'pricing.topup_fees.enabled' => true,
+        // The global switch charges only after a noticed start (Terms 4.2).
+        'pricing.price_list.notice_at'  => '2026-01-01T00:00:00Z',
+        'pricing.price_list.starts_at'  => '2026-03-01T00:00:00Z',
         'pricing.topup_fees.fee_wallet' => TFS_WALLET,
     ]);
 });

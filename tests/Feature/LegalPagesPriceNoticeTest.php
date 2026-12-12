@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Http;
 /*
  * The new fee text in the Zelta Terms and the public price page go live on
  * the notice day (PRICING_NOTICE_AT), and only when the start day
- * (PRICING_STARTS_AT) is at least 30 days later. Before that the live Terms
+ * (PRICING_STARTS_AT) leaves 30 full days after it. Before that the live Terms
  * stay as they are, and /prices does not exist. The FinAegis demo site
  * never shows either.
  */
@@ -21,7 +21,7 @@ function zeltaLegalSite(): void
         'brand.support_email'                               => 'support@example.test',
         'cache.default'                                     => 'array',
         'pricing.price_list.notice_at'                      => '2026-12-16T00:00:00Z',
-        'pricing.price_list.starts_at'                      => '2027-01-15T00:00:00Z',
+        'pricing.price_list.starts_at'                      => '2027-01-16T00:00:00Z',
         'cardissuance.issuers.lepo.fees.monthly_fee_cents'  => 100,
         'cardissuance.issuers.lepo.fees.topup_fee_fraction' => '0.015',
     ]);
@@ -44,7 +44,7 @@ describe('before the notice day', function (): void {
             ->assertSee('4.2 Transaction Fees')
             ->assertSee('Your first top-up also pays the card opening fee shown in the app.')
             ->assertDontSee('4.5 Zelta Pro')
-            ->assertDontSee('January 15, 2027')
+            ->assertDontSee('January 16, 2027')
             ->assertDontSee('/prices');
     });
 
@@ -82,7 +82,7 @@ describe('from the notice day', function (): void {
         $this->get('/legal/terms')
             ->assertOk()
             ->assertSee('Last updated: December 16, 2026')
-            ->assertSee('Changes from January 15, 2027: Zelta fees for the card and card top-ups, and the Zelta Pro plan.');
+            ->assertSee('Changes from January 16, 2027: Zelta fees for the card and card top-ups, and the Zelta Pro plan.');
     });
 
     it('replaces 4.2 with the Zelta fees', function (): void {
@@ -91,7 +91,7 @@ describe('from the notice day', function (): void {
             ->assertSee('4.2 Fees')
             ->assertDontSee('4.2 Transaction Fees')
             ->assertSee('Opening a Zelta wallet and receiving money are free.')
-            ->assertSee('From January 15, 2027, Zelta charges fees for some features.')
+            ->assertSee('From January 16, 2027, Zelta charges fees for some features.')
             ->assertSee(url('/prices'))
             ->assertSee('Zelta never takes money from your wallet without your confirmation.')
             ->assertSee('We give at least 30 days&rsquo; notice of a new fee or a higher fee, in the app and by email.', false);
@@ -100,7 +100,7 @@ describe('from the notice day', function (): void {
     it('gives the card price and the Pro card terms in 4.4', function (): void {
         $this->get('/legal/terms')
             ->assertOk()
-            ->assertSee('From January 15, 2027, the card costs 9 US dollars once on the free plan.')
+            ->assertSee('From January 16, 2027, the card costs 9 US dollars once on the free plan.')
             ->assertSee('With Zelta Pro the card is free, and the top-up fee is lower.')
             ->assertSee('With Zelta Pro, Zelta pays this monthly fee for you.')
             ->assertDontSee('Your first top-up also pays the card opening fee shown in the app.');
@@ -118,12 +118,13 @@ describe('from the notice day', function (): void {
         $this->get('/prices')
             ->assertOk()
             ->assertSee('<title>Zelta prices</title>', false)
-            ->assertSee('These prices apply from January 15, 2027.')
+            ->assertSee('These prices apply from January 16, 2027.')
             ->assertSee('$9 once, paid with your first top-up')
             ->assertSee('$1 a month, taken by the card partner from the card balance')
             ->assertSee('2% of the amount: 1.5% to the card partner and 0.5% to Zelta')
             ->assertSee('1% on the first $500 you top up each calendar month, then 1.5%')
             ->assertSee('$47.90 a year')
+            ->assertSee('The card partner may also take a small exchange fee when it changes USDC to US dollars. The app shows it before you confirm.')
             ->assertSee('support@example.test');
     });
 
@@ -147,6 +148,14 @@ describe('from the notice day', function (): void {
     it('links the price page from the site footer and the sitemap', function (): void {
         $this->get('/app')->assertOk()->assertSee(url('/prices'), false);
         $this->get('/sitemap.xml')->assertSee(url('/prices'), false);
+    });
+
+    it('keeps the live Terms and no price page when a price setting is broken', function (): void {
+        config(['pricing.price_list.free.card_price' => '9,00']);
+
+        $this->get('/legal/terms')->assertOk()->assertSee('4.2 Transaction Fees')->assertDontSee('4.5 Zelta Pro');
+        $this->get('/prices')->assertNotFound();
+        $this->get('/app')->assertOk()->assertDontSee('/prices"', false);
     });
 
     it('never shows the price notice on the FinAegis demo site', function (): void {

@@ -26,7 +26,11 @@ final class PriceList
 {
     public const VERSION = 1;
 
-    /** The least number of days between the notice day and the start day. */
+    /**
+     * The full days of notice before the start day. Lithuanian law counts a
+     * period from the day after the event, so the start day may be no earlier
+     * than the start (UTC) of day NOTICE_MIN_DAYS + 1 after the notice day.
+     */
     public const NOTICE_MIN_DAYS = 30;
 
     /**
@@ -66,8 +70,9 @@ final class PriceList
     /**
      * The notice day (PRICING_NOTICE_AT): from it the Zelta Terms show the new
      * fees and the price page is served. Null when none is set, when it or
-     * the start day is not a date, or when the start day is less than
-     * NOTICE_MIN_DAYS after it, because our Terms promise that much notice.
+     * the start day is not a date, or when the start day leaves fewer than
+     * NOTICE_MIN_DAYS full days after it, because our Terms promise that
+     * much notice.
      */
     public function noticeAt(): ?Carbon
     {
@@ -82,6 +87,19 @@ final class PriceList
         $noticeAt = $this->noticeAt();
 
         return $noticeAt !== null && ! $noticeAt->isFuture();
+    }
+
+    /**
+     * True when Zelta's prices are in force for everyone: the start day has
+     * passed and a notice day that counts came before it. The global fee
+     * switch and the sale of Zelta Pro wait for this, so a fee is never
+     * charged, and Pro never sold, without the notice and the Terms 4.5.
+     */
+    public function pricesInForce(): bool
+    {
+        $startsAt = $this->startsAt();
+
+        return $startsAt !== null && ! $startsAt->isFuture() && $this->noticeAt() !== null;
     }
 
     /**
@@ -105,9 +123,9 @@ final class PriceList
             return 'PRICING_NOTICE_AT is set, but PRICING_STARTS_AT is empty or not a date.';
         }
 
-        if ($startsAt->lt($noticeAt->copy()->addDays(self::NOTICE_MIN_DAYS))) {
+        if ($startsAt->lt($noticeAt->copy()->startOfDay()->addDays(self::NOTICE_MIN_DAYS + 1))) {
             return sprintf(
-                'PRICING_STARTS_AT (%s) is less than %d days after PRICING_NOTICE_AT (%s).',
+                'PRICING_STARTS_AT (%s) leaves fewer than %d full days after PRICING_NOTICE_AT (%s); the start must be no earlier than the start of the next day after those days.',
                 $startsAt->toIso8601String(),
                 self::NOTICE_MIN_DAYS,
                 $noticeAt->toIso8601String(),

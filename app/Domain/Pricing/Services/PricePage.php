@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domain\Pricing\Services;
 
+use Illuminate\Support\Facades\Log;
+use InvalidArgumentException;
+
 /**
  * What the Zelta Terms and the public price page (zelta.app/prices) say about
  * Zelta's prices. The words come from the same PriceList the app and the fee
@@ -18,9 +21,25 @@ final class PricePage
     {
     }
 
+    /**
+     * A price setting that the price list refuses (for example "9,00") keeps
+     * the live Terms and hides the price page, instead of breaking the Terms.
+     */
     public function isPublished(): bool
     {
-        return ! self::isFinAegisSite() && $this->priceList->noticeIsPublished();
+        if (self::isFinAegisSite() || ! $this->priceList->noticeIsPublished()) {
+            return false;
+        }
+
+        try {
+            $this->priceList->current();
+        } catch (InvalidArgumentException $e) {
+            Log::warning('Price notice hidden: a price setting is invalid.', ['error' => $e->getMessage()]);
+
+            return false;
+        }
+
+        return true;
     }
 
     public static function isFinAegisSite(): bool

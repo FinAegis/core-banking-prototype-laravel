@@ -22,6 +22,7 @@ final class TopUpFeeSwitch
     public function __construct(
         private readonly FeatureGrants $grants = new FeatureGrants(),
         private readonly AccountFlagsService $accountFlags = new AccountFlagsService(),
+        private readonly PriceList $priceList = new PriceList(),
     ) {
     }
 
@@ -35,15 +36,16 @@ final class TopUpFeeSwitch
     }
 
     /**
-     * Whether the switch is on for this user: for everyone, or for a user an
-     * operator gave early prices (user_feature_grants early_prices). Early
+     * Whether the switch is on for this user: for everyone (only once the
+     * prices are in force, after a start day that had the notice the Terms
+     * promise), or for a user an operator gave early prices (user_feature_grants early_prices). Early
      * prices never reach an app review account, the same rule the Pro offer
      * follows (MobileFeaturesController), so a reviewer never pays a fee the
      * public does not pay yet.
      */
     public function onFor(?User $user): bool
     {
-        if ((bool) config('pricing.topup_fees.enabled', false)) {
+        if ((bool) config('pricing.topup_fees.enabled', false) && $this->priceList->pricesInForce()) {
             return true;
         }
 

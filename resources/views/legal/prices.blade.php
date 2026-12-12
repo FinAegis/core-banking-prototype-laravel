@@ -47,6 +47,7 @@
                 <h2>Good to know</h2>
                 <ul>
                     <li>The exchange rate can change the amount your card receives a little.</li>
+                    <li>The card partner may also take a small exchange fee when it changes USDC to US dollars. The app shows it before you confirm.</li>
                     <li>The card is issued by a licensed card partner under its own terms.</li>
                     <li>Zelta never takes money from your wallet without your confirmation.</li>
                     <li>We give at least 30 days&rsquo; notice of a new or higher fee.</li>

@@ -579,9 +579,15 @@ class OpsVerifyEnvCommand extends Command
         $priceList = $this->laravel->make(PriceList::class);
         $startsAt = $priceList->startsAt();
 
-        if ((bool) config('pricing.topup_fees.enabled')
-            && ($startsAt === null || $startsAt->isFuture() || $priceList->noticeAt() === null)) {
+        if ((bool) config('pricing.topup_fees.enabled') && ! $priceList->pricesInForce()) {
             $this->add(self::CATEGORY_CONDITIONAL, 'pricing.notice', self::FAIL, 'PRICING_TOPUP_FEES_ENABLED is on, but Zelta fees may be charged only from a PRICING_STARTS_AT that has passed and was announced on a PRICING_NOTICE_AT at least 30 days before it. Switch it off until then; per-person early prices are not affected.');
+
+            return;
+        }
+
+        $rawStart = config('pricing.price_list.starts_at');
+        if (is_string($rawStart) && trim($rawStart) !== '' && $startsAt === null) {
+            $this->add(self::CATEGORY_CONDITIONAL, 'pricing.notice', self::WARN, 'PRICING_STARTS_AT is set but is not a calendar date (for example 2027-01-16T00:00:00Z), so the prices never start and Zelta Pro stays hidden.');
 
             return;
         }

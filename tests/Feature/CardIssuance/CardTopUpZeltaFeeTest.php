@@ -37,7 +37,10 @@ beforeEach(function (): void {
         'pricing.price_list.pro.topup_fee_cap_monthly'       => '500.00',
         'pricing.price_list.pro.topup_fee_percent_above_cap' => '1.5',
         'pricing.topup_fees.enabled'                         => true,
-        'pricing.topup_fees.fee_wallet'                      => ZTU_WALLET,
+        // The global switch charges only after a noticed start (Terms 4.2).
+        'pricing.price_list.notice_at'  => '2026-01-01T00:00:00Z',
+        'pricing.price_list.starts_at'  => '2026-03-01T00:00:00Z',
+        'pricing.topup_fees.fee_wallet' => ZTU_WALLET,
     ]);
     Http::preventStrayRequests();
     Http::fake(['lepo.test/api/v2/cards/quantum-topup/estimate*' => Http::response([
