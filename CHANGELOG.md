@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [7.20.5] - 2026-12-12
+
 ### Changed
 - The Zelta Terms now say correctly that you can send money from the card back to your own wallet, where the app offers it.
 - SEPA screening now follows Article 5d of the SEPA Regulation, as changed by the Instant Payments Regulation. Our own SEPA customers are checked against the sanctions list every day and right after every change to the EU list. A customer on the list is blocked: they cannot send SEPA payments, and money sent to them is frozen. A person on the list with a different date of birth is not a hit. An operator decides each hit with `sepa:customer-hit`.
