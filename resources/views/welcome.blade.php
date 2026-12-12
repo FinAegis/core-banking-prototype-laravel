@@ -70,7 +70,7 @@
 
                 <!-- Tech stack pills -->
                 <div class="flex flex-wrap justify-center gap-3 mt-12 animate-fade-in" style="animation-delay: 0.5s">
-                    @foreach(['Laravel', 'Event sourcing', 'Domain-driven design', 'GraphQL', 'ERC-4337', 'ISO 20022', 'Open banking', 'Solana', 'Interledger', 'Model Context Protocol'] as $tech)
+                    @foreach(['Laravel', 'Event sourcing', 'Domain-driven design', 'GraphQL', 'ERC-4337', 'ISO 20022', 'SEPA', 'Open banking', 'Solana', 'Interledger', 'Model Context Protocol'] as $tech)
                         <span class="px-3 py-1 text-xs font-medium text-slate-500 bg-white/[0.03] border border-white/[0.06] rounded-full">{{ $tech }}</span>
                     @endforeach
                 </div>
@@ -101,6 +101,7 @@
                     </p>
                     <div class="space-y-3 mb-8">
                         @foreach([
+                            'A SEPA connector sends and receives euro payments. It is tested against a simulator of CENTROlink, the payment system of the Bank of Lithuania.',
                             'Adapters connect to cross-chain bridges and decentralised finance protocols.',
                             'Zero-knowledge proofs and verifiable credentials protect personal data.',
                             'Compliance tooling, a mobile wallet backend and banking-as-a-service APIs are included.',
@@ -169,6 +170,7 @@
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                 @php
                     $features = [
+                        ['route' => 'features.show', 'slug' => 'payment-rails', 'anchor' => 'sepa', 'title' => 'SEPA Payments', 'desc' => 'The SEPA connector sends and receives euro transfers and instant payments through CENTROlink, the payment system of the Bank of Lithuania. Every payment is booked in the ledger and checked against a sanctions list. It works against a built-in simulator and has no live connection.', 'icon' => 'M14.121 15.536c-1.171 1.952-3.07 1.952-4.242 0-1.172-1.953-1.172-5.119 0-7.072 1.171-1.952 3.07-1.952 4.242 0M8 10.5h4m-4 3h4m9-1.5a9 9 0 11-18 0 9 9 0 0118 0z', 'color' => 'teal'],
                         ['route' => 'gcu', 'slug' => null, 'title' => 'Global Currency Unit Demo', 'desc' => 'The Global Currency Unit demo shows a unit valued against a basket of currencies and gold. It is a software demonstration, and its basket votes are simulated.', 'icon' => null, 'symbol' => "\u{01E4}", 'color' => 'blue'],
                         ['route' => 'features.show', 'slug' => 'multi-asset', 'title' => 'Multi-Asset Accounts', 'desc' => 'One account can hold balances in several currencies, crypto assets and commodities. The module converts between them and tracks the portfolio.', 'icon' => 'M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z', 'color' => 'purple'],
                         ['route' => 'features.show', 'slug' => 'settlements', 'title' => 'Event-Sourced Ledger', 'desc' => 'Every transaction is stored as an event that cannot change. You can rebuild an account as it was at any point in time and replay its history.', 'icon' => 'M13 10V3L4 14h7v7l9-11h-7z', 'color' => 'emerald'],
@@ -187,7 +189,7 @@
                 @endphp
 
                 @foreach($features as $i => $feature)
-                    <a href="{{ $feature['slug'] ? route($feature['route'], $feature['slug']) : route($feature['route']) }}"
+                    <a href="{{ ($feature['slug'] ? route($feature['route'], $feature['slug']) : route($feature['route'])) . (isset($feature['anchor']) ? '#' . $feature['anchor'] : '') }}"
                        class="card-elevated p-6 block group animate-on-scroll stagger-{{ ($i % 6) + 1 }}">
                         <div class="w-10 h-10 rounded-lg bg-{{ $feature['color'] }}-50 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform duration-300">
                             @if(isset($feature['symbol']))
@@ -345,7 +347,7 @@
                     ['value' => '61', 'label' => 'Domain Modules'],
                     ['value' => '43', 'label' => 'Domains in GraphQL'],
                     ['value' => '1,000+', 'label' => 'API Routes'],
-                    ['value' => 'Apache-2.0', 'label' => 'Licensed'],
+                    ['value' => 'Free', 'label' => 'Apache 2.0 licence'],
                 ] as $stat)
                     <div class="text-center">
                         <div class="font-display text-4xl lg:text-5xl font-extrabold text-gradient mb-2">{{ $stat['value'] }}</div>
