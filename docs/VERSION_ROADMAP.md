@@ -3254,6 +3254,17 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.20.5 — SEPA Customer Screening and the Zelta Fee Notice (December 2026)
+
+**Theme**: SEPA screening follows Article 5d of the SEPA Regulation, and the Zelta Terms can announce new fees 30 days ahead.
+
+### Changed
+- Our own SEPA customers are checked against the sanctions list every day and right after every change to the EU list. Instant payments are no longer checked one by one. An ordinary payment to a listed name is held until an operator sends or refuses it (#1427).
+- The Zelta Terms say correctly that money on the card can be sent back to your own wallet where the app offers it (#1428).
+
+### Added
+- The Zelta fee notice. From the notice day the Terms describe Zelta's fees and Zelta Pro, and zelta.app/prices lists every price. Nothing shows, and no fee is charged, without 30 full days of notice (#1428).
+
 ## Version 7.20.4 — EU Sanctions List for SEPA (December 2026)
 
 **Theme**: SEPA payments can be screened against the EU consolidated sanctions list.

@@ -5,7 +5,7 @@
 @section('seo')
     @include('partials.seo', [
         'title' => 'Changelog | ' . config('brand.name', 'Zelta'),
-        'description' => 'Release history for the ' . config('brand.name') . ' open-source core banking platform. Each entry lists what was added, changed and fixed from v7.0 to v7.20.4.',
+        'description' => 'Release history for the ' . config('brand.name') . ' open-source core banking platform. Each entry lists what was added, changed and fixed from v7.0 to v7.20.5.',
         'keywords' => 'changelog, release notes, updates, ' . config('brand.name', 'Zelta') . ', version history, core banking',
     ])
 
@@ -43,6 +43,19 @@
 
             @php
                 $releases = [
+                    [
+                        'version' => 'v7.20.5',
+                        'date' => 'December 12, 2026',
+                        'label' => 'SEPA',
+                        'label_color' => 'slate',
+                        'badge_color' => 'bg-slate-100 text-slate-700 border-slate-200',
+                        'dot_color' => 'bg-slate-500',
+                        'items' => [
+                            'Your own SEPA customers are checked against the sanctions list every day and right after every change to the EU list, as Article 5d of the SEPA Regulation requires.',
+                            'Instant payments are no longer checked one by one against the list, because the regulation forbids that check.',
+                            'An ordinary payment to a name on the list is held until an operator sends it or refuses it.',
+                        ],
+                    ],
                     [
                         'version' => 'v7.20.4',
                         'date' => 'December 11, 2026',
