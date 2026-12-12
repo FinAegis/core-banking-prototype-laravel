@@ -20,7 +20,10 @@ function capabilityRequest(?string $header): Request
 
 beforeEach(function (): void {
     config([
-        'pricing.topup_fees.enabled'    => true,
+        'pricing.topup_fees.enabled' => true,
+        // The global switch charges only after a noticed start (Terms 4.2).
+        'pricing.price_list.notice_at'  => '2026-01-01T00:00:00Z',
+        'pricing.price_list.starts_at'  => '2026-03-01T00:00:00Z',
         'pricing.topup_fees.fee_wallet' => FEE_WALLET,
     ]);
 });
@@ -114,3 +117,18 @@ it('never charges early prices to an app review account', function (): void {
     config(['pricing.topup_fees.enabled' => true]);
     expect($switch->onFor($reviewer))->toBeTrue();
 });
+
+it('never charges everyone before a start day that had the notice', function (?string $noticeAt, ?string $startsAt): void {
+    config([
+        'pricing.price_list.notice_at' => $noticeAt,
+        'pricing.price_list.starts_at' => $startsAt,
+    ]);
+    $this->travelTo(Illuminate\Support\Carbon::parse('2027-02-01T00:00:00Z'));
+
+    expect((new TopUpFeeSwitch())->charges(capabilityRequest('topup_fee_v1')))->toBeFalse();
+})->with([
+    'no start day'            => [null, null],
+    'a start not yet reached' => ['2027-01-01T00:00:00Z', '2027-03-01T00:00:00Z'],
+    'a start with no notice'  => [null, '2027-01-15T00:00:00Z'],
+    'a notice too short'      => ['2027-01-01T00:00:00Z', '2027-01-20T00:00:00Z'],
+]);

@@ -854,6 +854,9 @@
                 <a href="{{ config('brand.docs_url') }}" class="text-sm opacity-40 hover:opacity-100 transition-opacity" rel="noopener">Developers</a>
                 <a href="{{ route('legal.privacy') }}" class="text-sm opacity-40 hover:opacity-100 transition-opacity">Privacy</a>
                 <a href="{{ route('legal.terms') }}" class="text-sm opacity-40 hover:opacity-100 transition-opacity">Terms</a>
+                @if(app(\App\Domain\Pricing\Services\PricePage::class)->isPublished())
+                <a href="{{ route('prices') }}" class="text-sm opacity-40 hover:opacity-100 transition-opacity">Prices</a>
+                @endif
             </div>
         </div>
     </footer>

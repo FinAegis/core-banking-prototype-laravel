@@ -27,12 +27,20 @@ final class PriceList
     public const VERSION = 1;
 
     /**
+     * The full days of notice before the start day. Lithuanian law counts a
+     * period from the day after the event, so the start day may be no earlier
+     * than the start (UTC) of day NOTICE_MIN_DAYS + 1 after the notice day.
+     */
+    public const NOTICE_MIN_DAYS = 30;
+
+    /**
      * @return array{
      *     version: int,
      *     currency: string,
      *     free: array<string, int|string|null>,
      *     pro: array<string, int|string|null>,
-     *     starts_at: string|null
+     *     starts_at: string|null,
+     *     notice_at: string|null
      * }
      */
     public function current(): array
@@ -46,6 +54,7 @@ final class PriceList
             'free'      => $this->plan('free', $partnerPercent, $partnerMonthly),
             'pro'       => $this->plan('pro', $partnerPercent, $partnerMonthly),
             'starts_at' => $this->startsAt()?->toIso8601String(),
+            'notice_at' => $this->noticeAt()?->toIso8601String(),
         ];
     }
 
@@ -55,16 +64,75 @@ final class PriceList
      */
     public function startsAt(): ?Carbon
     {
-        $raw = config('pricing.price_list.starts_at');
+        return self::date(config('pricing.price_list.starts_at'));
+    }
+
+    /**
+     * The notice day (PRICING_NOTICE_AT): from it the Zelta Terms show the new
+     * fees and the price page is served. Null when none is set, when it or
+     * the start day is not a date, or when the start day leaves fewer than
+     * NOTICE_MIN_DAYS full days after it, because our Terms promise that
+     * much notice.
+     */
+    public function noticeAt(): ?Carbon
+    {
+        return $this->noticeProblem() === null ? self::date(config('pricing.price_list.notice_at')) : null;
+    }
+
+    /**
+     * True from the notice day on, when the notice day counts.
+     */
+    public function noticeIsPublished(): bool
+    {
+        $noticeAt = $this->noticeAt();
+
+        return $noticeAt !== null && ! $noticeAt->isFuture();
+    }
+
+    /**
+     * True when Zelta's prices are in force for everyone: the start day has
+     * passed and a notice day that counts came before it. The global fee
+     * switch and the sale of Zelta Pro wait for this, so a fee is never
+     * charged, and Pro never sold, without the notice and the Terms 4.5.
+     */
+    public function pricesInForce(): bool
+    {
+        $startsAt = $this->startsAt();
+
+        return $startsAt !== null && ! $startsAt->isFuture() && $this->noticeAt() !== null;
+    }
+
+    /**
+     * Why a set notice day does not count, or null when it counts or none is
+     * set. Read by ops:verify-env.
+     */
+    public function noticeProblem(): ?string
+    {
+        $raw = config('pricing.price_list.notice_at');
         if (! is_string($raw) || trim($raw) === '') {
             return null;
         }
 
-        try {
-            return Carbon::parse(trim($raw))->utc();
-        } catch (Throwable) {
-            return null;
+        $noticeAt = self::date($raw);
+        if ($noticeAt === null) {
+            return 'PRICING_NOTICE_AT is not a date.';
         }
+
+        $startsAt = $this->startsAt();
+        if ($startsAt === null) {
+            return 'PRICING_NOTICE_AT is set, but PRICING_STARTS_AT is empty or not a date.';
+        }
+
+        if ($startsAt->lt($noticeAt->copy()->startOfDay()->addDays(self::NOTICE_MIN_DAYS + 1))) {
+            return sprintf(
+                'PRICING_STARTS_AT (%s) leaves fewer than %d full days after PRICING_NOTICE_AT (%s); the start must be no earlier than the start of the next day after those days.',
+                $startsAt->toIso8601String(),
+                self::NOTICE_MIN_DAYS,
+                $noticeAt->toIso8601String(),
+            );
+        }
+
+        return null;
     }
 
     /**
@@ -81,6 +149,24 @@ final class PriceList
         $startsAt = $this->startsAt();
 
         return $startsAt !== null && ! $startsAt->isFuture();
+    }
+
+    /**
+     * A configured date in UTC, or null when it is empty or not a date. Only
+     * a calendar date (ISO 8601, "2027-01-15" or with a time) counts: a
+     * relative value such as "next week" would move every day.
+     */
+    private static function date(mixed $raw): ?Carbon
+    {
+        if (! is_string($raw) || preg_match('/^\d{4}-\d{2}-\d{2}/', trim($raw)) !== 1) {
+            return null;
+        }
+
+        try {
+            return Carbon::parse(trim($raw))->utc();
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     /**

@@ -44,7 +44,7 @@ class MobileFeaturesController extends Controller
         path: '/api/v1/mobile/features',
         operationId: 'mobileFeatureStates',
         summary: 'Feature states for the signed-in user',
-        description: 'Per feature: "live" when the operator switched it on (FEATURE_IDENTITY_VERIFICATION, FEATURE_BANK_TRANSFERS, FEATURE_ZELTA_PRO = live; zelta_pro only once PRICING_STARTS_AT has passed, when it is set; zelta_pro is also live for a user an operator gave early prices, never an app review account), otherwise "preview" for a user on MOBILE_FEATURE_PREVIEW_USER_IDS (never an app review account), otherwise "hidden". Provider credentials are not consulted.',
+        description: 'Per feature: "live" when the operator switched it on (FEATURE_IDENTITY_VERIFICATION, FEATURE_BANK_TRANSFERS, FEATURE_ZELTA_PRO = live; zelta_pro only once PRICING_STARTS_AT has passed and PRICING_NOTICE_AT gave the 30 days of notice the Terms promise; zelta_pro is also live for a user an operator gave early prices, never an app review account), otherwise "preview" for a user on MOBILE_FEATURE_PREVIEW_USER_IDS (never an app review account), otherwise "hidden". Provider credentials are not consulted.',
         tags: ['Mobile'],
         security: [['sanctum' => []]],
     )]
@@ -74,7 +74,9 @@ class MobileFeaturesController extends Controller
         }
 
         $preview = $this->onPreviewList($user);
-        $pricesStarted = $this->priceList->hasStarted();
+        // Zelta Pro is sold only once the prices are in force: the Terms
+        // describe it (4.5) only from a notice day that counts.
+        $pricesStarted = $this->priceList->pricesInForce();
         $earlyPrices = $this->hasEarlyPrices($user);
 
         $states = [];

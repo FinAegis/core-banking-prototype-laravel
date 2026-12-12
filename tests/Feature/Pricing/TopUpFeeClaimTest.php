@@ -147,6 +147,6 @@ it('counts the card price as taken only by a send that went out', function (): v
     $card = Card::query()->findOrFail($topup->card_id);
 
     expect(app(App\Domain\Pricing\Services\TopUpZeltaFee::class)->decide($card, '100.00', false)->cardPriceCents)->toBe(0);
-    config(['pricing.topup_fees.enabled' => true, 'pricing.topup_fees.fee_wallet' => '0x' . str_repeat('4', 40)]);
+    config(['pricing.topup_fees.enabled' => true, 'pricing.price_list.notice_at' => '2026-01-01T00:00:00Z', 'pricing.price_list.starts_at' => '2026-03-01T00:00:00Z', 'pricing.topup_fees.fee_wallet' => '0x' . str_repeat('4', 40)]);
     expect(app(App\Domain\Pricing\Services\TopUpZeltaFee::class)->decide($card, '100.00', true)->cardPriceCents)->toBe(800);
 });

@@ -14,6 +14,7 @@ beforeEach(function (): void {
     config(['cache.default' => 'array']);
     config([
         'pricing.price_list.starts_at'                      => null,
+        'pricing.price_list.notice_at'                      => null,
         'cardissuance.issuers.lepo.fees.monthly_fee_cents'  => 100,
         'cardissuance.issuers.lepo.fees.topup_fee_fraction' => '0.015',
     ]);
@@ -76,6 +77,7 @@ it('answers the approved defaults exactly', function (): void {
                 'bank_fee_percent'            => '0.5',
             ],
             'starts_at' => null,
+            'notice_at' => null,
         ]]);
 });
 
