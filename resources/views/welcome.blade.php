@@ -263,6 +263,10 @@
                         <p class="text-xs text-slate-500 uppercase tracking-wider">Full audit trail</p>
                     </div>
                 </div>
+                <!-- GCU disclaimer (F4) -->
+                <p class="text-xs text-slate-500 max-w-3xl mt-6 leading-relaxed">
+                    The Global Currency Unit (GCU) is a software demonstration — a reference implementation built with FinAegis. It is not issued, offered or sold to anyone and has no monetary value. Any GCU balances, conversions or basket "votes" shown in the demo are simulated. Offering to the public in the EU a token that references a basket of currencies and/or commodities would require authorisation as an asset-referenced token issuer under MiCA (Title III); no such authorisation is held.
+                </p>
             </div>
 
             <!-- Core Modules Grid -->
@@ -292,31 +296,31 @@
     </section>
 
     <!-- ═══════════════════════════════════════
-         GCU CONCEPT
+         SEPA
          ═══════════════════════════════════════ -->
-    <section class="py-24 bg-white">
+    <section id="sepa" class="py-24 bg-white">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="text-center mb-16 animate-on-scroll">
-                <h2 class="font-display text-4xl lg:text-5xl font-bold text-slate-900 tracking-tight mb-4">How the Global Currency Unit Demo Works</h2>
+                <h2 class="font-display text-4xl lg:text-5xl font-bold text-slate-900 tracking-tight mb-4">How a SEPA Payment Works</h2>
                 <p class="text-lg text-slate-500 max-w-2xl mx-auto">
-                    The Global Currency Unit demo shows how the basket, governance and event modules work together.
+                    {{ config('brand.name', 'Zelta') }} has a SEPA connector for CENTROlink, the payment system of the Bank of Lithuania. It sends and receives euro payments and books each one in the ledger.
                 </p>
             </div>
 
             <div class="grid md:grid-cols-3 gap-6">
                 @foreach([
-                    ['title' => 'Governance Model', 'desc' => 'Basket votes in the demo are simulated and have no monetary effect. Voting weight exists only in the software.', 'items' => ['Simulated votes run in monthly cycles.', 'Anyone can check how the votes were counted.', 'Every vote is stored as an event.'], 'icon' => 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z', 'color' => 'blue'],
-                    ['title' => 'Basket Model', 'desc' => 'The demo unit is valued against a weighted basket of six reference assets. No reserves are held.', 'items' => ['6 reference assets (demo)', 'Simulated rebalancing'], 'icon' => 'M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z', 'color' => 'emerald'],
-                    ['title' => 'Audit Trail', 'desc' => 'Every governance decision is stored as an event that cannot change. The audit trail runs from the proposal to its result.', 'items' => ['Event sourcing', 'Full history of each decision'], 'icon' => 'M15 12a3 3 0 11-6 0 3 3 0 016 0z M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z', 'color' => 'amber'],
-                ] as $i => $concept)
+                    ['title' => 'Send', 'desc' => 'Each customer account gets its own Lithuanian IBAN. Before a payment goes out, the customer sees whether the payee name matches the account.', 'items' => ['Ordinary and instant transfers', 'Payee name check before sending', 'An instant payment gets its answer within ten seconds'], 'icon' => 'M12 19l9 2-9-18-9 18 9-2zm0 0v-8', 'color' => 'blue'],
+                    ['title' => 'Screen', 'desc' => 'Customers are checked against a sanctions list every day. Ordinary payments are checked one by one. A hit stops the money until an operator decides.', 'items' => ['Daily check of every customer', 'Payments to a listed name are held', 'Money from a listed name is frozen'], 'icon' => 'M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z', 'color' => 'emerald'],
+                    ['title' => 'Reconcile', 'desc' => 'Every day the bank statement is compared with our own payments. Each difference opens a case for an operator.', 'items' => ['Returns and recalls', 'Daily statement check', 'Every step stored as an event'], 'icon' => 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4', 'color' => 'amber'],
+                ] as $i => $step)
                     <div class="card-elevated p-8 text-center animate-on-scroll stagger-{{ $i + 1 }}">
-                        <div class="w-16 h-16 rounded-2xl bg-{{ $concept['color'] }}-50 flex items-center justify-center mx-auto mb-6">
-                            <svg class="w-8 h-8 text-{{ $concept['color'] }}-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="{{ $concept['icon'] }}"></path></svg>
+                        <div class="w-16 h-16 rounded-2xl bg-{{ $step['color'] }}-50 flex items-center justify-center mx-auto mb-6">
+                            <svg class="w-8 h-8 text-{{ $step['color'] }}-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="{{ $step['icon'] }}"></path></svg>
                         </div>
-                        <h3 class="font-display text-xl font-bold text-slate-900 mb-3">{{ $concept['title'] }}</h3>
-                        <p class="text-sm text-slate-500 mb-5">{{ $concept['desc'] }}</p>
+                        <h3 class="font-display text-xl font-bold text-slate-900 mb-3">{{ $step['title'] }}</h3>
+                        <p class="text-sm text-slate-500 mb-5">{{ $step['desc'] }}</p>
                         <ul class="text-left space-y-2">
-                            @foreach($concept['items'] as $item)
+                            @foreach($step['items'] as $item)
                                 <li class="flex items-center gap-2 text-sm text-slate-600">
                                     <svg class="w-4 h-4 text-emerald-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
                                     {{ $item }}
@@ -327,10 +331,16 @@
                 @endforeach
             </div>
 
-            <!-- GCU disclaimer (F4) -->
-            <p class="text-xs text-slate-500 max-w-3xl mx-auto mt-10 text-center leading-relaxed">
-                The Global Currency Unit (GCU) is a software demonstration — a reference implementation built with FinAegis. It is not issued, offered or sold to anyone and has no monetary value. Any GCU balances, conversions or basket "votes" shown in the demo are simulated. Offering to the public in the EU a token that references a basket of currencies and/or commodities would require authorisation as an asset-referenced token issuer under MiCA (Title III); no such authorisation is held.
+            <p class="text-sm text-slate-500 max-w-3xl mx-auto mt-10 text-center leading-relaxed">
+                The connector works against a built-in simulator of CENTROlink and moves no real money. It has no live connection to the Bank of Lithuania. A company that uses it needs its own licence and its own connection.
             </p>
+
+            <div class="flex flex-col sm:flex-row gap-3 justify-center mt-8">
+                <a href="{{ route('features.show', 'payment-rails') }}#sepa" class="btn-primary !bg-slate-900 hover:!bg-slate-800 !rounded-lg">Read About the Connector</a>
+                @if (config('sepa.enabled'))
+                    <a href="{{ route('wallet.sepa.index') }}" class="inline-flex items-center justify-center px-6 py-3 border border-slate-200 text-slate-700 font-semibold rounded-lg hover:bg-slate-50 transition">Try It in the Demo Wallet</a>
+                @endif
+            </div>
         </div>
     </section>
 
