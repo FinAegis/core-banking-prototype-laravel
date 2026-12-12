@@ -26,10 +26,17 @@ namespace App\Domain\Sepa\Screening;
  * 4. A strong listed name of two or more words at least 85% alike to the
  *    subject hits, with the words sorted on both sides.
  *
+ * 5. A strong listed company whose name, without legal-form words such as
+ *    "Public Joint Stock Company", is one distinctive word hits a subject
+ *    that holds that word ("SBERBANK OF RUSSIA" against "SBERBANK").
+ *    Distinctive means seven letters or more and not on COMMON_COMPANY_WORDS:
+ *    measured on the list of 2026-12-11, six-letter words (MAXIMA, AURORA,
+ *    SIGNAL) and ordinary words hit ordinary companies.
+ *
  * Rules 2 and 3 ignore one-letter words and need at least two other words
- * with six letters or more between them, so initials ("E S") hit nobody. A
- * one-word listed name only hits the same single word. Weak names
- * (strong="false") only hit through rule 1.
+ * with six letters or more between them, so initials ("E S") hit nobody.
+ * Otherwise a one-word listed name only hits the same single word. Weak
+ * names (strong="false") only hit through rule 1.
  */
 final class SanctionsNameMatcher
 {
@@ -40,6 +47,32 @@ final class SanctionsNameMatcher
     private const float MAX_LENGTH_DIFFERENCE = 0.15;
 
     private const int MIN_CONTAINED_LETTERS = 6;
+
+    private const int MIN_COMPANY_WORD_LETTERS = 7;
+
+    /** Words that only describe the legal form of a listed company. */
+    private const array COMPANY_FORM_WORDS = [
+        'PUBLIC', 'JOINT', 'STOCK', 'COMPANY', 'CLOSED', 'OPEN', 'LIABILITY', 'LIMITED', 'OF', 'THE', 'AND',
+        'SOCIETY', 'TYPE', 'FEDERAL', 'STATE', 'UNITARY', 'ENTERPRISE', 'GROUP', 'HOLDING', 'INTERNATIONAL',
+    ];
+
+    /**
+     * One-word listed company names of seven letters or more that are
+     * ordinary words, place or family names, or common in company names.
+     * Taken from the list of 2026-12-11; look at it again when the list
+     * grows. A false hit can also be cleared by an operator.
+     */
+    private const array COMMON_COMPANY_WORDS = [
+        'ADMIRAL', 'AEROSCAN', 'AEROSKAN', 'ALBATROS', 'ALBATROSS', 'AVALAND', 'AVANGARD', 'BATTALION', 'BRIGADE',
+        'BRIGANTINA', 'BRIGHTMILE', 'DIAMVILLE', 'DOOSTAN', 'DYNASTY', 'ECHELON', 'ECOPROM', 'EKOPROM', 'ENERGIYA',
+        'ENGINEERING', 'FARADAY', 'GARNIZON', 'GATEWAYS', 'GORIZONT', 'GORTENSIA', 'GORTENZIYA', 'HORIZON',
+        'HORIZONT', 'HORTENSIA', 'HYDRANGEA', 'ILIADIS', 'ILYUSHIN', 'INTEGRAL', 'ISLAMIC', 'ISTIKAMET', 'JAMIYAT',
+        'KATARJI', 'KATERJI', 'KHATIRJI', 'KHAYBAR', 'KHEIBAR', 'MEGATRADE', 'MERCURY', 'MERKURIY', 'MILIHOUSE',
+        'NEPTUNE', 'NEPTUNUS', 'NOVAPORT', 'NOVOPORT', 'OSNOVATA', 'PETROPAVLOVSK', 'PLASMA', 'PLOSHCHAD',
+        'POLYMER', 'POSITIVE', 'PROMTECH', 'QATARJI', 'QATIRJI', 'RADIOLAYN', 'RADIOLINE', 'REFINERY', 'SABALAN',
+        'SARATOV', 'SEALEADERS', 'SENTINELS', 'SHABAAB', 'SISTEMA', 'SOLANGE', 'STRONTIUM', 'STRUKTURA',
+        'TIDEWATER', 'TUKIKOHTA', 'TYPHOON', 'VALFAJR', 'ZAKLADNA',
+    ];
 
     public function matches(string $subject, string $listed, bool $strong, bool $person = true): bool
     {
@@ -72,6 +105,10 @@ final class SanctionsNameMatcher
             return true;
         }
 
+        if (! $person && self::distinctiveCompanyWordIn($listedWords, $subjectWords)) {
+            return true;
+        }
+
         return count($listedWords) >= 2 && self::similar(implode(' ', $sortedSubject), implode(' ', $sortedListed));
     }
 
@@ -91,6 +128,28 @@ final class SanctionsNameMatcher
         $ends = [$listed[0], $listed[count($listed) - 1]];
 
         return self::allAlikeIn($subject, $listed) && self::allAlikeIn($ends, $subject);
+    }
+
+    /**
+     * Rule 5: the listed company is one distinctive word, and the subject
+     * holds it among other words.
+     *
+     * @param list<string> $listed
+     * @param list<string> $subject
+     */
+    private static function distinctiveCompanyWordIn(array $listed, array $subject): bool
+    {
+        $core = array_values(array_diff($listed, self::COMPANY_FORM_WORDS));
+        if (count($core) !== 1 || count($subject) < 2) {
+            return false;
+        }
+
+        $word = $core[0];
+
+        return strlen($word) >= self::MIN_COMPANY_WORD_LETTERS
+            && ctype_alpha($word)
+            && ! in_array($word, self::COMMON_COMPANY_WORDS, true)
+            && in_array($word, $subject, true);
     }
 
     public static function alike(string $a, string $b): bool

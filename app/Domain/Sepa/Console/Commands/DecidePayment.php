@@ -13,13 +13,15 @@ use Illuminate\Console\Command;
 /**
  * Decide a payment that is stuck or unknown, after checking it with the
  * payment system. A sent payment becomes settled or rejected (the money
- * comes back); a received one becomes credited or rejected.
+ * comes back); a received one becomes credited or rejected. A payment held
+ * after a sanctions hit is sent (the match was false; the payee is cleared)
+ * or rejected (the money comes back).
  */
 final class DecidePayment extends Command
 {
     protected $signature = 'sepa:decide
                             {payment : The payment uuid}
-                            {outcome : settled or rejected for a sent payment; credited or rejected for a received one; frozen for a received sanctions hit; credited releases a frozen one}
+                            {outcome : settled or rejected for a sent payment; credited or rejected for a received one; frozen for a received sanctions hit; credited releases a frozen one; sent or rejected for a held one}
                             {--note= : What was checked with the payment system}
                             {--operator-email= : The admin who decides}';
 

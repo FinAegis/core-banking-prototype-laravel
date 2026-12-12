@@ -16,6 +16,12 @@
         <nameAlias firstName="Иван" middleName="" lastName="Петренко" wholeName="Иван Петренко" function="" title="" nameLanguage="RU" strong="true" regulationLanguage="en" logicalId="90013">
             <regulationSummary regulationType="regulation" publicationDate="2026-01-01" numberTitle="1/2026" publicationUrl="https://example.invalid/regulation"/>
         </nameAlias>
+        <birthdate circa="false" calendarType="GREGORIAN" city="" zipCode="" birthdate="1970-05-14" dayOfMonth="14" monthOfYear="5" year="1970" region="" place="" countryIso2Code="00" countryDescription="UNKNOWN" regulationLanguage="en" logicalId="90015">
+            <regulationSummary regulationType="regulation" publicationDate="2026-01-01" numberTitle="1/2026" publicationUrl="https://example.invalid/regulation"/>
+        </birthdate>
+        <birthdate circa="false" calendarType="GREGORIAN" city="" zipCode="" year="1971" region="" place="" countryIso2Code="00" countryDescription="UNKNOWN" regulationLanguage="en" logicalId="90016">
+            <regulationSummary regulationType="regulation" publicationDate="2026-01-01" numberTitle="1/2026" publicationUrl="https://example.invalid/regulation"/>
+        </birthdate>
     </sanctionEntity>
     <sanctionEntity designationDetails="" unitedNationId="" euReferenceNumber="EU.9002.02" logicalId="9002">
         <regulation regulationType="regulation" organisationType="commission" publicationDate="2026-01-01" entryIntoForceDate="2026-01-01" numberTitle="1/2026" programme="TST" logicalId="1">
@@ -34,5 +40,14 @@
         <nameAlias firstName="Gretchen" middleName="" lastName="Müllerstein" wholeName="Gretchen Müllerstein" function="" gender="F" title="" nameLanguage="DE" strong="true" regulationLanguage="en" logicalId="90031">
             <regulationSummary regulationType="regulation" publicationDate="2026-01-01" numberTitle="1/2026" publicationUrl="https://example.invalid/regulation"/>
         </nameAlias>
+        <birthdate circa="true" calendarType="GREGORIAN" city="" zipCode="" year="1980" region="" place="" countryIso2Code="00" countryDescription="UNKNOWN" regulationLanguage="en" logicalId="90035">
+            <regulationSummary regulationType="regulation" publicationDate="2026-01-01" numberTitle="1/2026" publicationUrl="https://example.invalid/regulation"/>
+        </birthdate>
+        <birthdate circa="false" calendarType="GREGORIAN" city="" zipCode="" monthOfYear="3" year="1985" region="" place="" countryIso2Code="00" countryDescription="UNKNOWN" regulationLanguage="en" logicalId="90036">
+            <regulationSummary regulationType="regulation" publicationDate="2026-01-01" numberTitle="1/2026" publicationUrl="https://example.invalid/regulation"/>
+        </birthdate>
+        <birthdate circa="false" calendarType="GREGORIAN" city="" zipCode="" yearRangeFrom="1990" yearRangeTo="1992" region="" place="" countryIso2Code="00" countryDescription="UNKNOWN" regulationLanguage="en" logicalId="90037">
+            <regulationSummary regulationType="regulation" publicationDate="2026-01-01" numberTitle="1/2026" publicationUrl="https://example.invalid/regulation"/>
+        </birthdate>
     </sanctionEntity>
 </export>

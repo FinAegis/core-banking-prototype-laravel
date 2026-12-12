@@ -102,7 +102,7 @@ class SepaPaymentResource extends Resource
                     ->color(fn (SepaPaymentStatus $state): string => match ($state) {
                         SepaPaymentStatus::Settled, SepaPaymentStatus::Credited                               => 'success',
                         SepaPaymentStatus::Pending, SepaPaymentStatus::Submitted, SepaPaymentStatus::Received => 'info',
-                        SepaPaymentStatus::Unknown, SepaPaymentStatus::Frozen                                 => 'warning',
+                        SepaPaymentStatus::Unknown, SepaPaymentStatus::Frozen, SepaPaymentStatus::Held        => 'warning',
                         SepaPaymentStatus::Rejected                                                           => 'danger',
                         SepaPaymentStatus::Returned                                                           => 'gray',
                     }),

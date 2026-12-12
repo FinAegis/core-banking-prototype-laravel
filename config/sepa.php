@@ -68,6 +68,12 @@ return [
         // address is a public one, not a secret. A list not checked for
         // max_age_hours makes screening answer "unavailable". A file with
         // fewer than min_entities subjects never replaces the active list.
+        // Our own customers (CustomerScreening): a stored result older than
+        // this is checked again before the customer's next payment.
+        'customers' => [
+            'max_age_hours' => 24,
+        ],
+
         'eu' => [
             // Empty = EuSanctionsListImporter::DEFAULT_URL, the public link.
             'url'             => (string) env('SEPA_EU_SANCTIONS_URL', ''),

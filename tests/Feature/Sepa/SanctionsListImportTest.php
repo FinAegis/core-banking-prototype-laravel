@@ -72,6 +72,16 @@ it('imports the file as the active list with normalised names', function () {
         ->and($company->subject_type)->toBe('enterprise');
 });
 
+it('stores the birth dates of a person on every one of their names', function () {
+    app(EuSanctionsListImporter::class)->importFile(euFixture());
+
+    $dates = SepaSanctionsName::query()->where('entity_id', '9001')->pluck('birth_dates')->unique()->values()->all();
+    expect($dates)->toBe(['1970-05-14,1971']);
+
+    expect(SepaSanctionsName::query()->where('entity_id', '9003')->value('birth_dates'))->toBe('~1980,1985-03,1990..1992')
+        ->and(SepaSanctionsName::query()->where('entity_id', '9002')->value('birth_dates'))->toBeNull();
+});
+
 it('changes nothing but the check time when the same file comes again', function () {
     $importer = app(EuSanctionsListImporter::class);
     $importer->importFile(euFixture());

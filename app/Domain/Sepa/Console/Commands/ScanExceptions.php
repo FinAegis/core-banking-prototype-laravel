@@ -21,7 +21,9 @@ use Throwable;
  *   (it is never sent again on its own);
  * - a rejected or returned payment changed in the last days without its
  *   refund (booked here; a case opens only if booking fails);
- * - an instant payment that stayed unknown for too long.
+ * - an instant payment that stayed unknown for too long;
+ * - a payment held after a sanctions hit whose case was never opened (a
+ *   crash between the debit and the case).
  *
  * A stuck or unknown payment gets one case: once the operator closed it,
  * the scan does not open it again.
@@ -41,10 +43,24 @@ final class ScanExceptions extends Command
         $outgoing = SepaPayment::query()->where('direction', SepaDirection::Outgoing->value);
 
         $stuckBefore = now()->subMinutes((int) config('sepa.exceptions.stuck_pending_minutes', 15));
-        foreach ((clone $outgoing)->where('status', SepaPaymentStatus::Pending->value)->where('created_at', '<=', $stuckBefore)->lazyById(200) as $payment) {
+        foreach ((clone $outgoing)->where('status', SepaPaymentStatus::Pending->value)->where('updated_at', '<=', $stuckBefore)->lazyById(200) as $payment) {
             if ($payments->hasDebit($payment)) {
                 $queue->openOnce('stuck_pending', $payment, ['created_at' => $payment->created_at->toIso8601String()]);
             }
+        }
+
+        foreach ((clone $outgoing)->where('status', SepaPaymentStatus::Held->value)->lazyById(200) as $payment) {
+            $hit = $payment->metadata['screening_hit'] ?? [];
+            $queue->openOnce('screening_hit', $payment, [
+                'direction'    => 'outgoing',
+                'user_id'      => $payment->user_id,
+                'account_uuid' => $payment->account_uuid,
+                'name'         => $payment->creditor_name,
+                'iban'         => $payment->creditor_iban,
+                'amount'       => bcdiv((string) $payment->amount_cents, '100', 2),
+                'list'         => is_array($hit) ? ($hit['list'] ?? null) : null,
+                'matched_name' => is_array($hit) ? ($hit['matched_name'] ?? null) : null,
+            ]);
         }
 
         $finished = [SepaPaymentStatus::Rejected->value, SepaPaymentStatus::Returned->value];

@@ -76,7 +76,7 @@
                     <button type="submit" formaction="{{ route('wallet.sepa.check') }}" class="inline-flex items-center px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 rounded-md text-sm font-medium hover:bg-gray-50 dark:hover:bg-gray-700">Check the name</button>
                     <button type="submit" class="inline-flex items-center px-4 py-2 bg-indigo-600 text-white rounded-md text-sm font-medium hover:bg-indigo-700">Send</button>
                 </div>
-                <p class="text-xs text-gray-500 dark:text-gray-400">Before a payment goes out, the name is checked against the account holder and screened against a sanctions list. Both checks are simulated in this demo.</p>
+                <p class="text-xs text-gray-500 dark:text-gray-400">Before a payment goes out, the payee's name is checked against the account holder. An ordinary payment is also screened against a sanctions list. An instant payment is not, because EU rules have each bank check its own customers every day instead. Both checks are simulated in this demo.</p>
             </form>
 
             <a href="{{ route('wallet.sepa.index') }}" class="text-sm text-indigo-600 hover:underline">Back to SEPA payments</a>

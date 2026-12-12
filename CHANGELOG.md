@@ -11,6 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- SEPA screening now follows Article 5d of the SEPA Regulation, as changed by the Instant Payments Regulation. Our own SEPA customers are checked against the sanctions list every day and right after every change to the EU list. A customer on the list is blocked: they cannot send SEPA payments, and money sent to them is frozen. A person on the list with a different date of birth is not a hit. An operator decides each hit with `sepa:customer-hit`.
+- Instant payments are no longer checked one by one against the list. The regulation forbids that check, because each bank checks its own customers instead. Ordinary transfers are still checked.
+- An ordinary payment to a name on the list is now held instead of refused. The money leaves the customer's balance, and an operator sends the payment or refuses it, which returns the money.
+
+### Added
+- An allow-list of matches that an operator found false. Each entry records the reason and covers one customer or payee and one list entry. It stops applying when the name or the date of birth changes.
+- A listed company whose name is one distinctive word, such as Sberbank, now also hits inside a longer payee name, such as "Sberbank of Russia". Ordinary words and names shorter than seven letters do not count, so names like Maxima and Aurora do not hit.
+
 ## [7.20.4] - 2026-12-11
 
 ### Added

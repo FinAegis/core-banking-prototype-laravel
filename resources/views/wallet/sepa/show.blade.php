@@ -19,6 +19,8 @@
                 @endif
                 @if ($payment->status->value === 'frozen')
                     <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">We received this payment and are holding it for a compliance check. It is not on your balance yet. We will add it to your balance if the check clears it.</p>
+                @elseif ($payment->status->value === 'held')
+                    <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">We are holding this payment for a compliance check, because the payee's name is similar to a name on a sanctions list. The money has left your balance. We send the payment if the check clears it, and otherwise the money comes back to you.</p>
                 @endif
                 @if ($payment->status->value === 'unknown')
                     <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">The payment system has not answered yet. We have asked it for the status. The money stays reserved until the answer comes.</p>

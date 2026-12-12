@@ -22,6 +22,7 @@ use App\Domain\Sepa\Exceptions\TransportException;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Payee\PayeeCheckGate;
 use App\Domain\Sepa\Payee\PayeeMatch;
+use App\Domain\Sepa\Screening\ScreeningClearances;
 use App\Domain\Sepa\Screening\ScreeningGate;
 use App\Domain\Sepa\Screening\ScreeningResult;
 use App\Domain\Sepa\Screening\ScreeningSubject;
@@ -53,6 +54,8 @@ final class SepaPaymentService
         private readonly SepaExceptionQueue $exceptions,
         private readonly ScreeningGate $screening,
         private readonly PayeeCheckGate $payeeChecks,
+        private readonly CustomerScreening $customers,
+        private readonly ScreeningClearances $clearances,
     ) {
     }
 
@@ -88,7 +91,17 @@ final class SepaPaymentService
             throw new SepaPaymentRefused('ERR_SEPA_007');
         }
 
-        $this->screen($user, $account, $request, $creditorIban, $cents);
+        // Our own customer first: a listed customer sends nothing
+        // (Regulation (EU) No 260/2012, Article 5d(1)).
+        $customer = $this->customers->status($user);
+        if ($customer === CustomerScreening::BLOCKED) {
+            throw new SepaPaymentRefused('ERR_SEPA_014');
+        }
+        if ($customer !== CustomerScreening::CLEAR) {
+            throw new SepaPaymentRefused('ERR_SEPA_011');
+        }
+
+        $hit = $this->screenCreditor($request, $creditorIban, $cents);
 
         // Verification of Payee: the payer decides after seeing the result.
         $payeeCheck = $this->payeeChecks->check($creditorIban, trim($request->creditorName));
@@ -107,7 +120,7 @@ final class SepaPaymentService
                 'uuid'            => (string) Str::uuid(),
                 'direction'       => SepaDirection::Outgoing,
                 'scheme'          => $request->scheme,
-                'status'          => SepaPaymentStatus::Pending,
+                'status'          => $hit !== null ? SepaPaymentStatus::Held : SepaPaymentStatus::Pending,
                 'account_uuid'    => $account->uuid,
                 'user_id'         => $user->id,
                 'amount_cents'    => $cents,
@@ -122,7 +135,7 @@ final class SepaPaymentService
                 'message_id'      => 'FAE' . bin2hex(random_bytes(16)),
                 'uetr'            => (string) Str::uuid(),
                 'idempotency_key' => $request->idempotencyKey,
-                'metadata'        => ['payee_check' => $payeeCheckRecord] + ($request->scheme === SepaScheme::SctInst
+                'metadata'        => ['payee_check' => $payeeCheckRecord] + ($hit !== null ? ['screening_hit' => $hit] : []) + ($request->scheme === SepaScheme::SctInst
                     ? ['instant_deadline_at' => now()->addSeconds((int) config('sepa.instant.timeout_seconds', 10))->toIso8601String()]
                     : []),
             ]);
@@ -144,11 +157,29 @@ final class SepaPaymentService
             ));
         } catch (InsufficientFunds | PostingRefused $refused) {
             // Nothing left the account and nothing was sent: forget the row.
-            SepaPayment::query()->whereKey($payment->id)->where('status', SepaPaymentStatus::Pending->value)->delete();
+            SepaPayment::query()->whereKey($payment->id)->whereIn('status', [SepaPaymentStatus::Pending->value, SepaPaymentStatus::Held->value])->delete();
 
             throw new SepaPaymentRefused($refused instanceof InsufficientFunds ? 'ERR_SEPA_003' : 'ERR_SEPA_007');
         }
 
+        if ($hit !== null) {
+            // Debited and kept: an operator sends it or refuses it (refund).
+            // A crash before the case opens is caught by sepa:scan-exceptions.
+            $this->exceptions->open('screening_hit', $payment, $this->hitDetails($user, $account, $payment, $hit));
+
+            return $payment->refresh();
+        }
+
+        return $this->handOver($payment);
+    }
+
+    /**
+     * Hand a pending, debited payment to the payment system and mark it
+     * submitted. A message that surely did not leave is rejected and
+     * refunded; any other failure waits for the system's status.
+     */
+    private function handOver(SepaPayment $payment): SepaPayment
+    {
         try {
             // An instant answer may arrive inside this call and settle or
             // reject the payment before it is marked submitted below.
@@ -176,33 +207,78 @@ final class SepaPaymentService
     }
 
     /**
-     * Screen the creditor before anything is recorded or debited. A hit opens
-     * a case for the compliance officer; an unavailable answer refuses the
-     * payment, because no payment leaves without an answer.
+     * Screen the creditor of an ordinary transfer before anything is
+     * recorded. A hit is returned (the payment is then held); an unavailable
+     * answer refuses the payment, because no payment leaves without an
+     * answer. An instant payment is not checked one by one: the payer is our
+     * customer, checked daily, and the payee is checked by their own bank
+     * (Regulation (EU) No 260/2012, Article 5d(2)).
+     *
+     * @return array<string, mixed>|null
      */
-    private function screen(User $user, Account $account, OutgoingPayment $request, Iban $creditorIban, int $cents): void
+    private function screenCreditor(OutgoingPayment $request, Iban $creditorIban, int $cents): ?array
     {
+        if ($request->scheme === SepaScheme::SctInst) {
+            return null;
+        }
+
         $name = mb_substr(trim($request->creditorName), 0, 140);
-        $result = $this->screening->check(new ScreeningSubject('outgoing', $name, $creditorIban->value(), $cents, $request->remittanceInfo));
+        $result = $this->screening->check(new ScreeningSubject(
+            'outgoing',
+            $name,
+            $creditorIban->value(),
+            $cents,
+            $request->remittanceInfo,
+            null,
+            $this->clearances->keysFor(ScreeningClearances::counterpartyKey($creditorIban->value(), $name)),
+        ));
 
         if ($result->outcome === ScreeningResult::HIT) {
-            $this->exceptions->open('screening_hit', null, [
-                'direction'    => 'outgoing',
-                'user_id'      => $user->id,
-                'account_uuid' => $account->uuid,
-                'name'         => $name,
-                'iban'         => $creditorIban->value(),
-                'amount'       => bcdiv((string) $cents, '100', 2),
-                'list'         => $result->listName,
-                'matched_name' => $result->matchedName,
-            ]);
-
-            throw new SepaPaymentRefused('ERR_SEPA_010');
+            return ['list' => $result->listName, 'matched_name' => $result->matchedName, 'entity_key' => $result->entityKey, 'kind' => 'counterparty'];
         }
 
         if ($result->outcome !== ScreeningResult::CLEAR) {
             throw new SepaPaymentRefused('ERR_SEPA_011');
         }
+
+        return null;
+    }
+
+    /**
+     * @param array<string, mixed> $hit
+     *
+     * @return array<string, mixed>
+     */
+    private function hitDetails(User $user, Account $account, SepaPayment $payment, array $hit): array
+    {
+        return [
+            'direction'    => 'outgoing',
+            'user_id'      => $user->id,
+            'account_uuid' => $account->uuid,
+            'name'         => $payment->creditor_name,
+            'iban'         => $payment->creditor_iban,
+            'amount'       => bcdiv((string) $payment->amount_cents, '100', 2),
+            'list'         => $hit['list'] ?? null,
+            'matched_name' => $hit['matched_name'] ?? null,
+        ];
+    }
+
+    /**
+     * Send a held payment after the operator cleared its creditor. It moves
+     * back to pending first, so a second decision can never send it twice,
+     * and then goes out like any other payment. A crash in between leaves it
+     * pending, where sepa:scan-exceptions finds it. Returns false when
+     * another worker moved it first.
+     */
+    public function submitHeld(SepaPayment $payment): bool
+    {
+        if ($payment->status !== SepaPaymentStatus::Held || ! $payment->moveTo(SepaPaymentStatus::Pending)) {
+            return false;
+        }
+
+        $this->handOver($payment->refresh());
+
+        return true;
     }
 
     /**

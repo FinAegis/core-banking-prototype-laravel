@@ -45,6 +45,7 @@ final class SepaWalletController extends Controller
         'rejected'  => 'Rejected',
         'returned'  => 'Returned',
         'frozen'    => 'Held for a compliance check',
+        'held'      => 'Held for a compliance check',
     ];
 
     /** Plain words for the reason codes a customer can meet. */
@@ -59,6 +60,7 @@ final class SepaWalletController extends Controller
         'AB06' => 'The payment system did not answer in time.',
         'MS03' => 'The payment could not be checked in time.',
         'RR04' => 'The payment was stopped by the sanctions check.',
+        'LEGL' => 'The payment was stopped by the sanctions check.',
         'DUPL' => 'The payment was sent twice by mistake.',
         'CUST' => 'The customer asked for it.',
         'FOCR' => 'The payment was recalled.',

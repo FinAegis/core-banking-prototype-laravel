@@ -18,7 +18,7 @@
                 <div>
                     <label for="debtor_name" class="block text-sm font-medium text-gray-700 dark:text-gray-300">Name of the sender</label>
                     <input id="debtor_name" name="debtor_name" type="text" maxlength="70" required value="{{ old('debtor_name', 'Petras Petraitis') }}" class="{{ $field }}">
-                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">The name "SANCTIONED PERSON" is on the simulated sanctions list. A payment from it is frozen: it does not reach your balance and is not sent back.</p>
+                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">The name "SANCTIONED PERSON" is on the simulated sanctions list. An ordinary payment from it is frozen: it does not reach your balance and is not sent back. An instant payment from it is not screened, because EU rules have each bank check its own customers every day instead.</p>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
                     <div>
