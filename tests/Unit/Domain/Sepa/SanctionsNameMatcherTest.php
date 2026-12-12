@@ -116,3 +116,30 @@ it('keeps name parts that hold an apostrophe', function () {
         ->and(SanctionsNameNormaliser::normalise("Abu Sa'd"))->toBe('ABU SAD')
         ->and(SanctionsNameNormaliser::normalise('O’Brien'))->toBe('OBRIEN');
 });
+
+it('lets a distinctive one-word company name hit inside a longer payee name', function () {
+    $matcher = new SanctionsNameMatcher();
+    $n = static fn (string $name): string => SanctionsNameNormaliser::normalise($name);
+
+    expect($matcher->matches($n('Sberbank of Russia'), $n('Sberbank'), true, false))->toBeTrue()
+        ->and($matcher->matches($n('Rosbank Leasing'), $n('Public joint-stock company Rosbank'), true, false))->toBeTrue()
+        ->and($matcher->matches($n('Belaruskali Trading'), $n('Open Joint Stock Company "Belaruskali"'), true, false))->toBeTrue();
+});
+
+it('does not let a common or short company word hit inside a longer name', function () {
+    $matcher = new SanctionsNameMatcher();
+    $n = static fn (string $name): string => SanctionsNameNormaliser::normalise($name);
+
+    expect($matcher->matches($n('Maxima LT, UAB'), $n('Maxima LLC'), true, false))->toBeFalse()
+        ->and($matcher->matches($n('Aurora Travel GmbH'), $n('Aurora'), true, false))->toBeFalse()
+        ->and($matcher->matches($n('Horizon Consulting Ltd'), $n('Horizon'), true, false))->toBeFalse()
+        ->and($matcher->matches($n('Sistema Informatico SRL'), $n('Sistema'), true, false))->toBeFalse()
+        ->and($matcher->matches($n('Avangard Logistics UAB'), $n('JSC Avangard'), true, false))->toBeFalse();
+});
+
+it('keeps the one-word company rule to strong company names', function () {
+    $matcher = new SanctionsNameMatcher();
+
+    expect($matcher->matches('PETROVSKY TRADING', 'PETROVSKY', true, true))->toBeFalse()
+        ->and($matcher->matches('SBERBANK RUSSIA', 'SBERBANK', false, false))->toBeFalse();
+});

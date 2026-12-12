@@ -115,7 +115,12 @@ The owner also answered the false-hit questions:
   - PUBLIC, JOINT, STOCK, COMPANY, CLOSED, OPEN, LIABILITY, SOCIETY;
   - OF, THE.
 - A company whose remaining name is one word of 6 or more letters, and not on a common-words list, hits when that word appears in the payee's name.
-- The common-words list and the measured effect are recorded below after the measurement on the real list.
+- Measured on the real list of 2026-12-11 (1,850 companies; 500 have a one-word name of 6 or more letters):
+  - With a 7-letter minimum and the common-words list, 319 one-word names qualify.
+  - Of 143 test payee names, it gives no false hits on 137 ordinary European and Lithuanian companies. That includes Maxima, Aurora, Horizon, Sistema, Wagner and Avangard.
+  - It catches six real listed companies inside longer names, for example Sberbank, Rosbank, AvtoVAZ, Promsvyazbank and Belaruskali.
+  - With a 6-letter minimum, 19 ordinary companies would hit, among them Maxima LT, Signal Iduna and Aurora Travel. So the minimum is 7 letters, and "Alrosa" (6 letters) still hits only as an exact name.
+  - The common-words list is in `SanctionsNameMatcher::COMMON_COMPANY_WORDS`. It should be checked again when the list grows, and an operator can clear any other false hit.
 
 ## Approaches considered
 
