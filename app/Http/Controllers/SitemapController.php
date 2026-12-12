@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\Pricing\Services\PricePage;
 use App\Models\BlogPost;
 use Carbon\Carbon;
 use Illuminate\Http\Response;
@@ -123,6 +124,15 @@ class SitemapController extends Controller
                 'url'        => $baseUrl . '/legal/delete-account',
                 'changefreq' => 'monthly',
                 'priority'   => '0.5',
+            ];
+        }
+
+        // The Zelta price page exists only from the notice day.
+        if (app(PricePage::class)->isPublished()) {
+            $legalRoutes[] = [
+                'url'        => $baseUrl . '/prices',
+                'changefreq' => 'monthly',
+                'priority'   => '0.6',
             ];
         }
 

@@ -72,6 +72,12 @@ return [
     | starts_at (PRICING_STARTS_AT, ISO 8601) is the day the prices and the
     | sale of Zelta Pro start; empty means no date is set.
     |
+    | notice_at (PRICING_NOTICE_AT, ISO 8601) is the notice day: from it the
+    | Zelta Terms show the new fees and zelta.app/prices is served, which is
+    | the notice to people. Our Terms promise at least 30 days' notice of a
+    | new fee, so the notice day counts only when starts_at is at least 30
+    | days after it; otherwise nothing is shown and ops:verify-env warns.
+    |
     */
 
     'price_list' => [
@@ -101,6 +107,7 @@ return [
             'bank_fee_percent'            => (string) env('PRICING_PRO_BANK_FEE_PERCENT', '0.5'),
         ],
         'starts_at' => env('PRICING_STARTS_AT'),
+        'notice_at' => env('PRICING_NOTICE_AT'),
     ],
 
     /*

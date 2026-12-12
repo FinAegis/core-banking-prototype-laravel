@@ -1129,3 +1129,28 @@ it('checks how Alchemy sponsors EVM sends', function (string $mode, string $resu
     'the bundler pays' => ['bundler', 'PASS', 0],
     'an unknown way'   => ['bundle', 'FAIL', 1],
 ]);
+
+it('checks the price notice and the fee switch against the start day', function (?string $noticeAt, ?string $startsAt, bool $feesOn, string $result, int $exit): void {
+    opsVerifyEnvAllGoodConfig();
+    config([
+        'pricing.price_list.notice_at' => $noticeAt,
+        'pricing.price_list.starts_at' => $startsAt,
+        'pricing.topup_fees.enabled'   => $feesOn,
+    ]);
+    $this->travelTo(Illuminate\Support\Carbon::parse('2026-12-20T00:00:00Z'));
+    app()->detectEnvironment(fn () => 'production');
+
+    [$exitCode, $checks] = opsVerifyEnvRun();
+
+    expect($checks['pricing.notice']['result'])->toBe($result)
+        ->and($exitCode)->toBe($exit);
+})->with([
+    'nothing set, fees off'                => [null, null, false, 'PASS', 0],
+    'a valid notice ahead'                 => ['2026-12-21T00:00:00Z', '2027-01-20T00:00:00Z', false, 'PASS', 0],
+    'a notice less than 30 days ahead'     => ['2026-12-21T00:00:00Z', '2027-01-10T00:00:00Z', false, 'WARN', 0],
+    'a notice without a start'             => ['2026-12-21T00:00:00Z', null, false, 'WARN', 0],
+    'fees on with no start'                => [null, null, true, 'FAIL', 1],
+    'fees on before the start'             => ['2026-11-01T00:00:00Z', '2026-12-25T00:00:00Z', true, 'FAIL', 1],
+    'fees on after a start with no notice' => [null, '2026-12-01T00:00:00Z', true, 'FAIL', 1],
+    'fees on after a noticed start'        => ['2026-10-01T00:00:00Z', '2026-12-01T00:00:00Z', true, 'PASS', 0],
+]);

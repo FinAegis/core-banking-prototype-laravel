@@ -23,7 +23,7 @@ final class PriceListController extends Controller
         path: '/api/v1/pricing',
         operationId: 'v1PricingPriceList',
         summary: 'Public price list for the free plan and Zelta Pro',
-        description: 'The prices the app shows, in US dollars. Money fields are decimal strings with two decimals ("0.20"); percent fields are strings with one or two decimals ("2.0", "1.75"). free_transfers_per_month is null when transfers are unlimited. topup_fee_percent is what the person pays on a card top-up, and topup_partner_percent is what the card partner takes. On Pro the person pays topup_fee_percent up to topup_fee_cap_monthly in top-ups each calendar month (UTC) and topup_fee_percent_above_cap above it; Zelta pays the card partner the difference. starts_at is the day the prices and the sale of Zelta Pro start (ISO 8601), or null when no date is set. Public; Cache-Control allows ten minutes.',
+        description: 'The prices the app shows, in US dollars. Money fields are decimal strings with two decimals ("0.20"); percent fields are strings with one or two decimals ("2.0", "1.75"). free_transfers_per_month is null when transfers are unlimited. topup_fee_percent is what the person pays on a card top-up, and topup_partner_percent is what the card partner takes. On Pro the person pays topup_fee_percent up to topup_fee_cap_monthly in top-ups each calendar month (UTC) and topup_fee_percent_above_cap above it; Zelta pays the card partner the difference. starts_at is the day the prices and the sale of Zelta Pro start (ISO 8601), or null when no date is set. notice_at is the notice day (ISO 8601): from it the Terms show the new prices and zelta.app/prices is served. It is null while unset, or while starts_at is less than 30 days after it. Public; Cache-Control allows ten minutes.',
         tags: ['Pricing'],
     )]
     #[OA\Response(
@@ -36,6 +36,7 @@ final class PriceListController extends Controller
                 new OA\Property(property: 'free', ref: '#/components/schemas/PriceListPlan'),
                 new OA\Property(property: 'pro', ref: '#/components/schemas/PriceListPlan'),
                 new OA\Property(property: 'starts_at', type: 'string', format: 'date-time', nullable: true, example: null),
+                new OA\Property(property: 'notice_at', type: 'string', format: 'date-time', nullable: true, example: null),
             ]),
         ]),
     )]

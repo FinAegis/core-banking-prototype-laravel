@@ -6,6 +6,7 @@ namespace App\Console\Commands;
 
 use App\Domain\CardIssuance\Providers\CardProviderSelector;
 use App\Domain\CardIssuance\Providers\Lepo\LepoWithdrawals;
+use App\Domain\Pricing\Services\PriceList;
 use App\Domain\Sepa\Contracts\PayeeVerifier;
 use App\Domain\Sepa\Contracts\SepaScreening;
 use App\Domain\Sepa\Models\SepaSanctionsList;
@@ -561,7 +562,41 @@ class OpsVerifyEnvCommand extends Command
         $this->checkSepaProviders();
         $this->checkPimlicoBundlerUrl();
         $this->checkUserOpProviders();
+        $this->checkPriceNotice();
         $this->checkWalletOwnershipVerification();
+    }
+
+    /**
+     * Zelta's fees need the notice our Terms promise: the new Terms and the
+     * price page go live on PRICING_NOTICE_AT, and PRICING_STARTS_AT must be
+     * at least 30 days later. The global fee switch FAILs while it is on
+     * before a start day that had that notice (2026-12-08 it was switched on
+     * without one). A notice day that does not count only WARNs: the new
+     * text then stays hidden, which breaks nothing.
+     */
+    private function checkPriceNotice(): void
+    {
+        $priceList = $this->laravel->make(PriceList::class);
+        $startsAt = $priceList->startsAt();
+
+        if ((bool) config('pricing.topup_fees.enabled')
+            && ($startsAt === null || $startsAt->isFuture() || $priceList->noticeAt() === null)) {
+            $this->add(self::CATEGORY_CONDITIONAL, 'pricing.notice', self::FAIL, 'PRICING_TOPUP_FEES_ENABLED is on, but Zelta fees may be charged only from a PRICING_STARTS_AT that has passed and was announced on a PRICING_NOTICE_AT at least 30 days before it. Switch it off until then; per-person early prices are not affected.');
+
+            return;
+        }
+
+        $problem = $priceList->noticeProblem();
+        if ($problem !== null) {
+            $this->add(self::CATEGORY_CONDITIONAL, 'pricing.notice', self::WARN, $problem . ' The new Terms and the price page stay hidden until it is fixed.');
+
+            return;
+        }
+
+        $noticeAt = $priceList->noticeAt();
+        $this->add(self::CATEGORY_CONDITIONAL, 'pricing.notice', self::PASS, $noticeAt === null
+            ? 'No price notice is set, and the Zelta fee switch is off.'
+            : sprintf('The new Terms and the price page show from %s; the prices start on %s.', $noticeAt->toIso8601String(), $startsAt?->toIso8601String()));
     }
 
     /**

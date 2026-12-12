@@ -327,6 +327,17 @@ Route::get('/legal/terms', function () {
     return view('legal.terms');
 })->name('legal.terms');
 
+// The Zelta price page goes live on the notice day (PRICING_NOTICE_AT); the
+// FinAegis demo site never serves it.
+Route::get('/prices', function (App\Domain\Pricing\Services\PricePage $pricePage) {
+    abort_unless($pricePage->isPublished(), 404);
+
+    return view('legal.prices', [
+        'prices' => $pricePage->prices(),
+        'start'  => $pricePage->startDate(),
+    ]);
+})->name('prices');
+
 Route::get('/legal/privacy', function () {
     return view('legal.privacy');
 })->name('legal.privacy');
