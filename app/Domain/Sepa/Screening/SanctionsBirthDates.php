@@ -40,8 +40,10 @@ final class SanctionsBirthDates
      */
     public static function excludes(?string $tokens, ?string $birthDate): bool
     {
-        if ($tokens === null || $tokens === '' || $birthDate === null
-            || preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $birthDate, $date) !== 1) {
+        if ($tokens === null || $tokens === '' || $birthDate === null) {
+            return false;
+        }
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $birthDate, $date) !== 1) {
             return false;
         }
 

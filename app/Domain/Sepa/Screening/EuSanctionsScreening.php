@@ -51,12 +51,13 @@ final class EuSanctionsScreening implements SepaScreening
 
         $names = $this->names($list->id, $list->global_file_id);
         foreach ($this->candidates($name, $names['index']) as $i) {
-            [$listed, $strong, $label, $person, $birthDates] = $names['rows'][$i];
-            if ($person && SanctionsBirthDates::excludes($birthDates, $subject->birthDate)) {
+            [$listed, $strong, $label, $person, $birthDates, $entityKey] = $names['rows'][$i];
+            $cleared = in_array($entityKey, $subject->clearedKeys, true);
+            if ($cleared || ($person && SanctionsBirthDates::excludes($birthDates, $subject->birthDate))) {
                 continue;
             }
             if ($this->matcher->matches($name, $listed, $strong, $person)) {
-                return ScreeningResult::hit(self::LIST_NAME, $label);
+                return ScreeningResult::hit(self::LIST_NAME, $label, $entityKey);
             }
         }
 
@@ -112,17 +113,17 @@ final class EuSanctionsScreening implements SepaScreening
     /**
      * The active list's names and a word index, cached per list.
      *
-     * @return array{rows: list<array{0: string, 1: bool, 2: string, 3: bool, 4: ?string}>, index: array<string, list<int>>}
+     * @return array{rows: list<array{0: string, 1: bool, 2: string, 3: bool, 4: ?string, 5: string}>, index: array<string, list<int>>}
      */
     private function names(int $listId, string $globalFileId): array
     {
-        /** @var array{rows: list<array{0: string, 1: bool, 2: string, 3: bool, 4: ?string}>, index: array<string, list<int>>} $names */
+        /** @var array{rows: list<array{0: string, 1: bool, 2: string, 3: bool, 4: ?string, 5: string}>, index: array<string, list<int>>} $names */
         $names = Cache::remember("sepa:sanctions:eu:v2:{$listId}:{$globalFileId}", self::CACHE_SECONDS, function () use ($listId): array {
             $rows = [];
             $index = [];
             SepaSanctionsName::query()
                 ->where('list_id', $listId)
-                ->select(['id', 'normalised', 'strong', 'whole_name', 'eu_reference', 'subject_type', 'birth_dates'])
+                ->select(['id', 'entity_id', 'normalised', 'strong', 'whole_name', 'eu_reference', 'subject_type', 'birth_dates'])
                 ->toBase()
                 ->lazyById(5000)
                 ->each(function (object $row) use (&$rows, &$index): void {
@@ -135,6 +136,7 @@ final class EuSanctionsScreening implements SepaScreening
                         $reference !== '' ? "{$row->whole_name} ({$reference})" : (string) $row->whole_name,
                         $row->subject_type !== 'enterprise',
                         $row->birth_dates !== null ? (string) $row->birth_dates : null,
+                        'eu:' . $row->entity_id,
                     ];
                     foreach (array_unique(explode(' ', $normalised)) as $word) {
                         if ($word !== '') {

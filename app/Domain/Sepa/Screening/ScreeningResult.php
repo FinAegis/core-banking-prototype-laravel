@@ -16,6 +16,9 @@ final readonly class ScreeningResult
         public string $outcome,
         public ?string $listName = null,
         public ?string $matchedName = null,
+        // Which list entry hit ("eu:{logicalId}", "simulated:{name}"), the
+        // key an operator's clearance is stored under.
+        public ?string $entityKey = null,
     ) {
     }
 
@@ -24,9 +27,9 @@ final readonly class ScreeningResult
         return new self(self::CLEAR);
     }
 
-    public static function hit(string $listName, string $matchedName): self
+    public static function hit(string $listName, string $matchedName, ?string $entityKey = null): self
     {
-        return new self(self::HIT, $listName, $matchedName);
+        return new self(self::HIT, $listName, $matchedName, $entityKey);
     }
 
     public static function unavailable(): self

@@ -25,8 +25,8 @@ final class SimulatedSepaScreening implements SepaScreening
         $listed = (array) config('sepa.screening.simulated_names', []);
         foreach ($listed as $entry) {
             $normal = self::normalise((string) $entry);
-            if ($normal !== '' && str_contains($name, ' ' . $normal . ' ')) {
-                return ScreeningResult::hit('simulated', (string) $entry);
+            if ($normal !== '' && str_contains($name, ' ' . $normal . ' ') && ! in_array('simulated:' . $normal, $subject->clearedKeys, true)) {
+                return ScreeningResult::hit('simulated', (string) $entry, 'simulated:' . $normal);
             }
         }
 
