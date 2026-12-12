@@ -27,3 +27,20 @@ it('keeps the licence figure on one line in the numbers band', function (): void
 it('has the demo watermark off unless it is switched on', function (): void {
     expect(config('demo.ui.show_watermark'))->toBeFalse();
 });
+
+it('explains a SEPA payment in its own section instead of a second Global Currency Unit section', function (): void {
+    config(['sepa.enabled' => false]);
+    $html = (string) $this->get('/')->assertOk()->getContent();
+
+    expect($html)->toContain('How a SEPA Payment Works')
+        ->and($html)->not->toContain('How the Global Currency Unit Demo Works')
+        ->and($html)->not->toContain(route('wallet.sepa.index'))
+        // The legal note on the Global Currency Unit stays, because the page still shows the demo.
+        ->and($html)->toContain('asset-referenced token issuer');
+});
+
+it('links the SEPA section to the demo wallet while SEPA is on', function (): void {
+    config(['sepa.enabled' => true]);
+
+    $this->get('/')->assertOk()->assertSee(route('wallet.sepa.index'), false);
+});

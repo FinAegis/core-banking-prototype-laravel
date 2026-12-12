@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - The FinAegis home page now shows the SEPA connector. It has its own module card that links to the SEPA part of the payment rails page, a line in the list of what FinAegis is, and a SEPA tag under the hero. The numbers band shows the licence as "Free" with "Apache 2.0 licence" below, so it no longer breaks over two lines.
+- The FinAegis home page explains a SEPA payment in three steps (send, screen, reconcile) in place of the second section about the Global Currency Unit demo. It says that the connector works against a simulator, and it links to the demo wallet while SEPA is on. The legal note about the Global Currency Unit moves to the demo's card, which stays on the page.
 - The diagonal "DEMO MODE" text over every page of a demo is now off by default (`DEMO_SHOW_WATERMARK`). It covered the page content, and the demo bar and the sandbox badge already say that the site is a demo.
 
 ## [7.20.5] - 2026-12-12
