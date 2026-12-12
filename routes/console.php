@@ -463,6 +463,14 @@ Schedule::command('sepa:sanctions-import')
     ->onOneServer()
     ->description('Import the EU consolidated sanctions list (SEPA screening)');
 
+// SEPA customers: every customer with a SEPA IBAN is checked against the
+// sanctions list at least once a day (and after every changed EU list).
+Schedule::command('sepa:screen-customers')
+    ->dailyAt('02:30')
+    ->withoutOverlapping()
+    ->onOneServer()
+    ->description('Check SEPA customers against the sanctions list');
+
 // SEPA operator queue: payments stuck after their debit, refunds that were
 // never booked (booked here) and instant payments unknown for too long.
 Schedule::command('sepa:scan-exceptions')

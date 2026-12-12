@@ -6,6 +6,7 @@ namespace App\Domain\Sepa\Console\Commands;
 
 use App\Domain\Sepa\Models\SepaSanctionsList;
 use App\Domain\Sepa\Screening\EuSanctionsListImporter;
+use App\Domain\Sepa\Services\CustomerScreening;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -22,7 +23,7 @@ final class ImportSanctionsList extends Command
 
     protected $description = 'Import the EU consolidated sanctions list for SEPA screening';
 
-    public function handle(EuSanctionsListImporter $importer): int
+    public function handle(EuSanctionsListImporter $importer, CustomerScreening $customers): int
     {
         $file = $this->option('file');
         $file = is_string($file) && $file !== '' ? $file : null;
@@ -59,6 +60,13 @@ final class ImportSanctionsList extends Command
             $list === null ? 0 : $list->name_count,
             $list?->generated_at?->toDateTimeString() ?? 'at an unknown time',
         ));
+
+        // Our own customers are checked right after every list change
+        // (Regulation (EU) No 260/2012, Article 5d(1)).
+        if ($outcome === 'imported' && (bool) config('sepa.enabled', false) && config('sepa.screening.provider') === 'eu') {
+            $counts = $customers->screenAll();
+            $this->info(sprintf('Customers checked against the new list: %d clear, %d on the list, %d not checked.', $counts['clear'], $counts['hit'], $counts['unavailable']));
+        }
 
         return self::SUCCESS;
     }
