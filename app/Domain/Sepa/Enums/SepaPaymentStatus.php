@@ -6,7 +6,9 @@ namespace App\Domain\Sepa\Enums;
 
 /**
  * Outgoing: pending → submitted → settled | rejected (pending may also be
- * rejected when the message surely never left). An instant payment without
+ * rejected when the message surely never left). An ordinary payment to a
+ * name on a sanctions list is held (debited, not sent) until an operator
+ * sends it (held → submitted) or refuses it (held → rejected, refunded). An instant payment without
  * an answer in time moves submitted → unknown, and from there to settled or
  * rejected once the status inquiry answers. A settled payment can still be
  * returned. Incoming: received → credited | rejected | frozen, and credited →
@@ -26,11 +28,13 @@ enum SepaPaymentStatus: string
     case Unknown = 'unknown';
     case Returned = 'returned';
     case Frozen = 'frozen';
+    case Held = 'held';
 
     public function canMoveTo(self $next): bool
     {
         return in_array($next, match ($this) {
             self::Pending   => [self::Submitted, self::Rejected],
+            self::Held      => [self::Submitted, self::Rejected],
             self::Submitted => [self::Settled, self::Rejected, self::Unknown],
             self::Unknown   => [self::Settled, self::Rejected],
             self::Settled   => [self::Returned],

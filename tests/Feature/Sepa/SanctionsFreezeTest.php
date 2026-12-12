@@ -57,6 +57,20 @@ function sepaFrozenIncoming(Account $account): SepaPayment
     return SepaPayment::query()->where('direction', SepaDirection::Incoming->value)->where('end_to_end_id', $endToEndId)->firstOrFail();
 }
 
+/**
+ * An account of a customer on the simulated list. Instant payments are not
+ * screened by sender (Regulation (EU) No 260/2012, Article 5d(2)), so an
+ * instant hit comes from our own listed customer.
+ */
+function sepaListedAccount(): Account
+{
+    $user = User::factory()->create(['name' => 'Sanctioned Person']);
+    $account = Account::factory()->create(['user_uuid' => $user->uuid]);
+    LedgerBalances::seed($account->uuid, 'EUR', 10000);
+
+    return $account;
+}
+
 function sepaFrozenBalance(Account $account): int
 {
     return Account::query()->where('uuid', $account->uuid)->firstOrFail()->getBalance('EUR');
@@ -136,7 +150,8 @@ it('freezes, never credits, an instant sanctions hit whose answer may not have a
             $this->simulator->submit($xml, $scheme);
         }
     });
-    $endToEndId = $simulator->deliverIncoming('SANCTIONED PERSON', Iban::fromString('DE89370400440532013000'), app(IbanAllocator::class)->forAccount($this->account), '40.00', 'Rent', SepaScheme::SctInst);
+    $listed = sepaListedAccount();
+    $endToEndId = $simulator->deliverIncoming('Petras Petraitis', Iban::fromString('DE89370400440532013000'), app(IbanAllocator::class)->forAccount($listed), '40.00', 'Rent', SepaScheme::SctInst);
     app()->forgetInstance(SepaTransport::class);
     $payment = SepaPayment::query()->where('end_to_end_id', $endToEndId)->sole();
 
@@ -147,7 +162,7 @@ it('freezes, never credits, an instant sanctions hit whose answer may not have a
 
     expect(app(SepaOperatorActions::class)->decide($payment, 'frozen', $this->admin, 'The system settled it to us.'))->toBeTrue()
         ->and($payment->refresh()->status)->toBe(SepaPaymentStatus::Frozen)
-        ->and(sepaFrozenBalance($this->account))->toBe(10000)
+        ->and(sepaFrozenBalance($listed))->toBe(10000)
         ->and(SepaException::query()->where('type', 'screening_hit')->sole()->status)->toBe('open');
 });
 
@@ -170,14 +185,14 @@ function sepaFrozenUnclearInstant(Account $account): SepaPayment
             $this->simulator->submit($xml, $scheme);
         }
     });
-    $endToEndId = $simulator->deliverIncoming('SANCTIONED PERSON', Iban::fromString('DE89370400440532013000'), app(IbanAllocator::class)->forAccount($account), '40.00', 'Rent', SepaScheme::SctInst);
+    $endToEndId = $simulator->deliverIncoming('Petras Petraitis', Iban::fromString('DE89370400440532013000'), app(IbanAllocator::class)->forAccount($account), '40.00', 'Rent', SepaScheme::SctInst);
     app()->forgetInstance(SepaTransport::class);
 
     return SepaPayment::query()->where('end_to_end_id', $endToEndId)->sole();
 }
 
 it('keeps an unclear instant hit from being credited even when its case is gone', function (): void {
-    $payment = sepaFrozenUnclearInstant($this->account);
+    $payment = sepaFrozenUnclearInstant($listed = sepaListedAccount());
     $case = SepaException::query()->where('type', 'screening_hit')->sole();
 
     expect(fn () => app(SepaExceptionQueue::class)->resolve($case, $this->admin, 'Done.'))->toThrow(SepaOperatorRefused::class);
@@ -187,7 +202,7 @@ it('keeps an unclear instant hit from being credited even when its case is gone'
 });
 
 it('does not screen a held hit again when the same payment is delivered again', function (): void {
-    $payment = sepaFrozenUnclearInstant($this->account);
+    $payment = sepaFrozenUnclearInstant($listed = sepaListedAccount());
     app()->instance(SepaScreening::class, new class () implements SepaScreening {
         public function screen(ScreeningSubject $subject): ScreeningResult
         {
@@ -201,11 +216,11 @@ it('does not screen a held hit again when the same payment is delivered again', 
     app(SepaInboundHandler::class)->handle($row->xml);
 
     expect($payment->refresh()->status)->toBe(SepaPaymentStatus::Frozen)
-        ->and(sepaFrozenBalance($this->account))->toBe(10000);
+        ->and(sepaFrozenBalance($listed))->toBe(10000);
 });
 
 it('refuses a recall of an unclear instant hit for legal reasons', function (): void {
-    $payment = sepaFrozenUnclearInstant($this->account);
+    $payment = sepaFrozenUnclearInstant($listed = sepaListedAccount());
     app(SimulatorTransport::class)->recallIncoming($payment);
     app(SimulatorTransport::class)->runCycle();
 

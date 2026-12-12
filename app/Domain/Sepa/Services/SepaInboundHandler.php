@@ -21,7 +21,9 @@ use App\Domain\Sepa\Enums\SepaDirection;
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Enums\SepaScheme;
 use App\Domain\Sepa\Exceptions\TransportException;
+use App\Domain\Sepa\Models\SepaCustomerScreening;
 use App\Domain\Sepa\Models\SepaPayment;
+use App\Domain\Sepa\Screening\ScreeningClearances;
 use App\Domain\Sepa\Screening\ScreeningGate;
 use App\Domain\Sepa\Screening\ScreeningResult;
 use App\Domain\Sepa\Screening\ScreeningSubject;
@@ -60,6 +62,8 @@ final class SepaInboundHandler implements InboundMessageSink
         private readonly SepaExceptionQueue $exceptions,
         private readonly SepaReconciliationService $reconciliation,
         private readonly ScreeningGate $screening,
+        private readonly CustomerScreening $customers,
+        private readonly ScreeningClearances $clearances,
     ) {
     }
 
@@ -149,22 +153,40 @@ final class SepaInboundHandler implements InboundMessageSink
         // already marked as a hit is never screened again: a changed list
         // must not credit it. A payment we cannot read (not euro, no amount)
         // never settles, so it is rejected even on a hit.
+        //
+        // Our customer is checked first (their stored daily result). The
+        // other party of an ordinary transfer is then checked one by one; that
+        // of an instant payment is not: its own bank checks it (Regulation
+        // (EU) No 260/2012, Article 5d(2)).
         $hit = self::sanctionsHit($payment);
-        $screened = $hit === null
-            ? $this->screening->check(new ScreeningSubject('incoming', $payment->debtor_name, $payment->debtor_iban, $payment->amount_cents, $payment->remittance_info))
-            : null;
-        if ($screened !== null && $screened->outcome === ScreeningResult::HIT) {
-            $hit = ['list' => $screened->listName, 'matched_name' => $screened->matchedName];
+        $unavailable = false;
+        if ($hit === null && $account instanceof Account) {
+            [$hit, $unavailable] = $this->screenCustomer($account);
+        }
+        if ($hit === null && ! $unavailable && $payment->scheme !== SepaScheme::SctInst) {
+            $screened = $this->screening->check(new ScreeningSubject(
+                'incoming',
+                $payment->debtor_name,
+                $payment->debtor_iban,
+                $payment->amount_cents,
+                $payment->remittance_info,
+                null,
+                $this->clearances->keysFor(ScreeningClearances::counterpartyKey($payment->debtor_iban, $payment->debtor_name)),
+            ));
+            if ($screened->outcome === ScreeningResult::HIT) {
+                $hit = ['list' => $screened->listName, 'matched_name' => $screened->matchedName, 'entity_key' => $screened->entityKey, 'kind' => 'counterparty'];
+            }
+            $unavailable = $screened->outcome === ScreeningResult::UNAVAILABLE;
         }
 
         $reason = match (true) {
-            $payment->currency !== 'EUR'                   => 'AM03',
-            $payment->amount_cents <= 0                    => 'AM12',
-            $hit !== null                                  => null,
-            $screened?->outcome !== ScreeningResult::CLEAR => 'MS03',
-            ! $account instanceof Account                  => 'AC01',
-            $account->frozen                               => 'AC06',
-            default                                        => null,
+            $payment->currency !== 'EUR'  => 'AM03',
+            $payment->amount_cents <= 0   => 'AM12',
+            $hit !== null                 => null,
+            $unavailable                  => 'MS03',
+            ! $account instanceof Account => 'AC01',
+            $account->frozen              => 'AC06',
+            default                       => null,
         };
 
         if ($reason === null && $hit !== null) {
@@ -213,6 +235,34 @@ final class SepaInboundHandler implements InboundMessageSink
     }
 
     /**
+     * The stored check of the customer who owns the account: a hit when they
+     * are blocked, or "unavailable" when they could not be checked.
+     *
+     * @return array{0: array<string, mixed>|null, 1: bool}
+     */
+    private function screenCustomer(Account $account): array
+    {
+        $owner = User::query()->where('uuid', $account->user_uuid)->first();
+        if (! $owner instanceof User) {
+            return [null, true];
+        }
+
+        $status = $this->customers->status($owner);
+        if ($status === CustomerScreening::BLOCKED) {
+            $row = SepaCustomerScreening::query()->where('user_id', $owner->id)->first();
+
+            return [[
+                'list'         => $row?->list_name,
+                'matched_name' => $row?->matched_name,
+                'entity_key'   => $row?->entity_key,
+                'kind'         => 'customer',
+            ], false];
+        }
+
+        return [null, $status !== CustomerScreening::CLEAR];
+    }
+
+    /**
      * The sanctions hit recorded on this payment, if any.
      *
      * @return array<string, mixed>|null
@@ -246,6 +296,7 @@ final class SepaInboundHandler implements InboundMessageSink
             'amount'       => bcdiv((string) $payment->amount_cents, '100', 2),
             'list'         => $hit['list'] ?? null,
             'matched_name' => $hit['matched_name'] ?? null,
+            'kind'         => $hit['kind'] ?? 'counterparty',
         ]);
 
         // An ordinary transfer is already in settlement: it is frozen, then

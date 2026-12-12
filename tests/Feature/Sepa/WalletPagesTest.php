@@ -232,8 +232,9 @@ it('pays an ordinary transfer in after a simulator cycle', function (): void {
 });
 
 it('freezes a pay-in from a name on the simulated sanctions list', function (): void {
-    $this->post('/wallet/sepa/other-bank', ['debtor_name' => 'SANCTIONED PERSON', 'amount' => '15.00', 'scheme' => 'sct_inst'])
+    $this->post('/wallet/sepa/other-bank', ['debtor_name' => 'SANCTIONED PERSON', 'amount' => '15.00', 'scheme' => 'sct'])
         ->assertRedirect('/wallet/sepa');
+    app(App\Domain\Sepa\Transport\SimulatorTransport::class)->runCycle();
 
     expect(SepaPayment::query()->sole()->status)->toBe(SepaPaymentStatus::Frozen)
         ->and(Account::query()->where('uuid', $this->account->uuid)->firstOrFail()->getBalance('EUR'))->toBe(0);

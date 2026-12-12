@@ -16,6 +16,7 @@ use App\Domain\Sepa\Exceptions\SepaOperatorRefused;
 use App\Domain\Sepa\Exceptions\TransportException;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaPayment;
+use App\Domain\Sepa\Screening\ScreeningClearances;
 use App\Models\User;
 
 /**
@@ -34,6 +35,7 @@ final class SepaOperatorActions
         private readonly SepaExceptionQueue $exceptions,
         private readonly LedgerPostingService $ledger,
         private readonly SepaTransport $transport,
+        private readonly ScreeningClearances $clearances,
     ) {
     }
 
@@ -50,7 +52,7 @@ final class SepaOperatorActions
         // of a worker (the debit booked, the message on its way). It is
         // offered only once it is old enough to count as stuck, or once a
         // case was opened for it. An unknown payment is always offered.
-        if ($outcomes !== [] && ! in_array($payment->status, [SepaPaymentStatus::Unknown, SepaPaymentStatus::Frozen], true) && SepaInboundHandler::sanctionsHit($payment) === null) {
+        if ($outcomes !== [] && ! in_array($payment->status, [SepaPaymentStatus::Unknown, SepaPaymentStatus::Frozen, SepaPaymentStatus::Held], true) && SepaInboundHandler::sanctionsHit($payment) === null) {
             $minutes = (int) config('sepa.exceptions.stuck_pending_minutes', 15);
             $stuck = $payment->created_at !== null && $payment->created_at->lte(now()->subMinutes($minutes));
             $hasCase = SepaException::query()
@@ -71,6 +73,9 @@ final class SepaOperatorActions
     private static function outcomesByStatus(SepaPayment $payment): array
     {
         return match (true) {
+            // A payment held after a sanctions hit: sent once the operator
+            // finds the match false, or refused (the money comes back).
+            $payment->direction === SepaDirection::Outgoing && $payment->status === SepaPaymentStatus::Held => ['sent', 'rejected'],
             $payment->direction === SepaDirection::Outgoing
                 && in_array($payment->status, [SepaPaymentStatus::Pending, SepaPaymentStatus::Submitted, SepaPaymentStatus::Unknown], true) => ['settled', 'rejected'],
             // A sanctions hit whose answer may have reached the system is
@@ -113,12 +118,15 @@ final class SepaOperatorActions
             throw new SepaOperatorRefused('This payment cannot be decided in its current state.');
         }
 
-        // Releasing frozen money is the compliance decision on the hit.
-        $released = $payment->status === SepaPaymentStatus::Frozen;
+        // Releasing frozen money, and deciding a held payment, is the
+        // compliance decision on the hit.
+        $released = in_array($payment->status, [SepaPaymentStatus::Frozen, SepaPaymentStatus::Held], true);
 
-        $moved = $payment->direction === SepaDirection::Outgoing
-            ? $this->decideOutgoing($payment, $outcome)
-            : $this->decideIncoming($payment, $outcome);
+        $moved = match (true) {
+            $payment->status === SepaPaymentStatus::Held    => $this->decideHeld($payment, $outcome, $operator, $note),
+            $payment->direction === SepaDirection::Outgoing => $this->decideOutgoing($payment, $outcome),
+            default                                         => $this->decideIncoming($payment, $outcome),
+        };
 
         if (! $moved) {
             return false;
@@ -169,6 +177,40 @@ final class SepaOperatorActions
         }
 
         return $this->exceptions->resolve($case, $operator, 'The answer was sent again.');
+    }
+
+    private function decideHeld(SepaPayment $payment, string $outcome, User $operator, string $note): bool
+    {
+        if ($outcome === 'rejected') {
+            if (! $payment->moveTo(SepaPaymentStatus::Rejected, ['reason_code' => 'LEGL', 'rejected_at' => now()])) {
+                return false;
+            }
+            $this->payments->ensureRefund($payment->refresh());
+
+            return true;
+        }
+
+        if (! $this->payments->hasDebit($payment)) {
+            throw new SepaOperatorRefused('This payment was never debited, so it cannot be sent. Reject it instead.');
+        }
+
+        // The match was false: clear this payee (IBAN and name) for the list
+        // entry that hit, so the next payment to them is not held.
+        $hit = $payment->metadata['screening_hit'] ?? null;
+        $entityKey = is_array($hit) && is_string($hit['entity_key'] ?? null) ? $hit['entity_key'] : null;
+        if ($entityKey !== null) {
+            $this->clearances->add(
+                ScreeningClearances::COUNTERPARTY,
+                ScreeningClearances::counterpartyKey($payment->creditor_iban, $payment->creditor_name),
+                $payment->creditor_name,
+                $entityKey,
+                (string) ($hit['matched_name'] ?? ''),
+                $note,
+                $operator,
+            );
+        }
+
+        return $this->payments->submitHeld($payment);
     }
 
     private function decideOutgoing(SepaPayment $payment, string $outcome): bool

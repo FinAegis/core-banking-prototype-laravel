@@ -90,7 +90,7 @@ function sepaScreenAnswers(SepaPayment $payment): array
     return $lines;
 }
 
-it('refuses an outgoing payment to a listed name and opens a case', function (): void {
+it('holds an ordinary outgoing payment to a listed name: debited, not sent, with a case', function (): void {
     Sanctum::actingAs($this->user, ['read', 'write', 'delete']);
 
     $this->postJson('/api/v1/sepa/payments', [
@@ -99,15 +99,16 @@ it('refuses an outgoing payment to a listed name and opens a case', function ():
         'creditor_iban' => 'DE89370400440532013000',
         'amount'        => '12.50',
     ], ['Idempotency-Key' => 'sepa-screen-key-0001'])
-        ->assertStatus(422)
-        ->assertJsonPath('error.code', 'ERR_SEPA_010')
-        ->assertJsonPath('error.message', 'This payment cannot be sent. Please contact support.');
+        ->assertStatus(201)
+        ->assertJsonPath('data.status', 'held');
 
+    $payment = SepaPayment::query()->sole();
     $case = SepaException::query()->sole();
-    expect(SepaPayment::query()->count())->toBe(0)
-        ->and(sepaScreenBalance($this->account))->toBe(10000)
+    expect($payment->status)->toBe(SepaPaymentStatus::Held)
+        ->and(sepaScreenBalance($this->account))->toBe(8750)
+        ->and(SimulatorMessage::query()->where('direction', SimulatorMessage::TO_SYSTEM)->where('message_type', 'pacs.008')->count())->toBe(0)
         ->and($case->type)->toBe('screening_hit')
-        ->and($case->sepa_payment_id)->toBeNull()
+        ->and($case->sepa_payment_id)->toBe($payment->id)
         ->and($case->details)->toMatchArray([
             'direction'    => 'outgoing',
             'user_id'      => $this->user->id,
@@ -117,6 +118,24 @@ it('refuses an outgoing payment to a listed name and opens a case', function ():
             'amount'       => '12.50',
             'list'         => 'simulated',
         ]);
+});
+
+it('sends an instant payment to a listed name without checking it (Article 5d(2))', function (): void {
+    $payment = app(SepaPaymentService::class)->send($this->user, new OutgoingPayment(
+        accountUuid: $this->account->uuid,
+        creditorName: 'Sanctioned Person',
+        creditorIban: 'DE89370400440532013000',
+        creditorBic: null,
+        amount: '12.50',
+        remittanceInfo: null,
+        idempotencyKey: 'screen-inst-1',
+        scheme: SepaScheme::SctInst,
+        payeeCheckAccepted: true,
+    ));
+
+    expect($payment->status)->not->toBe(SepaPaymentStatus::Held)
+        ->and($payment->status)->not->toBe(SepaPaymentStatus::Rejected)
+        ->and(SepaException::query()->where('type', 'screening_hit')->count())->toBe(0);
 });
 
 it('refuses an outgoing instant payment when screening throws', function (): void {
@@ -167,8 +186,15 @@ it('freezes incoming payments from a listed name: accepted, never credited, neve
         ->and($case->details['name'] ?? null)->toBe('Blocked Company Ltd.');
 })->with([
     'ordinary' => [SepaScheme::Sct],
-    'instant'  => [SepaScheme::SctInst],
 ]);
+
+it('credits an incoming instant payment from a listed name without checking it (Article 5d(2))', function (): void {
+    $payment = sepaScreenIncoming($this->account, 'Blocked Company Ltd.', SepaScheme::SctInst);
+
+    expect($payment->status)->toBe(SepaPaymentStatus::Credited)
+        ->and(sepaScreenBalance($this->account))->toBe(14000)
+        ->and(SepaException::query()->count())->toBe(0);
+});
 
 it('rejects an incoming instant payment with MS03 when screening is unavailable', function (): void {
     sepaScreenBind(fn (): ScreeningResult => throw new RuntimeException('screening down'));

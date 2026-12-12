@@ -118,7 +118,7 @@ it('freezes an incoming payment from a listed name through the real binding', fu
         ->and(SepaException::query()->where('type', 'screening_hit')->count())->toBe(1);
 });
 
-it('refuses an outgoing payment to a listed name through the real binding', function (): void {
+it('holds an outgoing payment to a listed name through the real binding', function (): void {
     $user = User::factory()->create(['name' => 'Ona Onaite']);
     $account = Account::factory()->create(['user_uuid' => $user->uuid]);
     LedgerBalances::seed($account->uuid, 'EUR', 10000);
@@ -130,10 +130,10 @@ it('refuses an outgoing payment to a listed name through the real binding', func
         'creditor_iban' => 'DE89370400440532013000',
         'amount'        => '12.50',
     ], ['Idempotency-Key' => 'sepa-eu-screen-key-01'])
-        ->assertStatus(422)
-        ->assertJsonPath('error.code', 'ERR_SEPA_010');
+        ->assertStatus(201)
+        ->assertJsonPath('data.status', 'held');
 
-    expect(SepaPayment::query()->count())->toBe(0)
+    expect(SepaPayment::query()->sole()->metadata['screening_hit']['entity_key'] ?? null)->toBe('eu:9002')
         ->and(SepaException::query()->sole()->details)->toMatchArray(['list' => 'EU consolidated sanctions list']);
 });
 
