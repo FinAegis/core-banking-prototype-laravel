@@ -674,6 +674,31 @@
                             </div>
                         </a>
 
+                        <!-- SEPA -->
+                        <a href="{{ route('features.show', 'payment-rails') }}#sepa" class="group block">
+                            <div class="bg-white rounded-xl border border-gray-200 p-6 hover:shadow-lg transition-all hover:-translate-y-1 h-full">
+                                <div class="flex items-center mb-3">
+                                    <div class="w-10 h-10 bg-slate-900 rounded-lg flex items-center justify-center text-white mr-3">
+                                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.121 15.536c-1.171 1.952-3.07 1.952-4.242 0-1.172-1.953-1.172-5.119 0-7.072 1.171-1.952 3.07-1.952 4.242 0M8 10.5h4m-4 3h4m9-1.5a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                        </svg>
+                                    </div>
+                                    <div>
+                                        <h4 class="text-lg font-semibold text-slate-900">SEPA Payments</h4>
+                                        <span class="text-xs text-slate-400">Euro payments through a CENTROlink simulator</span>
+                                    </div>
+                                </div>
+                                <p class="text-slate-500 text-sm mb-3">The SEPA API reads the customer's SEPA account, lists and sends payments, and checks a payee's name before a payment. Sending a payment needs an Idempotency-Key header. It works against a built-in simulator of the Bank of Lithuania payment system and moves no real money.</p>
+                                <ul class="text-xs text-slate-500 font-mono space-y-1 mb-3">
+                                    <li>GET /api/v1/sepa/account</li>
+                                    <li>GET /api/v1/sepa/payments</li>
+                                    <li>POST /api/v1/sepa/payments</li>
+                                    <li>POST /api/v1/sepa/payee-checks</li>
+                                </ul>
+                                <span class="text-blue-600 text-sm font-medium group-hover:text-blue-700">Read about the connector &rarr;</span>
+                            </div>
+                        </a>
+
                         <!-- Payment Rails -->
                         <a href="{{ route('developers.show', 'api-docs') }}#payment-rails" class="group block">
                             <div class="bg-white rounded-xl border border-gray-200 p-6 hover:shadow-lg transition-all hover:-translate-y-1 h-full">
@@ -788,7 +813,8 @@
 
                         <div class="col-span-full mt-2">
                             <p class="text-slate-500 text-sm text-center">
-                                Explore payment features: <a href="/features/x402-protocol" class="text-blue-600 hover:text-blue-800 font-medium">x402 Protocol</a> &middot;
+                                Explore payment features: <a href="{{ route('features.show', 'payment-rails') }}#sepa" class="text-blue-600 hover:text-blue-800 font-medium">SEPA Payments</a> &middot;
+                                <a href="/features/x402-protocol" class="text-blue-600 hover:text-blue-800 font-medium">x402 Protocol</a> &middot;
                                 <a href="/features/machine-payments" class="text-blue-600 hover:text-blue-800 font-medium">Machine Payments</a> &middot;
                                 <a href="/features/zelta-cli" class="text-blue-600 hover:text-blue-800 font-medium">Zelta CLI</a> &middot;
                                 <a href="{{ route('developers.show', 'api-docs') }}#sms" class="text-blue-600 hover:text-blue-800 font-medium">SMS API</a>

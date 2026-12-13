@@ -189,7 +189,7 @@
                     @php
                         $roadmap = [
                             ['title' => 'Fraud Detection with Machine Learning', 'desc' => 'Machine learning models will score transactions for fraud as they happen.', 'label' => 'In Development'],
-                            ['title' => 'Standard Post-Quantum Algorithms', 'desc' => 'The current post-quantum layer is a hybrid stand-in built from X25519, Ed25519 and a hash-based layer. It is not yet a certified ML-KEM or ML-DSA implementation. It will move to the standard algorithms when PHP supports them.', 'label' => 'Planned'],
+                            ['title' => 'Standard Post-Quantum Algorithms', 'desc' => 'The current hybrid encryption uses X25519 and Ed25519 with an extra hash-based layer. It does not give post-quantum security. A later version will use the standard ML-KEM and ML-DSA algorithms when PHP supports them.', 'label' => 'Planned'],
                             ['title' => 'Faster Monitoring', 'desc' => 'Health checks will run more often than every five minutes.', 'label' => 'Planned'],
                         ];
                     @endphp

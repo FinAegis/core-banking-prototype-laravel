@@ -34,6 +34,17 @@
             ],
             'outro' => 'This way you can try each feature without putting real funds at risk.',
         ],
+        'sepa' => [
+            'question' => 'Does ' . $faqBrand . ' support SEPA payments?',
+            'intro' => 'Yes, in a simulator. SEPA, the Single Euro Payments Area, is how banks send euro transfers across Europe. ' . $faqBrand . ' has a SEPA connector for CENTROlink, the payment system of the Bank of Lithuania.',
+            'items' => [
+                'It sends and receives ordinary and instant euro transfers and books each one in the ledger.',
+                'It checks the payee name before a payment leaves.',
+                'It checks every customer against a sanctions list each day, and it checks ordinary payments one by one.',
+                'In this sandbox it talks only to a built-in simulator, so no payment reaches a real bank.',
+            ],
+            'outro' => 'A company that wants to send real SEPA payments needs its own licence and its own connection to the Bank of Lithuania.',
+        ],
         'start' => [
             'question' => 'How do I get started with ' . $faqBrand . '?',
             'intro' => 'You can start in a few minutes.',
@@ -84,10 +95,14 @@
     .faq-answer {
         max-height: 0;
         overflow: hidden;
-        transition: max-height 0.3s ease;
+        padding-top: 0;
+        padding-bottom: 0;
+        transition: max-height 0.3s ease, padding 0.3s ease;
     }
     .faq-answer.active {
         max-height: 800px;
+        padding-top: 1rem;
+        padding-bottom: 1rem;
     }
 </style>
 @endpush
@@ -195,6 +210,31 @@
                         </ul>
                         <p class="text-slate-500 mt-3">
                             {{ $faqText['money']['outro'] }}
+                        </p>
+                    </div>
+                </div>
+
+                <div class="faq-item" data-category="platform">
+                    <button class="faq-question w-full text-left px-6 py-4 bg-white rounded-lg hover:bg-slate-50 transition shadow-sm">
+                        <div class="flex justify-between items-center">
+                            <h3 class="text-lg font-semibold text-slate-900">{{ $faqText['sepa']['question'] }}</h3>
+                            <svg class="w-5 h-5 text-slate-400 transform transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                            </svg>
+                        </div>
+                    </button>
+                    <div class="faq-answer px-6 py-4 bg-white rounded-b-lg">
+                        <p class="text-slate-500">
+                            {{ $faqText['sepa']['intro'] }}
+                        </p>
+                        <ul class="list-disc list-inside mt-2 text-slate-500 space-y-1">
+                            @foreach($faqText['sepa']['items'] as $faqItem)
+                            <li>{{ $faqItem }}</li>
+                            @endforeach
+                        </ul>
+                        <p class="text-slate-500 mt-3">
+                            {{ $faqText['sepa']['outro'] }}
+                            <a href="{{ route('features.show', 'payment-rails') }}#sepa" class="text-blue-600 hover:underline">Read about the connector.</a>
                         </p>
                     </div>
                 </div>

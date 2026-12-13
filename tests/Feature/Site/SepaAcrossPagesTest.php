@@ -1,0 +1,94 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Domain\ISO20022\Services\MessageRegistry;
+
+/*
+ * A visitor can find the SEPA connector from every page that is about
+ * payments, compliance or the API, and every page describes its sanctions
+ * screening the way the code works since Article 5d: every customer is
+ * checked each day, ordinary payments are also checked one by one, and
+ * instant payments are not.
+ */
+
+function sitePageText(string $path): string
+{
+    $html = (string) test()->get($path)->assertOk()->getContent();
+
+    return (string) preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($html)));
+}
+
+it('opens the payment rails page with SEPA, before the United States rails', function (): void {
+    $html = (string) $this->get('/features/payment-rails')->assertOk()->getContent();
+
+    expect($html)->toMatch('/<h1[^>]*>[^<]*SEPA[^<]*<\/h1>/')
+        ->and(strpos($html, 'id="sepa"'))->toBeLessThan(strpos($html, 'United States Payment Rails'))
+        ->and($html)->toContain('href="#sepa"');
+});
+
+it('describes SEPA sanctions screening as the code does it', function (string $path): void {
+    $text = sitePageText($path);
+
+    expect($text)->not->toContain('other party of every payment')
+        ->and($text)->not->toContain('checks the other party of each payment')
+        ->and($text)->toContain('every day');
+})->with(['/features/payment-rails', '/compliance']);
+
+it('gives SEPA its own place on the features page', function (): void {
+    $html = (string) $this->get('/features')->assertOk()->getContent();
+
+    expect($html)->toContain('id="sepa"')
+        ->and($html)->toContain(route('features.show', 'payment-rails') . '#sepa')
+        // SEPA comes before the Global Currency Unit demo, which is a simulation.
+        ->and(strpos($html, 'id="sepa"'))->toBeLessThan(strpos($html, 'Global Currency Unit (GCU)'));
+});
+
+it('never presents the hybrid encryption as post-quantum', function (string $path): void {
+    $text = strtolower(sitePageText($path));
+
+    expect($text)->not->toContain('prepares for post-quantum')
+        ->and($text)->not->toContain('post-quantum layer');
+})->with(['/features', '/security']);
+
+it('explains SEPA sanctions screening on the compliance page', function (): void {
+    $html = (string) $this->get('/compliance')->assertOk()->getContent();
+
+    expect($html)->toContain('Sanctions Screening for SEPA Payments')
+        ->and($html)->toContain(route('features.show', 'payment-rails') . '#sepa');
+});
+
+it('counts the ISO 20022 message types from the registry', function (): void {
+    $count = count(app(MessageRegistry::class)->supportedTypes());
+    $text = sitePageText('/features/iso20022');
+
+    expect($text)->toContain($count . ' Supported Message Types')
+        ->and($text)->not->toContain('8 Supported Message Types');
+
+    foreach (['pacs.028', 'camt.056', 'camt.029'] as $type) {
+        expect($text)->toContain($type);
+    }
+});
+
+it('adds a SEPA question to the FAQ under the configured brand', function (): void {
+    config(['brand.name' => 'FinAegis']);
+    $text = sitePageText('/support/faq');
+
+    expect($text)->toContain('Does FinAegis support SEPA payments?')
+        ->and($text)->toContain('Single Euro Payments Area');
+});
+
+it('hides closed FAQ answers completely, padding included', function (): void {
+    $html = (string) $this->get('/support/faq')->assertOk()->getContent();
+
+    // A closed answer has no height; padding on it would let the first line show through.
+    expect($html)->toMatch('/\.faq-answer\s*\{[^}]*padding-top:\s*0/')
+        ->and($html)->toMatch('/\.faq-answer\.active\s*\{[^}]*padding-top:\s*1rem/');
+});
+
+it('lists the SEPA API on the developer portal', function (): void {
+    $html = (string) $this->get('/developers')->assertOk()->getContent();
+
+    expect($html)->toContain('/api/v1/sepa/payments')
+        ->and($html)->toContain(route('features.show', 'payment-rails') . '#sepa');
+});
