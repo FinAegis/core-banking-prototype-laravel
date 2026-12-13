@@ -71,9 +71,11 @@ class SystemHealthCheck extends Model
     }
 
     /**
-     * Share of operational checks for a service, in percent. Returns null
-     * when the service has no recorded check in the period, so no figure is
-     * shown for a service that nothing checks.
+     * Share of checks for a service that got an answer, in percent. A slow
+     * answer (degraded) counts as an answer; only a check that got none
+     * (down) counts against it. Returns null when the service has no
+     * recorded check in the period, so no figure is shown for a service
+     * that nothing checks.
      */
     public static function calculateUptime(string $service, int $days = 30): ?float
     {
@@ -87,12 +89,12 @@ class SystemHealthCheck extends Model
             return null;
         }
 
-        $operationalChecks = self::forService($service)
-            ->operational()
+        $answeredChecks = self::forService($service)
+            ->whereIn('status', ['operational', 'degraded'])
             ->where('checked_at', '>=', $startDate)
             ->count();
 
-        return round(($operationalChecks / $totalChecks) * 100, 2);
+        return round(($answeredChecks / $totalChecks) * 100, 2);
     }
 
     /**

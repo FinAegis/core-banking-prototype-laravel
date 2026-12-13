@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Models\SystemHealthCheck;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /*
@@ -87,6 +88,8 @@ describe('Status page', function (): void {
             'status'     => 'operational',
             'checked_at' => now()->subMinutes(3),
         ]);
+        // The 30-day figures are reused for five minutes; start from fresh ones.
+        Cache::forget('status-page:uptime');
         $response = $this->getJson('/api/status');
         $website = statusPageService($response->json('services'), 'Website');
         expect($website['status'])->toBe('operational')

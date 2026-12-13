@@ -38,6 +38,14 @@ class StatusController extends Controller
 
     private const LIVE_CHECK_CACHE_KEY = 'status-page:live-checks';
 
+    /**
+     * The 30-day figures change only when the scheduled check writes new
+     * rows every five minutes, so they are added up once and reused.
+     */
+    private const UPTIME_CACHE_KEY = 'status-page:uptime';
+
+    private const UPTIME_CACHE_SECONDS = 300;
+
     private const LIVE_CHECK_CACHE_SECONDS = 60;
 
         #[OA\Get(
@@ -369,7 +377,7 @@ class StatusController extends Controller
             } else {
                 // A scheduled service without a recent result has no current status.
                 $status = $checks[$serviceKey]['status'] ?? 'unknown';
-                $uptime = SystemHealthCheck::calculateUptime($serviceKey, 30);
+                $uptime = $this->uptimeFigures()['services'][$serviceKey] ?? null;
             }
 
             $result[] = [
@@ -423,12 +431,49 @@ class StatusController extends Controller
     }
 
     /**
-     * Share of passed checks over 30 days, counted only for services with a
-     * real check. Without any recorded check there is no figure.
+     * The overall and per-service 30-day figures, reused for
+     * UPTIME_CACHE_SECONDS. A cache failure falls back to adding them up.
      *
+     * @return array{overall: array{percentage: float|null, period: string, checks_total: int, checks_failed: int}, services: array<string, float|null>}
+     */
+    private function uptimeFigures(): array
+    {
+        $build = function (): array {
+            $services = [];
+            foreach ([...self::LIVE_CHECKED, ...self::SCHEDULE_CHECKED] as $service) {
+                $services[$service] = SystemHealthCheck::calculateUptime($service, 30);
+            }
+
+            return ['overall' => $this->addUpUptime(), 'services' => $services];
+        };
+
+        try {
+            /** @var array{overall: array{percentage: float|null, period: string, checks_total: int, checks_failed: int}, services: array<string, float|null>} $figures */
+            $figures = Cache::remember(self::UPTIME_CACHE_KEY, self::UPTIME_CACHE_SECONDS, $build);
+
+            return $figures;
+        } catch (Throwable) {
+            return $build();
+        }
+    }
+
+    /**
      * @return array{percentage: float|null, period: string, checks_total: int, checks_failed: int}
      */
     private function calculateUptime(): array
+    {
+        return $this->uptimeFigures()['overall'];
+    }
+
+    /**
+     * Share of checks that got an answer over 30 days, counted only for
+     * services with a real check. A slow answer counts as an answer; only a
+     * check that got none counts as failed. Without any recorded check there
+     * is no figure.
+     *
+     * @return array{percentage: float|null, period: string, checks_total: int, checks_failed: int}
+     */
+    private function addUpUptime(): array
     {
         $monitored = [...self::LIVE_CHECKED, ...self::SCHEDULE_CHECKED];
         $since = now()->subDays(30);
@@ -438,7 +483,7 @@ class StatusController extends Controller
             ->count();
         $failedChecks = SystemHealthCheck::whereIn('service', $monitored)
             ->where('checked_at', '>=', $since)
-            ->whereIn('status', ['degraded', 'down'])
+            ->where('status', 'down')
             ->count();
 
         return [
