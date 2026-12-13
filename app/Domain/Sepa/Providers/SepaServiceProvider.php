@@ -8,6 +8,8 @@ use App\Domain\Sepa\Contracts\InboundMessageSink;
 use App\Domain\Sepa\Contracts\PayeeVerifier;
 use App\Domain\Sepa\Contracts\SepaScreening;
 use App\Domain\Sepa\Contracts\SepaTransport;
+use App\Domain\Sepa\Finventi\FinventiPayeeVerifier;
+use App\Domain\Sepa\Finventi\FinventiTransport;
 use App\Domain\Sepa\Payee\SimulatedPayeeVerifier;
 use App\Domain\Sepa\Screening\EuSanctionsScreening;
 use App\Domain\Sepa\Screening\SimulatedSepaScreening;
@@ -23,9 +25,11 @@ final class SepaServiceProvider extends ServiceProvider
     {
         // The simulator is never built in production, even when SEPA is off:
         // controllers are resolved before the sepa.enabled middleware runs.
-        $this->app->bind(SepaTransport::class, fn ($app): SepaTransport => config('sepa.transport') === 'centrolink' || $app->environment('production')
-            ? $app->make(CentrolinkTransport::class)
-            : $app->make(SimulatorTransport::class));
+        $this->app->bind(SepaTransport::class, fn ($app): SepaTransport => match (true) {
+            config('sepa.transport') === 'finventi'                                      => $app->make(FinventiTransport::class),
+            config('sepa.transport') === 'centrolink' || $app->environment('production') => $app->make(CentrolinkTransport::class),
+            default                                                                      => $app->make(SimulatorTransport::class),
+        });
 
         $this->app->bind(InboundMessageSink::class, SepaInboundHandler::class);
 
@@ -34,6 +38,7 @@ final class SepaServiceProvider extends ServiceProvider
 
             return match ($provider) {
                 'simulated' => $app->make(SimulatedPayeeVerifier::class),
+                'finventi'  => $app->make(FinventiPayeeVerifier::class),
                 default     => throw new RuntimeException("No SEPA payee name check is installed under the name {$provider}."),
             };
         });
