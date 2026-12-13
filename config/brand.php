@@ -47,6 +47,10 @@ return [
 
     'legal_address' => env('BRAND_LEGAL_ADDRESS', ''),
 
+    // How many domain modules (bounded contexts) sit under app/Domain. It is
+    // counted, not typed, so the public pages stay right when a module is added.
+    'domain_count' => count(glob(dirname(__DIR__) . '/app/Domain/*', GLOB_ONLYDIR) ?: []),
+
     'github_url' => env('BRAND_GITHUB_URL', 'https://github.com/FinAegis/core-banking-prototype-laravel'),
 
     'docs_url' => env('BRAND_DOCS_URL', 'https://finaegis.org/developers'),

@@ -5,7 +5,7 @@
 @section('seo')
     @include('partials.seo', [
         'title' => 'About ' . config('brand.name', 'Zelta') . ' — Open Source Core Banking Infrastructure',
-        'description' => config('brand.name', 'Zelta') . ' is an open-source reference platform for core banking, built with Laravel. Learn what its 61 modules do, who the project is for and how it is licensed.',
+        'description' => config('brand.name', 'Zelta') . ' is an open-source reference platform for core banking, built with Laravel. Learn what its ' . config('brand.domain_count') . ' modules do, who the project is for and how it is licensed.',
         'keywords' => config('brand.name', 'Zelta') . ' about, open source banking, core banking reference platform, ISO 20022, open banking, Interledger, microfinance, event sourcing, Laravel banking, domain-driven design, fintech software',
     ])
 
@@ -33,7 +33,7 @@
                 @include('partials.breadcrumb', ['items' => [['name' => 'About', 'url' => url('/about')]]])
                 <h1 class="font-display text-4xl md:text-5xl lg:text-6xl font-extrabold text-white tracking-tight mb-6">About <span class="text-gradient">{{ config('brand.name', 'Zelta') }}</span></h1>
                 <p class="text-lg text-slate-400 max-w-2xl mx-auto">
-                    {{ config('brand.name', 'Zelta') }} is open-source core banking software built with Laravel. Its 61 domain modules range from accounts and payments to governance and AI agents.
+                    {{ config('brand.name', 'Zelta') }} is open-source core banking software built with Laravel. Its {{ config('brand.domain_count') }} domain modules range from accounts and payments to governance and AI agents.
                 </p>
             </div>
         </div>
@@ -47,7 +47,7 @@
                 <div class="animate-on-scroll">
                     <h2 class="font-display text-3xl lg:text-4xl font-bold text-slate-900 mb-6">What Is {{ config('brand.name', 'Zelta') }}?</h2>
                     <p class="text-lg text-slate-600 mb-4 leading-relaxed">
-                        {{ config('brand.name', 'Zelta') }} is an open-source reference platform for core banking, built with Laravel. It uses event sourcing and domain-driven design across 61 domain modules. It is a platform to learn from and build on, not a bank. Its standards modules, such as the payment-message and open banking modules, work at the message layer and run in demo mode. They have no live connection to banks or payment schemes.
+                        {{ config('brand.name', 'Zelta') }} is an open-source reference platform for core banking, built with Laravel. It uses event sourcing and domain-driven design across {{ config('brand.domain_count') }} domain modules. It is a platform to learn from and build on, not a bank. Its standards modules, such as the payment-message and open banking modules, work at the message layer and run in demo mode. They have no live connection to banks or payment schemes.
                     </p>
                     <p class="text-lg text-slate-600 mb-6 leading-relaxed">
                         It includes the <strong>Global Currency Unit (GCU) demo</strong>. The demo is a reference implementation of a unit valued against a basket of currencies, built with FinAegis. It is not issued, offered or sold to anyone, and it has no monetary value.
@@ -217,7 +217,7 @@
                 <div class="card-feature">
                     <h4 class="font-display text-base font-bold text-slate-900 mb-2">For Founders</h4>
                     <p class="text-sm text-slate-500 mb-3">
-                        You can build your own product on the 61 domain modules. The code is licensed under Apache 2.0, so you can change it to fit your needs.
+                        You can build your own product on the {{ config('brand.domain_count') }} domain modules. The code is licensed under Apache 2.0, so you can change it to fit your needs.
                     </p>
                     <a href="{{ route('developers') }}" class="text-sm text-blue-600 font-semibold hover:text-blue-700 transition">
                         View Documentation &rarr;

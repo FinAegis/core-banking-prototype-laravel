@@ -84,7 +84,7 @@
                         <h2 class="text-3xl font-bold text-gray-900 mb-8">Getting Started</h2>
                         
                         <div class="prose prose-lg max-w-none">
-                            <p>The {{ config('brand.name', 'Zelta') }} API gives programs access to the platform. The platform has 61 domain modules and more than 1,000 API routes. The API follows REST conventions, so each resource has its own predictable address.</p>
+                            <p>The {{ config('brand.name', 'Zelta') }} API gives programs access to the platform. The platform has {{ config('brand.domain_count') }} domain modules and more than 1,000 API routes. The API follows REST conventions, so each resource has its own predictable address.</p>
                             <p>The API covers core banking, cross-chain transfers, decentralised finance, reporting modules, mobile payments, the Partner API, ISO 20022, open banking, United States payment rails and AI queries.</p>
                             
                             <h3>Base URL</h3>

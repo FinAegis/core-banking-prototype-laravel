@@ -5,7 +5,7 @@
 @section('seo')
     @include('partials.seo', [
         'title' => 'Features of the Open-Source Core Banking Software - ' . config('brand.name', 'Zelta'),
-        'description' => 'See what the 61 modules of ' . config('brand.name', 'Zelta') . ' do. They cover payments, lending, open banking, virtual cards, digital assets, AI agents and developer tools.',
+        'description' => 'See what the ' . config('brand.domain_count') . ' modules of ' . config('brand.name', 'Zelta') . ' do. They cover payments, lending, open banking, virtual cards, digital assets, AI agents and developer tools.',
         'keywords' => config('brand.name', 'Zelta') . ' features, GCU demo, ISO 20022, open banking, payment rails, ACH, SEPA, Interledger, ledger, microfinance, cross-chain, decentralised finance, privacy, x402, virtual cards, regulatory reporting, banking as a service',
     ])
 
@@ -40,7 +40,7 @@
                 @include('partials.breadcrumb', ['items' => [['name' => 'Features', 'url' => url('/features')]]])
                 <h1 class="font-display text-4xl md:text-5xl lg:text-6xl font-extrabold text-white tracking-tight mb-6">Platform <span class="text-gradient">Features</span></h1>
                 <p class="text-lg text-slate-400 max-w-2xl mx-auto">
-                    The platform has 61 modules in one open-source codebase. They cover payments, lending, compliance tooling, digital assets, AI agents and developer tools. Each card below explains what a module does today.
+                    The platform has {{ config('brand.domain_count') }} modules in one open-source codebase. They cover payments, lending, compliance tooling, digital assets, AI agents and developer tools. Each card below explains what a module does today.
                 </p>
             </div>
         </div>

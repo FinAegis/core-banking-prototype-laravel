@@ -58,7 +58,7 @@
                         <ul class="space-y-3 mb-8 text-sm text-slate-600">
                             <li class="list-check">Full source code</li>
                             <li class="list-check">Apache 2.0 license</li>
-                            <li class="list-check">All 61 domain modules</li>
+                            <li class="list-check">All {{ config('brand.domain_count') }} domain modules</li>
                             <li class="list-check">ISO 20022, open banking and payment rail modules</li>
                             <li class="list-check">Ledger, microfinance and Interledger modules</li>
                             <li class="list-check">Community support on GitHub</li>
