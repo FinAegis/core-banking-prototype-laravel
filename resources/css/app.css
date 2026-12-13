@@ -501,6 +501,21 @@
     }
 }
 
+/* ── Home page: each payment step in the hero lights up once, in order.
+   Only the background moves, so the text is readable at every moment. ── */
+.ledger-row {
+    animation: ledgerRowPost 1.4s ease-out both;
+    animation-delay: calc(var(--i, 0) * 350ms + 300ms);
+}
+@keyframes ledgerRowPost {
+    0% { background-color: transparent; }
+    15% { background-color: rgb(239 246 255); }
+    100% { background-color: transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .ledger-row { animation: none; }
+}
+
 /* ── Smooth page transitions ── */
 .page-enter {
     animation: pageEnter 0.4s ease-out;

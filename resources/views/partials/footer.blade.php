@@ -42,6 +42,7 @@
                 <ul class="space-y-2.5">
                     @if(Route::has('platform'))<li><a href="{{ route('platform') }}" class="text-sm text-slate-500 hover:text-white transition-colors">Platform</a></li>@endif
                     @if(Route::has('features'))<li><a href="{{ route('features') }}" class="text-sm text-slate-500 hover:text-white transition-colors">Features</a></li>@endif
+                    @if(Route::has('features.show'))<li><a href="{{ route('features.show', 'payment-rails') }}#sepa" class="text-sm text-slate-500 hover:text-white transition-colors">SEPA Payments</a></li>@endif
                     @if(Route::has('pricing'))<li><a href="{{ route('pricing') }}" class="text-sm text-slate-500 hover:text-white transition-colors">Pricing</a></li>@endif
                     @if(Route::has('security'))<li><a href="{{ route('security') }}" class="text-sm text-slate-500 hover:text-white transition-colors">Security</a></li>@endif
                     @if(Route::has('compliance'))<li><a href="{{ route('compliance') }}" class="text-sm text-slate-500 hover:text-white transition-colors">Compliance</a></li>@endif
