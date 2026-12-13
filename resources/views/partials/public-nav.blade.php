@@ -9,8 +9,8 @@
                 </a>
 
                 <!-- Main Navigation -->
-                <div class="hidden md:ml-10 md:flex md:items-center md:space-x-1">
-                    <a href="{{ route('home') }}" class="nav-link {{ request()->routeIs('home') ? 'nav-link-active' : '' }}">Home</a>
+                <div class="hidden md:ml-6 lg:ml-10 md:flex md:items-center md:space-x-1">
+                    <a href="{{ route('home') }}" class="nav-link hidden lg:inline-block {{ request()->routeIs('home') ? 'nav-link-active' : '' }}">Home</a>
 
                     {{-- The product menus point to marketing pages that exist only on the demo site (SHOW_PROMO_PAGES). zelta.app shows Home and sign-in only. --}}
                     @if(config('brand.show_promo_pages'))
@@ -45,7 +45,7 @@
                                 @if(config('brand.show_promo_pages'))
                                 <a href="{{ route('gcu') }}" class="dropdown-link {{ request()->routeIs('gcu*') ? 'dropdown-link-active' : '' }}">
                                     <div class="w-8 h-8 rounded-md bg-amber-500/10 flex items-center justify-center flex-shrink-0">
-                                        <span class="text-sm font-bold text-amber-400">&#x01A4;</span>
+                                        <span class="text-sm font-bold text-amber-400">&#x01E4;</span>
                                     </div>
                                     <div>
                                         <div class="text-sm font-medium text-slate-200">GCU demo</div>
@@ -125,8 +125,9 @@
                         </div>
                     </div>
 
+                    <a href="{{ route('features.show', 'payment-rails') }}#sepa" class="nav-link">SEPA Payments</a>
                     <a href="{{ route('pricing') }}" class="nav-link {{ request()->routeIs('pricing') ? 'nav-link-active' : '' }}">Pricing</a>
-                    <a href="{{ route('cgo') }}" class="nav-link {{ request()->routeIs('cgo*') ? 'nav-link-active' : '' }}">CGO concept</a>
+                    <a href="{{ route('cgo') }}" class="nav-link hidden lg:inline-block {{ request()->routeIs('cgo*') ? 'nav-link-active' : '' }}">CGO concept</a>
                     @endif
                 </div>
             </div>
@@ -143,7 +144,7 @@
                 @guest
                     <a href="{{ route('login') }}" class="nav-link">Sign in</a>
                     @if (Route::has('register'))
-                        <a href="{{ route('register') }}" class="btn-primary !py-2 !px-5 !text-sm !rounded-md">Get Started</a>
+                        <a href="{{ route('register') }}" class="btn-primary !py-2 !px-5 !text-sm !rounded-md whitespace-nowrap">Get Started</a>
                     @endif
                 @endguest
             </div>
@@ -183,6 +184,7 @@
                 <a href="{{ route('about') }}" class="mobile-nav-link">About</a>
             </div>
 
+            <a href="{{ route('features.show', 'payment-rails') }}#sepa" class="mobile-nav-link">SEPA Payments</a>
             <a href="{{ route('pricing') }}" class="mobile-nav-link">Pricing</a>
             <a href="{{ route('cgo') }}" class="mobile-nav-link">CGO concept</a>
             @endif
@@ -217,6 +219,7 @@
         font-weight: 500;
         color: rgba(203, 213, 225, 1); /* slate-300 — WCAG AA 4.5:1+ on dark nav */
         border-radius: 0.375rem;
+        white-space: nowrap;
         transition: color 0.2s;
     }
     #main-nav .nav-link:hover { color: #fff; }
