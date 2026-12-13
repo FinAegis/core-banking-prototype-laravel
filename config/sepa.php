@@ -10,14 +10,17 @@ declare(strict_types=1);
 | Off by default. The demo runs it against the built-in CENTROlink simulator
 | (SEPA_TRANSPORT=simulator). A licensed participant that has its own
 | CENTROlink connection sets SEPA_TRANSPORT=centrolink and fills in the
-| transport class; ops:verify-env fails the simulator in production.
+| transport class. A participant that reaches the payment system through
+| the Inventi Payment Platform (Finventi) sets SEPA_TRANSPORT=finventi and
+| fills in the finventi section below. ops:verify-env fails the simulator in
+| production.
 |
 */
 
 return [
     'enabled' => (bool) env('SEPA_ENABLED', false),
 
-    // simulator | centrolink
+    // simulator | centrolink | finventi
     'transport' => (string) env('SEPA_TRANSPORT', 'simulator'),
 
     // The participant's BIC and its five-digit bank code in Lithuanian IBANs.
@@ -48,7 +51,9 @@ return [
     // Verification of Payee: the payee's name is checked against the IBAN
     // before a payment is sent. A result other than a match needs the
     // customer's confirmation (payee_check_accepted). simulated = the demo
-    // check (ops:verify-env fails it in production).
+    // check (ops:verify-env fails it in production). finventi = the name check
+    // of the Inventi Payment Platform, with the credentials of the finventi
+    // section below.
     'vop' => [
         'provider' => (string) env('SEPA_VOP_PROVIDER', 'simulated'),
     ],
@@ -91,5 +96,47 @@ return [
         // (the wallet's "other bank" page), and its largest payment.
         'counterparty_iban' => (string) env('SEPA_SIMULATOR_COUNTERPARTY_IBAN', 'DE89370400440532013000'),
         'pay_in_max_amount' => (string) env('SEPA_SIMULATOR_PAY_IN_MAX_AMOUNT', '1000.00'),
+    ],
+
+    // The Inventi Payment Platform (Finventi), used when SEPA_TRANSPORT is
+    // finventi. It sends our credit transfers through its JSON API, reports
+    // their status by signed webhook, and lets us answer and return payments
+    // we receive. The defaults point at the sandbox. Production uses
+    // https://auth.finventi.com and https://api.pgw.finventi.com, with
+    // SEPA_FINVENTI_ENVIRONMENT=production so that webhooks are checked with
+    // the production key. An empty value means the sandbox default. The
+    // tenant id and the client secret come from Inventi during onboarding.
+    'finventi' => [
+        // sandbox | production: picks the published webhook signing key.
+        'environment'   => (string) (env('SEPA_FINVENTI_ENVIRONMENT') ?: 'sandbox'),
+        'auth_url'      => (string) (env('SEPA_FINVENTI_AUTH_URL') ?: 'https://auth.sandbox.finventi.com'),
+        'api_url'       => (string) (env('SEPA_FINVENTI_API_URL') ?: 'https://api.pgw-sandbox.finventi.com'),
+        'tenant_id'     => (string) env('SEPA_FINVENTI_TENANT_ID', ''),
+        'client_id'     => (string) (env('SEPA_FINVENTI_CLIENT_ID') ?: 'api-sepa-gateway-client'),
+        'client_secret' => (string) env('SEPA_FINVENTI_CLIENT_SECRET', ''),
+
+        // Empty means the key Inventi publishes for the environment above.
+        // Set it (PEM, line breaks may be written as \n) when Inventi
+        // rotates its key, together with the new signature header version.
+        'webhook_public_key'        => (string) env('SEPA_FINVENTI_WEBHOOK_PUBLIC_KEY', ''),
+        'webhook_signature_version' => (int) (env('SEPA_FINVENTI_WEBHOOK_SIGNATURE_VERSION') ?: 1),
+        // A webhook signed longer ago than this is refused. Inventi signs
+        // every retry again, so retries are not refused by this check.
+        'webhook_max_age_seconds' => 300,
+
+        'timeout_seconds'         => 20,
+        'connect_timeout_seconds' => 5,
+        // An answer to an incoming instant payment must reach Inventi within
+        // five seconds, so that call waits less.
+        'instant_answer_timeout_seconds' => 3,
+        'payee_check_timeout_seconds'    => 5,
+
+        // sepa:finventi-sync looks at an outgoing payment without a final
+        // status once it is this old, and again after the same time. An
+        // ordinary transfer that Inventi does not know is sent again with
+        // the same idempotency key, which never creates a second payment,
+        // but only within retry_hours of its submission.
+        'sync_after_seconds' => 120,
+        'retry_hours'        => 24,
     ],
 ];

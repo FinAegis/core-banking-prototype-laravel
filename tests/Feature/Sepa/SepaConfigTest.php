@@ -126,3 +126,71 @@ it('fails the EU list screening when the list is stale, and passes a fresh one',
     expect($stale['result'])->toBe('FAIL')
         ->and($stale['detail'])->toContain('48 hours');
 });
+
+it('fails the Finventi transport without its tenant and client secret', function (): void {
+    config([
+        'sepa.enabled'                => true,
+        'sepa.transport'              => 'finventi',
+        'sepa.participant_bic'        => 'FINALT21XXX',
+        'sepa.bank_code'              => '12345',
+        'sepa.finventi.tenant_id'     => '',
+        'sepa.finventi.client_secret' => '',
+    ]);
+
+    $check = sepaOpsCheck();
+    expect($check['result'])->toBe('FAIL')
+        ->and($check['detail'])->toContain('SEPA_FINVENTI_TENANT_ID')
+        ->and($check['detail'])->toContain('SEPA_FINVENTI_CLIENT_SECRET');
+});
+
+it('fails the Finventi sandbox in production', function (): void {
+    config([
+        'sepa.enabled'                => true,
+        'sepa.transport'              => 'finventi',
+        'sepa.participant_bic'        => 'FINALT21XXX',
+        'sepa.bank_code'              => '12345',
+        'sepa.finventi.tenant_id'     => 'tenant1',
+        'sepa.finventi.client_secret' => 'secret-1',
+        'sepa.finventi.environment'   => 'sandbox',
+    ]);
+    $this->app['env'] = 'production';
+
+    try {
+        $check = sepaOpsCheck();
+    } finally {
+        $this->app['env'] = 'testing';
+    }
+
+    expect($check['result'])->toBe('FAIL')
+        ->and($check['detail'])->toContain('sandbox');
+});
+
+it('passes the Finventi transport with its credentials and the production addresses', function (): void {
+    config([
+        'sepa.enabled'                => true,
+        'sepa.transport'              => 'finventi',
+        'sepa.participant_bic'        => 'FINALT21XXX',
+        'sepa.bank_code'              => '12345',
+        'sepa.finventi.tenant_id'     => 'tenant1',
+        'sepa.finventi.client_secret' => 'secret-1',
+        'sepa.finventi.environment'   => 'production',
+        'sepa.finventi.auth_url'      => 'https://auth.finventi.com',
+        'sepa.finventi.api_url'       => 'https://api.pgw.finventi.com',
+    ]);
+
+    $check = sepaOpsCheck();
+    expect($check['result'])->toBe('PASS')
+        ->and($check['detail'])->toContain('finventi');
+});
+
+it('passes the Finventi name check as an installed provider', function (): void {
+    config([
+        'sepa.enabled'         => true,
+        'sepa.transport'       => 'simulator',
+        'sepa.participant_bic' => 'FINALT21XXX',
+        'sepa.bank_code'       => '12345',
+        'sepa.vop.provider'    => 'finventi',
+    ]);
+
+    expect(sepaOpsCheck('sepa.vop')['result'])->toBe('PASS');
+});

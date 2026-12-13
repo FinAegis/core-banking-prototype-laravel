@@ -763,13 +763,37 @@ class OpsVerifyEnvCommand extends Command
             $this->configString('sepa.participant_bic') === '' ? 'SEPA_PARTICIPANT_BIC' : null,
             preg_match('/^\d{5}$/', $this->configString('sepa.bank_code')) === 1 ? null : 'SEPA_BANK_CODE (five digits)',
         ]));
+        if ($transport === 'finventi') {
+            $missing = array_merge($missing, array_values(array_filter([
+                $this->configString('sepa.finventi.tenant_id') === '' ? 'SEPA_FINVENTI_TENANT_ID' : null,
+                $this->configString('sepa.finventi.client_secret') === '' ? 'SEPA_FINVENTI_CLIENT_SECRET' : null,
+            ])));
+        }
+
         if ($missing !== []) {
             $this->add(self::CATEGORY_CONDITIONAL, 'sepa.transport', self::FAIL, 'SEPA payments are on, but these are missing: ' . implode(', ', $missing) . '.');
 
             return;
         }
 
+        if ($transport === 'finventi' && $this->laravel->environment('production') && $this->finventiUsesSandbox()) {
+            $this->add(self::CATEGORY_CONDITIONAL, 'sepa.transport', self::FAIL, 'SEPA_TRANSPORT=finventi points at the Finventi sandbox, which moves no real money. Set SEPA_FINVENTI_ENVIRONMENT=production with the production SEPA_FINVENTI_AUTH_URL and SEPA_FINVENTI_API_URL, or set SEPA_ENABLED=false.');
+
+            return;
+        }
+
         $this->add(self::CATEGORY_CONDITIONAL, 'sepa.transport', self::PASS, "SEPA payments are on with the {$transport} transport.");
+    }
+
+    /**
+     * The Finventi sandbox: its environment name, or an address of its
+     * sandbox hosts.
+     */
+    private function finventiUsesSandbox(): bool
+    {
+        return $this->configString('sepa.finventi.environment') !== 'production'
+            || str_contains($this->configString('sepa.finventi.auth_url'), 'sandbox')
+            || str_contains($this->configString('sepa.finventi.api_url'), 'sandbox');
     }
 
     /**

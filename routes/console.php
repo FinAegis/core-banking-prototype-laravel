@@ -471,6 +471,15 @@ Schedule::command('sepa:screen-customers')
     ->onOneServer()
     ->description('Check SEPA customers against the sanctions list');
 
+// SEPA through Finventi: outgoing payments without a final status after two
+// minutes are looked up at Finventi, as the fallback for missed webhooks.
+// Returns at once unless SEPA_ENABLED=true with SEPA_TRANSPORT=finventi.
+Schedule::command('sepa:finventi-sync')
+    ->everyMinute()
+    ->description('Ask Finventi for the status of unanswered SEPA payments')
+    ->withoutOverlapping()
+    ->onOneServer();
+
 // SEPA operator queue: payments stuck after their debit, refunds that were
 // never booked (booked here) and instant payments unknown for too long.
 Schedule::command('sepa:scan-exceptions')

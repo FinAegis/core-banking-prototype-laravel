@@ -1,0 +1,439 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Sepa\Finventi;
+
+use App\Domain\ISO20022\ValueObjects\Pacs002;
+use App\Domain\ISO20022\ValueObjects\Pacs004;
+use App\Domain\ISO20022\ValueObjects\Pacs008;
+use App\Domain\Sepa\Contracts\InboundMessageSink;
+use App\Domain\Sepa\Enums\SepaDirection;
+use App\Domain\Sepa\Enums\SepaPaymentStatus;
+use App\Domain\Sepa\Enums\SepaScheme;
+use App\Domain\Sepa\Exceptions\TransportException;
+use App\Domain\Sepa\Models\SepaFinventiTransaction;
+use App\Domain\Sepa\Models\SepaPayment;
+use App\Domain\Sepa\Services\SepaExceptionQueue;
+use DateTimeImmutable;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use RuntimeException;
+use Throwable;
+
+/**
+ * Applies what Finventi says about a transaction to our SEPA payments. The
+ * news comes from the signed status webhook, from sepa:finventi-sync, or
+ * from the status inquiry of an instant payment.
+ *
+ * Nothing here books money or changes a payment's status directly. Every
+ * outcome is handed to the InboundMessageSink as the ISO 20022 message the
+ * payment system itself would send: a pacs.002 for the status of a payment
+ * we sent, a pacs.008 for a payment we receive, and a pacs.004 for a payment
+ * of ours that comes back. The existing handler then screens, credits,
+ * refunds and moves statuses exactly as it does for CENTROlink, and its
+ * ledger references make every repeat book nothing more.
+ */
+final class FinventiStatusSync
+{
+    /** Our message id for a payment received through Finventi is this prefix and the Finventi id. */
+    public const string INCOMING_PREFIX = 'FNV';
+
+    private const string CODE = '/^[A-Z0-9]{4}$/';
+
+    public function __construct(
+        private readonly FinventiClient $client,
+        private readonly FinventiPaymentSender $sender,
+        private readonly InboundMessageSink $sink,
+        private readonly SepaExceptionQueue $exceptions,
+    ) {
+    }
+
+    /**
+     * Apply one transaction state. A notice older than what we already know
+     * changes nothing.
+     *
+     * @param array<mixed>|null $details the payment from the API, when already read
+     */
+    public function apply(FinventiNotice $notice, ?array $details = null): void
+    {
+        $transaction = $this->record($notice);
+        if ($transaction->status !== $notice->status) {
+            return;
+        }
+
+        if ($notice->type === 'PAYMENT' && $notice->direction === 'OUTBOUND') {
+            $this->outgoing($notice, $transaction);
+        } elseif ($notice->type === 'PAYMENT' && $notice->direction === 'INBOUND') {
+            $this->incoming($notice, $transaction, $details);
+        } elseif ($notice->type === 'PAYMENT_RETURN' && $notice->direction === 'INBOUND' && $notice->status === 'COMPLETED') {
+            $this->returned($notice, $details);
+        }
+    }
+
+    /**
+     * Finventi created a payment we sent: remember which payment it is, and
+     * apply its status when it is already final.
+     */
+    public function applyCreated(FinventiNotice $notice, ?SepaPayment $payment): void
+    {
+        $this->record($notice, $payment?->uuid);
+
+        if (FinventiNotice::isFinalStatus($notice->status)) {
+            $this->apply($notice);
+        }
+    }
+
+    /**
+     * Ask Finventi about an outgoing payment that has no final status. When
+     * Finventi does not know it and $resend is true, an ordinary transfer is
+     * created again with its original idempotency key, which returns the
+     * first payment if it exists and never makes a second one. This happens
+     * only within the configured retry time; after that the payment goes to
+     * the operator. An instant payment is never sent again late.
+     */
+    public function refreshOutgoing(SepaPayment $payment, bool $resend): void
+    {
+        $transaction = SepaFinventiTransaction::query()->where('sepa_payment_uuid', $payment->uuid)->orderByDesc('id')->first();
+        if ($transaction instanceof SepaFinventiTransaction) {
+            $details = $this->details($transaction->finventi_id);
+            $this->apply(FinventiNotice::fromPayment($details), $details);
+
+            return;
+        }
+
+        $found = $this->search($payment);
+        if ($found instanceof FinventiNotice) {
+            $this->record($found, $payment->uuid);
+            $this->apply($found);
+
+            return;
+        }
+
+        if (! $resend || $payment->scheme !== SepaScheme::Sct) {
+            return;
+        }
+
+        $submittedAt = $payment->submitted_at ?? $payment->created_at;
+        if ($submittedAt->lessThan(now()->subHours(max(1, (int) config('sepa.finventi.retry_hours', 24))))) {
+            $this->exceptions->openOnce('finventi_unresolved', $payment, [
+                'note' => 'Finventi does not know this transfer and the time to send it again has passed. Check the Finventi dashboard; if the payment is not there, reject it to refund the customer.',
+            ]);
+
+            return;
+        }
+
+        try {
+            $notice = $this->sender->send(FinventiPaymentRequest::fromPayment($payment), FinventiIds::key('create', $payment->message_id));
+        } catch (TransportException $e) {
+            if ($e->notSent()) {
+                $this->report($payment, 'RJCT', 'NOT_SENT');
+            }
+
+            return;
+        }
+
+        if ($notice instanceof FinventiNotice) {
+            $this->applyCreated($notice, $payment);
+        }
+    }
+
+    private function outgoing(FinventiNotice $notice, SepaFinventiTransaction $transaction): void
+    {
+        $payment = $this->outgoingPayment($notice, $transaction);
+        if (! $payment instanceof SepaPayment) {
+            Log::info('SEPA: Finventi reported an outgoing payment that we did not send.', ['finventi_id' => $notice->id]);
+
+            return;
+        }
+
+        if ($notice->status === 'COMPLETED') {
+            $this->report($payment, 'ACSC', null);
+        } elseif ($notice->status === 'REJECTED') {
+            $this->report($payment, 'RJCT', $this->rejectionReason($notice->id));
+        } elseif ($notice->status === 'CANCELLED') {
+            // Cancelled before clearing, or after an accepted recall, in
+            // which case the money comes back. Either way it is refunded,
+            // and a later return books nothing more.
+            $this->report($payment, 'RJCT', 'CANCELLED');
+        } elseif ($notice->status === 'TO_SIGN') {
+            Log::warning('SEPA: a payment waits for a signature in the Finventi dashboard.', ['sepa_payment' => $payment->uuid, 'finventi_id' => $notice->id]);
+        }
+    }
+
+    /**
+     * @param array<mixed>|null $details
+     */
+    private function incoming(FinventiNotice $notice, SepaFinventiTransaction $transaction, ?array $details): void
+    {
+        $messageId = self::INCOMING_PREFIX . $notice->id;
+        $existing = $this->incomingPayment($messageId);
+
+        if (in_array($notice->status, ['PENDING_CONFIRMATION', 'COMPLETED'], true)) {
+            // Already handled to the end: a repeat or the "Completed" notice
+            // after our confirmation. The handler would ignore it anyway.
+            if ($existing instanceof SepaPayment && $existing->status !== SepaPaymentStatus::Received) {
+                $this->link($transaction, $existing);
+
+                return;
+            }
+
+            $this->sink->handle($this->pacs008($notice, $details ?? $this->details($notice->id))->toXml());
+
+            $received = $this->incomingPayment($messageId);
+            if ($received instanceof SepaPayment) {
+                $this->link($transaction, $received);
+            }
+
+            return;
+        }
+
+        if (! in_array($notice->status, ['REJECTED', 'CANCELLED'], true) || ! $existing instanceof SepaPayment) {
+            return;
+        }
+
+        if ($existing->status === SepaPaymentStatus::Received) {
+            // Our answer did not arrive in time, so the money never reached us.
+            $existing->moveTo(SepaPaymentStatus::Rejected, ['rejected_at' => now()]);
+
+            return;
+        }
+
+        if (in_array($existing->status, [SepaPaymentStatus::Credited, SepaPaymentStatus::Frozen], true)) {
+            $this->exceptions->openOnce('finventi_incoming_rejected', $existing, [
+                'finventi_id'     => $notice->id,
+                'finventi_status' => $notice->status,
+                'note'            => 'Finventi reports this received payment as not settled, but it was already booked. Check the nostro statement before taking the money back from the customer.',
+            ]);
+        }
+    }
+
+    /**
+     * @param array<mixed>|null $details
+     */
+    private function returned(FinventiNotice $notice, ?array $details): void
+    {
+        $details ??= $this->details($notice->id);
+        $parentId = $details['parentPaymentId'] ?? null;
+        $parent = is_int($parentId) ? SepaFinventiTransaction::query()->where('finventi_id', $parentId)->first() : null;
+        $payment = $parent instanceof SepaFinventiTransaction && $parent->sepa_payment_uuid !== null
+            ? SepaPayment::query()->where('uuid', $parent->sepa_payment_uuid)->where('direction', SepaDirection::Outgoing->value)->first()
+            : null;
+
+        if (! $payment instanceof SepaPayment) {
+            Log::warning('SEPA: Finventi returned a payment that we cannot match to one we sent.', ['finventi_id' => $notice->id]);
+
+            return;
+        }
+
+        $cents = is_int($details['instructedAmount'] ?? null) ? $details['instructedAmount'] : ($notice->amountCents ?? 0);
+
+        $this->sink->handle((new Pacs004(
+            messageId: self::INCOMING_PREFIX . 'R' . $notice->id,
+            creationDateTime: new DateTimeImmutable(),
+            originalMessageId: $payment->message_id,
+            originalMessageType: 'pacs.008.001.08',
+            originalEndToEndId: $payment->end_to_end_id,
+            returnedAmount: bcdiv((string) max(0, $cents), '100', 2),
+            returnedCurrency: $notice->currency ?? 'EUR',
+            returnReasonCode: $this->code($details['originReasonCode'] ?? null) ?? $this->code($details['statusReason']['code'] ?? null) ?? 'NARR',
+            returnReasonInfo: '',
+        ))->toXml());
+    }
+
+    /**
+     * Hand the status of a payment we sent to the inbound handler.
+     */
+    private function report(SepaPayment $payment, string $status, ?string $reason): void
+    {
+        $line = ['original_end_to_end_id' => $payment->end_to_end_id, 'status' => $status];
+        if ($reason !== null) {
+            $line['reason_code'] = $reason;
+        }
+
+        $this->sink->handle((new Pacs002(
+            messageId: self::INCOMING_PREFIX . 'S' . bin2hex(random_bytes(14)),
+            creationDateTime: new DateTimeImmutable(),
+            originalMessageId: $payment->message_id,
+            originalMessageType: 'pacs.008.001.08',
+            groupStatus: $status,
+            transactionStatuses: [$line],
+        ))->toXml());
+    }
+
+    /**
+     * A received payment as the pacs.008 the inbound handler reads. Only the
+     * fields the handler stores are taken from Finventi's answer.
+     *
+     * @param array<mixed> $details
+     */
+    private function pacs008(FinventiNotice $notice, array $details): Pacs008
+    {
+        $cents = is_int($details['instructedAmount'] ?? null) ? $details['instructedAmount'] : ($notice->amountCents ?? 0);
+        $currency = $this->text($details['instructedCurrency'] ?? null) ?? $notice->currency ?? 'EUR';
+        $endToEndId = $this->text($details['endToEndId'] ?? null) ?? ($notice->endToEndId !== '' ? $notice->endToEndId : 'NOTPROVIDED');
+
+        return new Pacs008(
+            messageId: self::INCOMING_PREFIX . $notice->id,
+            creationDateTime: new DateTimeImmutable(),
+            numberOfTransactions: 1,
+            settlementMethod: 'CLRG',
+            instructingAgentBic: $this->text($details['debtor']['agent']['bic'] ?? null) ?? '',
+            instructedAgentBic: (string) config('sepa.participant_bic', ''),
+            endToEndId: mb_substr($endToEndId, 0, 35),
+            uetr: $this->text($details['uetr'] ?? null) ?? FinventiIds::key('uetr', (string) $notice->id),
+            amount: bcdiv((string) max(0, $cents), '100', 2),
+            currency: mb_substr($currency, 0, 3),
+            debtorName: $this->text($details['debtor']['name'] ?? null) ?? '',
+            debtorIban: $this->text($details['debtor']['account']['iban'] ?? null) ?? '',
+            creditorName: $this->text($details['creditor']['name'] ?? null) ?? '',
+            creditorIban: $this->text($details['creditor']['account']['iban'] ?? null) ?? '',
+            remittanceInfo: $this->text($details['purpose'] ?? null) ?? $this->text($details['structuredReference']['reference'] ?? null),
+            localInstrument: ($details['scheme'] ?? null) === 'SEPA_INST' ? 'INST' : null,
+        );
+    }
+
+    /**
+     * Remember the transaction and its latest status. A status is replaced
+     * only by a later one, and a final status never changes.
+     */
+    private function record(FinventiNotice $notice, ?string $paymentUuid = null): SepaFinventiTransaction
+    {
+        $attempt = function () use ($notice, $paymentUuid): SepaFinventiTransaction {
+            return DB::transaction(function () use ($notice, $paymentUuid): SepaFinventiTransaction {
+                $row = SepaFinventiTransaction::query()->where('finventi_id', $notice->id)->lockForUpdate()->first();
+
+                if (! $row instanceof SepaFinventiTransaction) {
+                    return SepaFinventiTransaction::query()->create([
+                        'finventi_id'       => $notice->id,
+                        'direction'         => mb_substr($notice->direction, 0, 10),
+                        'type'              => mb_substr($notice->type, 0, 30),
+                        'status'            => mb_substr($notice->status, 0, 30),
+                        'sepa_payment_uuid' => $paymentUuid,
+                        'status_changed_at' => now(),
+                    ]);
+                }
+
+                $changes = [];
+                if (! FinventiNotice::isFinalStatus($row->status) && FinventiNotice::rank($notice->status) > FinventiNotice::rank($row->status)) {
+                    $changes = ['status' => mb_substr($notice->status, 0, 30), 'status_changed_at' => now()];
+                }
+                if ($paymentUuid !== null && $row->sepa_payment_uuid === null) {
+                    $changes['sepa_payment_uuid'] = $paymentUuid;
+                }
+                if ($changes !== []) {
+                    $row->update($changes);
+                }
+
+                return $row;
+            });
+        };
+
+        try {
+            return $attempt();
+        } catch (UniqueConstraintViolationException) {
+            // Two notices for a new transaction arrived together.
+            return $attempt();
+        }
+    }
+
+    private function link(SepaFinventiTransaction $transaction, SepaPayment $payment): void
+    {
+        if ($transaction->sepa_payment_uuid === null) {
+            $transaction->update(['sepa_payment_uuid' => $payment->uuid]);
+        }
+    }
+
+    private function outgoingPayment(FinventiNotice $notice, SepaFinventiTransaction $transaction): ?SepaPayment
+    {
+        if ($transaction->sepa_payment_uuid !== null) {
+            return SepaPayment::query()->where('uuid', $transaction->sepa_payment_uuid)->where('direction', SepaDirection::Outgoing->value)->first();
+        }
+
+        // The answer to our create call was lost: our end-to-end ids are
+        // unique, so the one Finventi reports names the payment.
+        if ($notice->endToEndId === '' || $notice->endToEndId === 'NOTPROVIDED') {
+            return null;
+        }
+
+        $payment = SepaPayment::query()
+            ->where('direction', SepaDirection::Outgoing->value)
+            ->where('end_to_end_id', $notice->endToEndId)
+            ->first();
+
+        if ($payment instanceof SepaPayment) {
+            $this->link($transaction, $payment);
+        }
+
+        return $payment;
+    }
+
+    private function incomingPayment(string $messageId): ?SepaPayment
+    {
+        return SepaPayment::query()->where('direction', SepaDirection::Incoming->value)->where('message_id', $messageId)->first();
+    }
+
+    private function search(SepaPayment $payment): ?FinventiNotice
+    {
+        $response = $this->client->findOutgoingPayments($payment->end_to_end_id);
+        if (! $response->successful()) {
+            throw new RuntimeException("The Finventi payment search answered HTTP {$response->status()}.");
+        }
+
+        $items = $response->json('data');
+        foreach (is_array($items) ? $items : [] as $item) {
+            if (! is_array($item) || ($item['endToEndId'] ?? null) !== $payment->end_to_end_id) {
+                continue;
+            }
+
+            $notice = FinventiNotice::fromPayment($item);
+            if ($notice->type === 'PAYMENT' && $notice->direction === 'OUTBOUND' && ($notice->amountCents === null || $notice->amountCents === $payment->amount_cents)) {
+                return $notice;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The rejection reason Finventi reports. It sits in statusReason.code,
+     * or in statusReason.message when the code is empty.
+     */
+    private function rejectionReason(int $id): ?string
+    {
+        try {
+            $details = $this->details($id);
+        } catch (Throwable) {
+            return null;
+        }
+
+        return $this->code($details['statusReason']['code'] ?? null)
+            ?? $this->code($details['statusReason']['message'] ?? null)
+            ?? $this->code($details['originReasonCode'] ?? null);
+    }
+
+    /**
+     * @return array<mixed>
+     */
+    private function details(int $id): array
+    {
+        $response = $this->client->getPayment($id);
+        $details = $response->json();
+        if (! $response->successful() || ! is_array($details)) {
+            throw new RuntimeException("Finventi payment {$id} could not be read (HTTP {$response->status()}).");
+        }
+
+        return $details;
+    }
+
+    private function code(mixed $value): ?string
+    {
+        return is_string($value) && preg_match(self::CODE, trim($value)) === 1 ? trim($value) : null;
+    }
+
+    private function text(mixed $value): ?string
+    {
+        return is_string($value) && trim($value) !== '' ? trim($value) : null;
+    }
+}

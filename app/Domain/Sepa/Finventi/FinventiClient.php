@@ -1,0 +1,126 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Sepa\Finventi;
+
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Http;
+
+/**
+ * The calls we make to the Finventi payment API. Each call carries the
+ * bearer token; when the API refuses a cached token with 401, a new token is
+ * fetched and the call is made once more. Error answers are returned, not
+ * thrown, so that the caller decides what an answer means for the money.
+ *
+ * Every method throws FinventiAuthFailed when no token can be had (nothing
+ * reached the API) and ConnectionException when the API did not answer (the
+ * call may or may not have arrived).
+ */
+final class FinventiClient
+{
+    public function __construct(private readonly FinventiTokenProvider $tokens)
+    {
+    }
+
+    /**
+     * POST /v3/payments/sepa. The idempotency key makes a repeated call
+     * return the payment that the first call created.
+     *
+     * @param array<string, mixed> $body
+     */
+    public function createSepaPayment(array $body, string $idempotencyKey): Response
+    {
+        return $this->send('post', '/v3/payments/sepa', $body, $idempotencyKey);
+    }
+
+    public function getPayment(int $id): Response
+    {
+        return $this->send('get', "/v3/payments/{$id}");
+    }
+
+    /**
+     * GET /v3/payments filtered by end-to-end id: finds a payment we sent
+     * when the answer to its create call was lost.
+     */
+    public function findOutgoingPayments(string $endToEndId): Response
+    {
+        return $this->send('get', '/v3/payments', ['endToEndId' => $endToEndId, 'direction' => 'OUTBOUND']);
+    }
+
+    /**
+     * POST /v1/transactions/{id}/response: accept or reject an incoming
+     * instant payment that waits for our confirmation. Finventi needs the
+     * answer within five seconds, so this call waits less than the others.
+     */
+    public function answerInstantPayment(int $id, bool $accept, ?string $rejectReason): Response
+    {
+        $body = $accept ? ['response' => 'ACCEPT'] : ['response' => 'REJECT', 'rejectReason' => $rejectReason ?? 'MS03'];
+
+        return $this->send('post', "/v1/transactions/{$id}/response", $body, null, (int) config('sepa.finventi.instant_answer_timeout_seconds', 3));
+    }
+
+    /**
+     * POST /v3/payments/{id}/returns: send a received payment back.
+     */
+    public function returnPayment(int $id, string $reason, string $idempotencyKey): Response
+    {
+        return $this->send('post', "/v3/payments/{$id}/returns", ['reason' => $reason], $idempotencyKey);
+    }
+
+    /**
+     * POST /v1/accounts/payee-verification (Verification of Payee).
+     */
+    public function verifyPayee(string $iban, string $name, string $idempotencyKey): Response
+    {
+        return $this->send(
+            'post',
+            '/v1/accounts/payee-verification',
+            ['accountHolderName' => $name, 'iban' => $iban],
+            $idempotencyKey,
+            (int) config('sepa.finventi.payee_check_timeout_seconds', 5),
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     *
+     * @throws ConnectionException
+     */
+    private function send(string $method, string $path, array $data = [], ?string $idempotencyKey = null, ?int $timeout = null): Response
+    {
+        $response = $this->request($this->tokens->token(), $method, $path, $data, $idempotencyKey, $timeout);
+
+        if ($response->status() === 401) {
+            // A 401 means the API did not process the call, so it is safe to
+            // make it again with a new token.
+            $this->tokens->forget();
+            $response = $this->request($this->tokens->token(), $method, $path, $data, $idempotencyKey, $timeout);
+        }
+
+        return $response;
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     *
+     * @throws ConnectionException
+     */
+    private function request(string $token, string $method, string $path, array $data, ?string $idempotencyKey, ?int $timeout): Response
+    {
+        $request = Http::baseUrl(rtrim((string) config('sepa.finventi.api_url', ''), '/'))
+            ->acceptJson()
+            ->withToken($token)
+            ->connectTimeout(max(1, (int) config('sepa.finventi.connect_timeout_seconds', 5)))
+            ->timeout(max(1, $timeout ?? (int) config('sepa.finventi.timeout_seconds', 20)));
+
+        if ($idempotencyKey !== null) {
+            $request = $request->withHeaders(['Idempotency-Key' => $idempotencyKey]);
+        }
+
+        return $method === 'get'
+            ? $request->get($path, $data)
+            : $request->asJson()->post($path, $data);
+    }
+}

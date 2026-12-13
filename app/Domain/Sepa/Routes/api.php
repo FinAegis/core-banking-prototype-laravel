@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\Sepa\FinventiWebhookController;
 use App\Http\Controllers\Api\Sepa\PayeeCheckController;
 use App\Http\Controllers\Api\Sepa\SepaAccountController;
 use App\Http\Controllers\Api\Sepa\SepaPaymentController;
@@ -23,3 +24,9 @@ Route::prefix('v1/sepa')->name('api.sepa.')
             ->middleware(['scope:write', 'throttle:30,1'])
             ->name('payee-checks.store');
     });
+
+// Finventi payment status webhooks. Signed by Finventi instead of a user
+// token; the controller answers 404 unless SEPA_TRANSPORT=finventi.
+Route::post('v1/sepa/finventi/webhooks', FinventiWebhookController::class)
+    ->middleware(['sepa.enabled', 'throttle:600,1'])
+    ->name('api.sepa.finventi.webhooks');
