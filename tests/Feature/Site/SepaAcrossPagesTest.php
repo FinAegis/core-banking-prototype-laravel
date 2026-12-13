@@ -12,23 +12,31 @@ use App\Domain\ISO20022\Services\MessageRegistry;
  * instant payments are not.
  */
 
-function sitePageText(string $path): string
+function sitePageText(string $html): string
 {
-    $html = (string) test()->get($path)->assertOk()->getContent();
-
     return (string) preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($html)));
+}
+
+function sitePosition(string $html, string $needle): int
+{
+    $position = strpos($html, $needle);
+    if ($position === false) {
+        throw new RuntimeException("The page does not contain {$needle}.");
+    }
+
+    return $position;
 }
 
 it('opens the payment rails page with SEPA, before the United States rails', function (): void {
     $html = (string) $this->get('/features/payment-rails')->assertOk()->getContent();
 
     expect($html)->toMatch('/<h1[^>]*>[^<]*SEPA[^<]*<\/h1>/')
-        ->and(strpos($html, 'id="sepa"'))->toBeLessThan(strpos($html, 'United States Payment Rails'))
+        ->and(sitePosition($html, 'id="sepa"'))->toBeLessThan(sitePosition($html, 'United States Payment Rails'))
         ->and($html)->toContain('href="#sepa"');
 });
 
 it('describes SEPA sanctions screening as the code does it', function (string $path): void {
-    $text = sitePageText($path);
+    $text = sitePageText((string) $this->get($path)->assertOk()->getContent());
 
     expect($text)->not->toContain('other party of every payment')
         ->and($text)->not->toContain('checks the other party of each payment')
@@ -41,11 +49,11 @@ it('gives SEPA its own place on the features page', function (): void {
     expect($html)->toContain('id="sepa"')
         ->and($html)->toContain(route('features.show', 'payment-rails') . '#sepa')
         // SEPA comes before the Global Currency Unit demo, which is a simulation.
-        ->and(strpos($html, 'id="sepa"'))->toBeLessThan(strpos($html, 'Global Currency Unit (GCU)'));
+        ->and(sitePosition($html, 'id="sepa"'))->toBeLessThan(sitePosition($html, 'Global Currency Unit (GCU)'));
 });
 
 it('never presents the hybrid encryption as post-quantum', function (string $path): void {
-    $text = strtolower(sitePageText($path));
+    $text = strtolower(sitePageText((string) $this->get($path)->assertOk()->getContent()));
 
     expect($text)->not->toContain('prepares for post-quantum')
         ->and($text)->not->toContain('post-quantum layer');
@@ -60,7 +68,7 @@ it('explains SEPA sanctions screening on the compliance page', function (): void
 
 it('counts the ISO 20022 message types from the registry', function (): void {
     $count = count(app(MessageRegistry::class)->supportedTypes());
-    $text = sitePageText('/features/iso20022');
+    $text = sitePageText((string) $this->get('/features/iso20022')->assertOk()->getContent());
 
     expect($text)->toContain($count . ' Supported Message Types')
         ->and($text)->not->toContain('8 Supported Message Types');
@@ -72,7 +80,7 @@ it('counts the ISO 20022 message types from the registry', function (): void {
 
 it('adds a SEPA question to the FAQ under the configured brand', function (): void {
     config(['brand.name' => 'FinAegis']);
-    $text = sitePageText('/support/faq');
+    $text = sitePageText((string) $this->get('/support/faq')->assertOk()->getContent());
 
     expect($text)->toContain('Does FinAegis support SEPA payments?')
         ->and($text)->toContain('Single Euro Payments Area');
