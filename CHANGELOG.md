@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- The demo site no longer shows a yellow bar across the top of every page and a separate "Sandbox" pill that said the same thing. One small "Demo site" badge sits in the bottom-left corner instead. Pressing it shows the notice that the data may be reset and that no real money moves.
 - The payment rails page opens with SEPA. Its title is "SEPA and Other Payment Rails", the SEPA section comes before the United States rails, and the second hero button goes to SEPA. The page now describes the sanctions screening as it works: every customer is checked each day, ordinary payments are also checked one by one, instant payments are not, and a payment to a listed name is held until an operator decides.
 - The features page has its own SEPA section before the Global Currency Unit demo. The compliance page explains the SEPA sanctions screening, and the FAQ answers whether FinAegis supports SEPA payments. The developer portal has a SEPA card with the five SEPA API endpoints.
 - The ISO 20022 page takes its message count from the code (11 types, not 8) and shows the three messages added for SEPA: pacs.028, camt.056 and camt.029.

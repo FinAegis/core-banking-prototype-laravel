@@ -37,7 +37,6 @@
         @endif
     </head>
     <body class="font-sans text-gray-900 antialiased">
-        <x-platform-banners />
         
         <div class="min-h-screen">
             {{ $slot }}

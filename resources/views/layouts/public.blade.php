@@ -48,7 +48,6 @@
     @endif
 </head>
 <body class="font-sans antialiased bg-white text-slate-900">
-    <x-platform-banners />
 
     <!-- Navigation -->
     @include('partials.public-nav')

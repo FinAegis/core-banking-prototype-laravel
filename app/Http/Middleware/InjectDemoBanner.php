@@ -9,8 +9,8 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Adds a dismissible demo notice at the top of every HTML page. It stays on
- * screen and pushes the fixed public site menu down by its own height.
+ * Adds a small "Demo site" badge to the bottom-left corner of every HTML
+ * page. Pressing it opens the notice that the data may be reset.
  *
  * DemoServiceProvider adds it to the web group only when APP_ENV=demo; the
  * environment check below is a second guard. DEMO_SHOW_BANNER=false
@@ -32,32 +32,15 @@ class InjectDemoBanner
         ) {
             $content = (string) $response->getContent();
 
-            // The bar sticks to the top of the screen. The public site menu
-            // (#main-nav) is fixed at the top, so it is moved below the bar by
-            // the bar's measured height (the bar wraps to two lines on a phone).
-            // Closing the bar moves the menu back to the top.
+            // One small badge in the bottom-left corner. It takes no room
+            // from the page or the menu; pressing it opens the full notice.
             $demoBanner = <<<'HTML'
-            <style>#main-nav { top: var(--demo-banner-h, 0px); }</style>
-            <div id="demo-banner" style="background-color: #fbbf24; color: #451a03; text-align: center; padding: 12px 44px; font-size: 14px; line-height: 20px; font-family: system-ui, -apple-system, sans-serif; position: sticky; top: 0; z-index: 9999;">
-                <strong>This is a demo.</strong> Its data may be reset from time to time.
-                <button type="button" aria-label="Close" onclick="document.getElementById('demo-banner').style.display='none'; document.documentElement.style.setProperty('--demo-banner-h', '0px');" style="position: absolute; right: 12px; top: 50%; transform: translateY(-50%); background: transparent; border: none; cursor: pointer; font-size: 18px; color: inherit;">&times;</button>
+            <div id="demo-banner" style="position: fixed; left: 16px; bottom: 16px; z-index: 9999; font-family: system-ui, -apple-system, sans-serif;">
+                <p id="demo-banner-note" hidden style="margin: 0 0 8px; max-width: 260px; padding: 12px 14px; background: #ffffff; color: #1e293b; border: 1px solid #fcd34d; border-radius: 10px; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18); font-size: 14px; line-height: 20px;"><strong>This is a demo.</strong> Its data may be reset from time to time. No real money moves.</p>
+                <button type="button" aria-expanded="false" aria-controls="demo-banner-note" onclick="var n = document.getElementById('demo-banner-note'); n.hidden = !n.hidden; this.setAttribute('aria-expanded', n.hidden ? 'false' : 'true');" style="display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; background: #fbbf24; color: #451a03; border: 0; border-radius: 999px; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.2); font: 600 13px/18px system-ui, -apple-system, sans-serif; cursor: pointer;">
+                    <span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 999px; background: #451a03;"></span>Demo site
+                </button>
             </div>
-            <script>
-                (function () {
-                    var bar = document.getElementById('demo-banner');
-                    function fit() {
-                        if (bar.style.display !== 'none') {
-                            document.documentElement.style.setProperty('--demo-banner-h', bar.offsetHeight + 'px');
-                        }
-                    }
-                    fit();
-                    window.addEventListener('resize', fit);
-                    window.addEventListener('load', fit);
-                    if (window.ResizeObserver) {
-                        new ResizeObserver(fit).observe(bar);
-                    }
-                })();
-            </script>
             HTML;
 
             // Inject right after the opening body tag.

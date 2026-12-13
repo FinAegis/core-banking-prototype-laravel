@@ -118,19 +118,31 @@ it('shows the demo banner and turns on demo mode in the demo environment', funct
         ->assertHeader('X-Demo-Mode', 'true');
 });
 
-it('keeps the demo banner on screen and moves the fixed site menu below it', function (): void {
+it('shows the demo notice as one small badge in the bottom-left corner, not a bar over the page', function (): void {
     $this->app = bootApplicationIn('demo');
 
     $html = (string) $this->get('/__demo-banner-probe')->getContent();
 
-    // The bar stays at the top while scrolling instead of scrolling under the fixed menu.
-    expect($html)->toContain('position: sticky; top: 0')
-        // The public site menu (#main-nav, fixed at the top) starts below the bar.
-        ->and($html)->toContain('#main-nav { top: var(--demo-banner-h, 0px); }')
-        // The bar height is measured, so a bar that wraps on a phone still fits.
-        ->and($html)->toContain("setProperty('--demo-banner-h'")
-        // Closing the bar moves the menu back to the top.
-        ->and($html)->toContain("setProperty('--demo-banner-h', '0px')");
+    // The notice sits in a corner and takes no room from the page or the menu.
+    expect($html)->toContain('position: fixed; left: 16px; bottom: 16px')
+        ->and($html)->not->toContain('position: sticky')
+        ->and($html)->not->toContain('#main-nav')
+        ->and($html)->not->toContain('--demo-banner-h')
+        // The badge is a button that opens the full notice.
+        ->and($html)->toMatch('/<button[^>]*aria-expanded="false"[^>]*aria-controls="demo-banner-note"/')
+        ->and($html)->toContain('Demo site')
+        ->and($html)->toContain('<strong>This is a demo.</strong> Its data may be reset from time to time. No real money moves.');
+});
+
+it('shows the demo notice only once on a public page', function (): void {
+    $this->app = bootApplicationIn('demo');
+
+    $html = (string) $this->get('/features')->assertOk()->getContent();
+
+    // The separate "Sandbox" pill that repeated the notice is gone.
+    expect($html)->not->toContain('sandbox-pill')
+        ->and($html)->not->toContain('Sandbox Environment')
+        ->and(substr_count($html, 'id="demo-banner"'))->toBe(1);
 });
 
 it('shows no demo banner and no demo mode in production', function (): void {
