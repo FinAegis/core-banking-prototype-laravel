@@ -4,7 +4,7 @@
 >
 > Some documents in this repository describe concepts, plans or demo features; none of them describe a licensed service.
 
-This is the documentation for FinAegis, an open-source reference platform for core banking software. It covers the 61 domain modules, the APIs and how to run the platform. The current release is v7.20.5.
+This is the documentation for FinAegis, an open-source reference platform for core banking software. It covers the 62 domain modules, the APIs and how to run the platform. The current release is v7.20.5.
 
 ## Start here
 

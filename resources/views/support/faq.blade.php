@@ -16,7 +16,7 @@
             'question' => 'What is the current status of ' . $faqBrand . '?',
             'intro' => $faqBrand . ' is an open-source reference platform for core banking software. The current version is v7.20.5. You can try it for free in the sandbox.',
             'items' => [
-                'The platform has 61 domain modules. They include decentralised finance, cross-chain transfers, privacy, rewards and a Model Context Protocol server for AI agents.',
+                'The platform has ' . config('brand.domain_count') . ' domain modules. They include decentralised finance, cross-chain transfers, privacy, rewards and a Model Context Protocol server for AI agents.',
                 'It offers more than 1,000 API routes and a GraphQL API that covers 43 domains.',
                 'In the sandbox you can try the identity check and anti-money laundering modules, the card issuing layer in demo mode and the mobile payment features.',
                 'Every transaction in the sandbox uses test data, so no real money is involved.',

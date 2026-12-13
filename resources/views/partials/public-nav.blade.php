@@ -39,7 +39,7 @@
                                     </div>
                                     <div>
                                         <div class="text-sm font-medium text-slate-200">All Features</div>
-                                        <div class="text-xs text-slate-500">61 domain modules</div>
+                                        <div class="text-xs text-slate-500">{{ config('brand.domain_count') }} domain modules</div>
                                     </div>
                                 </a>
                                 @if(config('brand.show_promo_pages'))

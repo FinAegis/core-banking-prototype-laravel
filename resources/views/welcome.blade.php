@@ -31,7 +31,7 @@
     ];
 
     $facts = [
-        ['value' => '61', 'label' => 'domain modules in one codebase'],
+        ['value' => (string) config('brand.domain_count'), 'label' => 'domain modules in one codebase'],
         ['value' => '43', 'label' => 'domains in the GraphQL API'],
         ['value' => '1,000+', 'label' => 'API routes, described in OpenAPI'],
         ['value' => 'Free', 'label' => 'Apache 2.0 licence'],
@@ -82,7 +82,7 @@
                         {{ $brand }} is an open-source reference platform for core banking. Every money movement is stored as an event, so you can replay and audit the history of any account.
                     </p>
                     <p class="mt-4 text-base leading-relaxed text-slate-400 max-w-xl">
-                        Its 61 modules cover accounts, SEPA payments, lending, compliance tooling, digital assets and AI agents. You can study the code, try the demo, or reuse the modules in your own product.
+                        Its {{ config('brand.domain_count') }} modules cover accounts, SEPA payments, lending, compliance tooling, digital assets and AI agents. You can study the code, try the demo, or reuse the modules in your own product.
                     </p>
 
                     <div class="mt-9 flex flex-col sm:flex-row gap-3">
@@ -169,7 +169,7 @@
                         What Is {{ $brand }}?
                     </h2>
                     <p class="mt-6 text-lg leading-relaxed text-slate-600">
-                        {{ $brand }} is an open-source reference platform for core banking, built with Laravel. The code is split into 61 domain modules. Every money movement is stored as an event, so the full history can be replayed and audited.
+                        {{ $brand }} is an open-source reference platform for core banking, built with Laravel. The code is split into {{ config('brand.domain_count') }} domain modules. Every money movement is stored as an event, so the full history can be replayed and audited.
                     </p>
                     <p class="mt-4 text-lg leading-relaxed text-slate-600">
                         It is a platform to learn from and build on, not a bank. This site is a sandbox, and every transaction uses test data.
@@ -267,12 +267,12 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6">
                 <div class="max-w-3xl">
-                    <h2 class="font-display text-3xl lg:text-[2.75rem] lg:leading-[1.1] font-bold tracking-tight text-slate-900">61 Open-Source Modules</h2>
+                    <h2 class="font-display text-3xl lg:text-[2.75rem] lg:leading-[1.1] font-bold tracking-tight text-slate-900">{{ config('brand.domain_count') }} Open-Source Modules</h2>
                     <p class="mt-5 text-lg leading-relaxed text-slate-600">
                         One codebase holds modules for payments, lending, compliance tooling, digital assets, privacy, mobile wallets and AI agents. Fifteen of them are listed here, grouped by area.
                     </p>
                 </div>
-                <a href="{{ route('features') }}" class="inline-flex items-center justify-center self-start lg:self-auto px-6 py-3 rounded-lg border border-slate-300 text-slate-800 font-semibold hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors">See All 61 Domains</a>
+                <a href="{{ route('features') }}" class="inline-flex items-center justify-center self-start lg:self-auto px-6 py-3 rounded-lg border border-slate-300 text-slate-800 font-semibold hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors">See All {{ config('brand.domain_count') }} Domains</a>
             </div>
 
             <div class="mt-14 border-t border-slate-900">
@@ -301,7 +301,7 @@
                 <div class="lg:col-span-5">
                     <h2 class="font-display text-3xl lg:text-[2.75rem] lg:leading-[1.1] font-bold tracking-tight text-white">Platform Architecture</h2>
                     <p class="mt-5 text-lg leading-relaxed text-slate-300">
-                        The platform has 61 domain modules. Each module keeps its own data and events, and you can switch it on or off on its own.
+                        The platform has {{ config('brand.domain_count') }} domain modules. Each module keeps its own data and events, and you can switch it on or off on its own.
                     </p>
                     <p class="mt-4 text-slate-400 leading-relaxed">
                         You can use each module on its own. Read the code to learn the patterns, or fork it and build on them.

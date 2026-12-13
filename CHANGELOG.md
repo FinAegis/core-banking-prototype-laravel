@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The diagonal "DEMO MODE" text over every page of a demo is now off by default (`DEMO_SHOW_WATERMARK`). It covered the page content, and the demo bar and the sandbox badge already say that the site is a demo.
 
 ### Fixed
+- The public pages said the platform has 61 domain modules, but adding SEPA made it 62. The number is now counted from `app/Domain` (`config('brand.domain_count')`), so it stays right when a module is added.
 - Closed FAQ answers no longer show a cut-off first line under each question.
 
 ## [7.20.5] - 2026-12-12

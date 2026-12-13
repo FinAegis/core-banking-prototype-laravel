@@ -5,7 +5,7 @@
 @section('seo')
     @include('partials.seo', [
         'title' => config('brand.name', 'Zelta') . ' Platform - Open Banking for Developers',
-        'description' => config('brand.name', 'Zelta') . ' is open-source core banking software for developers. It has 61 domain modules, REST and GraphQL APIs and client libraries, and you run it on your own servers.',
+        'description' => config('brand.name', 'Zelta') . ' is open-source core banking software for developers. It has ' . config('brand.domain_count') . ' domain modules, REST and GraphQL APIs and client libraries, and you run it on your own servers.',
         'keywords' => config('brand.name', 'Zelta') . ' platform, banking infrastructure, open source banking, developer API, ISO 20022, open banking, payment rails, Interledger, microfinance, ledger, Apache-2.0 license, core banking API, fintech development, DDD, event sourcing',
     ])
 
@@ -164,7 +164,7 @@
                                 <div class="text-sm text-gray-500">License</div>
                             </div>
                             <div>
-                                <div class="text-2xl font-bold text-blue-400 code-font">61</div>
+                                <div class="text-2xl font-bold text-blue-400 code-font">{{ config('brand.domain_count') }}</div>
                                 <div class="text-sm text-gray-500">Domains</div>
                             </div>
                             <div>
@@ -374,7 +374,7 @@
 
                 <!-- Available Modules -->
                 <div class="text-center py-12">
-                    <h2 class="text-3xl font-bold text-slate-900 mb-4">61 Domain Modules</h2>
+                    <h2 class="text-3xl font-bold text-slate-900 mb-4">{{ config('brand.domain_count') }} Domain Modules</h2>
                     <p class="text-lg text-slate-600 mb-8 max-w-2xl mx-auto">
                         One codebase holds every module, from ISO 20022 messaging to microfinance lending.
                     </p>
@@ -423,7 +423,7 @@
                         <div class="text-gray-400">Open Source</div>
                     </div>
                     <div>
-                        <div class="text-3xl font-bold">61</div>
+                        <div class="text-3xl font-bold">{{ config('brand.domain_count') }}</div>
                         <div class="text-gray-400">Domain Modules</div>
                     </div>
                 </div>

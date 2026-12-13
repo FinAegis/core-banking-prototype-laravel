@@ -23,7 +23,7 @@ The **GCU demo** is a reference implementation of a basket-referenced unit built
 
 ## What the platform includes
 
-The code is split into 61 domain modules under `app/Domain/`. Each module is a bounded context with its own models, services, routes and events.
+The code is split into 62 domain modules under `app/Domain/`. Each module is a bounded context with its own models, services, routes and events.
 
 Many modules implement financial standards. These standards modules (ISO 20022, ISO 8583, SWIFT, Open Banking, SEPA, US payment rails, Interledger, the double-entry ledger and microfinance) work at the message and logic layer. They run in demo mode and are switched off on the production Zelta site. They do not connect to any live bank, card scheme or settlement system.
 
@@ -98,7 +98,7 @@ The platform includes tooling that helps a team prepare for audits. It collects 
 Each domain is a module that can be listed, installed, enabled and disabled.
 
 ```bash
-php artisan domain:list              # List all 61 domain modules with status
+php artisan domain:list              # List all 62 domain modules with status
 php artisan module:enable exchange   # Enable a module
 php artisan module:disable exchange  # Disable a module (preserves data)
 php artisan domain:verify exchange   # Verify module health
@@ -291,7 +291,7 @@ The platform uses these patterns:
 - **Event sourcing.** Domains store their events in domain-specific tables. The event store supports replay and upcasting of old event versions.
 - **CQRS.** Commands that change state are separated from the queries that read it.
 - **Sagas.** A multi-step transaction runs as a workflow, and a failed step triggers compensation for the steps that already ran.
-- **Domain-driven design.** The 61 domains are bounded contexts with clear boundaries.
+- **Domain-driven design.** The 62 domains are bounded contexts with clear boundaries.
 - **Multi-tenancy.** Team-based data isolation uses stancl/tenancy.
 - **GraphQL.** The schema-first Lighthouse API supports subscriptions.
 - **Event streaming.** Redis Streams carry domain events to consumers and the live dashboard.

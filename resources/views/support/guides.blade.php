@@ -5,7 +5,7 @@
 @section('seo')
     @include('partials.seo', [
         'title' => 'Support Guides - ' . config('brand.name', 'Zelta'),
-        'description' => 'Guides for ' . config('brand.name', 'Zelta') . ', the open-source core banking platform with 61 domain modules. They explain how to try the sandbox, run the code on your own machine and send feedback.',
+        'description' => 'Guides for ' . config('brand.name', 'Zelta') . ', the open-source core banking platform with ' . config('brand.domain_count') . ' domain modules. They explain how to try the sandbox, run the code on your own machine and send feedback.',
         'keywords' => config('brand.name', 'Zelta') . ' guides, documentation, tutorials, open source banking, core banking platform',
     ])
 @endsection

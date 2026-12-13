@@ -5,7 +5,7 @@
 @section('seo')
     @include('partials.seo', [
         'title' => 'Developer Docs — REST, GraphQL & CLI Reference | ' . config('brand.name', 'Zelta'),
-        'description' => 'The developer docs for ' . config('brand.name', 'Zelta') . ' cover more than 1,000 API routes, GraphQL, the Model Context Protocol server, SDKs, a command-line tool and WebSockets across 61 modules.',
+        'description' => 'The developer docs for ' . config('brand.name', 'Zelta') . ' cover more than 1,000 API routes, GraphQL, the Model Context Protocol server, SDKs, a command-line tool and WebSockets across ' . config('brand.domain_count') . ' modules.',
         'keywords' => config('brand.name', 'Zelta') . ', developer, API, documentation, SDK, CLI, REST API, GraphQL, WebSocket, Laravel, banking API, open source, integration',
     ])
 @endsection
@@ -137,7 +137,7 @@
                 <div class="text-center">
                     <div class="inline-flex items-center px-4 py-2 bg-white/10 backdrop-blur-sm rounded-full text-sm mb-6">
                         <span class="w-2 h-2 bg-green-400 rounded-full mr-2 animate-pulse"></span>
-                        <span>Documentation for v7.20.5, with 61 domain modules and more than 1,000 API routes</span>
+                        <span>Documentation for v7.20.5, with {{ config('brand.domain_count') }} domain modules and more than 1,000 API routes</span>
                     </div>
                     <h1 class="text-5xl md:text-7xl font-bold mb-6 bg-clip-text text-transparent bg-gradient-to-r from-white to-blue-200">
                         {{ config('brand.name', 'Zelta') }} developer documentation
@@ -442,7 +442,7 @@
                 <!-- Platform API Area Cards -->
                 <div class="mt-16">
                     <h3 class="text-2xl font-bold text-slate-900 mb-2 text-center">Platform API Areas</h3>
-                    <p class="text-slate-500 text-center mb-8">These cards show the main API areas of the 61 domain modules. Integration adapters for third-party APIs; no partnership or endorsement implied.</p>
+                    <p class="text-slate-500 text-center mb-8">These cards show the main API areas of the {{ config('brand.domain_count') }} domain modules. Integration adapters for third-party APIs; no partnership or endorsement implied.</p>
                     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
 
                         <!-- CrossChain -->
@@ -911,7 +911,7 @@
         <section class="py-16 bg-indigo-900 text-white">
             <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
                 <p class="text-xl md:text-2xl text-indigo-100 leading-relaxed">
-                    The platform has 61 domain modules and more than 1,000 API routes. The GraphQL API covers 43 of those domains. It is open source under the Apache 2.0 licence and has official libraries for JavaScript, Python and PHP.
+                    The platform has {{ config('brand.domain_count') }} domain modules and more than 1,000 API routes. The GraphQL API covers 43 of those domains. It is open source under the Apache 2.0 licence and has official libraries for JavaScript, Python and PHP.
                 </p>
             </div>
         </section>
