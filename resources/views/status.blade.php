@@ -59,7 +59,7 @@
                 <div class="flex items-center gap-8">
                     <div class="text-center">
                         <div class="font-display text-2xl font-bold text-white">{{ $uptime['percentage'] !== null ? $uptime['percentage'] . '%' : 'No data' }}</div>
-                        <div class="text-xs text-slate-400 uppercase tracking-wider">Checks passed in 30 days</div>
+                        <div class="text-xs text-slate-400 uppercase tracking-wider">Checks answered in 30 days</div>
                     </div>
                     <div class="text-center">
                         <div class="font-display text-2xl font-bold text-white">{{ $status['response_time'] ?? 'No data' }}</div>

@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The diagonal "DEMO MODE" text over every page of a demo is now off by default (`DEMO_SHOW_WATERMARK`). It covered the page content, and the demo bar and the sandbox badge already say that the site is a demo.
 
 ### Fixed
+- The status page never showed the app interface as working. Its scheduled check timed the status report itself (`/api/status`), which adds up 30 days of checks on every call and always took more than half a second. The check now calls the light `/api/health` address. The 30-day figures now count a slow answer as an answer, the page calls them "Checks answered in 30 days", and they are reused for five minutes instead of being added up on every view.
 - The public pages said the platform has 61 domain modules, but adding SEPA made it 62. The number is now counted from `app/Domain` (`config('brand.domain_count')`), so it stays right when a module is added.
 - Closed FAQ answers no longer show a cut-off first line under each question.
 

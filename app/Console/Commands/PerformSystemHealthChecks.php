@@ -299,7 +299,11 @@ class PerformSystemHealthChecks extends Command
     private function checkApiResponse()
     {
         try {
-            $url = config('app.url') . '/api/status';
+            // The light health address answers from the database and the
+            // cache only. /api/status is the status report itself and adds up
+            // 30 days of checks, so timing it measured the report, not the
+            // interface the app calls.
+            $url = config('app.url') . '/api/health';
             $start = microtime(true);
 
             $response = Http::timeout(10)->get($url);
