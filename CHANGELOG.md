@@ -12,12 +12,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- The payment rails page opens with SEPA. Its title is "SEPA and Other Payment Rails", the SEPA section comes before the United States rails, and the second hero button goes to SEPA. The page now describes the sanctions screening as it works: every customer is checked each day, ordinary payments are also checked one by one, instant payments are not, and a payment to a listed name is held until an operator decides.
+- The features page has its own SEPA section before the Global Currency Unit demo. The compliance page explains the SEPA sanctions screening, and the FAQ answers whether FinAegis supports SEPA payments. The developer portal has a SEPA card with the five SEPA API endpoints.
+- The ISO 20022 page takes its message count from the code (11 types, not 8) and shows the three messages added for SEPA: pacs.028, camt.056 and camt.029.
+- The features and security pages no longer describe the hybrid encryption as post-quantum. It combines X25519 and Ed25519 with an extra hash layer and does not give post-quantum security.
 - The FinAegis home page now shows the SEPA connector. It has its own module card that links to the SEPA part of the payment rails page, a line in the list of what FinAegis is, and a SEPA tag under the hero. The numbers band shows the licence as "Free" with "Apache 2.0 licence" below, so it no longer breaks over two lines.
 - The FinAegis home page explains a SEPA payment in three steps (send, screen, reconcile) in place of the second section about the Global Currency Unit demo. It says that the connector works against a simulator, and it links to the demo wallet while SEPA is on. The legal note about the Global Currency Unit moves to the demo's card, which stays on the page.
 - The FinAegis home page has a new design. The top shows one SEPA payment step by step, as the ledger stores it, using the real payment statuses. The modules are grouped by area instead of shown as fifteen cards in twelve colours, and the page uses one accent colour. Every section now shows without waiting for a scroll script, so no part of the page stays blank.
 - SEPA payments has its own link in the top menu, the mobile menu and the footer. The menu labels no longer wrap at tablet width.
 - The home page SEPA card now says what the screening does: every customer is checked each day, and ordinary payments are also checked one by one.
 - The diagonal "DEMO MODE" text over every page of a demo is now off by default (`DEMO_SHOW_WATERMARK`). It covered the page content, and the demo bar and the sandbox badge already say that the site is a demo.
+
+### Fixed
+- Closed FAQ answers no longer show a cut-off first line under each question.
 
 ## [7.20.5] - 2026-12-12
 

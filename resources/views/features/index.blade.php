@@ -73,6 +73,35 @@
     <!-- Main Features -->
     <section class="py-20 bg-white">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <!-- SEPA -->
+            <div id="sepa" class="mb-20 pb-20 border-b border-slate-100">
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-12 items-start">
+                    <div>
+                        <h2 class="font-display text-4xl font-bold text-slate-900 mb-6">SEPA Payments</h2>
+                        <p class="text-lg text-slate-500 mb-4">
+                            SEPA, the Single Euro Payments Area, is how banks send euro transfers across Europe. {{ config('brand.name', 'Zelta') }} has a SEPA connector for CENTROlink, the payment system of the Bank of Lithuania.
+                        </p>
+                        <p class="text-lg text-slate-500 mb-8">
+                            The connector sends and receives euro payments and books each one in the ledger. It works against a built-in simulator, has no live connection and moves no real money.
+                        </p>
+                        <a href="{{ route('features.show', 'payment-rails') }}#sepa" class="inline-flex items-center justify-center px-6 py-3 rounded-lg bg-slate-900 text-white font-semibold hover:bg-slate-700 transition-colors">Read About the Connector</a>
+                    </div>
+                    <ul class="divide-y divide-slate-200 border-y border-slate-200">
+                        @foreach ([
+                            'Ordinary and instant credit transfers, each with its own Lithuanian account number for the customer.',
+                            'A payee name check before a payment leaves.',
+                            'A daily check of every customer against a sanctions list. Ordinary payments are also checked one by one.',
+                            'Returns, recalls and a daily comparison with the bank statement.',
+                        ] as $sepaPoint)
+                            <li class="flex gap-3 py-4 text-slate-600">
+                                <svg class="mt-1 w-5 h-5 flex-shrink-0 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                <span>{{ $sepaPoint }}</span>
+                            </li>
+                        @endforeach
+                    </ul>
+                </div>
+            </div>
+
             <!-- GCU Feature -->
             <div class="mb-20">
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
@@ -296,7 +325,7 @@
                     </div>
                     <h3 class="text-xl font-semibold mb-3">Security Tooling</h3>
                     <p class="text-slate-500 mb-4">
-                        The platform uses multi-factor sign-in, passkeys, rate limits and audit logs. A hybrid encryption layer prepares for post-quantum standards, but it is not yet a certified ML-KEM implementation.
+                        The platform uses multi-factor sign-in, passkeys, rate limits and audit logs. An experimental hybrid encryption layer combines X25519 and Ed25519 with an extra hash layer. It does not give post-quantum security.
                     </p>
                     <a href="{{ route('security') }}" class="text-indigo-600 font-medium hover:text-indigo-700">
                         Security details →

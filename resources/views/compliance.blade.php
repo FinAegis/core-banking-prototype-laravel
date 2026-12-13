@@ -135,6 +135,35 @@
         </div>
     </section>
 
+    <!-- SEPA sanctions screening -->
+    <section id="sepa-screening" class="py-24 bg-slate-50 border-y border-slate-100">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="max-w-3xl">
+                <h2 class="font-display text-3xl md:text-4xl font-bold text-slate-900 mb-4">Sanctions Screening for SEPA Payments</h2>
+                <p class="text-lg text-slate-500">
+                    {{ config('brand.name', 'Zelta') }} has a SEPA connector for CENTROlink, the payment system of the Bank of Lithuania. It works only against a built-in simulator and moves no real money. Its screening follows the SEPA Regulation as changed by the Instant Payments Regulation.
+                </p>
+            </div>
+            <div class="mt-10 grid grid-cols-1 md:grid-cols-2 gap-px bg-slate-200 rounded-2xl overflow-hidden ring-1 ring-slate-200">
+                @foreach ([
+                    ['title' => 'Customers are checked every day', 'desc' => 'Every day, and right after every change to the European Union sanctions list, each SEPA customer is checked against the list. A customer on the list cannot send SEPA payments.'],
+                    ['title' => 'Instant payments are not checked one by one', 'desc' => 'The regulation forbids that check for instant payments. Each bank checks its own customers instead.'],
+                    ['title' => 'Ordinary payments to a listed name are held', 'desc' => 'The money leaves the customer\'s balance and waits. An operator then sends the payment or refuses it, and a refused payment goes back to the customer.'],
+                    ['title' => 'Money from a listed person is frozen', 'desc' => 'The money is kept off the customer\'s balance and a case is opened for an operator. It is not sent back, because European Union sanctions rules require it to be frozen.'],
+                ] as $screeningStep)
+                    <div class="bg-white p-8">
+                        <h3 class="font-display text-lg font-bold text-slate-900">{{ $screeningStep['title'] }}</h3>
+                        <p class="mt-2 text-slate-600 leading-relaxed">{{ $screeningStep['desc'] }}</p>
+                    </div>
+                @endforeach
+            </div>
+            <div class="mt-8 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
+                <p class="text-slate-500 max-w-2xl">The demo uses a made-up list. An adapter for the European Union list is included and switched off by default. The company that runs a deployment stays responsible for its screening and its reports to the authorities.</p>
+                <a href="{{ route('features.show', 'payment-rails') }}#sepa" class="inline-flex items-center justify-center px-6 py-3 rounded-lg bg-slate-900 text-white font-semibold hover:bg-slate-700 transition-colors flex-shrink-0">Read About the Connector</a>
+            </div>
+        </div>
+    </section>
+
     <!-- AML Framework -->
     <section class="py-24 bg-white">
         <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">

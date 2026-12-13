@@ -5,7 +5,7 @@
 @section('seo')
     @include('partials.seo', [
         'title' => 'ISO 20022 Financial Messaging - ' . config('brand.name', 'Zelta'),
-        'description' => 'A reference implementation of ISO 20022 payment messages. It generates, parses and checks eight pain, pacs and camt message types through REST and GraphQL APIs. It runs in demo mode and has no live connection to any payment scheme.',
+        'description' => 'A reference implementation of ISO 20022 payment messages. It generates, parses and checks pain, pacs and camt message types through REST and GraphQL APIs. It runs in demo mode and has no live connection to any payment scheme.',
         'keywords' => 'ISO 20022, financial messaging, pacs, pain, camt, SEPA messaging, cross-border payments, unique end-to-end transaction reference, XML validation, payment standards, reference implementation',
     ])
 
@@ -31,6 +31,7 @@
 @endpush
 
 @section('content')
+    @php($messageCount = count(app(\App\Domain\ISO20022\Services\MessageRegistry::class)->supportedTypes()))
 
     <!-- Hero Section -->
     <section class="bg-fa-navy relative overflow-hidden">
@@ -60,9 +61,9 @@
     <!-- Message Types Overview -->
     <section class="py-20 bg-white">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <h2 class="font-display text-3xl md:text-4xl font-bold text-center text-slate-900 mb-4">8 Supported Message Types</h2>
+            <h2 class="font-display text-3xl md:text-4xl font-bold text-center text-slate-900 mb-4">{{ $messageCount }} Supported Message Types</h2>
             <p class="text-lg text-slate-500 text-center max-w-2xl mx-auto mb-12">
-                The module covers eight common message types for credit transfers, direct debits and account reports. It can generate all eight. It reads pain.001, pacs.008 and pacs.002 field by field and the others in a general form.
+                The module covers {{ $messageCount }} message types for credit transfers, direct debits, returns, recalls and account reports. It can generate all of them. It reads pain.001, pacs.008, pacs.002, pacs.004, pacs.028, camt.056, camt.029 and camt.053 field by field, and the others in a general form.
             </p>
 
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -136,6 +137,42 @@
                     <span class="inline-block bg-red-100 text-red-800 text-xs font-bold px-2 py-1 rounded mb-2 font-mono">pacs.004</span>
                     <h3 class="text-lg font-bold mb-2">Payment Return</h3>
                     <p class="text-slate-500 text-sm">A bank returns a payment that was already made and gives a coded reason.</p>
+                </div>
+
+                <!-- pacs.028 -->
+                <div class="protocol-card card-feature !p-6">
+                    <div class="w-12 h-12 bg-slate-100 rounded-lg flex items-center justify-center mb-4">
+                        <svg class="w-6 h-6 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                        </svg>
+                    </div>
+                    <span class="inline-block bg-slate-100 text-slate-700 text-xs font-bold px-2 py-1 rounded mb-2 font-mono">pacs.028</span>
+                    <h3 class="text-lg font-bold mb-2">Payment Status Request</h3>
+                    <p class="text-slate-500 text-sm">A bank asks another bank for the status of a payment, for example when an instant payment gets no answer in time.</p>
+                </div>
+
+                <!-- camt.056 -->
+                <div class="protocol-card card-feature !p-6">
+                    <div class="w-12 h-12 bg-slate-100 rounded-lg flex items-center justify-center mb-4">
+                        <svg class="w-6 h-6 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                        </svg>
+                    </div>
+                    <span class="inline-block bg-slate-100 text-slate-700 text-xs font-bold px-2 py-1 rounded mb-2 font-mono">camt.056</span>
+                    <h3 class="text-lg font-bold mb-2">Payment Cancellation Request</h3>
+                    <p class="text-slate-500 text-sm">A bank asks another bank to send back a payment that was already made. A SEPA recall uses this message.</p>
+                </div>
+
+                <!-- camt.029 -->
+                <div class="protocol-card card-feature !p-6">
+                    <div class="w-12 h-12 bg-slate-100 rounded-lg flex items-center justify-center mb-4">
+                        <svg class="w-6 h-6 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"></path>
+                        </svg>
+                    </div>
+                    <span class="inline-block bg-slate-100 text-slate-700 text-xs font-bold px-2 py-1 rounded mb-2 font-mono">camt.029</span>
+                    <h3 class="text-lg font-bold mb-2">Resolution of Investigation</h3>
+                    <p class="text-slate-500 text-sm">A bank answers a cancellation request and says whether it will send the money back.</p>
                 </div>
 
                 <!-- Camt053 -->
@@ -325,7 +362,7 @@
                         <svg class="w-5 h-5 text-teal-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                     </div>
                     <h3 class="font-semibold mb-2">SEPA Messaging</h3>
-                    <p class="text-sm text-slate-500">The module generates pain.001 and pain.008 messages for SEPA credit transfers and direct debits. They follow the formats of the European Payments Council rulebooks. The SEPA connector uses these messages to send and receive payments through a simulator of the Bank of Lithuania payment system. Nothing is settled in a live scheme.</p>
+                    <p class="text-sm text-slate-500">The module builds the messages that SEPA credit transfers and direct debits use, in the formats of the European Payments Council rulebooks. The SEPA connector sends and receives payments with pacs.008, pacs.002 and pacs.004, handles recalls with camt.056 and camt.029, and reads the daily bank statement in camt.053. It works through a simulator of the Bank of Lithuania payment system, and nothing is settled in a live scheme.</p>
                     <a href="{{ route('features.show', 'payment-rails') }}#sepa" class="inline-block mt-3 text-sm text-teal-600 font-medium hover:text-teal-700">How the SEPA connector works &rarr;</a>
                 </div>
                 <div class="bg-white rounded-xl p-6 border border-gray-100 shadow-sm">
