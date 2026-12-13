@@ -23,8 +23,10 @@ final class FinventiWebhookVerifier
     /**
      * The public keys Finventi publishes for checking its webhooks (key
      * version 1). A rotated key is set with SEPA_FINVENTI_WEBHOOK_PUBLIC_KEY.
+     * A test pins the SHA-256 fingerprint of each key, so a copy that is
+     * damaged or changed fails the build instead of every webhook.
      */
-    private const array PUBLISHED_KEYS = [
+    public const array PUBLISHED_KEYS = [
         'sandbox' => "-----BEGIN PUBLIC KEY-----\n"
             . "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvoc7GrFbduCeSVxFPJ3l\n"
             . "a0NRa0caUqBddQAOUxuHTOuShOvdKbxRYc5u1vb9YNLJWjx4XSHESp8Q7oocqXt8\n"

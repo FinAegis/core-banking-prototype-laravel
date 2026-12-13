@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domain\Sepa\Finventi;
 
+use DateTimeImmutable;
+use DateTimeInterface;
+use DateTimeZone;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
@@ -47,6 +50,28 @@ final class FinventiClient
     public function findOutgoingPayments(string $endToEndId): Response
     {
         return $this->send('get', '/v3/payments', ['endToEndId' => $endToEndId, 'direction' => 'OUTBOUND']);
+    }
+
+    /**
+     * GET /v3/payments for payments and payment returns we received that
+     * Finventi created at or after $from. The list is ordered by id, newest
+     * first, and a page token from the answer's meta fetches the next page
+     * with the same filters. The types filter is repeated in the query
+     * string, which an array query cannot express, so the query is built
+     * here.
+     */
+    public function listIncomingPayments(DateTimeInterface $from, ?string $pageToken = null, int $limit = 100): Response
+    {
+        $query = [
+            'direction'    => 'INBOUND',
+            'datetimeFrom' => DateTimeImmutable::createFromInterface($from)->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z'),
+            'limit'        => max(1, min(100, $limit)),
+        ];
+        if ($pageToken !== null && $pageToken !== '') {
+            $query['nextPageToken'] = $pageToken;
+        }
+
+        return $this->send('get', '/v3/payments?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986) . '&types=PAYMENT&types=PAYMENT_RETURN');
     }
 
     /**
@@ -119,8 +144,11 @@ final class FinventiClient
             $request = $request->withHeaders(['Idempotency-Key' => $idempotencyKey]);
         }
 
-        return $method === 'get'
-            ? $request->get($path, $data)
-            : $request->asJson()->post($path, $data);
+        if ($method !== 'get') {
+            return $request->asJson()->post($path, $data);
+        }
+
+        // An empty query array would replace a query string already in the path.
+        return $data === [] ? $request->get($path) : $request->get($path, $data);
     }
 }

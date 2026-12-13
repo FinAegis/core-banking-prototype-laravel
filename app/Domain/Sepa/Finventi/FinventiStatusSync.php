@@ -16,7 +16,6 @@ use App\Domain\Sepa\Models\SepaFinventiTransaction;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Services\SepaExceptionQueue;
 use DateTimeImmutable;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -58,7 +57,7 @@ final class FinventiStatusSync
      */
     public function apply(FinventiNotice $notice, ?array $details = null): void
     {
-        $transaction = $this->record($notice);
+        [$transaction, $previous] = $this->record($notice);
         if ($transaction->status !== $notice->status) {
             return;
         }
@@ -66,7 +65,7 @@ final class FinventiStatusSync
         if ($notice->type === 'PAYMENT' && $notice->direction === 'OUTBOUND') {
             $this->outgoing($notice, $transaction);
         } elseif ($notice->type === 'PAYMENT' && $notice->direction === 'INBOUND') {
-            $this->incoming($notice, $transaction, $details);
+            $this->incoming($notice, $transaction, $previous, $details);
         } elseif ($notice->type === 'PAYMENT_RETURN' && $notice->direction === 'INBOUND' && $notice->status === 'COMPLETED') {
             $this->returned($notice, $details);
         }
@@ -163,9 +162,10 @@ final class FinventiStatusSync
     }
 
     /**
+     * @param string|null       $previous the Finventi status we knew before this notice
      * @param array<mixed>|null $details
      */
-    private function incoming(FinventiNotice $notice, SepaFinventiTransaction $transaction, ?array $details): void
+    private function incoming(FinventiNotice $notice, SepaFinventiTransaction $transaction, ?string $previous, ?array $details): void
     {
         $messageId = self::INCOMING_PREFIX . $notice->id;
         $existing = $this->incomingPayment($messageId);
@@ -175,6 +175,20 @@ final class FinventiStatusSync
             // after our confirmation. The handler would ignore it anyway.
             if ($existing instanceof SepaPayment && $existing->status !== SepaPaymentStatus::Received) {
                 $this->link($transaction, $existing);
+
+                // We refused it while it waited for our answer, but Finventi
+                // settled it anyway, as it does when it answers for a slow
+                // participant. The money now sits with us and the customer
+                // was not credited, because we refused the payment. Only an
+                // operator can decide to send it back. A payment we refused
+                // after it had settled was already returned by the transport,
+                // and its status did not change here, so it is left alone.
+                if ($notice->status === 'COMPLETED' && $previous !== 'COMPLETED' && $existing->status === SepaPaymentStatus::Rejected) {
+                    $this->exceptions->openOnce('finventi_settled_after_reject', $existing, [
+                        'finventi_id' => $notice->id,
+                        'note'        => 'We refused this received payment, but Finventi settled it. The customer was not credited. Send the money back to the payer from the Finventi dashboard with a payment return.',
+                    ]);
+                }
 
                 return;
             }
@@ -297,45 +311,50 @@ final class FinventiStatusSync
     /**
      * Remember the transaction and its latest status. A status is replaced
      * only by a later one, and a final status never changes.
+     *
+     * A transaction seen for the first time is inserted with an insert that
+     * ignores a duplicate key, and only then is the existing row locked. On
+     * MySQL, locking a row that does not exist yet takes a gap lock, and two
+     * notices for the same new transaction would then deadlock on their
+     * inserts. Here the second notice finds the row and waits for the lock.
+     *
+     * @return array{0: SepaFinventiTransaction, 1: string|null} the row, and the status known before this notice (null when new)
      */
-    private function record(FinventiNotice $notice, ?string $paymentUuid = null): SepaFinventiTransaction
+    private function record(FinventiNotice $notice, ?string $paymentUuid = null): array
     {
-        $attempt = function () use ($notice, $paymentUuid): SepaFinventiTransaction {
-            return DB::transaction(function () use ($notice, $paymentUuid): SepaFinventiTransaction {
-                $row = SepaFinventiTransaction::query()->where('finventi_id', $notice->id)->lockForUpdate()->first();
+        $now = now();
+        $inserted = SepaFinventiTransaction::query()->insertOrIgnore([
+            'finventi_id'       => $notice->id,
+            'direction'         => mb_substr($notice->direction, 0, 10),
+            'type'              => mb_substr($notice->type, 0, 30),
+            'status'            => mb_substr($notice->status, 0, 30),
+            'sepa_payment_uuid' => $paymentUuid,
+            'status_changed_at' => $now,
+            'created_at'        => $now,
+            'updated_at'        => $now,
+        ]);
 
-                if (! $row instanceof SepaFinventiTransaction) {
-                    return SepaFinventiTransaction::query()->create([
-                        'finventi_id'       => $notice->id,
-                        'direction'         => mb_substr($notice->direction, 0, 10),
-                        'type'              => mb_substr($notice->type, 0, 30),
-                        'status'            => mb_substr($notice->status, 0, 30),
-                        'sepa_payment_uuid' => $paymentUuid,
-                        'status_changed_at' => now(),
-                    ]);
-                }
-
-                $changes = [];
-                if (! FinventiNotice::isFinalStatus($row->status) && FinventiNotice::rank($notice->status) > FinventiNotice::rank($row->status)) {
-                    $changes = ['status' => mb_substr($notice->status, 0, 30), 'status_changed_at' => now()];
-                }
-                if ($paymentUuid !== null && $row->sepa_payment_uuid === null) {
-                    $changes['sepa_payment_uuid'] = $paymentUuid;
-                }
-                if ($changes !== []) {
-                    $row->update($changes);
-                }
-
-                return $row;
-            });
-        };
-
-        try {
-            return $attempt();
-        } catch (UniqueConstraintViolationException) {
-            // Two notices for a new transaction arrived together.
-            return $attempt();
+        if ($inserted === 1) {
+            return [SepaFinventiTransaction::query()->where('finventi_id', $notice->id)->firstOrFail(), null];
         }
+
+        return DB::transaction(function () use ($notice, $paymentUuid): array {
+            $row = SepaFinventiTransaction::query()->where('finventi_id', $notice->id)->lockForUpdate()->firstOrFail();
+            $previous = $row->status;
+
+            $changes = [];
+            if (! FinventiNotice::isFinalStatus($row->status) && FinventiNotice::rank($notice->status) > FinventiNotice::rank($row->status)) {
+                $changes = ['status' => mb_substr($notice->status, 0, 30), 'status_changed_at' => now()];
+            }
+            if ($paymentUuid !== null && $row->sepa_payment_uuid === null) {
+                $changes['sepa_payment_uuid'] = $paymentUuid;
+            }
+            if ($changes !== []) {
+                $row->update($changes);
+            }
+
+            return [$row, $previous];
+        });
     }
 
     private function link(SepaFinventiTransaction $transaction, SepaPayment $payment): void

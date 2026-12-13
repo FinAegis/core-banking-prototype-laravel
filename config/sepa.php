@@ -138,5 +138,14 @@ return [
         // but only within retry_hours of its submission.
         'sync_after_seconds' => 120,
         'retry_hours'        => 24,
+        // One run checks at most this many outgoing payments. Those never
+        // checked come first, so a long queue is worked through in turn.
+        'sync_batch_size' => 200,
+        // Each run also reads the payments we received, starting from where
+        // the last run stopped less the overlap, so that one created just
+        // before the last run is still seen. When nothing is stored yet, or
+        // the stored point is older, the list starts this many hours back.
+        'incoming_overlap_minutes' => 30,
+        'incoming_lookback_hours'  => 24,
     ],
 ];

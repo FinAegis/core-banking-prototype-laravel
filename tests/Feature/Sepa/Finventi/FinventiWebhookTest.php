@@ -9,6 +9,7 @@ use App\Domain\Sepa\Enums\SepaDirection;
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Enums\SepaScheme;
 use App\Domain\Sepa\Finventi\FinventiWebhookVerifier;
+use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaFinventiTransaction;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Services\IbanAllocator;
@@ -92,6 +93,29 @@ describe('signature', function (): void {
         $signature = 'GtZFu1uNFqOir8eDkar7+d/S+FtwQpk4mPGCuByKhJG29K1u7ynbVhkrDF8c3TqyX9wYHxpOa94FsgW2I4CnLh+B24LqL7WVSuACOL6GoSjfKeXP00NSp0ps8QYbVaJ8Ys6E4FePhp+7piAACkIP5vZ91JCLQ8lz36KRJlOnByQMTBH6j924n1GwZiZfbMojOGmMhLA0h8jWgTIeuvYPswiZXZXp0vpqJfWmdoqiU1ldoausTNFyoVwFuuzkxPv1VHvWeEeWirObUv3wNpyAnLnqomDgR7pe/9dDV0bkq5r0JkRhnbPCEFE/zzHeDgZ957hv8Oq3wJkGJarZ0NvPLw==';
 
         expect(app(FinventiWebhookVerifier::class)->signatureMatches($body, 'demo1', '1726839992', $signature))->toBeFalse();
+    });
+
+    it('ships the public keys exactly as Inventi publishes them', function (): void {
+        // SHA-256 of each key's DER encoding, computed from the keys on
+        // docs.finventi.com/payments/webhooks/signature-verification. A key
+        // that no longer parses or differs in one bit fails here.
+        $published = [
+            'sandbox'    => '67cf2010396777273bcbb9235976ba27f4fad66244ebdfabbca7be427e972073',
+            'production' => 'fcefff740f365faaf0247b33996acadca8e01f6319fc261985506edc518dd51a',
+        ];
+
+        foreach ($published as $environment => $fingerprint) {
+            $key = openssl_pkey_get_public(FinventiWebhookVerifier::PUBLISHED_KEYS[$environment]);
+            expect($key)->not->toBeFalse();
+            assert($key instanceof OpenSSLAsymmetricKey);
+
+            $details = openssl_pkey_get_details($key);
+            expect($details)->toBeArray()->and($details['type'] ?? null)->toBe(OPENSSL_KEYTYPE_RSA);
+            $pem = is_array($details) ? (string) $details['key'] : '';
+            $der = (string) base64_decode((string) preg_replace('/-----[A-Z ]+-----|\s+/', '', $pem), true);
+
+            expect(hash('sha256', $der))->toBe($fingerprint);
+        }
     });
 
     it('refuses a webhook whose body was changed after signing', function (): void {
@@ -344,7 +368,41 @@ describe('incoming payments', function (): void {
         expect($request->data())->toBe(['reason' => 'AC01'])
             ->and($request->header('Idempotency-Key')[0] ?? '')->toMatch('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/')
             ->and(finventiIncoming('FNV903')?->status)->toBe(SepaPaymentStatus::Rejected)
+            ->and(finventiWebhookBalance($this->account))->toBe(10000)
+            // We sent this one back ourselves, so there is nothing for the operator.
+            ->and(SepaException::query()->where('type', 'finventi_settled_after_reject')->count())->toBe(0);
+    });
+
+    it('hands a refused instant payment that Finventi settled anyway to the operator, without crediting it', function (): void {
+        Http::fake([
+            FinventiTestKit::TOKEN_URL                => FinventiTestKit::token(),
+            FinventiTestKit::API . '/v3/payments/907' => Http::response(FinventiTestKit::payment([
+                'id'               => 907,
+                'direction'        => 'INBOUND',
+                'scheme'           => 'SEPA_INST',
+                'status'           => 'PENDING_CONFIRMATION',
+                'instructedAmount' => 500,
+                'endToEndId'       => 'THEIR-E2E-7',
+                'creditor'         => ['name' => 'Nobody', 'account' => ['iban' => 'LT121234599999999999'], 'agent' => ['bic' => 'FINALT21XXX']],
+            ])),
+            FinventiTestKit::API . '/v1/transactions/907/response' => Http::response(null, 200),
+        ]);
+
+        finventiWebhook($this, FinventiTestKit::notification(['trx_id' => 907, 'direction' => 'INBOUND', 'method' => 'INST', 'status' => 'Pending confirmation', 'amount' => 500]))
+            ->assertOk();
+        expect(finventiIncoming('FNV907')?->status)->toBe(SepaPaymentStatus::Rejected);
+
+        // Finventi answered for us (delayed automatic response) and settled it.
+        $completed = FinventiTestKit::notification(['trx_id' => 907, 'direction' => 'INBOUND', 'method' => 'INST', 'status' => 'Completed', 'amount' => 500]);
+        finventiWebhook($this, $completed)->assertOk();
+        finventiWebhook($this, $completed)->assertOk();
+
+        $incoming = finventiIncoming('FNV907');
+        assert($incoming instanceof SepaPayment);
+        expect(SepaException::query()->where('type', 'finventi_settled_after_reject')->where('sepa_payment_id', $incoming->id)->count())->toBe(1)
+            ->and($incoming->status)->toBe(SepaPaymentStatus::Rejected)
             ->and(finventiWebhookBalance($this->account))->toBe(10000);
+        Http::assertNotSent(fn (Request $request): bool => str_ends_with($request->url(), '/returns'));
     });
 
     it('marks a received payment rejected when Finventi rejects it before we answered', function (): void {

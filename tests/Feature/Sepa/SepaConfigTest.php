@@ -183,13 +183,55 @@ it('passes the Finventi transport with its credentials and the production addres
         ->and($check['detail'])->toContain('finventi');
 });
 
-it('passes the Finventi name check as an installed provider', function (): void {
+it('fails the Finventi name check without the Finventi credentials, whatever the transport', function (): void {
     config([
-        'sepa.enabled'         => true,
-        'sepa.transport'       => 'simulator',
-        'sepa.participant_bic' => 'FINALT21XXX',
-        'sepa.bank_code'       => '12345',
-        'sepa.vop.provider'    => 'finventi',
+        'sepa.enabled'                => true,
+        'sepa.transport'              => 'simulator',
+        'sepa.participant_bic'        => 'FINALT21XXX',
+        'sepa.bank_code'              => '12345',
+        'sepa.vop.provider'           => 'finventi',
+        'sepa.finventi.tenant_id'     => '',
+        'sepa.finventi.client_secret' => '',
+    ]);
+
+    $check = sepaOpsCheck('sepa.vop');
+    expect($check['result'])->toBe('FAIL')
+        ->and($check['detail'])->toContain('SEPA_FINVENTI_TENANT_ID')
+        ->and($check['detail'])->toContain('SEPA_FINVENTI_CLIENT_SECRET');
+});
+
+it('fails the Finventi name check against the sandbox in production, whatever the transport', function (): void {
+    config([
+        'sepa.enabled'                => true,
+        'sepa.transport'              => 'centrolink',
+        'sepa.participant_bic'        => 'FINALT21XXX',
+        'sepa.bank_code'              => '12345',
+        'sepa.vop.provider'           => 'finventi',
+        'sepa.finventi.tenant_id'     => 'tenant1',
+        'sepa.finventi.client_secret' => 'secret-1',
+        'sepa.finventi.environment'   => 'sandbox',
+    ]);
+    $this->app['env'] = 'production';
+
+    try {
+        $check = sepaOpsCheck('sepa.vop');
+    } finally {
+        $this->app['env'] = 'testing';
+    }
+
+    expect($check['result'])->toBe('FAIL')
+        ->and($check['detail'])->toContain('sandbox');
+});
+
+it('passes the Finventi name check with its credentials', function (): void {
+    config([
+        'sepa.enabled'                => true,
+        'sepa.transport'              => 'simulator',
+        'sepa.participant_bic'        => 'FINALT21XXX',
+        'sepa.bank_code'              => '12345',
+        'sepa.vop.provider'           => 'finventi',
+        'sepa.finventi.tenant_id'     => 'tenant1',
+        'sepa.finventi.client_secret' => 'secret-1',
     ]);
 
     expect(sepaOpsCheck('sepa.vop')['result'])->toBe('PASS');
