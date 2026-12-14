@@ -3254,6 +3254,22 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.20.6 — Finventi Connector, a Correct Status Page and the FinAegis Home Page (December 2026)
+
+**Theme**: FinAegis can reach SEPA through the Finventi payment platform, the status page reports the app interface correctly, and finaegis.org shows SEPA where visitors look.
+
+### Added
+- A second way to reach SEPA, through the Inventi Payment Platform (Finventi). It is off by default and is turned on with `SEPA_TRANSPORT=finventi` and the company's own Finventi credentials. Credit transfers, instant payments, signed status webhooks and the payee name check go through the Finventi API, while screening, statuses and ledger bookings stay the same (#1437).
+
+### Changed
+- The FinAegis home page has a new design that shows one SEPA payment step by step, and SEPA has its own link in the menu and the footer (#1430, #1431, #1432).
+- SEPA is easier to find on the payment rails, features, compliance, FAQ and developer pages, and those pages describe the sanctions screening as it works (#1433).
+- The demo site shows one small "Demo site" badge in the corner instead of a bar across the top and a second badge (#1435).
+
+### Fixed
+- The status page checks the app interface through the light health address instead of the status report itself, so a working interface no longer shows as having problems (#1436).
+- The public pages count the domain modules from the code, so they say 62 instead of 61 (#1434).
+
 ## Version 7.20.5 — SEPA Customer Screening and the Zelta Fee Notice (December 2026)
 
 **Theme**: SEPA screening follows Article 5d of the SEPA Regulation, and the Zelta Terms can announce new fees 30 days ahead.
