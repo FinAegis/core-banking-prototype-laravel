@@ -226,3 +226,15 @@ it('leaves received SWIFT payments to the operator case while the switch is off'
     expect(app(FinventiRailRouter::class)->claim(FinventiNotice::fromPayment($details), $details))->toBeFalse()
         ->and(SepaPayment::query()->count())->toBe(0);
 });
+
+it('keeps the UETR of a received T2 payment, and of a received SWIFT payment', function (string $scheme, string $block): void {
+    $uetr = 'f81d4fae-7dec-41d0-a765-00a0c91e6bf6';
+    $details = receivedDetails($this->iban, ['scheme' => $scheme, 'settlementCurrency' => 'EUR', $block => ['uetr' => $uetr]]);
+
+    app(FinventiReceivedCredits::class)->receive(FinventiNotice::fromPayment($details), $details);
+
+    expect(receivedRow()->uetr)->toBe($uetr);
+})->with([
+    'T2'    => ['T2', 't2'],
+    'SWIFT' => ['SWIFT', 'swift'],
+]);

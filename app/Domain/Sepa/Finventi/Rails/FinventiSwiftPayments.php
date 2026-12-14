@@ -241,6 +241,43 @@ final class FinventiSwiftPayments
     }
 
     /**
+     * Reject a submitted transfer that Finventi does not have, for an
+     * operator who checked the Finventi dashboard: the customer is refunded
+     * once. A transfer Finventi has linked to us is refused here; its status
+     * decides it.
+     */
+    public function reject(SepaPayment $payment, User $operator, string $note): void
+    {
+        SepaExceptionQueue::assertAdmin($operator);
+
+        $note = trim($note);
+        if ($note === '' || mb_strlen($note) > 2000) {
+            throw new SepaOperatorRefused('A note of up to 2000 characters must say what was checked.');
+        }
+
+        $payment->refresh();
+        if ($payment->scheme !== SepaScheme::Swift || $payment->direction !== SepaDirection::Outgoing || $payment->status !== SepaPaymentStatus::Submitted) {
+            throw new SepaOperatorRefused('Only a submitted SWIFT transfer can be rejected.');
+        }
+        if ($this->transactions->latestFor($payment) !== null) {
+            throw new SepaOperatorRefused('Finventi has this transfer, so its own status decides it.');
+        }
+
+        if (! $payment->moveTo(SepaPaymentStatus::Rejected, ['reason_code' => 'NOT_SENT', 'rejected_at' => now()])) {
+            return;
+        }
+        SepaExceptionQueue::audit($operator, 'sepa.finventi_swift_rejected', $payment, ['note' => $note]);
+        $this->refund($payment->refresh());
+
+        SepaException::query()
+            ->where('sepa_payment_id', $payment->id)
+            ->where('type', 'finventi_unresolved')
+            ->where('status', SepaException::OPEN)
+            ->get()
+            ->each(fn (SepaException $case): bool => $this->exceptions->resolve($case, $operator, $note));
+    }
+
+    /**
      * Apply one Finventi transaction that belongs to a transfer of ours: the
      * transfer itself, or a return of it by the payee's bank.
      *
@@ -263,6 +300,14 @@ final class FinventiSwiftPayments
      */
     public function refresh(SepaPayment $payment): void
     {
+        // A transfer is sent only after its debit, so one without a debit
+        // was never sent: it is rejected, and nothing is refunded.
+        if (! $this->isDebited($payment)) {
+            $this->rejectUndebited($payment);
+
+            return;
+        }
+
         $transaction = $this->transactions->latestFor($payment);
         if ($transaction !== null) {
             $details = $this->transactions->details($transaction->finventi_id);
@@ -287,7 +332,7 @@ final class FinventiSwiftPayments
 
         if (($payment->submitted_at ?? $payment->created_at)->lessThan(now()->subHours(max(1, (int) config('sepa.finventi.retry_hours', 24))))) {
             $this->exceptions->openOnce('finventi_unresolved', $payment, [
-                'note' => 'Finventi does not know this SWIFT transfer and the time to send it again has passed. Check the Finventi dashboard; if the transfer is not there, refund the customer.',
+                'note' => 'Finventi does not know this SWIFT transfer and the time to send it again has passed. Check the Finventi dashboard; if the transfer is not there, reject it with sepa:finventi-rail-action reject, which refunds the customer.',
             ]);
 
             return;
@@ -309,11 +354,21 @@ final class FinventiSwiftPayments
 
     private function handOver(SepaPayment $payment): SepaPayment
     {
+        if (! $this->isDebited($payment)) {
+            $this->rejectUndebited($payment);
+
+            return $payment->refresh();
+        }
+
         try {
             $response = $this->client->createSwiftPayment($this->body($payment), FinventiIds::key('swift-create', $payment->message_id));
         } catch (FinventiAuthFailed $e) {
             Log::warning('SEPA: a SWIFT transfer was not sent because there is no Finventi token.', ['sepa_payment' => $payment->uuid, 'error' => mb_substr($e->getMessage(), 0, 200)]);
-            $this->rejectNotSent($payment);
+            // Only a first attempt is surely not sent. A resend after an
+            // unclear answer stays unresolved: the first may have arrived.
+            if ($payment->refresh()->status === SepaPaymentStatus::Pending) {
+                $this->rejectNotSent($payment);
+            }
 
             return $payment->refresh();
         } catch (ConnectionException) {
@@ -447,6 +502,32 @@ final class FinventiSwiftPayments
             legs: [new PostingLeg($payment->account_uuid, $payment->currency, $delta, $kind, mb_substr($description, 0, 140))],
             metadata: ['sepa_payment' => $payment->uuid],
         ));
+    }
+
+    private function isDebited(SepaPayment $payment): bool
+    {
+        return $this->ledger->find("finventi:swift:{$payment->uuid}") !== null;
+    }
+
+    /**
+     * A transfer without its debit must never go out. A pending one is
+     * rejected; any other is left to an operator, because it may have left.
+     */
+    private function rejectUndebited(SepaPayment $payment): void
+    {
+        $payment->refresh();
+        if ($payment->status === SepaPaymentStatus::Pending) {
+            Log::warning('SEPA: a SWIFT transfer without its debit was rejected and not sent.', ['sepa_payment' => $payment->uuid]);
+            $payment->moveTo(SepaPaymentStatus::Rejected, ['reason_code' => 'NOT_DEBITED', 'rejected_at' => now()]);
+
+            return;
+        }
+
+        if ($payment->status === SepaPaymentStatus::Submitted) {
+            $this->exceptions->openOnce('finventi_unresolved', $payment, [
+                'note' => 'This SWIFT transfer has no debit on the customer\'s account. Check the Finventi dashboard before anything else is done.',
+            ]);
+        }
     }
 
     private function markSubmitted(SepaPayment $payment): void

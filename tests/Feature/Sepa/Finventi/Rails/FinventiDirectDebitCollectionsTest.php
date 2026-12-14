@@ -220,6 +220,48 @@ it('credits the customer once when the collection settles, and never as a receiv
         ->and(SepaPayment::query()->where('direction', SepaDirection::Incoming->value)->count())->toBe(0);
 });
 
+it('freezes the money of a collection whose debtor was listed before settlement, until an operator releases it', function (): void {
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                       => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v1/createSepaDDPayment' => Http::response(sddCreated()),
+        FinventiTestKit::API . '/v3/payments/7001'       => Http::response(sddDetails()),
+    ]);
+    $payment = sddCollect($this->user, $this->account);
+    config(['sepa.screening.simulated_names' => ['SANCTIONED PERSON', 'BLOCKED COMPANY LTD', 'HANS MUSTER']]);
+
+    $notice = FinventiNotice::fromWebhook(FinventiTestKit::notification(['trx_id' => 7001, 'direction' => 'INBOUND', 'method' => 'SDD', 'amount' => 4999]));
+    app(FinventiStatusSync::class)->apply($notice);
+    $this->artisan('sepa:finventi-rails-sync')->assertSuccessful();
+
+    expect($payment->refresh()->status)->toBe(SepaPaymentStatus::Settled)
+        ->and(sddBalance($this->account))->toBe(1000)
+        ->and(SepaException::query()->where('type', 'screening_hit')->where('sepa_payment_id', $payment->id)->count())->toBe(1);
+
+    $operator = User::factory()->create();
+    $operator->assignRole('admin');
+    app(FinventiDirectDebitCollections::class)->release($payment, $operator, 'Another person: compliance compared the birth dates.');
+    app(FinventiDirectDebitCollections::class)->finishBookings($payment->refresh());
+
+    expect(sddBalance($this->account))->toBe(5999)
+        ->and(LedgerPosting::query()->where('reference', "finventi:sdd:{$payment->uuid}")->count())->toBe(1);
+});
+
+it('does not credit a settled collection to a frozen account, and opens a case', function (): void {
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                       => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v1/createSepaDDPayment' => Http::response(sddCreated()),
+        FinventiTestKit::API . '/v3/payments/7001'       => Http::response(sddDetails()),
+    ]);
+    $payment = sddCollect($this->user, $this->account);
+    Account::query()->where('uuid', $this->account->uuid)->update(['frozen' => true]);
+
+    app(FinventiStatusSync::class)->apply(FinventiNotice::fromWebhook(FinventiTestKit::notification(['trx_id' => 7001, 'direction' => 'INBOUND', 'method' => 'SDD', 'amount' => 4999])));
+
+    expect($payment->refresh()->status)->toBe(SepaPaymentStatus::Settled)
+        ->and(sddBalance($this->account))->toBe(1000)
+        ->and(SepaException::query()->where('type', 'finventi_collection_unbooked')->where('sepa_payment_id', $payment->id)->count())->toBe(1);
+});
+
 it('rejects a collection the debtor bank refuses, with its reason and nothing booked', function (): void {
     Http::fake([
         FinventiTestKit::TOKEN_URL                       => FinventiTestKit::token(),
@@ -320,4 +362,27 @@ it('gives the money back when Finventi refuses a reversal', function (): void {
 
     expect(sddBalance($this->account))->toBe(5999)
         ->and($payment->refresh()->status)->toBe(SepaPaymentStatus::Settled);
+});
+
+it('gives the money back once when an operator closes a reversal with an unclear answer that Finventi does not have', function (): void {
+    $operator = User::factory()->create();
+    $operator->assignRole('admin');
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                                 => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v1/createSepaDDPayment'           => Http::response(sddCreated()),
+        FinventiTestKit::API . '/v3/payments/7001'                 => Http::response(sddDetails()),
+        FinventiTestKit::API . '/v1/transactions/sdd/7001:reverse' => fn () => throw new ConnectionException('timed out'),
+    ]);
+    $payment = sddCollect($this->user, $this->account);
+    app(FinventiStatusSync::class)->apply(FinventiNotice::fromWebhook(FinventiTestKit::notification(['trx_id' => 7001, 'direction' => 'INBOUND', 'method' => 'SDD'])));
+    app(FinventiDirectDebitCollections::class)->reverse($payment->refresh(), 'MS02', $operator);
+    expect(sddBalance($this->account))->toBe(1000)
+        ->and($payment->refresh()->metadata['reversal']['state'])->toBe('unknown');
+
+    app(FinventiDirectDebitCollections::class)->reject($payment, $operator, 'No reversal in the Finventi dashboard.');
+    app(FinventiDirectDebitCollections::class)->finishBookings($payment->refresh());
+
+    expect(sddBalance($this->account))->toBe(5999)
+        ->and($payment->refresh()->status)->toBe(SepaPaymentStatus::Settled)
+        ->and(SepaException::query()->where('type', 'finventi_reversal_unclear')->where('status', SepaException::OPEN)->count())->toBe(0);
 });

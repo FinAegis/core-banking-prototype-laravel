@@ -9,7 +9,6 @@ use App\Domain\Sepa\Enums\SepaScheme;
 use App\Domain\Sepa\Finventi\FinventiNotice;
 use App\Domain\Sepa\Models\SepaPayment;
 use Illuminate\Contracts\Container\Container;
-use Illuminate\Support\Facades\Log;
 
 /**
  * Picks out the Finventi notices that belong to the other rails (SEPA Direct
@@ -103,16 +102,17 @@ final class FinventiRailRouter
             if ($payment instanceof SepaPayment && FinventiDirectDebitCollections::isCollection($payment)) {
                 $this->dispatch($payment, $notice, $details);
             } else {
-                Log::warning('SEPA: Finventi reported a direct debit collection that we did not make; nothing was booked.', ['finventi_id' => $notice->id]);
+                // Recorded with a case, so that the incoming poll moving on
+                // never loses it.
+                $this->container->make(FinventiDirectDebitCollections::class)->receiveUnmatched($notice, $details);
             }
 
             return true;
         }
 
-        if (! FinventiRails::debitsOn()) {
-            return false;
-        }
-
+        // Always claimed: Finventi pays it from our settlement account, so
+        // it must be booked, refused or given to an operator. While the
+        // switch is off, the debits class records it and opens a case.
         $this->container->make(FinventiDirectDebitDebits::class)->receive($notice, $details);
 
         return true;
@@ -166,7 +166,9 @@ final class FinventiRailRouter
 
         if (FinventiDirectDebitCollections::isCollection($payment)) {
             $this->container->make(FinventiDirectDebitCollections::class)->handle($payment, $notice, $details);
-        } elseif ($payment->scheme === SepaScheme::SddCore) {
+        } elseif (FinventiDirectDebitCollections::isUnmatched($payment)) {
+            $this->container->make(FinventiDirectDebitCollections::class)->noteUnmatched($payment, $notice);
+        } elseif (FinventiDirectDebitDebits::isDebit($payment)) {
             $this->container->make(FinventiDirectDebitDebits::class)->handle($payment, $notice, $details);
         } elseif ($payment->direction === SepaDirection::Outgoing && $payment->scheme === SepaScheme::Swift) {
             $this->container->make(FinventiSwiftPayments::class)->handle($payment, $notice, $details);

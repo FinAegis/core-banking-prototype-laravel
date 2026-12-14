@@ -74,7 +74,7 @@ it('sends a SWIFT transfer Finventi does not know again with the same key', func
     KycVerification::create(['user_id' => $this->user->id, 'type' => KycVerification::TYPE_IDENTITY, 'status' => KycVerification::STATUS_COMPLETED, 'provider' => 'ondato', 'verification_data' => [], 'city' => 'Vilnius', 'country' => 'LT']);
     Http::fake([
         FinventiTestKit::TOKEN_URL                      => FinventiTestKit::token(),
-        FinventiTestKit::API . '/v2/transactions/swift' => Http::sequence()->pushResponse(Http::response(['code' => 'INTERNAL'], 503))->push(['result' => ['id' => 9001, 'status' => 'Created']]),
+        FinventiTestKit::API . '/v2/transactions/swift' => Http::sequence()->pushResponse(Http::response(['code' => 'INTERNAL'], 503))->push(['transactionId' => 9001, 'status' => 'Created']),
         FinventiTestKit::API . '/v3/payments*'          => Http::response(['data' => []]),
     ]);
     $payment = app(FinventiSwiftPayments::class)->send($this->user, new SwiftTransfer($this->account->uuid, 'EUR', '100.00', 'Recipient Ltd', 'GB82WEST12345698765432', null, 'GB', 'London', null, 'k-2'));
@@ -107,4 +107,70 @@ it('reads collections against our customers whose webhook never arrived', functi
     expect(SepaPayment::query()->where('message_id', 'FNVD8001')->value('status'))->toBe(SepaPaymentStatus::Settled)
         ->and(Account::query()->where('uuid', $this->account->uuid)->firstOrFail()->getBalance('EUR'))->toBe(97500);
     Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'scheme=SEPA_DD') && str_contains($request->url(), 'direction=OUTBOUND'));
+});
+
+it('never sends a pending SWIFT transfer that was not debited, and rejects it', function (): void {
+    config(['sepa.finventi.swift.enabled' => true, 'sepa.finventi.swift.settlement_iban' => 'LT111000011101001000']);
+    $payment = SepaPayment::open([
+        'uuid'            => (string) Illuminate\Support\Str::uuid(),
+        'direction'       => App\Domain\Sepa\Enums\SepaDirection::Outgoing,
+        'scheme'          => App\Domain\Sepa\Enums\SepaScheme::Swift,
+        'status'          => SepaPaymentStatus::Pending,
+        'account_uuid'    => $this->account->uuid,
+        'user_id'         => $this->user->id,
+        'amount_cents'    => 10000,
+        'currency'        => 'EUR',
+        'debtor_name'     => 'Ona Onaite',
+        'debtor_iban'     => $this->iban,
+        'creditor_name'   => 'Recipient Ltd',
+        'creditor_iban'   => 'GB82WEST12345698765432',
+        'creditor_bic'    => null,
+        'remittance_info' => null,
+        'end_to_end_id'   => 'E2ECRASHED',
+        'message_id'      => 'FAWcrashed',
+        'uetr'            => (string) Illuminate\Support\Str::uuid(),
+        'idempotency_key' => 'k-crash',
+        'metadata'        => ['swift' => ['account_kind' => 'iban', 'creditor_country' => 'GB', 'creditor_town' => 'London', 'debtor_country' => 'LT', 'debtor_town' => 'Vilnius', 'charge_bearer' => 'SHAR']],
+    ]);
+    $this->travel(30)->minutes();
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                      => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v2/transactions/swift' => Http::response(['transactionId' => 9001, 'status' => 'Created']),
+        FinventiTestKit::API . '/v3/payments*'          => Http::response(['data' => []]),
+    ]);
+
+    $this->artisan('sepa:finventi-rails-sync')->assertSuccessful();
+
+    Http::assertNotSent(fn (Request $request): bool => str_ends_with($request->url(), '/v2/transactions/swift'));
+    expect($payment->refresh()->status)->toBe(SepaPaymentStatus::Rejected)
+        ->and(Account::query()->where('uuid', $this->account->uuid)->firstOrFail()->getBalance('EUR'))->toBe(100000);
+});
+
+it('keeps a SWIFT transfer with an unclear first answer unresolved when the resend has no token', function (): void {
+    config(['sepa.finventi.swift.enabled' => true, 'sepa.finventi.swift.settlement_iban' => 'LT111000011101001000']);
+    KycVerification::create(['user_id' => $this->user->id, 'type' => KycVerification::TYPE_IDENTITY, 'status' => KycVerification::STATUS_COMPLETED, 'provider' => 'ondato', 'verification_data' => [], 'city' => 'Vilnius', 'country' => 'LT']);
+    $creates = 0;
+    // One fake for the whole test: the first create times out, the resend
+    // gets 401 and the new token request fails.
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                      => Http::sequence()->pushResponse(FinventiTestKit::token())->whenEmpty(Http::response(['error' => 'unavailable'], 500)),
+        FinventiTestKit::API . '/v2/transactions/swift' => function () use (&$creates) {
+            $creates++;
+            if ($creates === 1) {
+                throw new ConnectionException('timed out');
+            }
+
+            return Http::response([], 401);
+        },
+        FinventiTestKit::API . '/v3/payments*' => Http::response(['data' => []]),
+    ]);
+    $payment = app(FinventiSwiftPayments::class)->send($this->user, new SwiftTransfer($this->account->uuid, 'EUR', '100.00', 'Recipient Ltd', 'GB82WEST12345698765432', null, 'GB', 'London', null, 'k-3'));
+    expect($payment->status)->toBe(SepaPaymentStatus::Submitted);
+
+    $this->travel(5)->minutes();
+    $this->artisan('sepa:finventi-rails-sync')->assertSuccessful();
+
+    expect($creates)->toBe(2)
+        ->and($payment->refresh()->status)->toBe(SepaPaymentStatus::Submitted)
+        ->and(Account::query()->where('uuid', $this->account->uuid)->firstOrFail()->getBalance('EUR'))->toBe(90000);
 });

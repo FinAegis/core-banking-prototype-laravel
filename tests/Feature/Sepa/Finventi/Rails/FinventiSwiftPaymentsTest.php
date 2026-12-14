@@ -98,7 +98,7 @@ function swiftNotice(int $id, string $status, string $type = 'Payment', string $
 it('debits the customer once and sends the transfer with its address, settlement and charges', function (): void {
     Http::fake([
         FinventiTestKit::TOKEN_URL                      => FinventiTestKit::token(),
-        FinventiTestKit::API . '/v2/transactions/swift' => Http::response(['result' => ['id' => 9001, 'status' => 'Created']]),
+        FinventiTestKit::API . '/v2/transactions/swift' => Http::response(['transactionId' => 9001, 'status' => 'Created']),
     ]);
 
     $payment = swiftSend($this->user, $this->account);
@@ -133,7 +133,7 @@ it('debits the customer once and sends the transfer with its address, settlement
 it('returns the first transfer for a repeated idempotency key and sends nothing more', function (): void {
     Http::fake([
         FinventiTestKit::TOKEN_URL                      => FinventiTestKit::token(),
-        FinventiTestKit::API . '/v2/transactions/swift' => Http::response(['result' => ['id' => 9001, 'status' => 'Created']]),
+        FinventiTestKit::API . '/v2/transactions/swift' => Http::response(['transactionId' => 9001, 'status' => 'Created']),
     ]);
 
     $first = swiftSend($this->user, $this->account);
@@ -147,7 +147,7 @@ it('returns the first transfer for a repeated idempotency key and sends nothing 
 it('sends to an account that is not an IBAN with the bank BIC', function (): void {
     Http::fake([
         FinventiTestKit::TOKEN_URL                      => FinventiTestKit::token(),
-        FinventiTestKit::API . '/v2/transactions/swift' => Http::response(['result' => ['id' => 9001, 'status' => 'Created']]),
+        FinventiTestKit::API . '/v2/transactions/swift' => Http::response(['transactionId' => 9001, 'status' => 'Created']),
     ]);
 
     swiftSend($this->user, $this->account, ['creditorAccount' => '0012345678', 'creditorBic' => 'CHASUS33XXX', 'creditorCountry' => 'US', 'creditorTown' => 'New York']);
@@ -194,7 +194,7 @@ it('refuses a transfer larger than the balance and books nothing', function (): 
 it('holds a transfer to a listed name, and an operator can send it or refuse it', function (): void {
     Http::fake([
         FinventiTestKit::TOKEN_URL                      => FinventiTestKit::token(),
-        FinventiTestKit::API . '/v2/transactions/swift' => Http::response(['result' => ['id' => 9001, 'status' => 'Created']]),
+        FinventiTestKit::API . '/v2/transactions/swift' => Http::response(['transactionId' => 9001, 'status' => 'Created']),
     ]);
     $operator = User::factory()->create();
     $operator->assignRole('admin');
@@ -245,7 +245,7 @@ it('keeps a transfer without an answer submitted and the money taken', function 
 it('settles a completed transfer and refunds a rejected one once', function (): void {
     Http::fake([
         FinventiTestKit::TOKEN_URL                      => FinventiTestKit::token(),
-        FinventiTestKit::API . '/v2/transactions/swift' => Http::sequence()->push(['result' => ['id' => 9001, 'status' => 'Created']])->push(['result' => ['id' => 9002, 'status' => 'Created']]),
+        FinventiTestKit::API . '/v2/transactions/swift' => Http::sequence()->push(['transactionId' => 9001, 'status' => 'Created'])->push(['transactionId' => 9002, 'status' => 'Created']),
     ]);
     $settled = swiftSend($this->user, $this->account);
     $rejected = swiftSend($this->user, $this->account, ['idempotencyKey' => 'swift-key-2']);
@@ -269,7 +269,7 @@ it('settles a completed transfer and refunds a rejected one once', function (): 
 it('refunds the returned amount once when the bank sends a transfer back', function (): void {
     Http::fake([
         FinventiTestKit::TOKEN_URL                      => FinventiTestKit::token(),
-        FinventiTestKit::API . '/v2/transactions/swift' => Http::response(['result' => ['id' => 9001, 'status' => 'Created']]),
+        FinventiTestKit::API . '/v2/transactions/swift' => Http::response(['transactionId' => 9001, 'status' => 'Created']),
     ]);
     $payment = swiftSend($this->user, $this->account);
     Http::fake([
@@ -288,3 +288,17 @@ it('refunds the returned amount once when the bank sends a transfer back', funct
         ->and(swiftBalance($this->account))->toBe(374950 + 124000)
         ->and(SepaPayment::query()->where('direction', 'incoming')->count())->toBe(0);
 });
+
+it('links the transfer from the documented transactionId and from a result wrapper', function (array $answer): void {
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                      => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v2/transactions/swift' => Http::response($answer),
+    ]);
+
+    $payment = swiftSend($this->user, $this->account);
+
+    expect(App\Domain\Sepa\Models\SepaFinventiTransaction::query()->where('finventi_id', 9001)->value('sepa_payment_uuid'))->toBe($payment->uuid);
+})->with([
+    'documented' => [['transactionId' => 9001, 'status' => 'Created', 'amount' => 125050, 'currency' => 'USD']],
+    'wrapped'    => [['result' => ['id' => 9001, 'status' => 'Created']]],
+]);

@@ -41,7 +41,10 @@ it('never credits a direct debit collection we did not make as a received transf
 
     app(FinventiStatusSync::class)->apply(FinventiNotice::fromWebhook(FinventiTestKit::notification(['trx_id' => 7777, 'direction' => 'INBOUND', 'status' => 'Completed', 'method' => 'SDD', 'end_to_end_id' => 'NOT-OURS'])));
 
-    expect(SepaPayment::query()->count())->toBe(0);
+    $row = SepaPayment::query()->where('message_id', 'FNVC7777')->firstOrFail();
+    expect($row->status)->toBe(App\Domain\Sepa\Enums\SepaPaymentStatus::Received)
+        ->and(App\Domain\Account\Ledger\Models\LedgerPosting::query()->count())->toBe(0)
+        ->and(App\Domain\Sepa\Models\SepaException::query()->where('type', 'finventi_collection_unmatched')->where('sepa_payment_id', $row->id)->count())->toBe(1);
 });
 
 it('claims nothing and calls nothing for a notice without a scheme while every rail is off', function (): void {

@@ -538,7 +538,7 @@ final class FinventiReceivedCredits
                 'remittance_info' => ($text = self::text($details['purpose'] ?? null)) !== null ? mb_substr($text, 0, 140) : null,
                 'end_to_end_id'   => mb_substr($endToEndId, 0, 35),
                 'message_id'      => $messageId,
-                'uetr'            => self::uetr($details['swift']['uetr'] ?? null),
+                'uetr'            => self::uetr($details['t2']['uetr'] ?? $details['swift']['uetr'] ?? null),
                 'metadata'        => ['received' => ['fraction_digits' => is_int($digits) ? $digits : 2]],
             ]);
         } catch (UniqueConstraintViolationException) {

@@ -131,15 +131,25 @@ it('sends a settled collection back with AM04 when the account has not enough mo
         FinventiTestKit::TOKEN_URL                         => FinventiTestKit::token(),
         FinventiTestKit::API . '/v3/payments/8001'         => Http::response($details),
         FinventiTestKit::API . '/v3/payments/8001/returns' => Http::response(debitDetails($this->iban, ['id' => 8002, 'type' => 'PAYMENT_RETURN', 'direction' => 'INBOUND', 'status' => 'CREATED', 'parentPaymentId' => 8001]), 201),
+        FinventiTestKit::API . '/v3/payments/8002'         => Http::response(debitDetails($this->iban, ['id' => 8002, 'type' => 'PAYMENT_RETURN', 'direction' => 'INBOUND', 'status' => 'COMPLETED', 'parentPaymentId' => 8001, 'originReasonCode' => 'AM04'])),
     ]);
+    $sync = app(FinventiStatusSync::class);
 
-    app(FinventiStatusSync::class)->apply(debitNotice(8001, 'Completed'));
+    $sync->apply(debitNotice(8001, 'Completed'));
 
     expect(debitRow()->status)->toBe(SepaPaymentStatus::Rejected)
         ->and(debitRow()->reason_code)->toBe('AM04')
         ->and(debitBalance($this->account))->toBe(1000);
     Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/v3/payments/8001/returns')
         && $request['reason'] === 'AM04' && ($request->header('Idempotency-Key')[0] ?? '') !== '');
+
+    // The return completing brings back money that was never taken from
+    // the customer, so it books nothing.
+    $sync->apply(debitNotice(8002, 'Completed', 'Payment return', 'INBOUND'));
+
+    expect(debitBalance($this->account))->toBe(1000)
+        ->and(LedgerPosting::query()->where('reference', 'like', 'finventi:sdd:%')->count())->toBe(0)
+        ->and(debitRow()->status)->toBe(SepaPaymentStatus::Rejected);
 });
 
 it('keeps the collection open and opens a case when the return cannot be sent', function (): void {
@@ -195,14 +205,53 @@ it('refuses a refund with a reason the scheme does not allow', function (): void
     expect(fn () => app(FinventiDirectDebitDebits::class)->refund(debitRow(), 'AM04', $operator))->toThrow(SepaPaymentRefused::class);
 });
 
-it('leaves collections against our customers to the credit transfer sync while the switch is off', function (): void {
+it('records a collection against our customer while the switch is off, books nothing and opens a case', function (): void {
     config(['sepa.finventi.sdd.debits_enabled' => false]);
+    $details = debitDetails($this->iban);
     Http::fake([
         FinventiTestKit::TOKEN_URL                 => FinventiTestKit::token(),
-        FinventiTestKit::API . '/v3/payments/8001' => Http::response(debitDetails($this->iban)),
+        FinventiTestKit::API . '/v3/payments/8001' => Http::sequence()->push($details)->push(array_replace($details, ['status' => 'COMPLETED'])),
     ]);
+    $sync = app(FinventiStatusSync::class);
 
-    app(FinventiStatusSync::class)->apply(debitNotice(8001, 'Accepted'));
+    $sync->apply(debitNotice(8001, 'Accepted'));
+    $sync->apply(debitNotice(8001, 'Completed'));
 
-    expect(SepaPayment::query()->count())->toBe(0);
+    expect(debitRow()->status)->toBe(SepaPaymentStatus::Submitted)
+        ->and(debitBalance($this->account))->toBe(10000)
+        ->and(SepaException::query()->where('type', 'finventi_debit_unhandled')->where('sepa_payment_id', debitRow()->id)->count())->toBe(1);
+    Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), 'cancellations') || str_contains($request->url(), '/returns'));
+});
+
+it('asks for a refund again with a new key after the clearing refused the first, and credits it once', function (): void {
+    $operator = User::factory()->create();
+    $operator->assignRole('admin');
+    $return = fn (int $id, string $status): array => debitDetails($this->iban, ['id' => $id, 'type' => 'PAYMENT_RETURN', 'direction' => 'INBOUND', 'status' => $status, 'parentPaymentId' => 8001, 'originReasonCode' => 'MD06']);
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                         => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v3/payments/8001/returns' => Http::sequence()->push($return(8002, 'CREATED'), 201)->push($return(8003, 'CREATED'), 201),
+        FinventiTestKit::API . '/v3/payments/8001'         => Http::response(debitDetails($this->iban, ['status' => 'COMPLETED'])),
+        FinventiTestKit::API . '/v3/payments/8002'         => Http::response($return(8002, 'REJECTED')),
+        FinventiTestKit::API . '/v3/payments/8003'         => Http::response($return(8003, 'COMPLETED')),
+    ]);
+    $sync = app(FinventiStatusSync::class);
+    $sync->apply(debitNotice(8001, 'Completed'));
+
+    app(FinventiDirectDebitDebits::class)->refund(debitRow(), 'MD06', $operator);
+    $sync->apply(debitNotice(8002, 'Rejected', 'Payment return', 'INBOUND'));
+    expect(debitRow()->metadata['refund']['state'])->toBe('refused');
+
+    app(FinventiDirectDebitDebits::class)->refund(debitRow(), 'MD06', $operator);
+    $sync->apply(debitNotice(8003, 'Completed', 'Payment return', 'INBOUND'));
+    $sync->apply(debitNotice(8003, 'Completed', 'Payment return', 'INBOUND'));
+
+    $keys = collect(Http::recorded())
+        ->filter(fn (array $pair): bool => str_ends_with($pair[0]->url(), '/v3/payments/8001/returns'))
+        ->map(fn (array $pair): string => $pair[0]->header('Idempotency-Key')[0] ?? '')
+        ->values();
+    expect($keys)->toHaveCount(2)
+        ->and($keys[0])->not->toBe($keys[1])
+        ->and(debitRow()->metadata['refund']['attempt'])->toBe(2)
+        ->and(debitRow()->status)->toBe(SepaPaymentStatus::Returned)
+        ->and(debitBalance($this->account))->toBe(10000);
 });

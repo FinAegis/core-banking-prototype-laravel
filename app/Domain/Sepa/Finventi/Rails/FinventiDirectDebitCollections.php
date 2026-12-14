@@ -13,10 +13,12 @@ use App\Domain\Account\Models\Account;
 use App\Domain\Sepa\Enums\SepaDirection;
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Enums\SepaScheme;
+use App\Domain\Sepa\Exceptions\SepaOperatorRefused;
 use App\Domain\Sepa\Exceptions\SepaPaymentRefused;
 use App\Domain\Sepa\Finventi\FinventiAuthFailed;
 use App\Domain\Sepa\Finventi\FinventiIds;
 use App\Domain\Sepa\Finventi\FinventiNotice;
+use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Screening\ScreeningClearances;
 use App\Domain\Sepa\Screening\ScreeningGate;
@@ -218,7 +220,7 @@ final class FinventiDirectDebitCollections
             || (is_string($settlement) && $settlement <= CarbonImmutable::now((string) config('sepa.finventi.sdd.cutoff_timezone', 'Europe/Vilnius'))->format('Y-m-d'));
         if ($tooLate) {
             $this->exceptions->openOnce('finventi_unresolved', $payment, [
-                'note' => 'Finventi does not know this direct debit collection and the time to send it again has passed. Check the Finventi dashboard; if the collection is not there, reject the payment. Nothing was credited.',
+                'note' => 'Finventi does not know this direct debit collection and the time to send it again has passed. Check the Finventi dashboard; if the collection is not there, reject it with sepa:finventi-rail-action reject. Nothing was credited.',
             ]);
 
             return;
@@ -241,6 +243,7 @@ final class FinventiDirectDebitCollections
         if (
             ! in_array($reason, self::REVERSE_REASONS, true) || ! self::isCollection($payment) || $payment->status !== SepaPaymentStatus::Settled
             || isset($payment->metadata['reversal']) || $transaction === null || $payment->account_uuid === null
+            || $this->ledger->find("finventi:sdd:{$payment->uuid}") === null
         ) {
             throw new SepaPaymentRefused('ERR_FINVENTI_008');
         }
@@ -286,6 +289,60 @@ final class FinventiDirectDebitCollections
     }
 
     /**
+     * For an operator who checked the Finventi dashboard: reject a submitted
+     * collection that Finventi does not have (nothing was credited), or
+     * close a reversal with an unclear answer that Finventi does not have
+     * (the customer gets the money back once).
+     */
+    public function reject(SepaPayment $payment, User $operator, string $note): void
+    {
+        SepaExceptionQueue::assertAdmin($operator);
+
+        $note = trim($note);
+        if ($note === '' || mb_strlen($note) > 2000) {
+            throw new SepaOperatorRefused('A note of up to 2000 characters must say what was checked.');
+        }
+
+        $payment->refresh();
+        if (! self::isCollection($payment)) {
+            throw new SepaOperatorRefused('This is not a direct debit collection of ours.');
+        }
+
+        if ($payment->status === SepaPaymentStatus::Settled && ($payment->metadata['reversal']['state'] ?? null) === 'unknown') {
+            SepaExceptionQueue::audit($operator, 'sepa.finventi_sdd_reversal_rejected', $payment, ['note' => $note]);
+            $this->reversalRefused($payment);
+            $this->resolveCases($payment, ['finventi_reversal_unclear'], $operator, $note);
+
+            return;
+        }
+
+        if ($payment->status !== SepaPaymentStatus::Submitted) {
+            throw new SepaOperatorRefused('Only a submitted collection, or a reversal with an unclear answer, can be rejected.');
+        }
+        if ($this->transactions->latestFor($payment) !== null) {
+            throw new SepaOperatorRefused('Finventi has this collection, so its own status decides it.');
+        }
+
+        if ($payment->moveTo(SepaPaymentStatus::Rejected, ['reason_code' => 'NOT_SENT', 'rejected_at' => now()])) {
+            SepaExceptionQueue::audit($operator, 'sepa.finventi_sdd_rejected', $payment, ['note' => $note]);
+            $this->resolveCases($payment, ['finventi_unresolved'], $operator, $note);
+        }
+    }
+
+    /**
+     * @param list<string> $types
+     */
+    private function resolveCases(SepaPayment $payment, array $types, User $operator, string $note): void
+    {
+        SepaException::query()
+            ->where('sepa_payment_id', $payment->id)
+            ->whereIn('type', $types)
+            ->where('status', SepaException::OPEN)
+            ->get()
+            ->each(fn (SepaException $case): bool => $this->exceptions->resolve($case, $operator, $note));
+    }
+
+    /**
      * Book what a final collection still misses: the credit of a settled
      * one, the debit of a returned one, and the refund of a reversal that did
      * not go through. Every posting books once, so this is safe to repeat.
@@ -310,6 +367,71 @@ final class FinventiDirectDebitCollections
         }
     }
 
+    /**
+     * A collection Finventi reports under our name that we did not make, or
+     * cannot match. It is recorded once (message id FNVC{id}) and handed to
+     * an operator; nothing is credited.
+     *
+     * @param array<mixed> $details
+     */
+    public function receiveUnmatched(FinventiNotice $notice, array $details): void
+    {
+        $messageId = 'FNVC' . $notice->id;
+        $payment = SepaPayment::query()->where('direction', SepaDirection::Incoming->value)->where('message_id', $messageId)->first();
+        if (! $payment instanceof SepaPayment) {
+            $creditorIban = is_string($details['creditor']['account']['iban'] ?? null) ? $details['creditor']['account']['iban'] : '';
+            $account = null;
+            try {
+                $account = $this->ibans->accountFor(Iban::fromString($creditorIban));
+            } catch (InvalidArgumentException) {
+                // Not one of our IBANs.
+            }
+            $amount = $details['instructedAmount'] ?? $notice->amountCents;
+
+            try {
+                $payment = SepaPayment::open([
+                    'uuid'            => (string) Str::uuid(),
+                    'direction'       => SepaDirection::Incoming,
+                    'scheme'          => SepaScheme::SddCore,
+                    'status'          => SepaPaymentStatus::Received,
+                    'account_uuid'    => $account?->uuid,
+                    'user_id'         => null,
+                    'amount_cents'    => is_int($amount) && $amount > 0 ? $amount : 0,
+                    'currency'        => 'EUR',
+                    'debtor_name'     => mb_substr(is_string($details['debtor']['name'] ?? null) ? $details['debtor']['name'] : '', 0, 140),
+                    'debtor_iban'     => mb_substr(is_string($details['debtor']['account']['iban'] ?? null) ? $details['debtor']['account']['iban'] : '', 0, 34),
+                    'creditor_name'   => mb_substr(is_string($details['creditor']['name'] ?? null) ? $details['creditor']['name'] : '', 0, 140),
+                    'creditor_iban'   => mb_substr($creditorIban, 0, 34),
+                    'creditor_bic'    => null,
+                    'remittance_info' => null,
+                    'end_to_end_id'   => mb_substr($notice->endToEndId !== '' ? $notice->endToEndId : 'NOTPROVIDED', 0, 35),
+                    'message_id'      => $messageId,
+                    'uetr'            => (string) Str::uuid(),
+                    'metadata'        => ['direct_debit' => ['role' => 'unmatched']],
+                ]);
+            } catch (UniqueConstraintViolationException) {
+                $payment = SepaPayment::query()->where('direction', SepaDirection::Incoming->value)->where('message_id', $messageId)->firstOrFail();
+            }
+        }
+
+        $this->transactions->record($notice, $payment->uuid);
+        $this->noteUnmatched($payment, $notice);
+    }
+
+    public function noteUnmatched(SepaPayment $payment, FinventiNotice $notice): void
+    {
+        $this->exceptions->openOnce('finventi_collection_unmatched', $payment, [
+            'finventi_id' => $notice->id,
+            'status'      => $notice->status,
+            'note'        => 'Finventi reported a direct debit collection in our name that matches none of ours. Nothing was credited. Find out who made it in the Finventi dashboard, and reverse it there if it is not ours.',
+        ]);
+    }
+
+    public static function isUnmatched(SepaPayment $payment): bool
+    {
+        return $payment->scheme === SepaScheme::SddCore && ($payment->metadata['direct_debit']['role'] ?? null) === 'unmatched';
+    }
+
     public static function isCollection(SepaPayment $payment): bool
     {
         return $payment->scheme === SepaScheme::SddCore && ($payment->metadata['direct_debit']['role'] ?? null) === 'creditor';
@@ -321,7 +443,10 @@ final class FinventiDirectDebitCollections
             $response = $this->client->createDirectDebit($this->body($payment), FinventiIds::key('sdd-create', $payment->message_id));
         } catch (FinventiAuthFailed $e) {
             Log::warning('SEPA: a direct debit collection was not sent because there is no Finventi token.', ['sepa_payment' => $payment->uuid, 'error' => mb_substr($e->getMessage(), 0, 200)]);
-            $this->rejectNotSent($payment);
+            // Only a first attempt is surely not sent; a resend stays open.
+            if ($payment->refresh()->status === SepaPaymentStatus::Pending) {
+                $this->rejectNotSent($payment);
+            }
 
             return $payment->refresh();
         } catch (ConnectionException) {
@@ -465,7 +590,7 @@ final class FinventiDirectDebitCollections
     {
         $this->setReversal($payment, 'unknown');
         $this->exceptions->openOnce('finventi_reversal_unclear', $payment, [
-            'note' => 'It is not known whether Finventi took the reversal of this collection. The customer was already charged. Check the Finventi dashboard: when the reversal is there it completes on its own; when it is not, give the money back with a correcting booking.',
+            'note' => 'It is not known whether Finventi took the reversal of this collection. The customer was already charged. Check the Finventi dashboard: when the reversal is there it completes on its own; when it is not, run sepa:finventi-rail-action reject, which gives the customer the money back.',
         ]);
     }
 
@@ -475,11 +600,131 @@ final class FinventiDirectDebitCollections
         $payment->mergeMetadata(['reversal' => array_merge(is_array($reversal) ? $reversal : [], ['state' => $state, 'updated_at' => now()->toIso8601String()])]);
     }
 
+    /**
+     * Credit a settled collection once, after the same checks as a received
+     * transfer: the account must not be frozen, and neither our customer
+     * nor the debtor may be on the sanctions list now. A hit keeps the money
+     * frozen until an operator releases it; a frozen account or a screening
+     * without an answer opens a case, and sepa:finventi-rails-sync tries
+     * again.
+     */
     private function credit(SepaPayment $payment): void
     {
-        if ($payment->account_uuid !== null) {
-            $this->post("finventi:sdd:{$payment->uuid}", 'deposit', $payment->account_uuid, $payment->amount_cents, 'Direct debit collected from ' . mb_substr($payment->debtor_name, 0, 100));
+        $accountUuid = $payment->account_uuid;
+        if ($accountUuid === null || $this->ledger->find("finventi:sdd:{$payment->uuid}") !== null) {
+            return;
         }
+
+        $hold = $payment->metadata['credit_hold'] ?? null;
+        if (is_array($hold) && ($hold['released_by'] ?? null) === null) {
+            return;
+        }
+
+        if (! is_array($hold) && ! $this->mayCredit($payment)) {
+            return;
+        }
+
+        $this->post("finventi:sdd:{$payment->uuid}", 'deposit', $accountUuid, $payment->amount_cents, 'Direct debit collected from ' . mb_substr($payment->debtor_name, 0, 100));
+    }
+
+    private function mayCredit(SepaPayment $payment): bool
+    {
+        $account = Account::query()->withoutGlobalScopes()->where('uuid', (string) $payment->account_uuid)->first();
+        if (! $account instanceof Account || $account->frozen) {
+            $this->exceptions->openOnce('finventi_collection_unbooked', $payment, [
+                'note' => 'This collection settled, but the customer\'s account is frozen or gone, so it was not credited. sepa:finventi-rails-sync credits it once the account can take it.',
+            ]);
+
+            return false;
+        }
+
+        $owner = User::query()->where('uuid', $account->user_uuid)->first();
+        $customer = $owner instanceof User ? $this->customers->status($owner) : CustomerScreening::UNAVAILABLE;
+        if ($customer === CustomerScreening::BLOCKED) {
+            $this->holdCredit($payment, ['kind' => 'customer']);
+
+            return false;
+        }
+
+        try {
+            $result = $this->screening->check(new ScreeningSubject(
+                'incoming',
+                $payment->debtor_name,
+                $payment->debtor_iban,
+                $payment->amount_cents,
+                $payment->remittance_info,
+                null,
+                $this->clearances->keysFor(ScreeningClearances::counterpartyKey($payment->debtor_iban, $payment->debtor_name)),
+            ));
+        } catch (Throwable) {
+            $result = null;
+        }
+
+        if ($result instanceof ScreeningResult && $result->outcome === ScreeningResult::HIT) {
+            $this->holdCredit($payment, ['kind' => 'counterparty', 'list' => $result->listName, 'matched_name' => $result->matchedName, 'entity_key' => $result->entityKey]);
+
+            return false;
+        }
+
+        if (! $result instanceof ScreeningResult || $result->outcome !== ScreeningResult::CLEAR || $customer !== CustomerScreening::CLEAR) {
+            $this->exceptions->openOnce('finventi_credit_unscreened', $payment, [
+                'note' => 'This collection settled, but it could not be screened yet, so it was not credited. sepa:finventi-rails-sync tries again.',
+            ]);
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * @param array<string, mixed> $hit
+     */
+    private function holdCredit(SepaPayment $payment, array $hit): void
+    {
+        $payment->mergeMetadata(['credit_hold' => $hit + ['released_by' => null]]);
+        $this->exceptions->openOnce('screening_hit', $payment, [
+            'direction'    => 'direct_debit_collection_settled',
+            'user_id'      => $payment->user_id,
+            'account_uuid' => $payment->account_uuid,
+            'name'         => $payment->debtor_name,
+            'iban'         => $payment->debtor_iban,
+            'amount'       => bcdiv((string) $payment->amount_cents, '100', 2),
+            'list'         => $hit['list'] ?? null,
+            'matched_name' => $hit['matched_name'] ?? null,
+            'note'         => 'A settled collection was not credited because of a sanctions hit. The money is frozen. Release it with sepa:finventi-rail-action release when compliance clears it.',
+        ]);
+    }
+
+    /**
+     * Release the frozen money of a settled collection, for an operator,
+     * after compliance cleared the hit: the customer is credited once.
+     */
+    public function release(SepaPayment $payment, User $operator, string $note): void
+    {
+        SepaExceptionQueue::assertAdmin($operator);
+
+        $note = trim($note);
+        if ($note === '' || mb_strlen($note) > 2000) {
+            throw new SepaOperatorRefused('A note of up to 2000 characters must say what was checked.');
+        }
+
+        $payment->refresh();
+        $hold = $payment->metadata['credit_hold'] ?? null;
+        if (! self::isCollection($payment) || $payment->status !== SepaPaymentStatus::Settled || ! is_array($hold) || ($hold['released_by'] ?? null) !== null) {
+            throw new SepaOperatorRefused('This collection cannot be released in its current state.');
+        }
+
+        $payment->mergeMetadata(['credit_hold' => array_merge($hold, ['released_by' => $operator->getKey(), 'released_at' => now()->toIso8601String()])]);
+        SepaExceptionQueue::audit($operator, 'sepa.finventi_collection_released', $payment, ['note' => $note]);
+        $this->credit($payment->refresh());
+
+        SepaException::query()
+            ->where('sepa_payment_id', $payment->id)
+            ->where('type', 'screening_hit')
+            ->where('status', SepaException::OPEN)
+            ->get()
+            ->each(fn (SepaException $case): bool => $this->exceptions->resolve($case, $operator, $note));
     }
 
     private function takeBack(SepaPayment $payment): void

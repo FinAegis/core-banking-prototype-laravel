@@ -96,6 +96,18 @@ final class FinventiDirectDebitDebits
      */
     public function handle(SepaPayment $payment, FinventiNotice $notice, array $details): void
     {
+        if (! FinventiRails::debitsOn()) {
+            // Finventi still settles it from our settlement account. Nothing
+            // is booked or refused automatically while the switch is off.
+            $this->exceptions->openOnce('finventi_debit_unhandled', $payment, [
+                'finventi_id' => $notice->id,
+                'status'      => $notice->status,
+                'note'        => 'A direct debit against this customer arrived while SEPA_FINVENTI_SDD_DEBITS_ENABLED is off, so nothing was booked or refused. Refuse it in the Finventi dashboard before settlement, or book it by hand after settlement.',
+            ]);
+
+            return;
+        }
+
         match ($notice->type) {
             'PAYMENT'                           => $this->applyStatus($payment, $notice, $details),
             'PAYMENT_RETURN', 'REVERSE_PAYMENT' => $this->applyMoneyBack($payment, $notice, $details),
@@ -120,11 +132,17 @@ final class FinventiDirectDebitDebits
             throw new SepaPaymentRefused('ERR_FINVENTI_008');
         }
 
-        SepaExceptionQueue::audit($operator, 'sepa.finventi_sdd_refund_requested', $payment, ['reason' => $reason]);
+        // A refund the clearing refused is a finished return at Finventi, so
+        // asking again needs a new key: each attempt has its own number.
+        $attempt = (int) ($payment->metadata['refund']['attempt'] ?? 0) + 1;
+        $payment->mergeMetadata(['refund' => ['state' => 'requested', 'reason' => $reason, 'attempt' => $attempt, 'updated_at' => now()->toIso8601String()]]);
+        SepaExceptionQueue::audit($operator, 'sepa.finventi_sdd_refund_requested', $payment, ['reason' => $reason, 'attempt' => $attempt]);
 
         try {
-            $response = $this->client->returnPayment($transaction->finventi_id, $reason, null, FinventiIds::key('sdd-refund', $payment->uuid));
+            $response = $this->client->returnPayment($transaction->finventi_id, $reason, null, FinventiIds::key('sdd-refund', "{$payment->uuid}:{$attempt}"));
         } catch (FinventiAuthFailed) {
+            $this->setRefund($payment, 'not_sent', $reason);
+
             throw new SepaPaymentRefused('ERR_FINVENTI_008');
         } catch (ConnectionException) {
             $this->setRefund($payment, 'unknown', $reason);
@@ -142,6 +160,8 @@ final class FinventiDirectDebitDebits
         }
 
         if (in_array($response->status(), [400, 403, 404, 422], true)) {
+            $this->setRefund($payment, 'not_sent', $reason);
+
             throw new SepaPaymentRefused('ERR_FINVENTI_008');
         }
 
@@ -433,7 +453,8 @@ final class FinventiDirectDebitDebits
 
     private function setRefund(SepaPayment $payment, string $state, string $reason): void
     {
-        $payment->mergeMetadata(['refund' => ['state' => $state, 'reason' => $reason, 'updated_at' => now()->toIso8601String()]]);
+        $attempt = (int) ($payment->refresh()->metadata['refund']['attempt'] ?? 1);
+        $payment->mergeMetadata(['refund' => ['state' => $state, 'reason' => $reason, 'attempt' => $attempt, 'updated_at' => now()->toIso8601String()]]);
     }
 
     private function post(string $reference, string $kind, string $accountUuid, int $delta, string $description): void
