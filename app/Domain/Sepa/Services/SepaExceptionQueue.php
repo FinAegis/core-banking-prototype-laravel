@@ -8,10 +8,12 @@ use App\Domain\Compliance\Models\AuditLog;
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Exceptions\SepaOperatorRefused;
 use App\Domain\Sepa\Exceptions\SepaRecallRefused;
+use App\Domain\Sepa\Finventi\FinventiTenant;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\User\Values\UserRoles;
 use App\Models\User;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -160,6 +162,29 @@ final class SepaExceptionQueue
         $log->metadata = $metadata + ['operator_id' => $operator->getKey()];
         $log->tags = 'sepa';
         $log->save();
+    }
+
+    /**
+     * Open a case about a Finventi record that has no SEPA payment of ours,
+     * once per record, case type and Finventi tenant. A case of the same
+     * tenant that was resolved still counts, so a repeated notice does not
+     * open it again; a record of another tenant with the same number gets
+     * its own case.
+     *
+     * @param array<string, mixed> $details
+     */
+    public function openForFinventi(string $type, int $finventiId, array $details, string $idField = 'finventi_id'): SepaException
+    {
+        $tenant = FinventiTenant::key();
+        $existing = SepaException::query()
+            ->where('type', $type)
+            ->whereNull('sepa_payment_id')
+            ->whereNested(fn (QueryBuilder $query) => $query->where("details->{$idField}", $finventiId)->where('details->tenant_key', $tenant))
+            ->first();
+
+        return $existing instanceof SepaException
+            ? $existing
+            : $this->open($type, null, [$idField => $finventiId, 'tenant_key' => $tenant] + $details);
     }
 
     private function openCase(string $type, ?SepaPayment $payment): ?SepaException

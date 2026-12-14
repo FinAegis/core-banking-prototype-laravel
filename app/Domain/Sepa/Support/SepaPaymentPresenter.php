@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Sepa\Support;
 
+use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Models\SepaPayment;
 
 /**
@@ -13,6 +14,20 @@ use App\Domain\Sepa\Models\SepaPayment;
  */
 final class SepaPaymentPresenter
 {
+    /**
+     * The status a customer or app sees. A payment we handed over that the
+     * payment system still holds for a second signature has not been sent,
+     * so it shows as pending, never as submitted.
+     */
+    public static function publicStatus(SepaPayment $payment): string
+    {
+        if ($payment->status === SepaPaymentStatus::Submitted && ($payment->metadata['awaiting_signature'] ?? null) === true) {
+            return SepaPaymentStatus::Pending->value;
+        }
+
+        return $payment->status->value;
+    }
+
     /** @return array<string, string|null> */
     public static function toArray(SepaPayment $payment): array
     {
@@ -20,7 +35,7 @@ final class SepaPaymentPresenter
             'id'              => $payment->uuid,
             'direction'       => $payment->direction->value,
             'scheme'          => $payment->scheme->value,
-            'status'          => $payment->status->value,
+            'status'          => self::publicStatus($payment),
             'amount'          => bcdiv((string) $payment->amount_cents, '100', 2),
             'currency'        => $payment->currency,
             'creditor_name'   => $payment->creditor_name,

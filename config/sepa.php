@@ -115,6 +115,16 @@ return [
         'client_id'     => (string) (env('SEPA_FINVENTI_CLIENT_ID') ?: 'api-sepa-gateway-client'),
         'client_secret' => (string) env('SEPA_FINVENTI_CLIENT_SECRET', ''),
 
+        // A second API client that signs payments Finventi holds for a
+        // signature (status TO_SIGN) when the tenant has signing switched
+        // on. Finventi requires it to be a different client from the one
+        // that created the payment. An admin approves each payment in our
+        // admin or with sepa:finventi-sign. Finventi signs a payment made
+        // through its API only through its API, so when this is empty a held
+        // payment can only be cancelled (and the customer refunded).
+        'signing_client_id'     => (string) env('SEPA_FINVENTI_SIGNING_CLIENT_ID', ''),
+        'signing_client_secret' => (string) env('SEPA_FINVENTI_SIGNING_CLIENT_SECRET', ''),
+
         // Empty means the key Inventi publishes for the environment above.
         // Set it (PEM, line breaks may be written as \n) when Inventi
         // rotates its key, together with the new signature header version.
@@ -147,5 +157,29 @@ return [
         // the stored point is older, the list starts this many hours back.
         'incoming_overlap_minutes' => 30,
         'incoming_lookback_hours'  => 24,
+        // An incoming instant payment that waits for our answer must be
+        // answered within instant_limit_seconds of the webhook. Reading the
+        // payment, the decision and the answer share instant_budget_seconds,
+        // which leaves a margin, and a later answer is logged as an error.
+        'instant_budget_seconds' => 4.0,
+        'instant_limit_seconds'  => 5,
+        // We credit a received instant payment when Finventi reports it
+        // completed, not when we accept it. One accepted but not completed
+        // after this many minutes goes to the operator.
+        'instant_settle_minutes' => 30,
+
+        // Finventi processes payments only for accounts registered in its
+        // platform (the Accounts API, a paid add-on with three free
+        // accounts). When this is on, sepa:finventi-sync registers each SEPA
+        // IBAN allocated in the last register_new_hours; older ones are
+        // registered with sepa:finventi-register-accounts --apply.
+        'register_accounts' => (bool) env('SEPA_FINVENTI_REGISTER_ACCOUNTS', false),
+
+        // The tenant (environment:tenant id) that Finventi rows from before
+        // the tenant scoping belong to. Needed only when such rows exist: the
+        // migration refuses to guess, and their old message ids are read only
+        // for this tenant.
+        'existing_rows_tenant_key' => (string) env('SEPA_FINVENTI_EXISTING_ROWS_TENANT_KEY', ''),
+        'register_new_hours'       => 24,
     ],
 ];

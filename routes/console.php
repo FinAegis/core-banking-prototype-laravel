@@ -480,6 +480,16 @@ Schedule::command('sepa:finventi-sync')
     ->withoutOverlapping()
     ->onOneServer();
 
+// SEPA through Finventi: at 01:30 UTC the day before is compared with the
+// payment list at Finventi, and each difference becomes an operator case.
+// Returns at once unless SEPA_ENABLED=true with SEPA_TRANSPORT=finventi.
+Schedule::command('sepa:finventi-reconcile')
+    ->dailyAt('01:30')
+    ->timezone('UTC')
+    ->description('Compare yesterday\'s SEPA payments with the payment list at Finventi')
+    ->withoutOverlapping()
+    ->onOneServer();
+
 // SEPA operator queue: payments stuck after their debit, refunds that were
 // never booked (booked here) and instant payments unknown for too long.
 Schedule::command('sepa:scan-exceptions')

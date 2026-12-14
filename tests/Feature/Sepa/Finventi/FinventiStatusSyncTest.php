@@ -8,6 +8,7 @@ use App\Domain\Sepa\DataObjects\OutgoingPayment;
 use App\Domain\Sepa\Enums\SepaDirection;
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Enums\SepaScheme;
+use App\Domain\Sepa\Finventi\FinventiIds;
 use App\Domain\Sepa\Finventi\FinventiNotice;
 use App\Domain\Sepa\Finventi\FinventiStatusSync;
 use App\Domain\Sepa\Models\SepaException;
@@ -311,7 +312,7 @@ it('credits a received payment that never got a webhook once, and a second run b
     $firstRun = now()->copy();
     $this->artisan('sepa:finventi-sync')->assertSuccessful();
 
-    $incoming = SepaPayment::query()->where('direction', SepaDirection::Incoming->value)->where('message_id', 'FNV950')->first();
+    $incoming = SepaPayment::query()->where('direction', SepaDirection::Incoming->value)->where('message_id', FinventiIds::incomingMessageId(950))->first();
     expect($incoming?->status)->toBe(SepaPaymentStatus::Credited)
         ->and(finventiSyncBalance($this->account))->toBe(11234);
 
@@ -320,7 +321,7 @@ it('credits a received payment that never got a webhook once, and a second run b
 
     $listings = Http::recorded(fn (Request $request): bool => str_contains($request->url(), 'direction=INBOUND'))->values();
     expect(finventiSyncBalance($this->account))->toBe(11234)
-        ->and(LedgerPosting::query()->where('reference', 'like', 'sepa:in:FNV950:%')->count())->toBe(1)
+        ->and(LedgerPosting::query()->where('reference', 'like', 'sepa:in:' . FinventiIds::incomingMessageId(950) . ':%')->count())->toBe(1)
         ->and(Http::recorded(fn (Request $request): bool => $request->url() === FinventiTestKit::API . '/v3/payments/950'))->toHaveCount(1)
         ->and($listings)->toHaveCount(2);
 

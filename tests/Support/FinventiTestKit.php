@@ -6,6 +6,7 @@ namespace Tests\Support;
 
 use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Testing\TestResponse;
 use OpenSSLAsymmetricKey;
 use RuntimeException;
 
@@ -147,6 +148,22 @@ final class FinventiTestKit
             'updated_at'    => '2026-12-13 10:00:05.123456789Z',
             'method'        => 'SEPA',
         ], $overrides);
+    }
+
+    /**
+     * Post a signed webhook body to our endpoint.
+     *
+     * @param array<string, mixed> $payload
+     *
+     * @return TestResponse<\Illuminate\Http\Response>
+     */
+    public static function webhook(\PHPUnit\Framework\TestCase $test, array $payload): TestResponse
+    {
+        assert($test instanceof \Tests\TestCase);
+        $body = (string) json_encode($payload);
+
+        // Signed at the test's own time, which may have been moved.
+        return $test->call('POST', self::WEBHOOK_PATH, [], [], [], self::server(self::signedHeaders($body, now()->getTimestamp())), $body);
     }
 
     public static function publicKey(): string

@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Sepa;
 
+use App\Domain\Sepa\Finventi\FinventiCancellationNotice;
+use App\Domain\Sepa\Finventi\FinventiCancellationSync;
+use App\Domain\Sepa\Finventi\FinventiInstantClock;
 use App\Domain\Sepa\Finventi\FinventiNotice;
 use App\Domain\Sepa\Finventi\FinventiStatusSync;
 use App\Domain\Sepa\Finventi\FinventiWebhookVerifier;
@@ -16,7 +19,8 @@ use InvalidArgumentException;
 use Throwable;
 
 /**
- * Receives Finventi's payment status webhooks. A webhook without a valid
+ * Receives Finventi's payment status webhooks and its cancellation (recall)
+ * webhooks, which may share this address. A webhook without a valid
  * signature for our tenant is refused. A signed one is applied at once,
  * because an incoming instant payment that waits for our confirmation must
  * be answered within five seconds. When applying fails, the answer is an
@@ -43,15 +47,29 @@ final class FinventiWebhookController extends Controller
         }
 
         $payload = json_decode($body, true);
+        $payload = is_array($payload) ? $payload : [];
+
+        // Cancellation webhooks (recalls) are a separate webhook type at
+        // Finventi with their own body, which names a cancellationId.
+        if (array_key_exists('cancellationId', $payload)) {
+            return $this->cancellation($payload);
+        }
 
         try {
-            $notice = FinventiNotice::fromWebhook(is_array($payload) ? $payload : []);
+            $notice = FinventiNotice::fromWebhook($payload);
         } catch (InvalidArgumentException) {
             // Signed but not a payment status change: sending it again would
             // not help, so it is acknowledged and logged.
             Log::warning('SEPA: a signed Finventi webhook was not a payment status change and was ignored.');
 
             return response()->json(['ignored' => true]);
+        }
+
+        // An incoming instant payment waits for our answer, which must reach
+        // Finventi within five seconds of this webhook. Reading the payment
+        // and the answer share one time budget from here on.
+        if ($notice->type === 'PAYMENT' && $notice->direction === 'INBOUND' && $notice->status === 'PENDING_CONFIRMATION') {
+            $this->container->make(FinventiInstantClock::class)->start();
         }
 
         try {
@@ -61,6 +79,34 @@ final class FinventiWebhookController extends Controller
                 'finventi_id' => $notice->id,
                 'status'      => $notice->status,
                 'error'       => mb_substr($e->getMessage(), 0, 300),
+            ]);
+
+            return response()->json(['error' => 'processing_failed'], 500);
+        }
+
+        return response()->json(['received' => true]);
+    }
+
+    /**
+     * @param array<mixed> $payload
+     */
+    private function cancellation(array $payload): JsonResponse
+    {
+        try {
+            $notice = FinventiCancellationNotice::fromWebhook($payload);
+        } catch (InvalidArgumentException) {
+            Log::warning('SEPA: a signed Finventi cancellation webhook could not be read and was ignored.');
+
+            return response()->json(['ignored' => true]);
+        }
+
+        try {
+            $this->container->make(FinventiCancellationSync::class)->apply($notice);
+        } catch (Throwable $e) {
+            Log::error('SEPA: a Finventi cancellation webhook could not be applied; Finventi will deliver it again.', [
+                'cancellation_id' => $notice->id,
+                'status'          => $notice->status,
+                'error'           => mb_substr($e->getMessage(), 0, 300),
             ]);
 
             return response()->json(['error' => 'processing_failed'], 500);

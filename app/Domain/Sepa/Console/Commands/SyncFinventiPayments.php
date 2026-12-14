@@ -6,7 +6,10 @@ namespace App\Domain\Sepa\Console\Commands;
 
 use App\Domain\Sepa\Enums\SepaDirection;
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
+use App\Domain\Sepa\Finventi\FinventiAccountRegistry;
+use App\Domain\Sepa\Finventi\FinventiCancellationSync;
 use App\Domain\Sepa\Finventi\FinventiIncomingPoll;
+use App\Domain\Sepa\Finventi\FinventiSigning;
 use App\Domain\Sepa\Finventi\FinventiStatusSync;
 use App\Domain\Sepa\Models\SepaPayment;
 use Illuminate\Console\Command;
@@ -22,7 +25,12 @@ use Throwable;
  * received is sent again with its original idempotency key (see
  * FinventiStatusSync::refreshOutgoing). The command then reads the list of
  * received payments and returns, so that a payment whose webhook never
- * arrived is still credited (see FinventiIncomingPoll).
+ * arrived is still credited (see FinventiIncomingPoll). Last, an instant
+ * payment we accepted but that Finventi has not reported as completed for
+ * a while is read again, and goes to the operator if it still has not
+ * settled. Recalls whose status has not changed for a while are read again
+ * too (see FinventiCancellationSync::refresh), and when account registration
+ * is on, new SEPA IBANs are registered (see FinventiAccountRegistry).
  *
  * Returns at once unless SEPA runs on the Finventi transport.
  */
@@ -45,6 +53,10 @@ final class SyncFinventiPayments extends Command
 
         $this->syncOutgoing();
         $this->syncIncoming();
+        $this->checkAcceptedInstants();
+        $this->cancelOverdueInstants();
+        $this->syncRecalls();
+        $this->registerAccounts();
 
         return self::SUCCESS;
     }
@@ -100,6 +112,55 @@ final class SyncFinventiPayments extends Command
             $this->line("Read {$applied} received payments from Finventi.");
         } catch (Throwable $e) {
             Log::warning('SEPA: the list of payments received through Finventi could not be read.', [
+                'error' => mb_substr($e->getMessage(), 0, 300),
+            ]);
+        }
+    }
+
+    private function checkAcceptedInstants(): void
+    {
+        try {
+            $this->laravel->make(FinventiStatusSync::class)->checkAcceptedInstants();
+        } catch (Throwable $e) {
+            Log::warning('SEPA: the accepted Finventi instant payments could not be checked.', [
+                'error' => mb_substr($e->getMessage(), 0, 300),
+            ]);
+        }
+    }
+
+    private function cancelOverdueInstants(): void
+    {
+        try {
+            $this->laravel->make(FinventiSigning::class)->cancelOverdueInstants();
+        } catch (Throwable $e) {
+            Log::warning('SEPA: the overdue Finventi instant payments held for a signature could not be checked.', [
+                'error' => mb_substr($e->getMessage(), 0, 300),
+            ]);
+        }
+    }
+
+    private function syncRecalls(): void
+    {
+        try {
+            $this->laravel->make(FinventiCancellationSync::class)->refresh();
+        } catch (Throwable $e) {
+            Log::warning('SEPA: the Finventi recalls could not be checked.', [
+                'error' => mb_substr($e->getMessage(), 0, 300),
+            ]);
+        }
+    }
+
+    private function registerAccounts(): void
+    {
+        if (! FinventiAccountRegistry::isEnabled()) {
+            return;
+        }
+
+        try {
+            $counts = $this->laravel->make(FinventiAccountRegistry::class)->registerNew();
+            $this->line("Registered {$counts['registered']} accounts at Finventi; {$counts['pending']} to try again, {$counts['failed']} refused.");
+        } catch (Throwable $e) {
+            Log::warning('SEPA: new accounts could not be registered with Finventi.', [
                 'error' => mb_substr($e->getMessage(), 0, 300),
             ]);
         }

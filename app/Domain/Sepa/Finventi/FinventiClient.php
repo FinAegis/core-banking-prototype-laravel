@@ -113,7 +113,7 @@ final class FinventiClient
      *
      * @throws ConnectionException
      */
-    private function send(string $method, string $path, array $data = [], ?string $idempotencyKey = null, ?int $timeout = null): Response
+    private function send(string $method, string $path, array $data = [], ?string $idempotencyKey = null, int|float|null $timeout = null): Response
     {
         $response = $this->request($this->tokens->token(), $method, $path, $data, $idempotencyKey, $timeout);
 
@@ -132,13 +132,14 @@ final class FinventiClient
      *
      * @throws ConnectionException
      */
-    private function request(string $token, string $method, string $path, array $data, ?string $idempotencyKey, ?int $timeout): Response
+    private function request(string $token, string $method, string $path, array $data, ?string $idempotencyKey, int|float|null $timeout): Response
     {
+        $timeout = max(0.5, $timeout ?? (int) config('sepa.finventi.timeout_seconds', 20));
         $request = Http::baseUrl(rtrim((string) config('sepa.finventi.api_url', ''), '/'))
             ->acceptJson()
             ->withToken($token)
-            ->connectTimeout(max(1, (int) config('sepa.finventi.connect_timeout_seconds', 5)))
-            ->timeout(max(1, $timeout ?? (int) config('sepa.finventi.timeout_seconds', 20)));
+            ->connectTimeout(min($timeout, max(1, (int) config('sepa.finventi.connect_timeout_seconds', 5))))
+            ->timeout($timeout);
 
         if ($idempotencyKey !== null) {
             $request = $request->withHeaders(['Idempotency-Key' => $idempotencyKey]);
@@ -150,5 +151,131 @@ final class FinventiClient
 
         // An empty query array would replace a query string already in the path.
         return $data === [] ? $request->get($path) : $request->get($path, $data);
+    }
+
+    /**
+     * GET /v3/payments/{id} within the given time. Used for an incoming
+     * instant payment that waits for our answer, where the whole answer must
+     * reach Finventi within five seconds.
+     */
+    public function getPaymentWithin(int $id, float $seconds): Response
+    {
+        return $this->send('get', "/v3/payments/{$id}", [], null, $seconds);
+    }
+
+    /**
+     * POST /v1/transactions/{id}/response within the given time: the answer
+     * to an instant payment, with what is left of its five seconds.
+     */
+    public function answerInstantPaymentWithin(int $id, bool $accept, ?string $rejectReason, float $seconds): Response
+    {
+        $body = $accept ? ['response' => 'ACCEPT'] : ['response' => 'REJECT', 'rejectReason' => $rejectReason ?? 'MS03'];
+
+        return $this->send('post', "/v1/transactions/{$id}/response", $body, null, $seconds);
+    }
+
+    /**
+     * POST /v3/payments/cancellations for one payment: ask Finventi to recall
+     * a payment we sent. Finventi takes no idempotency key here; a second
+     * request for a payment whose recall is already under way comes back
+     * REJECTED, so a repeat never makes a second recall.
+     */
+    public function cancelPayment(int $paymentId, string $reason): Response
+    {
+        return $this->send('post', '/v3/payments/cancellations', ['reason' => $reason, 'paymentIds' => [$paymentId]]);
+    }
+
+    /**
+     * GET /v1/cancellation-requests/{id}: one cancellation request (a recall).
+     */
+    public function getCancellation(int $id): Response
+    {
+        return $this->send('get', "/v1/cancellation-requests/{$id}");
+    }
+
+    /**
+     * GET /v2/cancellation-requests for one payment: the recalls made for it.
+     */
+    public function findCancellations(int $paymentId): Response
+    {
+        return $this->send('get', '/v2/cancellation-requests?' . http_build_query(['transactionId' => $paymentId, 'limit' => 100, 'offset' => 0]));
+    }
+
+    /**
+     * POST /v3/cancellation-requests/{id}:respond: our answer to a recall
+     * another bank sent us.
+     *
+     * @param array<string, mixed> $details the responseDetails object
+     */
+    public function respondToCancellation(int $id, bool $accept, array $details): Response
+    {
+        return $this->send('post', "/v3/cancellation-requests/{$id}:respond", [
+            'responseCode'    => $accept ? 'ACCEPTED' : 'REJECTED',
+            'responseDetails' => $details,
+        ]);
+    }
+
+    /**
+     * GET /v3/payments for every payment and payment return, in both
+     * directions, that Finventi created from $from up to $to. Used by the
+     * daily reconciliation. Paging works as for listIncomingPayments.
+     */
+    public function listPayments(DateTimeInterface $from, DateTimeInterface $to, ?string $pageToken = null, int $limit = 100): Response
+    {
+        $utc = new DateTimeZone('UTC');
+        $query = [
+            'datetimeFrom' => DateTimeImmutable::createFromInterface($from)->setTimezone($utc)->format('Y-m-d\TH:i:s\Z'),
+            'datetimeTo'   => DateTimeImmutable::createFromInterface($to)->setTimezone($utc)->format('Y-m-d\TH:i:s\Z'),
+            'limit'        => max(1, min(100, $limit)),
+        ];
+        if ($pageToken !== null && $pageToken !== '') {
+            $query['nextPageToken'] = $pageToken;
+        }
+
+        return $this->send('get', '/v3/payments?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986) . '&types=PAYMENT&types=PAYMENT_RETURN');
+    }
+
+    /**
+     * POST /v1/transactions/signatures with the separate signing client:
+     * signs payments that Finventi holds for a signature. Finventi requires
+     * a different API client from the one that created them. The answer
+     * lists the payments it could not sign.
+     *
+     * @param list<int> $transactionIds
+     */
+    public function signTransactions(array $transactionIds): Response
+    {
+        $clientId = (string) config('sepa.finventi.signing_client_id', '');
+        $secret = (string) config('sepa.finventi.signing_client_secret', '');
+        $body = ['transactionIds' => $transactionIds];
+
+        $response = $this->request($this->tokens->tokenFor($clientId, $secret), 'post', '/v1/transactions/signatures', $body, null, null);
+        if ($response->status() === 401) {
+            $this->tokens->forget($clientId);
+            $response = $this->request($this->tokens->tokenFor($clientId, $secret), 'post', '/v1/transactions/signatures', $body, null, null);
+        }
+
+        return $response;
+    }
+
+    /**
+     * POST /account-service/v2/accounts: register an account in Finventi's
+     * platform. The idempotency key is required; a repeat with the same key
+     * returns the account the first call created.
+     *
+     * @param array<string, mixed> $body
+     */
+    public function createAccount(array $body, string $idempotencyKey): Response
+    {
+        return $this->send('post', '/account-service/v2/accounts', $body, $idempotencyKey);
+    }
+
+    /**
+     * GET /account-service/v2/accounts filtered by IBAN: the accounts
+     * Finventi has registered for it.
+     */
+    public function findAccounts(string $iban): Response
+    {
+        return $this->send('get', '/account-service/v2/accounts?' . http_build_query(['iban' => $iban, 'limit' => 10]));
     }
 }

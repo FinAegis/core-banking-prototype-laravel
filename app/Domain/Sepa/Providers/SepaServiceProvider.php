@@ -8,6 +8,7 @@ use App\Domain\Sepa\Contracts\InboundMessageSink;
 use App\Domain\Sepa\Contracts\PayeeVerifier;
 use App\Domain\Sepa\Contracts\SepaScreening;
 use App\Domain\Sepa\Contracts\SepaTransport;
+use App\Domain\Sepa\Finventi\FinventiInstantClock;
 use App\Domain\Sepa\Finventi\FinventiPayeeVerifier;
 use App\Domain\Sepa\Finventi\FinventiTransport;
 use App\Domain\Sepa\Payee\SimulatedPayeeVerifier;
@@ -32,6 +33,10 @@ final class SepaServiceProvider extends ServiceProvider
         });
 
         $this->app->bind(InboundMessageSink::class, SepaInboundHandler::class);
+
+        // One clock per request: the webhook of an instant payment starts it,
+        // and the calls made while answering that payment share its budget.
+        $this->app->scoped(FinventiInstantClock::class);
 
         $this->app->bind(PayeeVerifier::class, function ($app): PayeeVerifier {
             $provider = (string) config('sepa.vop.provider', 'simulated');

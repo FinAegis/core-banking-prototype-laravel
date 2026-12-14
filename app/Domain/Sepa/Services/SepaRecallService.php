@@ -14,6 +14,7 @@ use App\Domain\ISO20022\ValueObjects\Camt056;
 use App\Domain\ISO20022\ValueObjects\Pacs004;
 use App\Domain\Sepa\Aggregates\SepaPaymentAggregate;
 use App\Domain\Sepa\Contracts\SepaTransport;
+use App\Domain\Sepa\Contracts\TracksRecallRequests;
 use App\Domain\Sepa\Enums\SepaDirection;
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Enums\SepaScheme;
@@ -23,6 +24,7 @@ use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Models\User;
 use DateTimeImmutable;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -37,6 +39,9 @@ use Throwable;
  */
 final class SepaRecallService
 {
+    /** The longest an answer to a recall may hold its case; the transport calls run inside it. */
+    private const int ANSWER_LOCK_SECONDS = 60;
+
     public const array REASONS = ['DUPL', 'TECH', 'FRAD', 'AC03', 'AM09', 'CUST'];
 
     public function __construct(
@@ -167,11 +172,15 @@ final class SepaRecallService
             originalEndToEndId: $request->originalEndToEndId,
             status: 'RJCR',
             // Frozen money (a sanctions hit) is never sent back: legal reasons.
+            // A payment already sent back is refused with ARDT; one we never
+            // settled (rejected, or not credited) with NOOR, because the
+            // original payment never reached the customer.
             reasonCode: match (true) {
                 ! $payment instanceof SepaPayment => 'NOOR',
                 $payment->status === SepaPaymentStatus::Frozen,
                 SepaInboundHandler::sanctionsHit($payment) !== null => 'LEGL',
-                default                                             => 'ARDT',
+                $payment->status === SepaPaymentStatus::Returned    => 'ARDT',
+                default                                             => 'NOOR',
             },
         ))->toXml(), $payment);
     }
@@ -182,11 +191,39 @@ final class SepaRecallService
      * camt.029. Returns false when nothing was done: the case was already
      * resolved, or the money is no longer there (the case then stays open
      * with a note).
+     *
+     * One answer per case runs at a time: a second operator who answers the
+     * same case meanwhile is refused, so the customer is never debited by
+     * one while the other refuses.
      */
     public function answerIncoming(SepaException $case, bool $accept, ?string $reasonCode, User $operator): bool
     {
         SepaExceptionQueue::assertAdmin($operator);
 
+        $lock = Cache::lock(self::answerLockKey($case), self::ANSWER_LOCK_SECONDS);
+        if (! $lock->get()) {
+            throw new SepaRecallRefused('Another operator is answering this recall right now. Look at the case again in a moment.');
+        }
+
+        try {
+            $case->refresh();
+
+            return $this->answerLocked($case, $accept, $reasonCode, $operator);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * The name of the lock held while a recall case is answered.
+     */
+    public static function answerLockKey(SepaException $case): string
+    {
+        return "sepa:recall-answer:{$case->uuid}";
+    }
+
+    private function answerLocked(SepaException $case, bool $accept, ?string $reasonCode, User $operator): bool
+    {
         $payment = $case->payment;
         if ($case->status !== SepaException::OPEN || $case->type !== 'recall_received' || ! $payment instanceof SepaPayment) {
             return false;
@@ -195,12 +232,14 @@ final class SepaRecallService
         $caseId = (string) ($case->details['case_id'] ?? '');
 
         $returnReference = "sepa:in:{$payment->message_id}:{$payment->end_to_end_id}:return";
+        $reversalReference = "{$returnReference}:reversal";
+        $reversed = $this->ledger->find($reversalReference) !== null;
 
         if (! $accept) {
-            // Once the money for the return was taken, only the acceptance may
-            // finish this case: a refusal would keep money that belongs to
-            // nobody here.
-            if ($this->ledger->find($returnReference) !== null) {
+            // Once the money for the return was taken (and not given back),
+            // only the acceptance may finish this case: a refusal would keep
+            // money that belongs to nobody here.
+            if ($this->ledger->find($returnReference) !== null && ! $reversed) {
                 throw new SepaRecallRefused('The money for this return was already taken from the account. Accept the recall again to finish sending it back.');
             }
 
@@ -234,6 +273,29 @@ final class SepaRecallService
             return false;
         }
 
+        // A debit that was given back because the recall had been closed is
+        // final: taking the money again would never be sent anywhere.
+        if ($reversed) {
+            $this->exceptions->note($case, 'The money for this return was taken and given back, because the payment system had closed the recall. It cannot be accepted again here. Check the recall at the provider and resolve this case.');
+
+            return false;
+        }
+
+        // The system may already have closed the recall, for example because
+        // it was answered elsewhere. Its own record is read now, and the
+        // money is not taken unless the recall still waits. A repeat after
+        // the money was taken goes on, so that it is sent back.
+        if ($this->transport instanceof TracksRecallRequests && $this->ledger->find($returnReference) === null) {
+            $state = $this->transport->recallState($caseId);
+            if ($state !== TracksRecallRequests::RECALL_OPEN) {
+                $this->exceptions->note($case, $state === TracksRecallRequests::RECALL_UNKNOWN
+                    ? 'The payment system could not tell whether this recall still waits for our answer. Nothing was taken from the account. Try again in a few minutes.'
+                    : 'This recall no longer waits for our answer at the payment system; it was answered elsewhere or closed. Nothing was taken from the account. Check the recall at the provider and resolve this case.');
+
+                return false;
+            }
+        }
+
         try {
             $this->ledger->post(new PostingRequest(
                 reference: $returnReference,
@@ -253,17 +315,27 @@ final class SepaRecallService
 
         // A repeat after a crash books nothing more and sends the same message
         // id again, so the system can tell it is the same return.
-        $this->send((new Pacs004(
-            messageId: $this->messageId('FAER', $case),
-            creationDateTime: new DateTimeImmutable(),
-            originalMessageId: $payment->message_id,
-            originalMessageType: 'pacs.008.001.08',
-            originalEndToEndId: $payment->end_to_end_id,
-            returnedAmount: bcdiv((string) $payment->amount_cents, '100', 2),
-            returnedCurrency: 'EUR',
-            returnReasonCode: 'FOCR',
-            returnReasonInfo: 'Returned after an accepted recall.',
-        ))->toXml(), $payment);
+        try {
+            $this->sendReturn($payment, $case);
+        } catch (TransportException $e) {
+            if (! $e->notSent() || ! $this->transport instanceof TracksRecallRequests) {
+                throw $e;
+            }
+
+            // The system refused our acceptance after the money was taken.
+            // Its own record decides: the money went back after all, the
+            // recall was closed (the money is given back to the customer), or
+            // it still waits (the debit stays for another try).
+            $state = $this->transport->recallState($caseId);
+            if ($state === TracksRecallRequests::RECALL_CLOSED) {
+                return $this->reverseReturn($case, $payment, $returnReference, $reversalReference);
+            }
+            if ($state !== TracksRecallRequests::RECALL_RETURNED) {
+                $this->exceptions->note($case, 'The money for this return was taken, but the payment system did not take our acceptance: ' . mb_substr($e->getMessage(), 0, 200) . ' Accept the recall again to finish sending it back.');
+
+                throw $e;
+            }
+        }
 
         // A payment whose credit was booked but whose row stayed received
         // (a crash between the two) is first brought up to date.
@@ -275,6 +347,51 @@ final class SepaRecallService
         }
 
         return $this->close($case, $payment, $operator, 'accepted', 'FOCR', 'Recall accepted; the payment was sent back.');
+    }
+
+    private function sendReturn(SepaPayment $payment, SepaException $case): void
+    {
+        $this->send((new Pacs004(
+            messageId: $this->messageId('FAER', $case),
+            creationDateTime: new DateTimeImmutable(),
+            originalMessageId: $payment->message_id,
+            originalMessageType: 'pacs.008.001.08',
+            originalEndToEndId: $payment->end_to_end_id,
+            returnedAmount: bcdiv((string) $payment->amount_cents, '100', 2),
+            returnedCurrency: 'EUR',
+            returnReasonCode: 'FOCR',
+            returnReasonInfo: 'Returned after an accepted recall.',
+        ))->toXml(), $payment);
+    }
+
+    /**
+     * Give the customer back the money taken for a return that the payment
+     * system will never make, because the recall was closed meanwhile. The
+     * booking has its own stable reference, so it happens once. The case
+     * stays open with a note for the operator.
+     */
+    private function reverseReturn(SepaException $case, SepaPayment $payment, string $returnReference, string $reversalReference): bool
+    {
+        if ($payment->account_uuid === null || $this->ledger->find($returnReference) === null) {
+            return false;
+        }
+
+        try {
+            $this->ledger->post(new PostingRequest(
+                reference: $reversalReference,
+                kind: 'deposit',
+                legs: [new PostingLeg($payment->account_uuid, 'EUR', $payment->amount_cents, 'deposit', 'SEPA return cancelled: the recall was closed')],
+                metadata: ['sepa_payment' => $payment->uuid, 'sepa_case' => $case->uuid],
+            ));
+        } catch (PostingRefused) {
+            $this->exceptions->note($case, 'The payment system closed this recall after the money for the return was taken, and giving it back to the account was refused (the account may be frozen). Book it back by hand.');
+
+            return false;
+        }
+
+        $this->exceptions->note($case, 'The payment system closed this recall after the money for the return was taken, so nothing was sent back. The money was given back to the account. Check the recall at the provider and resolve this case.');
+
+        return false;
     }
 
     private function close(SepaException $case, SepaPayment $payment, User $operator, string $outcome, string $reason, string $note): bool
