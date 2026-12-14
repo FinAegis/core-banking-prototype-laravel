@@ -21,6 +21,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Tests\Support\FinventiTestKit;
 use Tests\Support\LedgerBalances;
+use Tests\Support\RefusalCode;
 
 beforeEach(function (): void {
     FinventiTestKit::enable();
@@ -55,6 +56,9 @@ function sddRequest(Account $account, array $overrides = []): DirectDebitCollect
     return new DirectDebitCollection(...$values);
 }
 
+/**
+ * @param array<string, mixed> $overrides
+ */
 function sddCollect(User $user, Account $account, array $overrides = []): SepaPayment
 {
     return app(FinventiDirectDebitCollections::class)->collect($user, sddRequest($account, $overrides));
@@ -86,6 +90,9 @@ function sddDetails(array $overrides = []): array
     ], $overrides));
 }
 
+/**
+ * @return array<string, mixed>
+ */
 function sddCreated(): array
 {
     return ['result' => ['id' => 7001, 'amount' => 4999, 'currencyIsoCode' => 'EUR', 'settlementDate' => '2026-12-15', 'sequenceType' => 'RCUR', 'endToEndId' => 'x']];
@@ -144,12 +151,12 @@ it('returns the first collection for a repeated idempotency key and sends it onc
 it('refuses a collection while the switch is off', function (): void {
     config(['sepa.finventi.sdd.collections_enabled' => false]);
 
-    expect(fn () => sddCollect($this->user, $this->account))->toThrow(fn (SepaPaymentRefused $e) => expect($e->errorCode)->toBe('ERR_FINVENTI_001'));
+    expect(RefusalCode::of(fn () => sddCollect($this->user, $this->account)))->toBe('ERR_FINVENTI_001');
     expect(SepaPayment::query()->count())->toBe(0);
 });
 
 it('refuses details that cannot make a valid collection', function (array $overrides, string $code): void {
-    expect(fn () => sddCollect($this->user, $this->account, $overrides))->toThrow(fn (SepaPaymentRefused $e) => expect($e->errorCode)->toBe($code));
+    expect(RefusalCode::of(fn () => sddCollect($this->user, $this->account, $overrides)))->toBe($code);
     expect(SepaPayment::query()->count())->toBe(0);
 })->with([
     'a creditor identifier with wrong check digits' => [['creditorId' => 'LT11ZZZ123456789'], 'ERR_FINVENTI_002'],
@@ -164,8 +171,7 @@ it('refuses details that cannot make a valid collection', function (array $overr
 ]);
 
 it('refuses to collect from a name on the sanctions list and opens a case', function (): void {
-    expect(fn () => sddCollect($this->user, $this->account, ['debtorName' => 'Sanctioned Person']))
-        ->toThrow(fn (SepaPaymentRefused $e) => expect($e->errorCode)->toBe('ERR_SEPA_010'));
+    expect(RefusalCode::of(fn () => sddCollect($this->user, $this->account, ['debtorName' => 'Sanctioned Person'])))->toBe('ERR_SEPA_010');
 
     expect(SepaPayment::query()->count())->toBe(0)
         ->and(SepaException::query()->where('type', 'screening_hit')->count())->toBe(1);

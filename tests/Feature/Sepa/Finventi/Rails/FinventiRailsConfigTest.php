@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Artisan;
+use Tests\Support\RefusalCode;
 
 /**
  * @return array{name: string, category: string, result: string, detail: string}
@@ -102,7 +103,7 @@ it('never sends a rail scheme through the SEPA credit transfer service', functio
     $user = App\Models\User::factory()->create();
     $account = App\Domain\Account\Models\Account::factory()->create(['user_uuid' => $user->uuid]);
 
-    expect(fn () => app(App\Domain\Sepa\Services\SepaPaymentService::class)->send($user, new App\Domain\Sepa\DataObjects\OutgoingPayment(
+    expect(RefusalCode::of(fn () => app(App\Domain\Sepa\Services\SepaPaymentService::class)->send($user, new App\Domain\Sepa\DataObjects\OutgoingPayment(
         $account->uuid,
         'Payee',
         'DE89370400440532013000',
@@ -111,5 +112,9 @@ it('never sends a rail scheme through the SEPA credit transfer service', functio
         null,
         'k-' . $scheme->value,
         $scheme,
-    )))->toThrow(fn (App\Domain\Sepa\Exceptions\SepaPaymentRefused $e) => expect($e->errorCode)->toBe('ERR_FINVENTI_001'));
-})->with([App\Domain\Sepa\Enums\SepaScheme::SddCore, App\Domain\Sepa\Enums\SepaScheme::Swift, App\Domain\Sepa\Enums\SepaScheme::T2]);
+    ))))->toBe('ERR_FINVENTI_001');
+})->with([
+    'direct debit' => [App\Domain\Sepa\Enums\SepaScheme::SddCore],
+    'SWIFT'        => [App\Domain\Sepa\Enums\SepaScheme::Swift],
+    'T2'           => [App\Domain\Sepa\Enums\SepaScheme::T2],
+]);

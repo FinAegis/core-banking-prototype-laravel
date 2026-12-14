@@ -7,7 +7,6 @@ use App\Domain\Account\Models\Account;
 use App\Domain\Compliance\Models\KycVerification;
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Enums\SepaScheme;
-use App\Domain\Sepa\Exceptions\SepaPaymentRefused;
 use App\Domain\Sepa\Finventi\FinventiNotice;
 use App\Domain\Sepa\Finventi\FinventiStatusSync;
 use App\Domain\Sepa\Finventi\Rails\FinventiSwiftPayments;
@@ -21,6 +20,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Tests\Support\FinventiTestKit;
 use Tests\Support\LedgerBalances;
+use Tests\Support\RefusalCode;
 
 beforeEach(function (): void {
     FinventiTestKit::enable();
@@ -159,7 +159,7 @@ it('sends to an account that is not an IBAN with the bank BIC', function (): voi
 });
 
 it('refuses details that cannot make a valid transfer', function (array $overrides, string $code): void {
-    expect(fn () => swiftSend($this->user, $this->account, $overrides))->toThrow(fn (SepaPaymentRefused $e) => expect($e->errorCode)->toBe($code));
+    expect(RefusalCode::of(fn () => swiftSend($this->user, $this->account, $overrides)))->toBe($code);
     expect(SepaPayment::query()->count())->toBe(0)
         ->and(swiftBalance($this->account))->toBe(500000);
 })->with([
@@ -177,17 +177,17 @@ it('refuses details that cannot make a valid transfer', function (array $overrid
 it('refuses a transfer while the switch is off', function (): void {
     config(['sepa.finventi.swift.enabled' => false]);
 
-    expect(fn () => swiftSend($this->user, $this->account))->toThrow(fn (SepaPaymentRefused $e) => expect($e->errorCode)->toBe('ERR_FINVENTI_001'));
+    expect(RefusalCode::of(fn () => swiftSend($this->user, $this->account)))->toBe('ERR_FINVENTI_001');
 });
 
 it('refuses a transfer when the customer has no address from the identity check', function (): void {
     KycVerification::query()->where('user_id', $this->user->id)->delete();
 
-    expect(fn () => swiftSend($this->user, $this->account))->toThrow(fn (SepaPaymentRefused $e) => expect($e->errorCode)->toBe('ERR_FINVENTI_007'));
+    expect(RefusalCode::of(fn () => swiftSend($this->user, $this->account)))->toBe('ERR_FINVENTI_007');
 });
 
 it('refuses a transfer larger than the balance and books nothing', function (): void {
-    expect(fn () => swiftSend($this->user, $this->account, ['amount' => '6000.00']))->toThrow(fn (SepaPaymentRefused $e) => expect($e->errorCode)->toBe('ERR_SEPA_003'));
+    expect(RefusalCode::of(fn () => swiftSend($this->user, $this->account, ['amount' => '6000.00'])))->toBe('ERR_SEPA_003');
     expect(SepaPayment::query()->count())->toBe(0);
 });
 
