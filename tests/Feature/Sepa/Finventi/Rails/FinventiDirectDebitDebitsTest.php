@@ -7,6 +7,7 @@ use App\Domain\Account\Models\Account;
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Enums\SepaScheme;
 use App\Domain\Sepa\Exceptions\SepaPaymentRefused;
+use App\Domain\Sepa\Finventi\FinventiIds;
 use App\Domain\Sepa\Finventi\FinventiNotice;
 use App\Domain\Sepa\Finventi\FinventiStatusSync;
 use App\Domain\Sepa\Finventi\Rails\FinventiDirectDebitDebits;
@@ -66,7 +67,7 @@ function debitBalance(Account $account): int
 
 function debitRow(): SepaPayment
 {
-    return SepaPayment::query()->where('message_id', 'FNVD8001')->firstOrFail();
+    return SepaPayment::query()->where('message_id', FinventiIds::railMessageId('FNVD', 8001))->firstOrFail();
 }
 
 it('records a collection against our customer and debits it once when it settles', function (): void {

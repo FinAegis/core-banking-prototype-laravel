@@ -20,6 +20,7 @@ use App\Domain\Sepa\Exceptions\SepaPaymentRefused;
 use App\Domain\Sepa\Finventi\FinventiAuthFailed;
 use App\Domain\Sepa\Finventi\FinventiIds;
 use App\Domain\Sepa\Finventi\FinventiNotice;
+use App\Domain\Sepa\Finventi\FinventiSigning;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Screening\ScreeningClearances;
@@ -418,6 +419,14 @@ final class FinventiSwiftPayments
     private function applyStatus(SepaPayment $payment, FinventiNotice $notice, array $details): void
     {
         $payment->refresh();
+
+        // Held for a second signature: not sent yet, and never shown as sent.
+        if ($notice->status === 'TO_SIGN') {
+            $this->markSubmitted($payment);
+            FinventiSigning::hold($this->exceptions, $payment->refresh(), $notice->id);
+
+            return;
+        }
 
         if ($notice->status === 'COMPLETED') {
             $this->markSubmitted($payment);

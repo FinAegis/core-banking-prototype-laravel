@@ -7,13 +7,16 @@ use App\Domain\Account\Models\Account;
 use App\Domain\Compliance\Models\KycVerification;
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Enums\SepaScheme;
+use App\Domain\Sepa\Exceptions\SepaRecallRefused;
 use App\Domain\Sepa\Finventi\FinventiNotice;
+use App\Domain\Sepa\Finventi\FinventiSigning;
 use App\Domain\Sepa\Finventi\FinventiStatusSync;
 use App\Domain\Sepa\Finventi\Rails\FinventiSwiftPayments;
 use App\Domain\Sepa\Finventi\Rails\SwiftTransfer;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Services\SepaOperatorActions;
+use App\Domain\Sepa\Services\SepaRecallService;
 use App\Models\User;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
@@ -302,3 +305,51 @@ it('links the transfer from the documented transactionId and from a result wrapp
     'documented' => [['transactionId' => 9001, 'status' => 'Created', 'amount' => 125050, 'currency' => 'USD']],
     'wrapped'    => [['result' => ['id' => 9001, 'status' => 'Created']]],
 ]);
+
+it('holds a transfer that waits for a second signature for the operator, and refunds it once when an admin cancels it', function (): void {
+    $admin = User::factory()->create();
+    $admin->assignRole('admin');
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                          => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v2/transactions/swift'     => Http::response(['transactionId' => 9001, 'status' => 'Created']),
+        FinventiTestKit::API . '/v3/payments/cancellations' => Http::response(['results' => [['paymentId' => 9001, 'status' => 'ACCEPTED']]]),
+    ]);
+    $payment = swiftSend($this->user, $this->account);
+    Http::fake([
+        FinventiTestKit::API . '/v3/payments/9001' => fn () => Http::response(swiftDetails($payment, [
+            'status' => Http::recorded(fn (Request $sent): bool => str_ends_with($sent->url(), '/v3/payments/cancellations'))->isEmpty() ? 'TO_SIGN' : 'CANCELLED',
+        ])),
+    ]);
+
+    app(FinventiStatusSync::class)->apply(swiftNotice(9001, 'TO_SIGN', endToEndId: $payment->end_to_end_id));
+
+    expect($payment->refresh()->metadata['awaiting_signature'] ?? null)->toBeTrue()
+        ->and($payment->status)->toBe(SepaPaymentStatus::Submitted)
+        ->and(SepaException::query()->where('type', 'finventi_awaiting_signature')->where('sepa_payment_id', $payment->id)->count())->toBe(1)
+        ->and(app(FinventiSigning::class)->waiting()->pluck('id')->all())->toBe([$payment->id]);
+
+    app(FinventiSigning::class)->cancel($payment, $admin);
+
+    expect($payment->refresh()->status)->toBe(SepaPaymentStatus::Rejected)
+        ->and(swiftBalance($this->account))->toBe(500000)
+        ->and(LedgerPosting::query()->where('reference', "finventi:swift:{$payment->uuid}:refund")->count())->toBe(1);
+});
+
+it('refuses to recall a settled SWIFT transfer as if it were a SEPA credit transfer', function (): void {
+    $admin = User::factory()->create();
+    $admin->assignRole('admin');
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                      => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v2/transactions/swift' => Http::response(['transactionId' => 9001, 'status' => 'Created']),
+    ]);
+    $payment = swiftSend($this->user, $this->account);
+    Http::fake([FinventiTestKit::API . '/v3/payments/9001' => Http::response(swiftDetails($payment, ['status' => 'COMPLETED']))]);
+    app(FinventiStatusSync::class)->apply(swiftNotice(9001, 'Completed', endToEndId: $payment->end_to_end_id));
+    expect($payment->refresh()->status)->toBe(SepaPaymentStatus::Settled);
+    $sent = count(Http::recorded());
+
+    expect(fn () => app(SepaRecallService::class)->recallOutgoing($payment, 'DUPL', $admin))->toThrow(SepaRecallRefused::class);
+
+    expect($payment->refresh()->metadata['recall'] ?? null)->toBeNull()
+        ->and(count(Http::recorded()))->toBe($sent);
+});

@@ -110,6 +110,29 @@ final class FinventiIds
     }
 
     /**
+     * Our message id for a payment of another rail (direct debit, SWIFT, T2)
+     * that Finventi reported to us: the rail's prefix, the tenant tag and
+     * the Finventi id, so that the same Finventi id in two tenants never
+     * names the same payment of ours.
+     */
+    public static function railMessageId(string $prefix, int $id): string
+    {
+        return $prefix . self::tenantTag() . $id;
+    }
+
+    /**
+     * The Finventi id inside a rail message id of the current tenant, or
+     * null for another tenant's id or another prefix.
+     */
+    public static function railPaymentId(string $prefix, string $messageId): ?int
+    {
+        $tagged = $prefix . self::tenantTag();
+        $rest = str_starts_with($messageId, $tagged) ? substr($messageId, strlen($tagged)) : '';
+
+        return $rest !== '' && ctype_digit($rest) ? (int) $rest : null;
+    }
+
+    /**
      * Four capital letters derived from the tenant key. Letters, so that a
      * tagged id can never be read as an untagged one.
      */

@@ -406,7 +406,7 @@ final class FinventiDirectDebitDebits
      */
     private function record(FinventiNotice $notice, array $details): SepaPayment
     {
-        $messageId = self::MESSAGE_PREFIX . $notice->id;
+        $messageId = FinventiIds::railMessageId(self::MESSAGE_PREFIX, $notice->id);
         $existing = SepaPayment::query()->where('direction', SepaDirection::Outgoing->value)->where('message_id', $messageId)->first();
         if ($existing instanceof SepaPayment) {
             return $existing;

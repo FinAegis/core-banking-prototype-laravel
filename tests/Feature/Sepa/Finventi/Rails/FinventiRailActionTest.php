@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Domain\Account\Models\Account;
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
+use App\Domain\Sepa\Finventi\FinventiIds;
 use App\Domain\Sepa\Finventi\FinventiNotice;
 use App\Domain\Sepa\Finventi\FinventiStatusSync;
 use App\Domain\Sepa\Models\SepaPayment;
@@ -30,7 +31,7 @@ it('releases a frozen received payment for an admin and credits it once', functi
         'debtor'                              => ['name' => 'Sanctioned Person', 'account' => ['iban' => 'DE89370400440532013000']], 'creditor' => ['name' => 'Ona', 'account' => ['iban' => $this->iban]]]);
     Http::fake([FinventiTestKit::TOKEN_URL => FinventiTestKit::token(), FinventiTestKit::API . '/v3/payments/9601' => Http::response($details)]);
     app(FinventiStatusSync::class)->apply(FinventiNotice::fromPayment($details));
-    $payment = SepaPayment::query()->where('message_id', 'FNVX9601')->firstOrFail();
+    $payment = SepaPayment::query()->where('message_id', FinventiIds::railMessageId('FNVX', 9601))->firstOrFail();
     expect($payment->status)->toBe(SepaPaymentStatus::Frozen);
 
     $this->artisan('sepa:finventi-rail-action', ['action' => 'release', 'payment' => $payment->uuid, '--note' => 'Another person, cleared by compliance.', '--operator-email' => 'ops@example.test'])->assertSuccessful();

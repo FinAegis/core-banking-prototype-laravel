@@ -18,6 +18,7 @@ use App\Domain\Sepa\Exceptions\SepaPaymentRefused;
 use App\Domain\Sepa\Finventi\FinventiAuthFailed;
 use App\Domain\Sepa\Finventi\FinventiIds;
 use App\Domain\Sepa\Finventi\FinventiNotice;
+use App\Domain\Sepa\Finventi\FinventiSigning;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Screening\ScreeningClearances;
@@ -55,6 +56,9 @@ use Throwable;
  */
 final class FinventiDirectDebitCollections
 {
+    /** Our message id prefix for a collection in our name that matches none of ours. */
+    public const string UNMATCHED_PREFIX = 'FNVC';
+
     public const array SEQUENCE_TYPES = ['FRST', 'RCUR', 'FNAL', 'OOFF'];
 
     public const array REVERSE_REASONS = ['AM05', 'MS02', 'MS03'];
@@ -376,7 +380,7 @@ final class FinventiDirectDebitCollections
      */
     public function receiveUnmatched(FinventiNotice $notice, array $details): void
     {
-        $messageId = 'FNVC' . $notice->id;
+        $messageId = FinventiIds::railMessageId(self::UNMATCHED_PREFIX, $notice->id);
         $payment = SepaPayment::query()->where('direction', SepaDirection::Incoming->value)->where('message_id', $messageId)->first();
         if (! $payment instanceof SepaPayment) {
             $creditorIban = is_string($details['creditor']['account']['iban'] ?? null) ? $details['creditor']['account']['iban'] : '';
@@ -497,6 +501,14 @@ final class FinventiDirectDebitCollections
      */
     private function applyStatus(SepaPayment $payment, FinventiNotice $notice, array $details): void
     {
+        // Held for a second signature: not sent yet, and never shown as sent.
+        if ($notice->status === 'TO_SIGN') {
+            $this->markSubmitted($payment);
+            FinventiSigning::hold($this->exceptions, $payment->refresh(), $notice->id);
+
+            return;
+        }
+
         if ($notice->status === 'COMPLETED') {
             $this->markSubmitted($payment);
             $this->credit($payment);

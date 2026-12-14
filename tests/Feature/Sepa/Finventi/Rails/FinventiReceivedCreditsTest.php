@@ -7,11 +7,13 @@ use App\Domain\Account\Models\Account;
 use App\Domain\Sepa\Enums\SepaDirection;
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Enums\SepaScheme;
+use App\Domain\Sepa\Finventi\FinventiIds;
 use App\Domain\Sepa\Finventi\FinventiNotice;
 use App\Domain\Sepa\Finventi\FinventiStatusSync;
 use App\Domain\Sepa\Finventi\Rails\FinventiRailRouter;
 use App\Domain\Sepa\Finventi\Rails\FinventiReceivedCredits;
 use App\Domain\Sepa\Models\SepaException;
+use App\Domain\Sepa\Models\SepaFinventiTransaction;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Services\IbanAllocator;
 use App\Models\User;
@@ -63,7 +65,7 @@ function receivedNotice(int $id, string $status, string $method = 'SWIFT', strin
 
 function receivedRow(): SepaPayment
 {
-    return SepaPayment::query()->where('direction', SepaDirection::Incoming->value)->where('message_id', 'FNVX9501')->firstOrFail();
+    return SepaPayment::query()->where('direction', SepaDirection::Incoming->value)->where('message_id', FinventiIds::railMessageId('FNVX', 9501))->firstOrFail();
 }
 
 function receivedBalance(Account $account, string $asset = 'USD'): int
@@ -87,7 +89,7 @@ it('credits a received SWIFT payment once, in its own currency', function (): vo
         ->and($row->currency)->toBe('USD')
         ->and($row->debtor_iban)->toBe('0012345678')
         ->and(receivedBalance($this->account))->toBe(251000)
-        ->and(LedgerPosting::query()->where('reference', 'finventi:in:9501')->count())->toBe(1)
+        ->and(LedgerPosting::query()->where('reference', 'finventi:in:' . FinventiIds::railMessageId('FNVX', 9501))->count())->toBe(1)
         ->and(SepaPayment::query()->count())->toBe(1);
 });
 
@@ -221,10 +223,39 @@ it('returns a credited payment for an operator, taking the money first', functio
 
 it('leaves received SWIFT payments to the operator case while the switch is off', function (): void {
     config(['sepa.finventi.swift.enabled' => false]);
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                 => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v3/payments/9501' => Http::response(receivedDetails($this->iban)),
+    ]);
     $details = receivedDetails($this->iban);
 
-    expect(app(FinventiRailRouter::class)->claim(FinventiNotice::fromPayment($details), $details))->toBeFalse()
-        ->and(SepaPayment::query()->count())->toBe(0);
+    expect(app(FinventiRailRouter::class)->claim(FinventiNotice::fromPayment($details), $details))->toBeFalse();
+
+    app(FinventiStatusSync::class)->apply(receivedNotice(9501, 'Completed'));
+
+    expect(SepaPayment::query()->count())->toBe(0)
+        ->and(receivedBalance($this->account))->toBe(1000)
+        ->and(LedgerPosting::query()->where('reference', 'like', 'finventi:in:%')->count())->toBe(0)
+        ->and(SepaException::query()->where('type', 'finventi_not_sepa')->count())->toBe(1);
+});
+
+it('keeps the same Finventi id of two tenants apart as two received payments', function (): void {
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                 => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v3/payments/9501' => Http::response(receivedDetails($this->iban)),
+    ]);
+
+    app(FinventiStatusSync::class)->apply(receivedNotice(9501, 'Completed'));
+    $sandboxId = FinventiIds::railMessageId('FNVX', 9501);
+
+    config(['sepa.finventi.environment' => 'production']);
+    app(FinventiStatusSync::class)->apply(receivedNotice(9501, 'Completed'));
+    $productionId = FinventiIds::railMessageId('FNVX', 9501);
+
+    expect($productionId)->not->toBe($sandboxId)
+        ->and(SepaPayment::query()->whereIn('message_id', [$sandboxId, $productionId])->count())->toBe(2)
+        ->and(receivedBalance($this->account))->toBe(501000)
+        ->and(SepaFinventiTransaction::query()->withoutGlobalScopes()->where('finventi_id', 9501)->count())->toBe(2);
 });
 
 it('keeps the UETR of a received T2 payment, and of a received SWIFT payment', function (string $scheme, string $block): void {

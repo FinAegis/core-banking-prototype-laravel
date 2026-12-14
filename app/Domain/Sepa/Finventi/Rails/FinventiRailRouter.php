@@ -54,6 +54,15 @@ final class FinventiRailRouter
             return true;
         }
 
+        // An incoming payment that waits for our answer is a SEPA Instant
+        // payment: no other scheme asks us to confirm (a SWIFT payment held
+        // for review is ACCEPTED). Reading it here would spend the five
+        // seconds that the sync needs for its own time-limited read and the
+        // answer, so it goes on unread.
+        if ($scheme === null && $details === null && $notice->type === 'PAYMENT' && $notice->direction === 'INBOUND' && $notice->status === 'PENDING_CONFIRMATION') {
+            return false;
+        }
+
         if ($scheme === null) {
             if (! $this->mayConcernRails()) {
                 return false;

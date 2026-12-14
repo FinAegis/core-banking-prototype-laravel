@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Domain\Sepa\Finventi\Rails;
 
 use App\Domain\Sepa\Finventi\FinventiNotice;
+use App\Domain\Sepa\Finventi\FinventiTransactionRecords;
 use App\Domain\Sepa\Models\SepaFinventiTransaction;
 use App\Domain\Sepa\Models\SepaPayment;
-use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 /**
@@ -25,47 +25,15 @@ final class FinventiRailTransactions
 
     /**
      * Record the notice and return the row and the status known before it
-     * (null when the transaction is new). The row is inserted first and only
-     * then locked, so two notices for a new transaction never deadlock on a
-     * gap lock.
+     * (null when the transaction is new), through the same recorder as the
+     * credit transfer sync, so both keep the tenant key and the status order
+     * the same way.
      *
      * @return array{0: SepaFinventiTransaction, 1: string|null}
      */
     public function record(FinventiNotice $notice, ?string $paymentUuid = null): array
     {
-        $now = now();
-        $inserted = SepaFinventiTransaction::query()->insertOrIgnore([
-            'finventi_id'       => $notice->id,
-            'direction'         => mb_substr($notice->direction, 0, 10),
-            'type'              => mb_substr($notice->type, 0, 30),
-            'status'            => mb_substr($notice->status, 0, 30),
-            'sepa_payment_uuid' => $paymentUuid,
-            'status_changed_at' => $now,
-            'created_at'        => $now,
-            'updated_at'        => $now,
-        ]);
-
-        if ($inserted === 1) {
-            return [SepaFinventiTransaction::query()->where('finventi_id', $notice->id)->firstOrFail(), null];
-        }
-
-        return DB::transaction(function () use ($notice, $paymentUuid): array {
-            $row = SepaFinventiTransaction::query()->where('finventi_id', $notice->id)->lockForUpdate()->firstOrFail();
-            $previous = $row->status;
-
-            $changes = [];
-            if (! FinventiNotice::isFinalStatus($row->status) && FinventiNotice::rank($notice->status) > FinventiNotice::rank($row->status)) {
-                $changes = ['status' => mb_substr($notice->status, 0, 30), 'status_changed_at' => now()];
-            }
-            if ($paymentUuid !== null && $row->sepa_payment_uuid === null) {
-                $changes['sepa_payment_uuid'] = $paymentUuid;
-            }
-            if ($changes !== []) {
-                $row->update($changes);
-            }
-
-            return [$row, $previous];
-        });
+        return FinventiTransactionRecords::record($notice, $paymentUuid);
     }
 
     /**

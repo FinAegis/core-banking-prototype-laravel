@@ -20,6 +20,7 @@ use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Enums\SepaScheme;
 use App\Domain\Sepa\Exceptions\SepaRecallRefused;
 use App\Domain\Sepa\Exceptions\TransportException;
+use App\Domain\Sepa\Finventi\Rails\FinventiRails;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Models\User;
@@ -61,6 +62,12 @@ final class SepaRecallService
 
         if ($payment->direction !== SepaDirection::Outgoing || $payment->status !== SepaPaymentStatus::Settled) {
             throw new SepaRecallRefused('Only a settled payment that we sent can be recalled.');
+        }
+
+        // A direct debit is reversed and a SWIFT transfer has no SEPA recall;
+        // both have their own operator actions (sepa:finventi-rail-action).
+        if (FinventiRails::isRail($payment->scheme)) {
+            throw new SepaRecallRefused('Only a SEPA credit transfer can be recalled. Use sepa:finventi-rail-action for a direct debit or a SWIFT transfer.');
         }
 
         $caseId = 'FAE-RCL-' . $payment->uuid;

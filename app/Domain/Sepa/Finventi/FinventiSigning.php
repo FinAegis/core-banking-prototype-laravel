@@ -59,6 +59,28 @@ final class FinventiSigning
             && (string) config('sepa.finventi.signing_client_secret', '') !== '';
     }
 
+    /**
+     * Finventi holds the payment until a second API client signs it. The
+     * payment is marked, so that it is shown as not sent yet, and goes to
+     * the operator, who signs it in our admin when a signing client is
+     * configured, or cancels it otherwise. Used for credit transfers and
+     * for the SWIFT transfers and direct debit collections of the other
+     * rails alike.
+     */
+    public static function hold(SepaExceptionQueue $exceptions, SepaPayment $payment, int $finventiId): void
+    {
+        if (($payment->metadata['awaiting_signature'] ?? null) !== true) {
+            $payment->mergeMetadata(['awaiting_signature' => true]);
+        }
+
+        $exceptions->openOnce('finventi_awaiting_signature', $payment, [
+            'finventi_id' => $finventiId,
+            'note'        => self::isConfigured()
+                ? 'Finventi holds this payment for a second signature. Check it and sign it with the Sign action or sepa:finventi-sign; it is not sent until then.'
+                : 'Finventi holds this payment for a second signature, and a payment made through its API can be signed only through its API by a second client, which is not configured here. Cancel it with the Cancel action or sepa:finventi-sign --cancel; the customer is refunded when Finventi confirms the cancellation.',
+        ]);
+    }
+
     public static function awaitsSignature(SepaPayment $payment): bool
     {
         return $payment->direction === SepaDirection::Outgoing
@@ -223,7 +245,9 @@ final class FinventiSigning
 
     private function heldTransaction(SepaPayment $payment): SepaFinventiTransaction
     {
-        $transaction = SepaFinventiTransaction::query()->where('sepa_payment_uuid', $payment->uuid)->where('type', 'PAYMENT')->where('direction', 'OUTBOUND')->first();
+        // No direction filter: Finventi lists a direct debit collection of ours
+        // as INBOUND, because the money comes to us.
+        $transaction = SepaFinventiTransaction::query()->where('sepa_payment_uuid', $payment->uuid)->where('type', 'PAYMENT')->orderBy('id')->first();
         if (! $transaction instanceof SepaFinventiTransaction || $transaction->status !== 'TO_SIGN') {
             throw new SepaOperatorRefused('Finventi does not show this payment as waiting for a signature.');
         }

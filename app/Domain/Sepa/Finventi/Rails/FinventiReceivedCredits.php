@@ -34,6 +34,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -145,7 +146,7 @@ final class FinventiReceivedCredits
         }
 
         try {
-            $this->post("finventi:in:{$transaction}:return", 'withdrawal', $payment, -$payment->amount_cents, 'Payment sent back to ' . mb_substr($payment->debtor_name, 0, 100));
+            $this->post(self::reference($payment) . ':return', 'withdrawal', $payment, -$payment->amount_cents, 'Payment sent back to ' . mb_substr($payment->debtor_name, 0, 100));
         } catch (InsufficientFunds) {
             throw new SepaPaymentRefused('ERR_SEPA_003');
         }
@@ -157,7 +158,7 @@ final class FinventiReceivedCredits
         $this->setReturn($payment, $state);
 
         if ($state === 'refused') {
-            $this->post("finventi:in:{$transaction}:return:refund", 'deposit', $payment, $payment->amount_cents, 'Return cancelled: ' . mb_substr($payment->debtor_name, 0, 100));
+            $this->post(self::reference($payment) . ':return:refund', 'deposit', $payment, $payment->amount_cents, 'Return cancelled: ' . mb_substr($payment->debtor_name, 0, 100));
 
             throw new SepaPaymentRefused('ERR_FINVENTI_008');
         }
@@ -187,7 +188,7 @@ final class FinventiReceivedCredits
             throw new SepaOperatorRefused('This payment cannot be released in its current state.');
         }
 
-        $this->post('finventi:in:' . self::finventiId($payment), 'deposit', $payment, $payment->amount_cents, 'Payment from ' . mb_substr($payment->debtor_name, 0, 100));
+        $this->post(self::reference($payment), 'deposit', $payment, $payment->amount_cents, 'Payment from ' . mb_substr($payment->debtor_name, 0, 100));
         $payment->moveTo(SepaPaymentStatus::Credited, ['settled_at' => now()]);
         SepaExceptionQueue::audit($operator, 'sepa.finventi_received_released', $payment, ['note' => $note]);
 
@@ -354,7 +355,7 @@ final class FinventiReceivedCredits
     private function credit(SepaPayment $payment, int $finventiId): void
     {
         try {
-            $this->post("finventi:in:{$finventiId}", 'deposit', $payment, $payment->amount_cents, 'Payment from ' . mb_substr($payment->debtor_name, 0, 100));
+            $this->post(self::reference($payment), 'deposit', $payment, $payment->amount_cents, 'Payment from ' . mb_substr($payment->debtor_name, 0, 100));
         } catch (PostingRefused $e) {
             $this->exceptions->openOnce('finventi_credit_unbooked', $payment, [
                 'error' => mb_substr($e->getMessage(), 0, 300),
@@ -388,8 +389,6 @@ final class FinventiReceivedCredits
      */
     private function applyReturn(SepaPayment $payment, FinventiNotice $notice, array $details): void
     {
-        $finventiId = self::finventiId($payment);
-
         if ($notice->status === 'COMPLETED') {
             if ($payment->status === SepaPaymentStatus::Credited) {
                 $reason = $payment->metadata['return']['reason'] ?? FinventiRailTransactions::reasonCode($details) ?? 'RETURNED';
@@ -403,8 +402,8 @@ final class FinventiReceivedCredits
         }
 
         if (in_array($notice->status, ['REJECTED', 'CANCELLED'], true)) {
-            if ($payment->status === SepaPaymentStatus::Credited && $this->ledger->find("finventi:in:{$finventiId}:return") !== null) {
-                $this->post("finventi:in:{$finventiId}:return:refund", 'deposit', $payment, $payment->amount_cents, 'Return cancelled: ' . mb_substr($payment->debtor_name, 0, 100));
+            if ($payment->status === SepaPaymentStatus::Credited && $this->ledger->find(self::reference($payment) . ':return') !== null) {
+                $this->post(self::reference($payment) . ':return:refund', 'deposit', $payment, $payment->amount_cents, 'Return cancelled: ' . mb_substr($payment->debtor_name, 0, 100));
             }
             if (isset($payment->metadata['return'])) {
                 $this->setReturn($payment, 'refused');
@@ -467,7 +466,22 @@ final class FinventiReceivedCredits
 
     private static function finventiId(SepaPayment $payment): int
     {
-        return (int) substr($payment->message_id, strlen(self::MESSAGE_PREFIX));
+        $id = FinventiIds::railPaymentId(self::MESSAGE_PREFIX, $payment->message_id);
+        if ($id === null) {
+            throw new RuntimeException('This received payment does not belong to the Finventi tenant configured now.');
+        }
+
+        return $id;
+    }
+
+    /**
+     * The ledger reference of a received payment: its message id, which
+     * names the tenant and the Finventi id, so that a retry books once and
+     * two tenants never share a reference.
+     */
+    private static function reference(SepaPayment $payment): string
+    {
+        return 'finventi:in:' . $payment->message_id;
     }
 
     /**
@@ -496,7 +510,7 @@ final class FinventiReceivedCredits
      */
     private function record(FinventiNotice $notice, array $details): SepaPayment
     {
-        $messageId = self::MESSAGE_PREFIX . $notice->id;
+        $messageId = FinventiIds::railMessageId(self::MESSAGE_PREFIX, $notice->id);
         $existing = SepaPayment::query()->where('direction', SepaDirection::Incoming->value)->where('message_id', $messageId)->first();
         if ($existing instanceof SepaPayment) {
             return $existing;

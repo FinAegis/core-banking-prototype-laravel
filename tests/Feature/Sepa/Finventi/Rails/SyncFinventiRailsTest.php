@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Domain\Account\Models\Account;
 use App\Domain\Compliance\Models\KycVerification;
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
+use App\Domain\Sepa\Finventi\FinventiIds;
 use App\Domain\Sepa\Finventi\Rails\DirectDebitCollection;
 use App\Domain\Sepa\Finventi\Rails\FinventiDirectDebitCollections;
 use App\Domain\Sepa\Finventi\Rails\FinventiSwiftPayments;
@@ -104,7 +105,7 @@ it('reads collections against our customers whose webhook never arrived', functi
     $this->artisan('sepa:finventi-rails-sync')->assertSuccessful();
     $this->artisan('sepa:finventi-rails-sync')->assertSuccessful();
 
-    expect(SepaPayment::query()->where('message_id', 'FNVD8001')->value('status'))->toBe(SepaPaymentStatus::Settled)
+    expect(SepaPayment::query()->where('message_id', FinventiIds::railMessageId('FNVD', 8001))->value('status'))->toBe(SepaPaymentStatus::Settled)
         ->and(Account::query()->where('uuid', $this->account->uuid)->firstOrFail()->getBalance('EUR'))->toBe(97500);
     Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'scheme=SEPA_DD') && str_contains($request->url(), 'direction=OUTBOUND'));
 });
