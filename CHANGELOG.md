@@ -11,6 +11,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- SEPA recalls now work through Finventi. An operator can recall a sent payment, and the connector follows Finventi's answer. When the other bank returns the money, it is credited as a return; when the bank refuses, the case is closed with its reason. A recall that another bank sends us arrives by webhook or by the minute sync and goes to the operator queue with its answer date, fifteen business days later. The operator either sends the money back, which debits the account exactly once through the ledger, or refuses with a reason code. The queue warns three business days before the answer date.
+- `sepa:finventi-reconcile` compares one day of SEPA payments with Finventi's own record and opens an operator case for each difference: a payment only one side knows, a different amount, a different status or a missing ledger booking. It runs every night at 01:30 UTC for the day before, and an operator can run it for any past day with `--date`.
+- When Finventi holds payments for a second signature (the status TO_SIGN), such a payment is shown as pending, never as sent, and goes to the operator queue. With `SEPA_FINVENTI_SIGNING_CLIENT_ID` and its secret set, an admin approves each payment in the admin or with `sepa:finventi-sign`, and a separate API client then signs it. The customer who made a payment can never sign it. Without those settings the payment is signed in the Finventi dashboard.
+- With `SEPA_FINVENTI_REGISTER_ACCOUNTS=true`, each new SEPA IBAN is registered with Finventi's Accounts API, which Finventi requires before it processes payments for an account. Every registration keeps its idempotency key, so a repeat never registers an account twice. Existing IBANs are registered with `sepa:finventi-register-accounts`, which only lists them unless `--apply` is given. When Finventi's free account limit is reached, registering stops and the operator gets a case.
+- A received payment that is not a SEPA payment, and a return that matches none of our payments, now each open an operator case. A received instant payment is credited only when Finventi reports it completed, not when we accept it, and a payment that stays unsettled for 30 minutes opens a case. Answering an instant payment has a time budget of four seconds, and an answer that takes longer than Finventi's five seconds is logged as an error.
+- `ops:verify-env` fails Finventi signing with only half of the signing client or with the payment client as the signing client, and fails account registration when SEPA does not run on Finventi.
+
+### Changed
+- Finventi payment ids are now unique per Finventi tenant and environment instead of across the whole table, so a sandbox tenant and a production tenant can never mix their payments. A migration adds the tenant key to the existing rows.
+
 ## [7.20.6] - 2026-12-14
 
 ### Added

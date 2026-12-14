@@ -559,6 +559,8 @@ class OpsVerifyEnvCommand extends Command
 
         $this->checkPrivacyProviders();
         $this->checkSepaTransport();
+        $this->checkFinventiSigning();
+        $this->checkFinventiAccounts();
         $this->checkSepaProviders();
         $this->checkPimlicoBundlerUrl();
         $this->checkUserOpProviders();
@@ -780,6 +782,57 @@ class OpsVerifyEnvCommand extends Command
         }
 
         $this->add(self::CATEGORY_CONDITIONAL, 'sepa.transport', self::PASS, "SEPA payments are on with the {$transport} transport.");
+    }
+
+    /**
+     * The second signature for payments Finventi holds in TO_SIGN. It needs
+     * both halves of a signing client, and Finventi refuses a signature by
+     * the client that created the payment.
+     */
+    private function checkFinventiSigning(): void
+    {
+        $id = $this->configString('sepa.finventi.signing_client_id');
+        $secret = $this->configString('sepa.finventi.signing_client_secret');
+        if ($id === '' && $secret === '') {
+            $this->add(self::CATEGORY_CONDITIONAL, 'sepa.finventi.signing', self::SKIP, 'Finventi payments held for a signature are signed in the Finventi dashboard (no SEPA_FINVENTI_SIGNING_CLIENT_ID).');
+
+            return;
+        }
+
+        if ($id === '' || $secret === '') {
+            $this->add(self::CATEGORY_CONDITIONAL, 'sepa.finventi.signing', self::FAIL, 'Finventi signing needs both SEPA_FINVENTI_SIGNING_CLIENT_ID and SEPA_FINVENTI_SIGNING_CLIENT_SECRET, or neither.');
+
+            return;
+        }
+
+        if ($id === ($this->configString('sepa.finventi.client_id') ?: 'api-sepa-gateway-client')) {
+            $this->add(self::CATEGORY_CONDITIONAL, 'sepa.finventi.signing', self::FAIL, 'SEPA_FINVENTI_SIGNING_CLIENT_ID must name a different API client from SEPA_FINVENTI_CLIENT_ID, because Finventi refuses a signature by the client that created the payment.');
+
+            return;
+        }
+
+        $this->add(self::CATEGORY_CONDITIONAL, 'sepa.finventi.signing', self::PASS, 'Finventi payments held for a signature are signed by a separate client after an admin approves each one.');
+    }
+
+    /**
+     * Registering our SEPA IBANs with Finventi's Accounts API. It only works
+     * with SEPA on the Finventi transport.
+     */
+    private function checkFinventiAccounts(): void
+    {
+        if (! (bool) config('sepa.finventi.register_accounts', false)) {
+            $this->add(self::CATEGORY_CONDITIONAL, 'sepa.finventi.accounts', self::SKIP, 'SEPA IBANs are not registered with Finventi (SEPA_FINVENTI_REGISTER_ACCOUNTS=false).');
+
+            return;
+        }
+
+        if (! (bool) config('sepa.enabled', false) || $this->configString('sepa.transport') !== 'finventi') {
+            $this->add(self::CATEGORY_CONDITIONAL, 'sepa.finventi.accounts', self::FAIL, 'SEPA_FINVENTI_REGISTER_ACCOUNTS=true needs SEPA_ENABLED=true with SEPA_TRANSPORT=finventi; otherwise nothing is registered.');
+
+            return;
+        }
+
+        $this->add(self::CATEGORY_CONDITIONAL, 'sepa.finventi.accounts', self::PASS, 'New SEPA IBANs are registered with Finventi. Finventi charges for accounts beyond its free three.');
     }
 
     /**

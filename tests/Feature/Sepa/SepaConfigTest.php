@@ -236,3 +236,53 @@ it('passes the Finventi name check with its credentials', function (): void {
 
     expect(sepaOpsCheck('sepa.vop')['result'])->toBe('PASS');
 });
+
+/**
+ * The settings of a working Finventi transport, for the checks of its
+ * optional parts.
+ *
+ * @param array<string, mixed> $extra
+ */
+function sepaFinventiConfig(array $extra = []): void
+{
+    config(array_merge([
+        'sepa.enabled'                => true,
+        'sepa.transport'              => 'finventi',
+        'sepa.participant_bic'        => 'FINALT21XXX',
+        'sepa.bank_code'              => '12345',
+        'sepa.finventi.tenant_id'     => 'tenant1',
+        'sepa.finventi.client_id'     => 'api-sepa-gateway-client',
+        'sepa.finventi.client_secret' => 'secret-1',
+        'sepa.finventi.environment'   => 'production',
+        'sepa.finventi.auth_url'      => 'https://auth.finventi.com',
+        'sepa.finventi.api_url'       => 'https://api.pgw.finventi.com',
+    ], $extra));
+}
+
+it('skips the Finventi signing and account checks while they are not configured', function (): void {
+    sepaFinventiConfig();
+
+    expect(sepaOpsCheck('sepa.finventi.signing')['result'])->toBe('SKIP')
+        ->and(sepaOpsCheck('sepa.finventi.accounts')['result'])->toBe('SKIP');
+});
+
+it('fails Finventi signing with only half of the signing client, or with the payment client', function (): void {
+    sepaFinventiConfig(['sepa.finventi.signing_client_id' => 'api-signing-client', 'sepa.finventi.signing_client_secret' => '']);
+    expect(sepaOpsCheck('sepa.finventi.signing')['result'])->toBe('FAIL');
+
+    sepaFinventiConfig(['sepa.finventi.signing_client_id' => 'api-sepa-gateway-client', 'sepa.finventi.signing_client_secret' => 'sign-secret']);
+    $check = sepaOpsCheck('sepa.finventi.signing');
+    expect($check['result'])->toBe('FAIL')
+        ->and($check['detail'])->toContain('different');
+
+    sepaFinventiConfig(['sepa.finventi.signing_client_id' => 'api-signing-client', 'sepa.finventi.signing_client_secret' => 'sign-secret']);
+    expect(sepaOpsCheck('sepa.finventi.signing')['result'])->toBe('PASS');
+});
+
+it('fails Finventi account registration when SEPA does not run on Finventi', function (): void {
+    sepaFinventiConfig(['sepa.finventi.register_accounts' => true]);
+    expect(sepaOpsCheck('sepa.finventi.accounts')['result'])->toBe('PASS');
+
+    sepaFinventiConfig(['sepa.finventi.register_accounts' => true, 'sepa.transport' => 'centrolink']);
+    expect(sepaOpsCheck('sepa.finventi.accounts')['result'])->toBe('FAIL');
+});
