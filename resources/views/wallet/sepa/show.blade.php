@@ -11,8 +11,8 @@
     <div class="py-12">
         <div class="max-w-3xl mx-auto sm:px-6 lg:px-8 space-y-6">
             <div class="bg-white dark:bg-gray-800 shadow-xl sm:rounded-lg p-6 lg:p-8">
-                <p class="text-sm text-gray-500 dark:text-gray-400">{{ $payment->scheme->value === 'sct_inst' ? 'Instant payment' : 'Ordinary transfer' }}</p>
-                <p class="mt-1 text-3xl font-semibold text-gray-900 dark:text-white">{{ bcdiv((string) $payment->amount_cents, '100', 2) }} EUR</p>
+                <p class="text-sm text-gray-500 dark:text-gray-400">{{ $payment->scheme->label() }}</p>
+                <p class="mt-1 text-3xl font-semibold text-gray-900 dark:text-white">{{ bcdiv((string) $payment->amount_cents, '100', 2) }} {{ $payment->currency }}</p>
                 <p class="mt-2 text-lg text-gray-900 dark:text-white">{{ \App\Http\Controllers\Wallet\SepaWalletController::statusLabel(\App\Domain\Sepa\Support\SepaPaymentPresenter::publicStatus($payment)) }}</p>
                 @if ($open)
                     <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">This page updates itself every few seconds until the payment is finished.</p>

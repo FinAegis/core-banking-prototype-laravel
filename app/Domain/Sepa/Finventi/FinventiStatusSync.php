@@ -12,13 +12,13 @@ use App\Domain\Sepa\Enums\SepaDirection;
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Enums\SepaScheme;
 use App\Domain\Sepa\Exceptions\TransportException;
+use App\Domain\Sepa\Finventi\Rails\FinventiRailRouter;
 use App\Domain\Sepa\Models\SepaFinventiTransaction;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Services\SepaExceptionQueue;
 use App\Domain\Sepa\Services\SepaInboundHandler;
 use DateTimeImmutable;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
 use Throwable;
@@ -55,6 +55,7 @@ final class FinventiStatusSync
         private readonly InboundMessageSink $sink,
         private readonly SepaExceptionQueue $exceptions,
         private readonly FinventiInstantClock $clock,
+        private readonly FinventiRailRouter $rails,
     ) {
     }
 
@@ -66,6 +67,11 @@ final class FinventiStatusSync
      */
     public function apply(FinventiNotice $notice, ?array $details = null): void
     {
+        // Direct debits, SWIFT and T2 are handled by their own classes.
+        if ($this->rails->claim($notice, $details)) {
+            return;
+        }
+
         [$transaction, $previous] = $this->record($notice);
         if ($transaction->status !== $notice->status) {
             return;
@@ -177,24 +183,9 @@ final class FinventiStatusSync
         }
     }
 
-    /**
-     * Finventi holds the payment until a second API client signs it. The
-     * payment is marked, so that it is shown as not sent yet, and goes to
-     * the operator, who signs it in our admin when a signing client is
-     * configured, or cancels it otherwise.
-     */
     private function awaitSignature(SepaPayment $payment, int $finventiId): void
     {
-        if (($payment->metadata['awaiting_signature'] ?? null) !== true) {
-            $payment->mergeMetadata(['awaiting_signature' => true]);
-        }
-
-        $this->exceptions->openOnce('finventi_awaiting_signature', $payment, [
-            'finventi_id' => $finventiId,
-            'note'        => FinventiSigning::isConfigured()
-                ? 'Finventi holds this payment for a second signature. Check it and sign it with the Sign action or sepa:finventi-sign; it is not sent until then.'
-                : 'Finventi holds this payment for a second signature, and a payment made through its API can be signed only through its API by a second client, which is not configured here. Cancel it with the Cancel action or sepa:finventi-sign --cancel; the customer is refunded when Finventi confirms the cancellation.',
-        ]);
+        FinventiSigning::hold($this->exceptions, $payment, $finventiId);
     }
 
     /**
@@ -386,53 +377,11 @@ final class FinventiStatusSync
     }
 
     /**
-     * Remember the transaction and its latest status. A status is replaced
-     * only by a later one, and a final status never changes.
-     *
-     * A transaction seen for the first time is inserted with an insert that
-     * ignores a duplicate key, and only then is the existing row locked. On
-     * MySQL, locking a row that does not exist yet takes a gap lock, and two
-     * notices for the same new transaction would then deadlock on their
-     * inserts. Here the second notice finds the row and waits for the lock.
-     *
      * @return array{0: SepaFinventiTransaction, 1: string|null} the row, and the status known before this notice (null when new)
      */
     private function record(FinventiNotice $notice, ?string $paymentUuid = null): array
     {
-        $now = now();
-        $inserted = SepaFinventiTransaction::query()->insertOrIgnore([
-            'tenant_key'        => FinventiTenant::key(),
-            'finventi_id'       => $notice->id,
-            'direction'         => mb_substr($notice->direction, 0, 10),
-            'type'              => mb_substr($notice->type, 0, 30),
-            'status'            => mb_substr($notice->status, 0, 30),
-            'sepa_payment_uuid' => $paymentUuid,
-            'status_changed_at' => $now,
-            'created_at'        => $now,
-            'updated_at'        => $now,
-        ]);
-
-        if ($inserted === 1) {
-            return [SepaFinventiTransaction::query()->where('finventi_id', $notice->id)->firstOrFail(), null];
-        }
-
-        return DB::transaction(function () use ($notice, $paymentUuid): array {
-            $row = SepaFinventiTransaction::query()->where('finventi_id', $notice->id)->lockForUpdate()->firstOrFail();
-            $previous = $row->status;
-
-            $changes = [];
-            if (! FinventiNotice::isFinalStatus($row->status) && FinventiNotice::rank($notice->status) > FinventiNotice::rank($row->status)) {
-                $changes = ['status' => mb_substr($notice->status, 0, 30), 'status_changed_at' => now()];
-            }
-            if ($paymentUuid !== null && $row->sepa_payment_uuid === null) {
-                $changes['sepa_payment_uuid'] = $paymentUuid;
-            }
-            if ($changes !== []) {
-                $row->update($changes);
-            }
-
-            return [$row, $previous];
-        });
+        return FinventiTransactionRecords::record($notice, $paymentUuid);
     }
 
     private function link(SepaFinventiTransaction $transaction, SepaPayment $payment): void

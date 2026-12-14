@@ -9,6 +9,7 @@ use App\Domain\CardIssuance\Providers\Lepo\LepoWithdrawals;
 use App\Domain\Pricing\Services\PriceList;
 use App\Domain\Sepa\Contracts\PayeeVerifier;
 use App\Domain\Sepa\Contracts\SepaScreening;
+use App\Domain\Sepa\Finventi\Rails\FinventiRails;
 use App\Domain\Sepa\Models\SepaSanctionsList;
 use App\Domain\User\Values\UserRoles;
 use App\Domain\Wallet\Services\Send\SolanaSponsorSigner;
@@ -562,6 +563,7 @@ class OpsVerifyEnvCommand extends Command
         $this->checkFinventiSigning();
         $this->checkFinventiAccounts();
         $this->checkSepaProviders();
+        $this->checkFinventiRails();
         $this->checkPimlicoBundlerUrl();
         $this->checkUserOpProviders();
         $this->checkPriceNotice();
@@ -847,6 +849,29 @@ class OpsVerifyEnvCommand extends Command
             $this->configString('sepa.finventi.tenant_id') === '' ? 'SEPA_FINVENTI_TENANT_ID' : null,
             $this->configString('sepa.finventi.client_secret') === '' ? 'SEPA_FINVENTI_CLIENT_SECRET' : null,
         ]));
+    }
+
+    /**
+     * The other Finventi rails (SEPA Direct Debit, SWIFT, T2): each one that
+     * is on needs the Finventi transport and its own settings.
+     */
+    private function checkFinventiRails(): void
+    {
+        $on = FinventiRails::switchedOn();
+        if ($on === []) {
+            $this->add(self::CATEGORY_CONDITIONAL, 'sepa.finventi_rails', self::SKIP, 'No other Finventi rail is on.');
+
+            return;
+        }
+
+        $problems = FinventiRails::problems();
+        if ($problems !== []) {
+            $this->add(self::CATEGORY_CONDITIONAL, 'sepa.finventi_rails', self::FAIL, 'These Finventi rails are on: ' . implode(', ', $on) . '. Their settings need fixing: ' . implode('; ', $problems) . '.');
+
+            return;
+        }
+
+        $this->add(self::CATEGORY_CONDITIONAL, 'sepa.finventi_rails', self::PASS, 'These Finventi rails are on: ' . implode(', ', $on) . '.');
     }
 
     /**

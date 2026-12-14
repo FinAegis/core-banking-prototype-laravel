@@ -490,6 +490,15 @@ Schedule::command('sepa:finventi-reconcile')
     ->withoutOverlapping()
     ->onOneServer();
 
+// The other Finventi rails (SEPA Direct Debit, SWIFT, T2): payments that only
+// reach us by webhook are listed, and lost create answers are looked up.
+// Returns at once unless SEPA runs on Finventi.
+Schedule::command('sepa:finventi-rails-sync')
+    ->everyMinute()
+    ->description('Check direct debits, SWIFT and T2 payments at Finventi')
+    ->withoutOverlapping()
+    ->onOneServer();
+
 // SEPA operator queue: payments stuck after their debit, refunds that were
 // never booked (booked here) and instant payments unknown for too long.
 Schedule::command('sepa:scan-exceptions')

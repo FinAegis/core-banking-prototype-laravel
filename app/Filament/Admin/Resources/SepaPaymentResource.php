@@ -78,6 +78,17 @@ class SepaPaymentResource extends Resource
         return $form->schema([]);
     }
 
+    public static function schemeLabel(SepaScheme $scheme): string
+    {
+        return match ($scheme) {
+            SepaScheme::Sct     => 'ordinary',
+            SepaScheme::SctInst => 'instant',
+            SepaScheme::SddCore => 'direct debit',
+            SepaScheme::Swift   => 'SWIFT',
+            SepaScheme::T2      => 'T2',
+        };
+    }
+
     public static function amount(SepaPayment $payment): string
     {
         return bcdiv((string) $payment->amount_cents, '100', 2) . ' ' . $payment->currency;
@@ -96,7 +107,7 @@ class SepaPaymentResource extends Resource
                 Tables\Columns\TextColumn::make('direction')
                     ->formatStateUsing(fn (SepaDirection $state): string => $state->value),
                 Tables\Columns\TextColumn::make('scheme')
-                    ->formatStateUsing(fn (SepaScheme $state): string => $state === SepaScheme::SctInst ? 'instant' : 'ordinary'),
+                    ->formatStateUsing(fn (SepaScheme $state): string => self::schemeLabel($state)),
                 Tables\Columns\TextColumn::make('status')
                     ->badge()
                     ->formatStateUsing(fn (SepaPaymentStatus $state): string => $state->value)
@@ -127,7 +138,7 @@ class SepaPaymentResource extends Resource
             ->filters([
                 SelectFilter::make('status')->options(collect(SepaPaymentStatus::cases())->mapWithKeys(fn (SepaPaymentStatus $s): array => [$s->value => $s->value])->all()),
                 SelectFilter::make('direction')->options(['outgoing' => 'outgoing', 'incoming' => 'incoming']),
-                SelectFilter::make('scheme')->options(['sct' => 'ordinary', 'sct_inst' => 'instant']),
+                SelectFilter::make('scheme')->options(['sct' => 'ordinary', 'sct_inst' => 'instant', 'sdd_core' => 'direct debit', 'swift' => 'SWIFT', 't2' => 'T2']),
             ])
             ->actions([
                 Tables\Actions\ViewAction::make(),
@@ -214,7 +225,7 @@ class SepaPaymentResource extends Resource
             Section::make('Payment')->columns(3)->schema([
                 TextEntry::make('uuid')->label('Payment'),
                 TextEntry::make('direction')->formatStateUsing(fn (SepaDirection $state): string => $state->value),
-                TextEntry::make('scheme')->formatStateUsing(fn (SepaScheme $state): string => $state === SepaScheme::SctInst ? 'instant' : 'ordinary'),
+                TextEntry::make('scheme')->formatStateUsing(fn (SepaScheme $state): string => self::schemeLabel($state)),
                 TextEntry::make('status')->badge()->formatStateUsing(fn (SepaPaymentStatus $state): string => $state->value),
                 TextEntry::make('amount_cents')->label('Amount')->formatStateUsing(fn (SepaPayment $record): string => self::amount($record)),
                 TextEntry::make('reason_code')->label('Reason')->placeholder('—'),

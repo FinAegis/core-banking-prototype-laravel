@@ -1,0 +1,271 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Domain\Account\Ledger\Models\LedgerPosting;
+use App\Domain\Account\Models\Account;
+use App\Domain\Sepa\Enums\SepaDirection;
+use App\Domain\Sepa\Enums\SepaPaymentStatus;
+use App\Domain\Sepa\Enums\SepaScheme;
+use App\Domain\Sepa\Finventi\FinventiIds;
+use App\Domain\Sepa\Finventi\FinventiNotice;
+use App\Domain\Sepa\Finventi\FinventiStatusSync;
+use App\Domain\Sepa\Finventi\Rails\FinventiRailRouter;
+use App\Domain\Sepa\Finventi\Rails\FinventiReceivedCredits;
+use App\Domain\Sepa\Models\SepaException;
+use App\Domain\Sepa\Models\SepaFinventiTransaction;
+use App\Domain\Sepa\Models\SepaPayment;
+use App\Domain\Sepa\Services\IbanAllocator;
+use App\Models\User;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+use Tests\Support\FinventiTestKit;
+use Tests\Support\LedgerBalances;
+
+beforeEach(function (): void {
+    FinventiTestKit::enable();
+    config(['sepa.finventi.swift.enabled' => true, 'sepa.finventi.swift.currencies' => 'EUR,USD', 'sepa.finventi.t2.enabled' => true]);
+    Http::preventStrayRequests();
+    $this->user = User::factory()->create(['name' => 'Ona Onaite']);
+    $this->account = Account::factory()->create(['user_uuid' => $this->user->uuid]);
+    LedgerBalances::seed($this->account->uuid, 'USD', 1000);
+    LedgerBalances::seed($this->account->uuid, 'EUR', 1000);
+    $this->iban = app(IbanAllocator::class)->forAccount($this->account)->value();
+});
+
+/**
+ * @param array<string, mixed> $overrides
+ *
+ * @return array<string, mixed>
+ */
+function receivedDetails(string $iban, array $overrides = []): array
+{
+    return FinventiTestKit::payment(array_replace([
+        'id'                               => 9501,
+        'scheme'                           => 'SWIFT',
+        'type'                             => 'PAYMENT',
+        'direction'                        => 'INBOUND',
+        'status'                           => 'COMPLETED',
+        'endToEndId'                       => 'INV-77',
+        'instructedAmount'                 => 250000,
+        'instructedCurrency'               => 'USD',
+        'settlementAmount'                 => 250000,
+        'settlementCurrency'               => 'USD',
+        'settlementCurrencyFractionDigits' => 2,
+        'debtor'                           => ['name' => 'Payer Inc', 'account' => ['otherAccount' => ['id' => '0012345678']], 'agent' => ['bic' => 'CHASUS33XXX']],
+        'creditor'                         => ['name' => 'Ona Onaite', 'account' => ['iban' => $iban]],
+        'purpose'                          => 'Invoice 77',
+    ], $overrides));
+}
+
+function receivedNotice(int $id, string $status, string $method = 'SWIFT', string $type = 'Payment', string $direction = 'INBOUND'): FinventiNotice
+{
+    return FinventiNotice::fromWebhook(FinventiTestKit::notification(['trx_id' => $id, 'type' => $type, 'direction' => $direction, 'status' => $status, 'method' => $method, 'end_to_end_id' => 'INV-77', 'currency' => 'USD', 'amount' => 250000]));
+}
+
+function receivedRow(): SepaPayment
+{
+    return SepaPayment::query()->where('direction', SepaDirection::Incoming->value)->where('message_id', FinventiIds::railMessageId('FNVX', 9501))->firstOrFail();
+}
+
+function receivedBalance(Account $account, string $asset = 'USD'): int
+{
+    return Account::query()->where('uuid', $account->uuid)->firstOrFail()->getBalance($asset);
+}
+
+it('credits a received SWIFT payment once, in its own currency', function (): void {
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                 => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v3/payments/9501' => Http::response(receivedDetails($this->iban)),
+    ]);
+    $sync = app(FinventiStatusSync::class);
+
+    $sync->apply(receivedNotice(9501, 'Completed'));
+    $sync->apply(receivedNotice(9501, 'Completed'));
+
+    $row = receivedRow();
+    expect($row->scheme)->toBe(SepaScheme::Swift)
+        ->and($row->status)->toBe(SepaPaymentStatus::Credited)
+        ->and($row->currency)->toBe('USD')
+        ->and($row->debtor_iban)->toBe('0012345678')
+        ->and(receivedBalance($this->account))->toBe(251000)
+        ->and(LedgerPosting::query()->where('reference', 'finventi:in:' . FinventiIds::railMessageId('FNVX', 9501))->count())->toBe(1)
+        ->and(SepaPayment::query()->count())->toBe(1);
+});
+
+it('credits a received T2 payment in euro', function (): void {
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                 => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v3/payments/9501' => Http::response(receivedDetails($this->iban, ['scheme' => 'T2', 'settlementCurrency' => 'EUR', 'instructedCurrency' => 'EUR', 'settlementAmount' => 70000])),
+    ]);
+
+    app(FinventiReceivedCredits::class)->receive(FinventiNotice::fromPayment(receivedDetails($this->iban, ['scheme' => 'T2', 'settlementCurrency' => 'EUR', 'settlementAmount' => 70000])), receivedDetails($this->iban, ['scheme' => 'T2', 'settlementCurrency' => 'EUR', 'settlementAmount' => 70000]));
+
+    expect(receivedRow()->scheme)->toBe(SepaScheme::T2)
+        ->and(receivedRow()->status)->toBe(SepaPaymentStatus::Credited)
+        ->and(receivedBalance($this->account, 'EUR'))->toBe(71000);
+});
+
+it('sends a payment for an IBAN we do not have back with AC01', function (): void {
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                         => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v3/payments/9501/returns' => Http::response(['id' => 9502], 201),
+        FinventiTestKit::API . '/v3/payments/9501'         => Http::response(receivedDetails('LT601234500000099999')),
+    ]);
+
+    app(FinventiStatusSync::class)->apply(receivedNotice(9501, 'Completed'));
+
+    expect(receivedRow()->status)->toBe(SepaPaymentStatus::Rejected)
+        ->and(receivedRow()->reason_code)->toBe('AC01');
+    Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/v3/payments/9501/returns')
+        && $request['reason'] === 'AC01' && ($request->header('Idempotency-Key')[0] ?? '') !== '');
+});
+
+it('sends a payment in a currency we do not hold back with a narrative', function (): void {
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                         => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v3/payments/9501/returns' => Http::response(['id' => 9502], 201),
+        FinventiTestKit::API . '/v3/payments/9501'         => Http::response(receivedDetails($this->iban, ['settlementCurrency' => 'CHF'])),
+    ]);
+
+    app(FinventiStatusSync::class)->apply(receivedNotice(9501, 'Completed'));
+
+    expect(receivedRow()->status)->toBe(SepaPaymentStatus::Rejected)
+        ->and(receivedRow()->reason_code)->toBe('NARR');
+    Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/v3/payments/9501/returns')
+        && $request['reason'] === 'NARR' && is_string($request['additionalInfo']) && mb_strlen($request['additionalInfo']) <= 105);
+});
+
+it('freezes a payment from a listed payer, never crediting or returning it', function (): void {
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                 => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v3/payments/9501' => Http::response(receivedDetails($this->iban, ['debtor' => ['name' => 'Sanctioned Person', 'account' => ['iban' => 'DE89370400440532013000']]])),
+    ]);
+
+    app(FinventiStatusSync::class)->apply(receivedNotice(9501, 'Completed'));
+
+    expect(receivedRow()->status)->toBe(SepaPaymentStatus::Frozen)
+        ->and(receivedBalance($this->account))->toBe(1000)
+        ->and(SepaException::query()->where('type', 'screening_hit')->count())->toBe(1);
+    Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), '/returns'));
+});
+
+it('completes a payment held for review once the checks pass, and credits it on completion', function (): void {
+    $held = receivedDetails($this->iban, ['status' => 'ACCEPTED', 'statusReason' => ['code' => 'pending_review', 'message' => null]]);
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                               => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v3/payments/9501/review-action' => Http::response([], 200),
+        FinventiTestKit::API . '/v3/payments/9501'               => Http::sequence()->push($held)->push(receivedDetails($this->iban)),
+    ]);
+    $sync = app(FinventiStatusSync::class);
+
+    $sync->apply(receivedNotice(9501, 'Accepted'));
+    expect(receivedRow()->status)->toBe(SepaPaymentStatus::Received)
+        ->and(receivedBalance($this->account))->toBe(1000);
+    Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/review-action') && $request['action'] === 'COMPLETE');
+
+    $sync->apply(receivedNotice(9501, 'Completed'));
+    expect(receivedRow()->status)->toBe(SepaPaymentStatus::Credited)
+        ->and(receivedBalance($this->account))->toBe(251000);
+});
+
+it('returns a payment held for review when the account is frozen, and never credits it on completion', function (): void {
+    Account::query()->where('uuid', $this->account->uuid)->update(['frozen' => true]);
+    $held = receivedDetails($this->iban, ['status' => 'ACCEPTED', 'statusReason' => ['code' => 'pending_review']]);
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                               => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v3/payments/9501/review-action' => Http::response([], 200),
+        FinventiTestKit::API . '/v3/payments/9501'               => Http::sequence()->push($held)->push(receivedDetails($this->iban)),
+    ]);
+    $sync = app(FinventiStatusSync::class);
+
+    $sync->apply(receivedNotice(9501, 'Accepted'));
+    $sync->apply(receivedNotice(9501, 'Completed'));
+
+    expect(receivedRow()->status)->toBe(SepaPaymentStatus::Rejected)
+        ->and(receivedRow()->reason_code)->toBe('AC06')
+        ->and(receivedBalance($this->account))->toBe(1000);
+    Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/review-action') && $request['action'] === 'RETURN' && $request['returnReason'] === 'AC06');
+});
+
+it('waits for the cover of a payment awaiting cover', function (): void {
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                 => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v3/payments/9501' => Http::response(receivedDetails($this->iban, ['status' => 'ACCEPTED', 'statusReason' => ['code' => 'awaiting_cover']])),
+    ]);
+
+    app(FinventiStatusSync::class)->apply(receivedNotice(9501, 'Accepted'));
+
+    expect(receivedRow()->status)->toBe(SepaPaymentStatus::Received);
+    Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), 'review-action'));
+});
+
+it('returns a credited payment for an operator, taking the money first', function (): void {
+    $operator = User::factory()->create();
+    $operator->assignRole('admin');
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                         => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v3/payments/9501/returns' => Http::response(['id' => 9502], 201),
+        FinventiTestKit::API . '/v3/payments/9501'         => Http::response(receivedDetails($this->iban)),
+        FinventiTestKit::API . '/v3/payments/9502'         => Http::response(receivedDetails($this->iban, ['id' => 9502, 'type' => 'PAYMENT_RETURN', 'direction' => 'OUTBOUND', 'status' => 'COMPLETED', 'parentPaymentId' => 9501])),
+    ]);
+    $sync = app(FinventiStatusSync::class);
+    $sync->apply(receivedNotice(9501, 'Completed'));
+
+    app(FinventiReceivedCredits::class)->returnCredited(receivedRow(), 'DUPL', null, $operator);
+    expect(receivedBalance($this->account))->toBe(1000);
+
+    $sync->apply(receivedNotice(9502, 'Completed', 'SWIFT', 'Payment return', 'OUTBOUND'));
+    expect(receivedRow()->status)->toBe(SepaPaymentStatus::Returned)
+        ->and(receivedRow()->reason_code)->toBe('DUPL')
+        ->and(receivedBalance($this->account))->toBe(1000);
+});
+
+it('leaves received SWIFT payments to the operator case while the switch is off', function (): void {
+    config(['sepa.finventi.swift.enabled' => false]);
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                 => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v3/payments/9501' => Http::response(receivedDetails($this->iban)),
+    ]);
+    $details = receivedDetails($this->iban);
+
+    expect(app(FinventiRailRouter::class)->claim(FinventiNotice::fromPayment($details), $details))->toBeFalse();
+
+    app(FinventiStatusSync::class)->apply(receivedNotice(9501, 'Completed'));
+
+    expect(SepaPayment::query()->count())->toBe(0)
+        ->and(receivedBalance($this->account))->toBe(1000)
+        ->and(LedgerPosting::query()->where('reference', 'like', 'finventi:in:%')->count())->toBe(0)
+        ->and(SepaException::query()->where('type', 'finventi_not_sepa')->count())->toBe(1);
+});
+
+it('keeps the same Finventi id of two tenants apart as two received payments', function (): void {
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                 => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v3/payments/9501' => Http::response(receivedDetails($this->iban)),
+    ]);
+
+    app(FinventiStatusSync::class)->apply(receivedNotice(9501, 'Completed'));
+    $sandboxId = FinventiIds::railMessageId('FNVX', 9501);
+
+    config(['sepa.finventi.environment' => 'production']);
+    app(FinventiStatusSync::class)->apply(receivedNotice(9501, 'Completed'));
+    $productionId = FinventiIds::railMessageId('FNVX', 9501);
+
+    expect($productionId)->not->toBe($sandboxId)
+        ->and(SepaPayment::query()->whereIn('message_id', [$sandboxId, $productionId])->count())->toBe(2)
+        ->and(receivedBalance($this->account))->toBe(501000)
+        ->and(SepaFinventiTransaction::query()->withoutGlobalScopes()->where('finventi_id', 9501)->count())->toBe(2);
+});
+
+it('keeps the UETR of a received T2 payment, and of a received SWIFT payment', function (string $scheme, string $block): void {
+    $uetr = 'f81d4fae-7dec-41d0-a765-00a0c91e6bf6';
+    $details = receivedDetails($this->iban, ['scheme' => $scheme, 'settlementCurrency' => 'EUR', $block => ['uetr' => $uetr]]);
+
+    app(FinventiReceivedCredits::class)->receive(FinventiNotice::fromPayment($details), $details);
+
+    expect(receivedRow()->uetr)->toBe($uetr);
+})->with([
+    'T2'    => ['T2', 't2'],
+    'SWIFT' => ['SWIFT', 'swift'],
+]);
