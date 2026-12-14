@@ -10,7 +10,10 @@ use Illuminate\Support\Facades\Schema;
  * One row per Finventi cancellation request (a SEPA recall) we have seen,
  * either one we asked for or one another bank sent us. It keeps the ids, the
  * latest status and, for a recall we received, the date by which we must
- * answer it. Names, IBANs and the free-text comment are not copied here.
+ * answer it. It also keeps the status for which our own step was last done
+ * (actioned_status), so that a step that failed is tried again, and when we
+ * answered a received recall ourselves (answered_at). Names, IBANs and the
+ * free-text comment are not copied here.
  */
 return new class () extends Migration {
     public function up(): void
@@ -27,6 +30,8 @@ return new class () extends Migration {
             $table->uuid('sepa_payment_uuid')->nullable()->index();
             $table->date('answer_by')->nullable();
             $table->timestamp('status_changed_at')->nullable();
+            $table->string('actioned_status', 30)->nullable();
+            $table->timestamp('answered_at')->nullable();
             $table->timestamps();
 
             $table->unique(['tenant_key', 'cancellation_id']);

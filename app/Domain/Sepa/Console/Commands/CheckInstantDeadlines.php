@@ -41,6 +41,13 @@ final class CheckInstantDeadlines extends Command
             ->get();
 
         foreach ($overdue as $payment) {
+            // A payment the system holds for a second signature was never
+            // sent, so there is nothing to ask about. The Finventi sync
+            // cancels and refunds it once its time is up.
+            if (($payment->metadata['awaiting_signature'] ?? null) === true) {
+                continue;
+            }
+
             $deadline = $payment->metadata['instant_deadline_at'] ?? null;
             $due = is_string($deadline) ? Carbon::parse($deadline)->addSeconds($grace) : $payment->created_at->copy()->addSeconds($timeout + $grace);
 

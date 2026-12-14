@@ -119,8 +119,9 @@ return [
         // signature (status TO_SIGN) when the tenant has signing switched
         // on. Finventi requires it to be a different client from the one
         // that created the payment. An admin approves each payment in our
-        // admin or with sepa:finventi-sign. Empty means payments are signed
-        // in the Finventi dashboard instead.
+        // admin or with sepa:finventi-sign. Finventi signs a payment made
+        // through its API only through its API, so when this is empty a held
+        // payment can only be cancelled (and the customer refunded).
         'signing_client_id'     => (string) env('SEPA_FINVENTI_SIGNING_CLIENT_ID', ''),
         'signing_client_secret' => (string) env('SEPA_FINVENTI_SIGNING_CLIENT_SECRET', ''),
 
@@ -172,7 +173,13 @@ return [
         // accounts). When this is on, sepa:finventi-sync registers each SEPA
         // IBAN allocated in the last register_new_hours; older ones are
         // registered with sepa:finventi-register-accounts --apply.
-        'register_accounts'  => (bool) env('SEPA_FINVENTI_REGISTER_ACCOUNTS', false),
-        'register_new_hours' => 24,
+        'register_accounts' => (bool) env('SEPA_FINVENTI_REGISTER_ACCOUNTS', false),
+
+        // The tenant (environment:tenant id) that Finventi rows from before
+        // the tenant scoping belong to. Needed only when such rows exist: the
+        // migration refuses to guess, and their old message ids are read only
+        // for this tenant.
+        'existing_rows_tenant_key' => (string) env('SEPA_FINVENTI_EXISTING_ROWS_TENANT_KEY', ''),
+        'register_new_hours'       => 24,
     ],
 ];

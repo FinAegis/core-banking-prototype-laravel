@@ -17,8 +17,15 @@ use InvalidArgumentException;
  */
 final readonly class FinventiCancellationNotice
 {
-    /** Statuses after which the request never changes. */
-    public const array FINAL = ['PAYMENT_RETURNED', 'CANCELLATION_REFUSED', 'CANCELLATION_REJECTED', 'PROCESSING_FAILED', 'CANCELLATION_COMPLETED'];
+    /**
+     * Statuses after which the request does not move on. One exception,
+     * from Finventi's documentation: a completed incoming cancellation whose
+     * return transaction fails goes back to CANCELLATION_IN_PROGRESS, which
+     * FinventiCancellationSync handles on its own. PROCESSING_FAILED is not
+     * final, because Finventi can reprocess the request after the error is
+     * fixed.
+     */
+    public const array FINAL = ['PAYMENT_RETURNED', 'CANCELLATION_REFUSED', 'CANCELLATION_REJECTED', 'CANCELLATION_COMPLETED'];
 
     /** The other bank accepted the recall, or the money is on its way back. */
     public const array ACCEPTED = ['RETURNING', 'PAYMENT_RETURNED', 'CANCELLATION_ACCEPTED', 'CANCELLATION_COMPLETED'];
@@ -29,12 +36,17 @@ final readonly class FinventiCancellationNotice
     /** The request waits for an answer. */
     public const array OPEN = ['CANCELLATION_CREATED', 'CANCELLATION_IN_PROGRESS'];
 
+    /** The request waits for a person (an answer, or a fix before Finventi reprocesses it). */
+    public const array WAITING = ['CANCELLATION_CREATED', 'CANCELLATION_IN_PROGRESS', 'PROCESSING_FAILED'];
+
     private const array RANK = [
         'CANCELLATION_CREATED'     => 1,
         'CANCELLATION_IN_PROGRESS' => 2,
         'REFUSING'                 => 3,
         'RETURNING'                => 3,
         'CANCELLATION_ACCEPTED'    => 3,
+        // Reprocessing after a failure ends in a final status, which replaces it.
+        'PROCESSING_FAILED' => 4,
     ];
 
     public function __construct(

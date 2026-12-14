@@ -8,6 +8,7 @@ use App\Domain\Sepa\DataObjects\OutgoingPayment;
 use App\Domain\Sepa\Enums\SepaDirection;
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Enums\SepaScheme;
+use App\Domain\Sepa\Finventi\FinventiIds;
 use App\Domain\Sepa\Finventi\FinventiWebhookVerifier;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaFinventiTransaction;
@@ -277,7 +278,7 @@ describe('incoming payments', function (): void {
         finventiWebhook($this, $payload)->assertOk();
         finventiWebhook($this, $payload)->assertOk();
 
-        $incoming = finventiIncoming('FNV900');
+        $incoming = finventiIncoming(FinventiIds::incomingMessageId(900));
         expect($incoming?->status)->toBe(SepaPaymentStatus::Credited)
             ->and($incoming?->debtor_name)->toBe('Jonas Jonaitis')
             ->and($incoming?->remittance_info)->toBe('Rent December')
@@ -310,14 +311,14 @@ describe('incoming payments', function (): void {
         Http::assertSent(fn (Request $request): bool => $request->url() === FinventiTestKit::API . '/v1/transactions/901/response'
             && $request->data() === ['response' => 'ACCEPT']);
         // Finventi credits on "Completed", not on our acceptance.
-        expect(finventiIncoming('FNV901')?->status)->toBe(SepaPaymentStatus::Received)
-            ->and(finventiIncoming('FNV901')?->scheme)->toBe(SepaScheme::SctInst)
+        expect(finventiIncoming(FinventiIds::incomingMessageId(901))?->status)->toBe(SepaPaymentStatus::Received)
+            ->and(finventiIncoming(FinventiIds::incomingMessageId(901))?->scheme)->toBe(SepaScheme::SctInst)
             ->and(finventiWebhookBalance($this->account))->toBe(10000);
 
         $completed = FinventiTestKit::notification(['trx_id' => 901, 'direction' => 'INBOUND', 'method' => 'INST', 'status' => 'Completed', 'amount' => 500, 'end_to_end_id' => 'THEIR-E2E-2']);
         finventiWebhook($this, $completed)->assertOk();
         finventiWebhook($this, $completed)->assertOk();
-        expect(finventiIncoming('FNV901')?->status)->toBe(SepaPaymentStatus::Credited)
+        expect(finventiIncoming(FinventiIds::incomingMessageId(901))?->status)->toBe(SepaPaymentStatus::Credited)
             ->and(finventiWebhookBalance($this->account))->toBe(10500);
     });
 
@@ -341,7 +342,7 @@ describe('incoming payments', function (): void {
 
         Http::assertSent(fn (Request $request): bool => $request->url() === FinventiTestKit::API . '/v1/transactions/902/response'
             && $request->data() === ['response' => 'REJECT', 'rejectReason' => 'AC01']);
-        expect(finventiIncoming('FNV902')?->status)->toBe(SepaPaymentStatus::Rejected)
+        expect(finventiIncoming(FinventiIds::incomingMessageId(902))?->status)->toBe(SepaPaymentStatus::Rejected)
             ->and(finventiWebhookBalance($this->account))->toBe(10000);
     });
 
@@ -369,7 +370,7 @@ describe('incoming payments', function (): void {
         assert($request instanceof Request);
         expect($request->data())->toBe(['reason' => 'AC01'])
             ->and($request->header('Idempotency-Key')[0] ?? '')->toMatch('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/')
-            ->and(finventiIncoming('FNV903')?->status)->toBe(SepaPaymentStatus::Rejected)
+            ->and(finventiIncoming(FinventiIds::incomingMessageId(903))?->status)->toBe(SepaPaymentStatus::Rejected)
             ->and(finventiWebhookBalance($this->account))->toBe(10000)
             // We sent this one back ourselves, so there is nothing for the operator.
             ->and(SepaException::query()->where('type', 'finventi_settled_after_reject')->count())->toBe(0);
@@ -392,14 +393,14 @@ describe('incoming payments', function (): void {
 
         finventiWebhook($this, FinventiTestKit::notification(['trx_id' => 907, 'direction' => 'INBOUND', 'method' => 'INST', 'status' => 'Pending confirmation', 'amount' => 500]))
             ->assertOk();
-        expect(finventiIncoming('FNV907')?->status)->toBe(SepaPaymentStatus::Rejected);
+        expect(finventiIncoming(FinventiIds::incomingMessageId(907))?->status)->toBe(SepaPaymentStatus::Rejected);
 
         // Finventi answered for us (delayed automatic response) and settled it.
         $completed = FinventiTestKit::notification(['trx_id' => 907, 'direction' => 'INBOUND', 'method' => 'INST', 'status' => 'Completed', 'amount' => 500]);
         finventiWebhook($this, $completed)->assertOk();
         finventiWebhook($this, $completed)->assertOk();
 
-        $incoming = finventiIncoming('FNV907');
+        $incoming = finventiIncoming(FinventiIds::incomingMessageId(907));
         assert($incoming instanceof SepaPayment);
         expect(SepaException::query()->where('type', 'finventi_settled_after_reject')->where('sepa_payment_id', $incoming->id)->count())->toBe(1)
             ->and($incoming->status)->toBe(SepaPaymentStatus::Rejected)
@@ -425,12 +426,12 @@ describe('incoming payments', function (): void {
 
         finventiWebhook($this, FinventiTestKit::notification(['trx_id' => 905, 'direction' => 'INBOUND', 'method' => 'INST', 'status' => 'Pending confirmation', 'amount' => 500]))
             ->assertOk();
-        expect(finventiIncoming('FNV905')?->status)->toBe(SepaPaymentStatus::Received)
+        expect(finventiIncoming(FinventiIds::incomingMessageId(905))?->status)->toBe(SepaPaymentStatus::Received)
             ->and(finventiWebhookBalance($this->account))->toBe(10000);
 
         finventiWebhook($this, FinventiTestKit::notification(['trx_id' => 905, 'direction' => 'INBOUND', 'method' => 'INST', 'status' => 'Rejected', 'amount' => 500]))
             ->assertOk();
-        expect(finventiIncoming('FNV905')?->status)->toBe(SepaPaymentStatus::Rejected)
+        expect(finventiIncoming(FinventiIds::incomingMessageId(905))?->status)->toBe(SepaPaymentStatus::Rejected)
             ->and(finventiWebhookBalance($this->account))->toBe(10000);
     });
 
@@ -443,7 +444,7 @@ describe('incoming payments', function (): void {
         finventiWebhook($this, FinventiTestKit::notification(['trx_id' => 906, 'direction' => 'INBOUND', 'status' => 'Completed', 'amount' => 500]))
             ->assertStatus(500);
 
-        expect(finventiIncoming('FNV906'))->toBeNull()
+        expect(finventiIncoming(FinventiIds::incomingMessageId(906)))->toBeNull()
             ->and(finventiWebhookBalance($this->account))->toBe(10000);
     });
 });

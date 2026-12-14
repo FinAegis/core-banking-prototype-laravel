@@ -158,8 +158,9 @@ final class FinventiAccountRegistry
             $this->fail($registration, $code);
             if (! $this->limitReached()) {
                 $this->exceptions->open('finventi_account_limit', null, [
-                    'iban' => $registration->iban,
-                    'note' => 'Finventi refused to register more accounts because the free account limit is reached. Agree the paid Accounts API with Finventi, resolve this case, then run sepa:finventi-register-accounts --retry-failed --apply.',
+                    'tenant_key' => FinventiTenant::key(),
+                    'iban'       => $registration->iban,
+                    'note'       => 'Finventi refused to register more accounts because the free account limit is reached. Agree the paid Accounts API with Finventi, resolve this case, then run sepa:finventi-register-accounts --retry-failed --apply.',
                 ]);
             }
 
@@ -183,11 +184,16 @@ final class FinventiAccountRegistry
     }
 
     /**
-     * True while the operator case about Finventi's account limit is open.
+     * True while the operator case about this tenant's account limit at
+     * Finventi is open.
      */
     public function limitReached(): bool
     {
-        return SepaException::query()->where('type', 'finventi_account_limit')->where('status', SepaException::OPEN)->exists();
+        return SepaException::query()
+            ->where('type', 'finventi_account_limit')
+            ->where('status', SepaException::OPEN)
+            ->whereNested(fn (QueryBuilder $query) => $query->where('details->tenant_key', FinventiTenant::key()))
+            ->exists();
     }
 
     private function registration(SepaAccountIban $row): SepaFinventiAccount

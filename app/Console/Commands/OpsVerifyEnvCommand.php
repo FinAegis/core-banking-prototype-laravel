@@ -794,7 +794,7 @@ class OpsVerifyEnvCommand extends Command
         $id = $this->configString('sepa.finventi.signing_client_id');
         $secret = $this->configString('sepa.finventi.signing_client_secret');
         if ($id === '' && $secret === '') {
-            $this->add(self::CATEGORY_CONDITIONAL, 'sepa.finventi.signing', self::SKIP, 'Finventi payments held for a signature are signed in the Finventi dashboard (no SEPA_FINVENTI_SIGNING_CLIENT_ID).');
+            $this->add(self::CATEGORY_CONDITIONAL, 'sepa.finventi.signing', self::SKIP, 'No Finventi signing client is set (SEPA_FINVENTI_SIGNING_CLIENT_ID). If Inventi switches on signing for the tenant, held payments can only be cancelled and refunded, because Finventi signs payments made through its API only through its API.');
 
             return;
         }

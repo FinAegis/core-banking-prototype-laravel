@@ -9,6 +9,7 @@ use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Finventi\FinventiAccountRegistry;
 use App\Domain\Sepa\Finventi\FinventiCancellationSync;
 use App\Domain\Sepa\Finventi\FinventiIncomingPoll;
+use App\Domain\Sepa\Finventi\FinventiSigning;
 use App\Domain\Sepa\Finventi\FinventiStatusSync;
 use App\Domain\Sepa\Models\SepaPayment;
 use Illuminate\Console\Command;
@@ -53,6 +54,7 @@ final class SyncFinventiPayments extends Command
         $this->syncOutgoing();
         $this->syncIncoming();
         $this->checkAcceptedInstants();
+        $this->cancelOverdueInstants();
         $this->syncRecalls();
         $this->registerAccounts();
 
@@ -121,6 +123,17 @@ final class SyncFinventiPayments extends Command
             $this->laravel->make(FinventiStatusSync::class)->checkAcceptedInstants();
         } catch (Throwable $e) {
             Log::warning('SEPA: the accepted Finventi instant payments could not be checked.', [
+                'error' => mb_substr($e->getMessage(), 0, 300),
+            ]);
+        }
+    }
+
+    private function cancelOverdueInstants(): void
+    {
+        try {
+            $this->laravel->make(FinventiSigning::class)->cancelOverdueInstants();
+        } catch (Throwable $e) {
+            Log::warning('SEPA: the overdue Finventi instant payments held for a signature could not be checked.', [
                 'error' => mb_substr($e->getMessage(), 0, 300),
             ]);
         }

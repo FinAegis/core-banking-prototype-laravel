@@ -110,6 +110,8 @@ it('opens one case for each kind of difference', function (): void {
         // Not SEPA: handled as its own case elsewhere.
         reconItem(['id' => 972, 'direction' => 'INBOUND', 'scheme' => 'SWIFT']),
     ];
+    // Before reporting 556 as missing, Finventi is asked for it.
+    Http::fake([FinventiTestKit::API . '/v3/payments/556' => Http::response(['code' => 'NOT_FOUND', 'message' => 'not found'], 404)]);
 
     $this->travelTo(now()->setDate(2026, 12, 14)->setTime(1, 30));
     $this->artisan('sepa:finventi-reconcile')->assertSuccessful();
@@ -150,4 +152,106 @@ it('does nothing unless SEPA runs on Finventi', function (): void {
 it('refuses a date that is not a past day', function (): void {
     $this->artisan('sepa:finventi-reconcile', ['--date' => 'yesterday-ish'])->assertFailed();
     $this->artisan('sepa:finventi-reconcile', ['--date' => '2026-12-13'])->assertFailed();
+});
+
+/**
+ * A received payment that Finventi created as $id at $finventiCreatedAt, in
+ * $status, and that we stored as received from Finventi.
+ */
+function reconReceived(Account $account, int $id, string $status = 'credited'): SepaPayment
+{
+    return SepaPayment::query()->create([
+        'uuid'          => (string) Illuminate\Support\Str::uuid(),
+        'direction'     => App\Domain\Sepa\Enums\SepaDirection::Incoming->value,
+        'scheme'        => App\Domain\Sepa\Enums\SepaScheme::Sct->value,
+        'status'        => $status,
+        'account_uuid'  => $account->uuid,
+        'amount_cents'  => 900,
+        'currency'      => 'EUR',
+        'debtor_name'   => 'Jonas Jonaitis',
+        'debtor_iban'   => 'DE89370400440532013000',
+        'creditor_name' => 'Ona Onaite',
+        'creditor_iban' => 'LT601010012345678901',
+        'end_to_end_id' => "IN-{$id}",
+        'message_id'    => App\Domain\Sepa\Finventi\FinventiIds::incomingMessageId($id),
+        'uetr'          => (string) Illuminate\Support\Str::uuid(),
+    ]);
+}
+
+it('accepts a received payment we refused when Finventi shows it settled and sent back', function (): void {
+    reconReceived($this->account, 980, 'rejected');
+    $this->listed = [
+        reconItem(['id' => 980, 'direction' => 'INBOUND', 'amount' => 900, 'endToEndId' => 'IN-980']),
+        // The return Finventi made for it.
+        reconItem(['id' => 981, 'type' => 'PAYMENT_RETURN', 'direction' => 'OUTBOUND', 'amount' => 900, 'parentPaymentId' => 980]),
+    ];
+
+    $this->travelTo(now()->setDate(2026, 12, 14)->setTime(1, 30));
+    $this->artisan('sepa:finventi-reconcile')->assertSuccessful();
+
+    expect(reconCases())->toBe([]);
+});
+
+it('still reports a received payment we refused when Finventi settled it and nothing was sent back', function (): void {
+    reconReceived($this->account, 980, 'rejected');
+    $this->listed = [reconItem(['id' => 980, 'direction' => 'INBOUND', 'amount' => 900, 'endToEndId' => 'IN-980'])];
+
+    $this->travelTo(now()->setDate(2026, 12, 14)->setTime(1, 30));
+    $this->artisan('sepa:finventi-reconcile')->assertSuccessful();
+
+    expect(reconCases())->toBe(['finventi_recon_status_mismatch' => 1]);
+});
+
+it('checks a transfer on the day it went to Finventi, not the day it was made', function (): void {
+    // Made two days ago and held for screening; sent yesterday.
+    $this->travelTo(now()->setDate(2026, 12, 11)->setTime(10, 0));
+    $payment = reconSettled($this->ids, $this->user, $this->account, 555, 'r-1');
+    $payment->forceFill(['submitted_at' => now()->setDate(2026, 12, 13)->setTime(9, 0)])->save();
+    $this->listed = [];
+
+    $this->travelTo(now()->setDate(2026, 12, 14)->setTime(1, 30));
+    $this->artisan('sepa:finventi-reconcile', ['--date' => '2026-12-11'])->assertSuccessful();
+    expect(reconCases())->toBe([]);
+
+    $this->listed = [reconItem(['endToEndId' => $payment->end_to_end_id, 'createdAt' => '2026-12-13T09:00:00Z'])];
+    $this->artisan('sepa:finventi-reconcile', ['--date' => '2026-12-13'])->assertSuccessful();
+    expect(reconCases())->toBe([]);
+});
+
+it('does not report a received payment we stored a day late when Finventi has it on its own day', function (): void {
+    // Finventi created it in the evening of the 12th; the poll stored it on the 13th.
+    reconReceived($this->account, 982);
+    Http::fake([FinventiTestKit::API . '/v3/payments/982' => Http::response(FinventiTestKit::payment(['id' => 982, 'direction' => 'INBOUND', 'status' => 'COMPLETED', 'createdAt' => '2026-12-12T20:00:00Z']))]);
+    $this->listed = [];
+
+    $this->travelTo(now()->setDate(2026, 12, 14)->setTime(1, 30));
+    $this->artisan('sepa:finventi-reconcile')->assertSuccessful();
+
+    expect(reconCases())->toBe([]);
+});
+
+it('reports a received payment Finventi does not know', function (): void {
+    reconReceived($this->account, 983);
+    Http::fake([FinventiTestKit::API . '/v3/payments/983' => Http::response(['code' => 'NOT_FOUND', 'message' => 'not found'], 404)]);
+    $this->listed = [];
+
+    $this->travelTo(now()->setDate(2026, 12, 14)->setTime(1, 30));
+    $this->artisan('sepa:finventi-reconcile')->assertSuccessful();
+
+    expect(reconCases())->toBe(['finventi_recon_missing_there' => 1]);
+});
+
+it('reports money Finventi returned to us that we did not book', function (): void {
+    $payment = reconSettled($this->ids, $this->user, $this->account, 555, 'r-1');
+    $this->listed = [
+        reconItem(['endToEndId' => $payment->end_to_end_id]),
+        reconItem(['id' => 600, 'type' => 'PAYMENT_RETURN', 'direction' => 'INBOUND', 'parentPaymentId' => 555]),
+    ];
+
+    $this->travelTo(now()->setDate(2026, 12, 14)->setTime(1, 30));
+    $this->artisan('sepa:finventi-reconcile')->assertSuccessful();
+    $this->artisan('sepa:finventi-reconcile')->assertSuccessful();
+
+    expect(reconCases())->toBe(['finventi_recon_return_missing' => 1])
+        ->and(SepaException::query()->where('type', 'finventi_recon_return_missing')->value('sepa_payment_id'))->toBe($payment->id);
 });

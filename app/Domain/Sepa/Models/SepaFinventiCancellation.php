@@ -28,6 +28,8 @@ use Illuminate\Support\Carbon;
  * @property string|null $sepa_payment_uuid
  * @property Carbon|null $answer_by
  * @property Carbon|null $status_changed_at
+ * @property string|null $actioned_status
+ * @property Carbon|null $answered_at
  * @property Carbon $created_at
  * @property Carbon $updated_at
  */
@@ -54,6 +56,7 @@ class SepaFinventiCancellation extends Model
             'finventi_payment_id' => 'integer',
             'answer_by'           => 'date',
             'status_changed_at'   => 'datetime',
+            'answered_at'         => 'datetime',
         ];
     }
 }

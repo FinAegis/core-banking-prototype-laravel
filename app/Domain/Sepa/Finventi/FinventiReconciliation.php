@@ -12,7 +12,6 @@ use App\Domain\Sepa\Models\SepaFinventiTransaction;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Services\SepaExceptionQueue;
 use App\Domain\Sepa\Services\SepaPaymentService;
-use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
 use RuntimeException;
 
@@ -25,9 +24,16 @@ use RuntimeException;
  * list for the day is read with an hour's margin on both sides, and:
  *
  * - each SEPA payment of the day at Finventi must be one of ours, with the
- *   same amount and a matching status, and with its ledger booking;
- * - each of our payments of the day that went to Finventi must be in the
- *   list.
+ *   same amount and a matching status, and with its ledger booking. A
+ *   received payment we refused but Finventi settled agrees when Finventi
+ *   sent it back (a payment return that names it as its parent);
+ * - each payment return Finventi completed for us that day must belong to a
+ *   payment we sent, which must be returned and refunded to the customer;
+ * - each of our payments that went to Finventi that day (an outgoing one by
+ *   the time it was handed over, which may be days after it was made) must
+ *   be in the list. One that is not is looked up at Finventi before a case
+ *   is opened, because it may sit on another day of Finventi's record (a
+ *   received payment found by the poll is stored up to a day late).
  *
  * Every difference opens one operator case. Nothing is booked or changed
  * here; the operator decides from the case.
@@ -61,6 +67,16 @@ final class FinventiReconciliation
         $before = SepaException::query()->count();
         $checked = 0;
 
+        // The received payments Finventi sent back: a payment return we made
+        // names the payment as its parent.
+        $sentBack = [];
+        foreach ($listed as $item) {
+            $ourReturn = self::normalised($item, 'type') === 'PAYMENT_RETURN' && self::normalised($item, 'direction') === 'OUTBOUND';
+            if ($ourReturn && is_int($item['parentPaymentId'] ?? null) && self::normalised($item, 'status') !== 'REJECTED') {
+                $sentBack[$item['parentPaymentId']] = true;
+            }
+        }
+
         foreach ($listed as $item) {
             $createdAt = is_string($item['createdAt'] ?? null) ? Carbon::parse($item['createdAt'])->utc() : null;
             if ($createdAt === null || $createdAt->lessThan($start) || ! $createdAt->lessThan($end) || ! in_array($item['scheme'] ?? null, self::SEPA_SCHEMES, true)) {
@@ -68,7 +84,7 @@ final class FinventiReconciliation
             }
 
             $checked++;
-            $this->checkListed($item);
+            $this->checkListed($item, $sentBack);
         }
 
         $this->checkOurs($start, $end, $listed);
@@ -77,17 +93,31 @@ final class FinventiReconciliation
     }
 
     /**
-     * @param array<mixed> $item
+     * @param array<mixed>      $item
+     * @param array<int, true>  $sentBack the received payments Finventi sent back
      */
-    private function checkListed(array $item): void
+    private function checkListed(array $item, array $sentBack): void
     {
         $id = is_int($item['id'] ?? null) ? $item['id'] : 0;
-        $type = is_string($item['type'] ?? null) ? FinventiNotice::normalise($item['type']) : '';
-        $direction = is_string($item['direction'] ?? null) ? FinventiNotice::normalise($item['direction']) : '';
-        $status = is_string($item['status'] ?? null) ? FinventiNotice::normalise($item['status']) : '';
+        $type = self::normalised($item, 'type');
+        $direction = self::normalised($item, 'direction');
+        $status = self::normalised($item, 'status');
         $amount = is_int($item['amount'] ?? null) ? $item['amount'] : (is_int($item['instructedAmount'] ?? null) ? $item['instructedAmount'] : null);
-        if ($id <= 0 || $type !== 'PAYMENT') {
-            // Payment returns are checked through the payment they return.
+        if ($id <= 0) {
+            return;
+        }
+
+        if ($type === 'PAYMENT_RETURN') {
+            // Money coming back for a payment we sent. A return we made is
+            // checked through the received payment it sends back.
+            if ($direction === 'INBOUND' && $status === 'COMPLETED') {
+                $this->checkReturn($id, $item, $amount);
+            }
+
+            return;
+        }
+
+        if ($type !== 'PAYMENT') {
             return;
         }
 
@@ -115,7 +145,7 @@ final class FinventiReconciliation
             ]);
         }
 
-        if (! $this->statusAgrees($payment, $status)) {
+        if (! $this->statusAgrees($payment, $status) && ! $this->sentBackAfterRefusal($payment, $id, $status, $sentBack)) {
             $this->exceptions->openOnce('finventi_recon_status_mismatch', $payment, [
                 'finventi_id'     => $id,
                 'finventi_status' => $status,
@@ -149,15 +179,21 @@ final class FinventiReconciliation
             }
         }
 
+        // An outgoing payment counts on the day it was handed to Finventi,
+        // which for a payment held for screening is days after it was made.
         $outgoing = SepaPayment::query()
             ->where('direction', SepaDirection::Outgoing->value)
             ->whereIn('status', [SepaPaymentStatus::Submitted->value, SepaPaymentStatus::Unknown->value, SepaPaymentStatus::Settled->value, SepaPaymentStatus::Returned->value])
-            ->where('created_at', '>=', $start)
-            ->where('created_at', '<', $end)
+            ->where(fn ($query) => $query
+                ->where(fn ($sent) => $sent->whereNotNull('submitted_at')->where('submitted_at', '>=', $start)->where('submitted_at', '<', $end))
+                ->orWhere(fn ($unsent) => $unsent->whereNull('submitted_at')->where('created_at', '>=', $start)->where('created_at', '<', $end)))
             ->lazyById(200);
 
         foreach ($outgoing as $payment) {
             $transaction = SepaFinventiTransaction::query()->where('sepa_payment_uuid', $payment->uuid)->where('type', 'PAYMENT')->first();
+            if ($transaction instanceof SepaFinventiTransaction && ! isset($ids[$transaction->finventi_id]) && $this->onAnotherDay($transaction->finventi_id, $start, $end)) {
+                continue;
+            }
             if (! $transaction instanceof SepaFinventiTransaction || ! isset($ids[$transaction->finventi_id])) {
                 $this->exceptions->openOnce('finventi_recon_missing_there', $payment, [
                     'finventi_id' => $transaction?->finventi_id,
@@ -176,10 +212,14 @@ final class FinventiReconciliation
             ->lazyById(200);
 
         foreach ($incoming as $payment) {
-            $id = substr($payment->message_id, strlen(FinventiStatusSync::INCOMING_PREFIX));
-            if (! ctype_digit($id) || ! isset($ids[(int) $id])) {
+            $id = FinventiIds::incomingPaymentId($payment->message_id);
+            if ($id === null) {
+                // Received by another Finventi tenant.
+                continue;
+            }
+            if (! isset($ids[$id]) && ! $this->onAnotherDay($id, $start, $end)) {
                 $this->exceptions->openOnce('finventi_recon_missing_there', $payment, [
-                    'finventi_id' => ctype_digit($id) ? (int) $id : null,
+                    'finventi_id' => $id,
                     'our_status'  => $payment->status->value,
                     'note'        => 'We booked this received payment, but it is not in Finventi\'s list for the day.',
                 ]);
@@ -193,7 +233,7 @@ final class FinventiReconciliation
     private function ours(int $id, string $direction, array $item): ?SepaPayment
     {
         if ($direction === 'INBOUND') {
-            return SepaPayment::query()->where('direction', SepaDirection::Incoming->value)->where('message_id', FinventiStatusSync::INCOMING_PREFIX . $id)->first();
+            return SepaPayment::query()->where('direction', SepaDirection::Incoming->value)->whereIn('message_id', FinventiIds::incomingMessageIds($id))->orderBy('id')->first();
         }
 
         $uuid = SepaFinventiTransaction::query()->where('finventi_id', $id)->value('sepa_payment_uuid');
@@ -285,10 +325,87 @@ final class FinventiReconciliation
      */
     private function openForFinventi(string $type, int $finventiId, array $details): void
     {
-        if (SepaException::query()->where('type', $type)->whereNested(fn (QueryBuilder $query) => $query->where('details->finventi_id', $finventiId))->exists()) {
+        $this->exceptions->openForFinventi($type, $finventiId, $details);
+    }
+
+    /**
+     * Check money Finventi returned to us: the payment we sent must be
+     * returned (or rejected, when it was cancelled after a recall) and the
+     * customer refunded.
+     *
+     * @param array<mixed> $item
+     */
+    private function checkReturn(int $id, array $item, ?int $amount): void
+    {
+        $parentId = is_int($item['parentPaymentId'] ?? null) ? $item['parentPaymentId'] : null;
+        $uuid = $parentId !== null ? SepaFinventiTransaction::query()->where('finventi_id', $parentId)->value('sepa_payment_uuid') : null;
+        $payment = is_string($uuid) ? SepaPayment::query()->where('uuid', $uuid)->where('direction', SepaDirection::Outgoing->value)->first() : null;
+
+        if (! $payment instanceof SepaPayment) {
+            $this->openForFinventi('finventi_recon_return_missing', $id, [
+                'parent_finventi_id' => $parentId,
+                'amount_cents'       => $amount,
+                'note'               => 'Finventi returned money for a payment we cannot match to one we sent. Find the original payment in the Finventi dashboard before booking anything.',
+            ]);
+
             return;
         }
 
-        $this->exceptions->open($type, null, ['finventi_id' => $finventiId] + $details);
+        $returned = in_array($payment->status, [SepaPaymentStatus::Returned, SepaPaymentStatus::Rejected], true);
+        if (! $returned || ! $this->payments->hasRefund($payment)) {
+            $this->exceptions->openOnce('finventi_recon_return_missing', $payment, [
+                'finventi_id'        => $id,
+                'parent_finventi_id' => $parentId,
+                'amount_cents'       => $amount,
+                'our_status'         => $payment->status->value,
+                'note'               => 'Finventi returned the money of this payment, but the payment is not marked returned or the customer was not refunded. Check the return before booking anything.',
+            ]);
+        }
+    }
+
+    /**
+     * A received payment we refused that Finventi settled anyway agrees with
+     * Finventi when the money went back: a return names it as its parent, or
+     * the operator already has the case about it.
+     *
+     * @param array<int, true> $sentBack
+     */
+    private function sentBackAfterRefusal(SepaPayment $payment, int $id, string $status, array $sentBack): bool
+    {
+        if ($payment->direction !== SepaDirection::Incoming || $payment->status !== SepaPaymentStatus::Rejected || $status !== 'COMPLETED') {
+            return false;
+        }
+
+        return isset($sentBack[$id])
+            || SepaException::query()->where('type', 'finventi_settled_after_reject')->where('sepa_payment_id', $payment->id)->exists();
+    }
+
+    /**
+     * True when Finventi has payment $id, created outside the given day. A
+     * payment Finventi does not know (404) is false; any other failure stops
+     * the run, so that nothing is reported on a guess.
+     */
+    private function onAnotherDay(int $id, Carbon $start, Carbon $end): bool
+    {
+        $response = $this->client->getPayment($id);
+        if ($response->status() === 404) {
+            return false;
+        }
+        $createdAt = $response->json('createdAt');
+        if (! $response->successful() || ! is_string($createdAt)) {
+            throw new RuntimeException("Finventi payment {$id} could not be read (HTTP {$response->status()}).");
+        }
+
+        $created = Carbon::parse($createdAt)->utc();
+
+        return $created->lessThan($start) || ! $created->lessThan($end);
+    }
+
+    /**
+     * @param array<mixed> $item
+     */
+    private static function normalised(array $item, string $field): string
+    {
+        return is_string($item[$field] ?? null) ? FinventiNotice::normalise($item[$field]) : '';
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Domain\Account\Models\Account;
 use App\Domain\Sepa\Enums\SepaDirection;
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
+use App\Domain\Sepa\Finventi\FinventiIds;
 use App\Domain\Sepa\Finventi\FinventiInstantClock;
 use App\Domain\Sepa\Finventi\FinventiNotice;
 use App\Domain\Sepa\Finventi\FinventiStatusSync;
@@ -63,7 +64,7 @@ it('hands a received payment that is not SEPA to the operator and does not book 
     FinventiTestKit::webhook($this, $payload)->assertOk();
 
     $cases = SepaException::query()->where('type', 'finventi_not_sepa')->get();
-    expect(followUpIncoming('FNV960'))->toBeNull()
+    expect(followUpIncoming(FinventiIds::incomingMessageId(960)))->toBeNull()
         ->and($cases)->toHaveCount(1)
         ->and($cases->first()?->details['finventi_id'] ?? null)->toBe(960)
         ->and($cases->first()?->details['scheme'] ?? null)->toBe('SWIFT')
@@ -116,7 +117,7 @@ it('credits a received instant payment only when Finventi reports it completed',
     // Accepted, but not settled yet: nothing is on the customer's balance.
     Http::assertSent(fn (Request $request): bool => $request->url() === FinventiTestKit::API . '/v1/transactions/962/response'
         && $request->data() === ['response' => 'ACCEPT']);
-    expect(followUpIncoming('FNV962')?->status)->toBe(SepaPaymentStatus::Received)
+    expect(followUpIncoming(FinventiIds::incomingMessageId(962))?->status)->toBe(SepaPaymentStatus::Received)
         ->and(followUpBalance($this->account))->toBe(10000);
 
     FinventiTestKit::webhook($this, FinventiTestKit::notification($base + ['status' => 'Accepted']))->assertOk();
@@ -125,7 +126,7 @@ it('credits a received instant payment only when Finventi reports it completed',
     FinventiTestKit::webhook($this, FinventiTestKit::notification($base + ['status' => 'Completed']))->assertOk();
     FinventiTestKit::webhook($this, FinventiTestKit::notification($base + ['status' => 'Completed']))->assertOk();
 
-    expect(followUpIncoming('FNV962')?->status)->toBe(SepaPaymentStatus::Credited)
+    expect(followUpIncoming(FinventiIds::incomingMessageId(962))?->status)->toBe(SepaPaymentStatus::Credited)
         ->and(followUpBalance($this->account))->toBe(10500);
     // One acceptance only, however many notices arrived.
     expect(Http::recorded(fn (Request $request): bool => str_ends_with($request->url(), '/v1/transactions/962/response')))->toHaveCount(1);
@@ -154,7 +155,7 @@ it('hands an accepted instant payment that never settles to the operator', funct
     $this->artisan('sepa:finventi-sync')->assertSuccessful();
     $this->artisan('sepa:finventi-sync')->assertSuccessful();
 
-    $payment = followUpIncoming('FNV963');
+    $payment = followUpIncoming(FinventiIds::incomingMessageId(963));
     assert($payment instanceof SepaPayment);
     expect(SepaException::query()->where('type', 'finventi_instant_not_settled')->where('sepa_payment_id', $payment->id)->count())->toBe(1)
         ->and($payment->status)->toBe(SepaPaymentStatus::Received)

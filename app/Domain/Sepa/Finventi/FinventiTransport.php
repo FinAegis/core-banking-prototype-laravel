@@ -57,7 +57,8 @@ final class FinventiTransport implements SepaTransport, SettlesInstantLater, Tra
 
     /**
      * The text sent with a refusal. Finventi requires one for every refused
-     * SEPA recall (1 to 1300 characters) and passes it to the other bank.
+     * SEPA recall (1 to 1300 characters) and passes it to the other bank,
+     * except with ARDT, where it fills in the text itself.
      */
     private const array RECALL_REFUSAL_TEXT = [
         'AC04' => 'The account the payment was credited to is closed.',
@@ -67,9 +68,11 @@ final class FinventiTransport implements SepaTransport, SettlesInstantLater, Tra
         'CUST' => 'The account holder does not agree to return the payment.',
         'AGNT' => 'The request was not made by the bank that sent the payment.',
         'LEGL' => 'The payment cannot be returned for legal reasons.',
-        'ARDT' => 'The payment was already returned.',
         'NARR' => 'The payment cannot be returned.',
     ];
+
+    /** The statuses of a received recall whose money is going back or went back. */
+    private const array RECALL_RETURN_STATUSES = ['RETURNING', 'PAYMENT_RETURNED', 'CANCELLATION_COMPLETED'];
 
     /** The recall reasons Finventi takes for a SEPA credit transfer, ordinary or instant. */
     private const array RECALL_REASONS = ['DUPL', 'CUST', 'FRAD', 'TECH', 'AC03', 'AM09'];
@@ -92,13 +95,12 @@ final class FinventiTransport implements SepaTransport, SettlesInstantLater, Tra
      */
     public function isInstantSettled(SepaPayment $payment): bool
     {
-        $prefix = FinventiStatusSync::INCOMING_PREFIX;
-        $id = str_starts_with($payment->message_id, $prefix) ? substr($payment->message_id, strlen($prefix)) : '';
-        if (! ctype_digit($id)) {
+        $id = FinventiIds::incomingPaymentId($payment->message_id);
+        if ($id === null) {
             return false;
         }
 
-        return SepaFinventiTransaction::query()->where('finventi_id', (int) $id)->value('status') === 'COMPLETED';
+        return SepaFinventiTransaction::query()->where('finventi_id', $id)->value('status') === 'COMPLETED';
     }
 
     public function submit(string $xml, SepaScheme $scheme): void
@@ -236,13 +238,47 @@ final class FinventiTransport implements SepaTransport, SettlesInstantLater, Tra
 
     /**
      * True when the received recall named by our case id still waits for an
-     * answer at Finventi, as far as the webhooks and the sync have told us.
+     * answer at Finventi, read from Finventi itself.
      */
     public function isRecallOpen(string $caseId): bool
     {
-        $row = $this->incomingRecall($caseId);
+        return $this->recallState($caseId) === self::RECALL_OPEN;
+    }
 
-        return $row instanceof SepaFinventiCancellation && in_array($row->status, FinventiCancellationNotice::OPEN, true);
+    /**
+     * Where the received recall named by our case id stands, read live from
+     * Finventi (GET /v1/cancellation-requests/{id}), because a webhook may
+     * not have arrived yet. What the read shows is applied here too, so an
+     * answer given in the dashboard is noticed at once.
+     */
+    public function recallState(string $caseId): string
+    {
+        $row = $this->incomingRecall($caseId);
+        if (! $row instanceof SepaFinventiCancellation) {
+            return self::RECALL_UNKNOWN;
+        }
+
+        try {
+            $response = $this->client->getCancellation($row->cancellation_id);
+            $body = $response->json();
+            if (! $response->successful() || ! is_array($body)) {
+                return self::RECALL_UNKNOWN;
+            }
+            $notice = FinventiCancellationNotice::fromApi($body + ['transactionId' => $row->finventi_payment_id, 'direction' => $row->direction]);
+        } catch (Throwable) {
+            return self::RECALL_UNKNOWN;
+        }
+
+        if ($notice->status !== $row->status) {
+            $this->container->make(FinventiCancellationSync::class)->apply($notice);
+        }
+
+        return match (true) {
+            in_array($notice->status, FinventiCancellationNotice::OPEN, true) => self::RECALL_OPEN,
+            in_array($notice->status, self::RECALL_RETURN_STATUSES, true)     => self::RECALL_RETURNED,
+            $notice->status === 'PROCESSING_FAILED'                           => self::RECALL_UNKNOWN,
+            default                                                           => self::RECALL_CLOSED,
+        };
     }
 
     /**
@@ -269,10 +305,12 @@ final class FinventiTransport implements SepaTransport, SettlesInstantLater, Tra
         }
 
         $reason = $answer->reasonCode !== null && in_array($answer->reasonCode, self::RECALL_REFUSAL_REASONS, true) ? $answer->reasonCode : 'NARR';
-        $this->respond($row, false, [
-            'rejectionReasonCode'   => $reason,
-            'additionalInformation' => self::RECALL_REFUSAL_TEXT[$reason] ?? self::RECALL_REFUSAL_TEXT['NARR'],
-        ]);
+
+        // Finventi fills in the text for ARDT itself (the returned payment's
+        // reference) and refuses a request that sends one.
+        $this->respond($row, false, $reason === 'ARDT'
+            ? ['rejectionReasonCode' => $reason]
+            : ['rejectionReasonCode' => $reason, 'additionalInformation' => self::RECALL_REFUSAL_TEXT[$reason] ?? self::RECALL_REFUSAL_TEXT['NARR']]);
     }
 
     /**
@@ -284,14 +322,13 @@ final class FinventiTransport implements SepaTransport, SettlesInstantLater, Tra
      */
     private function acceptRecall(Pacs004 $return): void
     {
-        $prefix = FinventiStatusSync::INCOMING_PREFIX;
-        $id = str_starts_with($return->originalMessageId, $prefix) ? substr($return->originalMessageId, strlen($prefix)) : '';
-        if ($return->returnReasonCode !== 'FOCR' || ! ctype_digit($id)) {
+        $id = FinventiIds::incomingPaymentId($return->originalMessageId);
+        if ($return->returnReasonCode !== 'FOCR' || $id === null) {
             throw TransportException::notSentBecause('Through Finventi a received payment is sent back only as the answer to a recall.');
         }
 
-        $rows = SepaFinventiCancellation::query()->where('finventi_payment_id', (int) $id)->where('direction', 'INBOUND')->orderByDesc('id')->get();
-        if ($rows->contains(fn (SepaFinventiCancellation $row): bool => in_array($row->status, ['RETURNING', 'PAYMENT_RETURNED'], true))) {
+        $rows = SepaFinventiCancellation::query()->where('finventi_payment_id', $id)->where('direction', 'INBOUND')->orderByDesc('id')->get();
+        if ($rows->contains(fn (SepaFinventiCancellation $row): bool => in_array($row->status, self::RECALL_RETURN_STATUSES, true))) {
             return;
         }
 
@@ -318,25 +355,31 @@ final class FinventiTransport implements SepaTransport, SettlesInstantLater, Tra
 
         $after = $accept ? 'RETURNING' : 'REFUSING';
         if ($response->successful()) {
-            $row->update(['status' => $after, 'status_changed_at' => now()]);
+            $row->update(['status' => $after, 'status_changed_at' => now(), 'answered_at' => now()]);
 
             return;
         }
 
-        if ($response->status() === 409) {
-            // Already answered: only our own answer counts as done.
+        if ($response->status() === 400) {
+            // Among other things, 400 says the request no longer waits for an
+            // answer. It is done when the request shows the answer we meant
+            // to give (a repeat, or our first call whose answer was lost).
             $status = $this->recallStatus($row->cancellation_id);
-            $done = $accept ? ['RETURNING', 'PAYMENT_RETURNED'] : ['REFUSING', 'CANCELLATION_REFUSED'];
+            $done = $accept ? self::RECALL_RETURN_STATUSES : ['REFUSING', 'CANCELLATION_REFUSED'];
             if ($status !== null && in_array($status, $done, true)) {
-                $row->update(['status' => $status, 'status_changed_at' => now()]);
+                $row->update(['status' => $status, 'status_changed_at' => now(), 'answered_at' => $row->answered_at ?? now()]);
 
                 return;
             }
 
-            throw TransportException::notSentBecause('Finventi says the recall was already answered (' . ($status ?? 'status unknown') . ').');
+            throw TransportException::notSentBecause('Finventi did not take our answer to the recall (HTTP 400, the recall is ' . ($status ?? 'in an unknown state') . ').');
         }
 
-        if (in_array($response->status(), [400, 401, 403, 404], true)) {
+        if ($response->status() === 409) {
+            throw TransportException::notSentBecause('Finventi cannot take an answer through its API for a recall of this payment\'s scheme (HTTP 409).');
+        }
+
+        if (in_array($response->status(), [401, 403, 404], true)) {
             throw TransportException::notSentBecause("Finventi refused our reply to the recall with HTTP {$response->status()}.");
         }
 
@@ -389,13 +432,12 @@ final class FinventiTransport implements SepaTransport, SettlesInstantLater, Tra
 
     private function answer(Pacs002 $report): void
     {
-        $prefix = FinventiStatusSync::INCOMING_PREFIX;
-        $id = str_starts_with($report->originalMessageId, $prefix) ? substr($report->originalMessageId, strlen($prefix)) : '';
-        if (! ctype_digit($id)) {
+        $id = FinventiIds::incomingPaymentId($report->originalMessageId);
+        if ($id === null) {
             throw TransportException::notSentBecause('This answer is not for a payment received through Finventi.');
         }
 
-        $transaction = SepaFinventiTransaction::query()->where('finventi_id', (int) $id)->first();
+        $transaction = SepaFinventiTransaction::query()->where('finventi_id', $id)->first();
         if (! $transaction instanceof SepaFinventiTransaction) {
             throw TransportException::notSentBecause("Finventi payment {$id} is not known here.");
         }

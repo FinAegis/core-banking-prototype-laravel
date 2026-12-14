@@ -160,6 +160,18 @@ class SepaPaymentResource extends Resource
                         app(FinventiSigning::class)->sign($record, self::operator());
                         Notification::make()->title('The payment was signed.')->success()->send();
                     })),
+                Action::make('cancelHeld')
+                    ->label('Cancel')
+                    ->icon('heroicon-o-x-circle')
+                    ->color('danger')
+                    ->visible(fn (SepaPayment $record): bool => FinventiSigning::awaitsSignature($record))
+                    ->requiresConfirmation()
+                    ->modalHeading('Cancel this payment?')
+                    ->modalDescription('The payment system holds this payment for a signature and has not sent it. Cancelling it there gives the money back to the customer.')
+                    ->action(fn (SepaPayment $record) => self::attempt(function () use ($record): void {
+                        app(FinventiSigning::class)->cancel($record, self::operator());
+                        Notification::make()->title('The payment was cancelled and the customer was refunded.')->success()->send();
+                    })),
                 Action::make('inquire')
                     ->label('Ask for status')
                     ->icon('heroicon-o-question-mark-circle')

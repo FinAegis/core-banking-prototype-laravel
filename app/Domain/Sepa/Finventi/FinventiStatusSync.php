@@ -12,13 +12,11 @@ use App\Domain\Sepa\Enums\SepaDirection;
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Enums\SepaScheme;
 use App\Domain\Sepa\Exceptions\TransportException;
-use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaFinventiTransaction;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Services\SepaExceptionQueue;
 use App\Domain\Sepa\Services\SepaInboundHandler;
 use DateTimeImmutable;
-use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -183,7 +181,7 @@ final class FinventiStatusSync
      * Finventi holds the payment until a second API client signs it. The
      * payment is marked, so that it is shown as not sent yet, and goes to
      * the operator, who signs it in our admin when a signing client is
-     * configured, or in the Finventi dashboard otherwise.
+     * configured, or cancels it otherwise.
      */
     private function awaitSignature(SepaPayment $payment, int $finventiId): void
     {
@@ -195,7 +193,7 @@ final class FinventiStatusSync
             'finventi_id' => $finventiId,
             'note'        => FinventiSigning::isConfigured()
                 ? 'Finventi holds this payment for a second signature. Check it and sign it with the Sign action or sepa:finventi-sign; it is not sent until then.'
-                : 'Finventi holds this payment for a second signature. Sign it in the Finventi dashboard; it is not sent until then.',
+                : 'Finventi holds this payment for a second signature, and a payment made through its API can be signed only through its API by a second client, which is not configured here. Cancel it with the Cancel action or sepa:finventi-sign --cancel; the customer is refunded when Finventi confirms the cancellation.',
         ]);
     }
 
@@ -205,8 +203,7 @@ final class FinventiStatusSync
      */
     private function incoming(FinventiNotice $notice, SepaFinventiTransaction $transaction, ?string $previous, ?array $details): void
     {
-        $messageId = self::INCOMING_PREFIX . $notice->id;
-        $existing = $this->incomingPayment($messageId);
+        $existing = $this->incomingPayment($notice->id);
 
         // An instant payment we accepted is credited when Finventi reports it
         // completed, as its incoming payment guide says. Notices before that
@@ -269,7 +266,7 @@ final class FinventiStatusSync
 
             $this->sink->handle($this->pacs008($notice, $details)->toXml());
 
-            $received = $this->incomingPayment($messageId);
+            $received = $this->incomingPayment($notice->id);
             if ($received instanceof SepaPayment) {
                 $this->link($transaction, $received);
             }
@@ -324,7 +321,7 @@ final class FinventiStatusSync
         }
 
         $this->sink->handle((new Pacs004(
-            messageId: self::INCOMING_PREFIX . 'R' . $notice->id,
+            messageId: FinventiIds::returnMessageId($notice->id),
             creationDateTime: new DateTimeImmutable(),
             originalMessageId: $payment->message_id,
             originalMessageType: 'pacs.008.001.08',
@@ -369,7 +366,7 @@ final class FinventiStatusSync
         $endToEndId = $this->text($details['endToEndId'] ?? null) ?? ($notice->endToEndId !== '' ? $notice->endToEndId : 'NOTPROVIDED');
 
         return new Pacs008(
-            messageId: self::INCOMING_PREFIX . $notice->id,
+            messageId: FinventiIds::incomingMessageId($notice->id),
             creationDateTime: new DateTimeImmutable(),
             numberOfTransactions: 1,
             settlementMethod: 'CLRG',
@@ -469,9 +466,12 @@ final class FinventiStatusSync
         return $payment;
     }
 
-    private function incomingPayment(string $messageId): ?SepaPayment
+    /**
+     * Our payment for Finventi payment $id received by the current tenant.
+     */
+    private function incomingPayment(int $id): ?SepaPayment
     {
-        return SepaPayment::query()->where('direction', SepaDirection::Incoming->value)->where('message_id', $messageId)->first();
+        return SepaPayment::query()->where('direction', SepaDirection::Incoming->value)->whereIn('message_id', FinventiIds::incomingMessageIds($id))->orderBy('id')->first();
     }
 
     private function search(SepaPayment $payment): ?FinventiNotice
@@ -535,7 +535,12 @@ final class FinventiStatusSync
                 continue;
             }
 
-            $id = (int) substr($payment->message_id, strlen(self::INCOMING_PREFIX));
+            $id = FinventiIds::incomingPaymentId($payment->message_id);
+            if ($id === null) {
+                // Received by another Finventi tenant.
+                continue;
+            }
+
             try {
                 $details = $this->details($id);
                 $this->apply(FinventiNotice::fromPayment($details), $details);
@@ -592,11 +597,7 @@ final class FinventiStatusSync
      */
     private function openForFinventi(string $type, int $finventiId, array $details): void
     {
-        if (SepaException::query()->where('type', $type)->whereNested(fn (QueryBuilder $query) => $query->where('details->finventi_id', $finventiId))->exists()) {
-            return;
-        }
-
-        $this->exceptions->open($type, null, ['finventi_id' => $finventiId] + $details);
+        $this->exceptions->openForFinventi($type, $finventiId, $details);
     }
 
     /**

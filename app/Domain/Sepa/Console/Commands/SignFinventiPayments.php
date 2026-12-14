@@ -14,15 +14,18 @@ use Illuminate\Console\Command;
  * Lists the SEPA payments Finventi holds for a second signature, or signs
  * one on an admin's approval with the separate signing client (see
  * FinventiSigning). Each payment is signed on its own, after a person has
- * checked it.
+ * checked it. With --cancel the payment is cancelled at Finventi instead and
+ * the customer is refunded, which is the only way out while no signing
+ * client is configured.
  */
 final class SignFinventiPayments extends Command
 {
     protected $signature = 'sepa:finventi-sign
                             {--payment= : The payment id (uuid) to sign; without it the waiting payments are listed}
-                            {--operator-email= : The admin who checked and approves the payment}';
+                            {--operator-email= : The admin who checked and approves the payment}
+                            {--cancel : Cancel the payment at Finventi and refund the customer instead of signing it}';
 
-    protected $description = 'List or sign the SEPA payments that Finventi holds for a second signature';
+    protected $description = 'List, sign or cancel the SEPA payments that Finventi holds for a second signature';
 
     public function handle(FinventiSigning $signing): int
     {
@@ -59,15 +62,17 @@ final class SignFinventiPayments extends Command
             return self::FAILURE;
         }
 
+        $cancel = (bool) $this->option('cancel');
+
         try {
-            $signing->sign($payment, $operator);
+            $cancel ? $signing->cancel($payment, $operator) : $signing->sign($payment, $operator);
         } catch (SepaOperatorRefused $e) {
             $this->error($e->getMessage());
 
             return self::FAILURE;
         }
 
-        $this->info('The payment was signed. Finventi sends it now.');
+        $this->info($cancel ? 'The payment was cancelled at Finventi and the customer was refunded.' : 'The payment was signed. Finventi sends it now.');
 
         return self::SUCCESS;
     }
