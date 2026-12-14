@@ -14,6 +14,7 @@ use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Enums\SepaScheme;
 use App\Domain\Sepa\Exceptions\SepaOperatorRefused;
 use App\Domain\Sepa\Exceptions\TransportException;
+use App\Domain\Sepa\Finventi\Rails\FinventiRails;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Screening\ScreeningClearances;
@@ -76,6 +77,9 @@ final class SepaOperatorActions
     private static function outcomesByStatus(SepaPayment $payment): array
     {
         return match (true) {
+            // Direct debits, SWIFT and T2 have their own operator actions
+            // (FinventiRailActions), with their own currency and bookings.
+            FinventiRails::isRail($payment->scheme) => [],
             // A payment held after a sanctions hit: sent once the operator
             // finds the match false, or refused (the money comes back).
             $payment->direction === SepaDirection::Outgoing && $payment->status === SepaPaymentStatus::Held => ['sent', 'rejected'],

@@ -1,0 +1,290 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Domain\Account\Ledger\Models\LedgerPosting;
+use App\Domain\Account\Models\Account;
+use App\Domain\Compliance\Models\KycVerification;
+use App\Domain\Sepa\Enums\SepaPaymentStatus;
+use App\Domain\Sepa\Enums\SepaScheme;
+use App\Domain\Sepa\Exceptions\SepaPaymentRefused;
+use App\Domain\Sepa\Finventi\FinventiNotice;
+use App\Domain\Sepa\Finventi\FinventiStatusSync;
+use App\Domain\Sepa\Finventi\Rails\FinventiSwiftPayments;
+use App\Domain\Sepa\Finventi\Rails\SwiftTransfer;
+use App\Domain\Sepa\Models\SepaException;
+use App\Domain\Sepa\Models\SepaPayment;
+use App\Domain\Sepa\Services\SepaOperatorActions;
+use App\Models\User;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+use Tests\Support\FinventiTestKit;
+use Tests\Support\LedgerBalances;
+
+beforeEach(function (): void {
+    FinventiTestKit::enable();
+    config([
+        'sepa.finventi.swift.enabled'         => true,
+        'sepa.finventi.swift.currencies'      => 'EUR,USD',
+        'sepa.finventi.swift.settlement_iban' => 'LT111000011101001000',
+    ]);
+    Http::preventStrayRequests();
+    $this->travelTo(now()->setDate(2026, 12, 14)->setTime(8, 0));
+    $this->user = User::factory()->create(['name' => 'Ona Onaite']);
+    $this->account = Account::factory()->create(['user_uuid' => $this->user->uuid]);
+    LedgerBalances::seed($this->account->uuid, 'USD', 500000);
+    KycVerification::create([
+        'user_id'           => $this->user->id,
+        'type'              => KycVerification::TYPE_IDENTITY,
+        'status'            => KycVerification::STATUS_COMPLETED,
+        'provider'          => 'ondato',
+        'verification_data' => [],
+        'city'              => 'Vilnius',
+        'country'           => 'LT',
+    ]);
+});
+
+/**
+ * @param array<string, mixed> $overrides
+ */
+function swiftSend(User $user, Account $account, array $overrides = []): SepaPayment
+{
+    $input = array_replace([
+        'accountUuid'     => $account->uuid,
+        'currency'        => 'USD',
+        'amount'          => '1250.50',
+        'creditorName'    => 'Recipient Ltd',
+        'creditorAccount' => 'GB82WEST12345698765432',
+        'creditorBic'     => null,
+        'creditorCountry' => 'GB',
+        'creditorTown'    => 'London',
+        'remittanceInfo'  => 'Invoice INV-2026-001',
+        'idempotencyKey'  => 'swift-key-1',
+    ], $overrides);
+
+    return app(FinventiSwiftPayments::class)->send($user, new SwiftTransfer(...$input));
+}
+
+function swiftBalance(Account $account, string $asset = 'USD'): int
+{
+    return Account::query()->where('uuid', $account->uuid)->firstOrFail()->getBalance($asset);
+}
+
+/**
+ * @param array<string, mixed> $overrides
+ *
+ * @return array<string, mixed>
+ */
+function swiftDetails(SepaPayment $payment, array $overrides = []): array
+{
+    return FinventiTestKit::payment(array_replace([
+        'id'                 => 9001,
+        'scheme'             => 'SWIFT',
+        'direction'          => 'OUTBOUND',
+        'endToEndId'         => $payment->end_to_end_id,
+        'instructedAmount'   => 125050,
+        'settlementAmount'   => 125050,
+        'instructedCurrency' => 'USD',
+        'settlementCurrency' => 'USD',
+    ], $overrides));
+}
+
+function swiftNotice(int $id, string $status, string $type = 'Payment', string $direction = 'OUTBOUND', string $endToEndId = 'E2E'): FinventiNotice
+{
+    return FinventiNotice::fromWebhook(FinventiTestKit::notification(['trx_id' => $id, 'type' => $type, 'direction' => $direction, 'status' => $status, 'method' => 'SWIFT', 'end_to_end_id' => $endToEndId, 'currency' => 'USD', 'amount' => 125050]));
+}
+
+it('debits the customer once and sends the transfer with its address, settlement and charges', function (): void {
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                      => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v2/transactions/swift' => Http::response(['result' => ['id' => 9001, 'status' => 'Created']]),
+    ]);
+
+    $payment = swiftSend($this->user, $this->account);
+
+    expect($payment->scheme)->toBe(SepaScheme::Swift)
+        ->and($payment->status)->toBe(SepaPaymentStatus::Submitted)
+        ->and($payment->currency)->toBe('USD')
+        ->and($payment->amount_cents)->toBe(125050)
+        ->and(swiftBalance($this->account))->toBe(374950)
+        ->and(LedgerPosting::query()->where('reference', "finventi:swift:{$payment->uuid}")->count())->toBe(1);
+
+    Http::assertSent(function (Request $request) use ($payment): bool {
+        if (! str_ends_with($request->url(), '/v2/transactions/swift')) {
+            return false;
+        }
+
+        return $request['amount'] === 125050
+            && $request['currency'] === 'USD'
+            && $request['priority'] === 'NORM'
+            && $request['endToEndId'] === $payment->end_to_end_id
+            && $request['debtor']['name'] === 'Ona Onaite'
+            && $request['debtor']['address'] === ['townName' => 'Vilnius', 'country' => 'LT']
+            && $request['creditor']['iban'] === 'GB82WEST12345698765432'
+            && $request['creditor']['address'] === ['townName' => 'London', 'country' => 'GB']
+            && $request['settlement'] === ['method' => 'INDA', 'date' => '2026-12-14', 'iban' => 'LT111000011101001000']
+            && $request['charges'] === ['bearer' => 'SHAR']
+            && $request['remittance'] === 'Invoice INV-2026-001'
+            && preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', $request->header('Idempotency-Key')[0] ?? '') === 1;
+    });
+});
+
+it('returns the first transfer for a repeated idempotency key and sends nothing more', function (): void {
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                      => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v2/transactions/swift' => Http::response(['result' => ['id' => 9001, 'status' => 'Created']]),
+    ]);
+
+    $first = swiftSend($this->user, $this->account);
+    $second = swiftSend($this->user, $this->account);
+
+    expect($second->uuid)->toBe($first->uuid)
+        ->and(swiftBalance($this->account))->toBe(374950);
+    Http::assertSentCount(2);
+});
+
+it('sends to an account that is not an IBAN with the bank BIC', function (): void {
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                      => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v2/transactions/swift' => Http::response(['result' => ['id' => 9001, 'status' => 'Created']]),
+    ]);
+
+    swiftSend($this->user, $this->account, ['creditorAccount' => '0012345678', 'creditorBic' => 'CHASUS33XXX', 'creditorCountry' => 'US', 'creditorTown' => 'New York']);
+
+    Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/v2/transactions/swift')
+        && $request['creditor']['otherAccount'] === ['id' => '0012345678']
+        && $request['creditor']['agentBic'] === 'CHASUS33XXX'
+        && ! isset($request['creditor']['iban']));
+});
+
+it('refuses details that cannot make a valid transfer', function (array $overrides, string $code): void {
+    expect(fn () => swiftSend($this->user, $this->account, $overrides))->toThrow(fn (SepaPaymentRefused $e) => expect($e->errorCode)->toBe($code));
+    expect(SepaPayment::query()->count())->toBe(0)
+        ->and(swiftBalance($this->account))->toBe(500000);
+})->with([
+    'a currency that is not offered'      => [['currency' => 'GBP'], 'ERR_FINVENTI_005'],
+    'a currency that is not an asset'     => [['currency' => 'usd'], 'ERR_FINVENTI_005'],
+    'more decimals than the currency has' => [['amount' => '1.505'], 'ERR_SEPA_002'],
+    'a zero amount'                       => [['amount' => '0.00'], 'ERR_SEPA_002'],
+    'no payee name'                       => [['creditorName' => ' '], 'ERR_FINVENTI_006'],
+    'no payee town'                       => [['creditorTown' => ''], 'ERR_FINVENTI_006'],
+    'a payee country that is not a code'  => [['creditorCountry' => 'Britain'], 'ERR_FINVENTI_006'],
+    'a non-IBAN account without a BIC'    => [['creditorAccount' => '0012345678'], 'ERR_FINVENTI_006'],
+    'a bad BIC'                           => [['creditorAccount' => '0012345678', 'creditorBic' => 'CHASE'], 'ERR_FINVENTI_006'],
+]);
+
+it('refuses a transfer while the switch is off', function (): void {
+    config(['sepa.finventi.swift.enabled' => false]);
+
+    expect(fn () => swiftSend($this->user, $this->account))->toThrow(fn (SepaPaymentRefused $e) => expect($e->errorCode)->toBe('ERR_FINVENTI_001'));
+});
+
+it('refuses a transfer when the customer has no address from the identity check', function (): void {
+    KycVerification::query()->where('user_id', $this->user->id)->delete();
+
+    expect(fn () => swiftSend($this->user, $this->account))->toThrow(fn (SepaPaymentRefused $e) => expect($e->errorCode)->toBe('ERR_FINVENTI_007'));
+});
+
+it('refuses a transfer larger than the balance and books nothing', function (): void {
+    expect(fn () => swiftSend($this->user, $this->account, ['amount' => '6000.00']))->toThrow(fn (SepaPaymentRefused $e) => expect($e->errorCode)->toBe('ERR_SEPA_003'));
+    expect(SepaPayment::query()->count())->toBe(0);
+});
+
+it('holds a transfer to a listed name, and an operator can send it or refuse it', function (): void {
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                      => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v2/transactions/swift' => Http::response(['result' => ['id' => 9001, 'status' => 'Created']]),
+    ]);
+    $operator = User::factory()->create();
+    $operator->assignRole('admin');
+
+    $held = swiftSend($this->user, $this->account, ['creditorName' => 'Sanctioned Person']);
+    expect($held->status)->toBe(SepaPaymentStatus::Held)
+        ->and(swiftBalance($this->account))->toBe(374950)
+        ->and(SepaException::query()->where('type', 'screening_hit')->where('sepa_payment_id', $held->id)->count())->toBe(1)
+        ->and(SepaOperatorActions::outcomesFor($held))->toBe([]);
+    Http::assertNotSent(fn (Request $request): bool => str_ends_with($request->url(), '/v2/transactions/swift'));
+
+    app(FinventiSwiftPayments::class)->decideHeld($held, 'sent', $operator, 'Another person: different country and birth year.');
+    expect($held->refresh()->status)->toBe(SepaPaymentStatus::Submitted);
+
+    // The cleared match covers that payee only; another account is held again.
+    $refused = swiftSend($this->user, $this->account, ['creditorName' => 'Sanctioned Person', 'creditorAccount' => 'DE89370400440532013000', 'idempotencyKey' => 'swift-key-2']);
+    expect($refused->status)->toBe(SepaPaymentStatus::Held);
+    app(FinventiSwiftPayments::class)->decideHeld($refused, 'rejected', $operator, 'The same person as the listed one.');
+    expect($refused->refresh()->status)->toBe(SepaPaymentStatus::Rejected)
+        ->and(swiftBalance($this->account))->toBe(374950);
+});
+
+it('refunds a transfer Finventi refuses at creation', function (): void {
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                      => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v2/transactions/swift' => Http::response(['code' => 'INVALID_BIC'], 400),
+    ]);
+
+    $payment = swiftSend($this->user, $this->account);
+
+    expect($payment->status)->toBe(SepaPaymentStatus::Rejected)
+        ->and($payment->reason_code)->toBe('NOT_SENT')
+        ->and(swiftBalance($this->account))->toBe(500000);
+});
+
+it('keeps a transfer without an answer submitted and the money taken', function (): void {
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                      => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v2/transactions/swift' => fn () => throw new ConnectionException('timed out'),
+    ]);
+
+    $payment = swiftSend($this->user, $this->account);
+
+    expect($payment->status)->toBe(SepaPaymentStatus::Submitted)
+        ->and(swiftBalance($this->account))->toBe(374950);
+});
+
+it('settles a completed transfer and refunds a rejected one once', function (): void {
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                      => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v2/transactions/swift' => Http::sequence()->push(['result' => ['id' => 9001, 'status' => 'Created']])->push(['result' => ['id' => 9002, 'status' => 'Created']]),
+    ]);
+    $settled = swiftSend($this->user, $this->account);
+    $rejected = swiftSend($this->user, $this->account, ['idempotencyKey' => 'swift-key-2']);
+    Http::fake([
+        FinventiTestKit::API . '/v3/payments/9001' => Http::response(swiftDetails($settled, ['status' => 'COMPLETED'])),
+        FinventiTestKit::API . '/v3/payments/9002' => Http::response(swiftDetails($rejected, ['id' => 9002, 'status' => 'REJECTED', 'statusReason' => ['code' => 'AC01']])),
+    ]);
+    $sync = app(FinventiStatusSync::class);
+
+    $sync->apply(swiftNotice(9001, 'Completed', endToEndId: $settled->end_to_end_id));
+    $sync->apply(swiftNotice(9002, 'Rejected', endToEndId: $rejected->end_to_end_id));
+    $sync->apply(swiftNotice(9002, 'Rejected', endToEndId: $rejected->end_to_end_id));
+
+    expect($settled->refresh()->status)->toBe(SepaPaymentStatus::Settled)
+        ->and($rejected->refresh()->status)->toBe(SepaPaymentStatus::Rejected)
+        ->and($rejected->reason_code)->toBe('AC01')
+        ->and(swiftBalance($this->account))->toBe(374950)
+        ->and(SepaPayment::query()->where('direction', 'incoming')->count())->toBe(0);
+});
+
+it('refunds the returned amount once when the bank sends a transfer back', function (): void {
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                      => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v2/transactions/swift' => Http::response(['result' => ['id' => 9001, 'status' => 'Created']]),
+    ]);
+    $payment = swiftSend($this->user, $this->account);
+    Http::fake([
+        FinventiTestKit::API . '/v3/payments/9001' => Http::response(swiftDetails($payment, ['status' => 'COMPLETED'])),
+        FinventiTestKit::API . '/v3/payments/9010' => Http::response(swiftDetails($payment, ['id' => 9010, 'type' => 'PAYMENT_RETURN', 'direction' => 'INBOUND', 'status' => 'COMPLETED', 'parentPaymentId' => 9001, 'settlementAmount' => 124000, 'originReasonCode' => 'AC04'])),
+    ]);
+    $sync = app(FinventiStatusSync::class);
+
+    $sync->apply(swiftNotice(9001, 'Completed', endToEndId: $payment->end_to_end_id));
+    $return = swiftNotice(9010, 'Completed', 'Payment return', 'INBOUND', $payment->end_to_end_id);
+    $sync->apply($return);
+    $sync->apply($return);
+
+    expect($payment->refresh()->status)->toBe(SepaPaymentStatus::Returned)
+        ->and($payment->reason_code)->toBe('AC04')
+        ->and(swiftBalance($this->account))->toBe(374950 + 124000)
+        ->and(SepaPayment::query()->where('direction', 'incoming')->count())->toBe(0);
+});

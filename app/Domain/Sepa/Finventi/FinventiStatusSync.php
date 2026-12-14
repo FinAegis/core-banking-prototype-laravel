@@ -12,6 +12,7 @@ use App\Domain\Sepa\Enums\SepaDirection;
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Enums\SepaScheme;
 use App\Domain\Sepa\Exceptions\TransportException;
+use App\Domain\Sepa\Finventi\Rails\FinventiRailRouter;
 use App\Domain\Sepa\Models\SepaFinventiTransaction;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Services\SepaExceptionQueue;
@@ -55,6 +56,7 @@ final class FinventiStatusSync
         private readonly InboundMessageSink $sink,
         private readonly SepaExceptionQueue $exceptions,
         private readonly FinventiInstantClock $clock,
+        private readonly FinventiRailRouter $rails,
     ) {
     }
 
@@ -66,6 +68,11 @@ final class FinventiStatusSync
      */
     public function apply(FinventiNotice $notice, ?array $details = null): void
     {
+        // Direct debits, SWIFT and T2 are handled by their own classes.
+        if ($this->rails->claim($notice, $details)) {
+            return;
+        }
+
         [$transaction, $previous] = $this->record($notice);
         if ($transaction->status !== $notice->status) {
             return;

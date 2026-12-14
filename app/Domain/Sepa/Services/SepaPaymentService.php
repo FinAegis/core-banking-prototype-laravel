@@ -19,6 +19,7 @@ use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Enums\SepaScheme;
 use App\Domain\Sepa\Exceptions\SepaPaymentRefused;
 use App\Domain\Sepa\Exceptions\TransportException;
+use App\Domain\Sepa\Finventi\Rails\FinventiRails;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Payee\PayeeCheckGate;
 use App\Domain\Sepa\Payee\PayeeMatch;
@@ -61,6 +62,11 @@ final class SepaPaymentService
 
     public function send(User $user, OutgoingPayment $request): SepaPayment
     {
+        // Direct debits, SWIFT and T2 go through their own Finventi classes.
+        if (FinventiRails::isRail($request->scheme)) {
+            throw new SepaPaymentRefused('ERR_FINVENTI_001');
+        }
+
         $account = Account::query()->withoutGlobalScopes()->where('uuid', $request->accountUuid)->first();
         if (! $account instanceof Account || $account->user_uuid !== $user->uuid) {
             throw new SepaPaymentRefused('ERR_SEPA_006');

@@ -181,5 +181,49 @@ return [
         // for this tenant.
         'existing_rows_tenant_key' => (string) env('SEPA_FINVENTI_EXISTING_ROWS_TENANT_KEY', ''),
         'register_new_hours'       => 24,
+
+        // The other payment rails Finventi offers next to SEPA credit
+        // transfers. Each one has its own switch, and every switch is off
+        // by default. A rail works only while SEPA runs on the Finventi
+        // transport. ops:verify-env checks the settings of a rail that is on.
+        //
+        // SEPA Direct Debit, Core scheme. With collections on, our customers
+        // collect money from other banks' accounts under a mandate they hold.
+        // With debits on, collections that other banks send against our
+        // customers' accounts are booked, refused or sent back here. A
+        // collection settles on a TARGET business day: at least the next
+        // one when it is created before the cut-off (Vilnius time), and at
+        // most max_days_ahead calendar days ahead.
+        'sdd' => [
+            'collections_enabled' => (bool) env('SEPA_FINVENTI_SDD_COLLECTIONS_ENABLED', false),
+            'debits_enabled'      => (bool) env('SEPA_FINVENTI_SDD_DEBITS_ENABLED', false),
+            'cutoff'              => '11:15',
+            'cutoff_timezone'     => 'Europe/Vilnius',
+            'max_days_ahead'      => 14,
+        ],
+
+        // SWIFT transfers abroad and in other currencies, sent and received.
+        // currencies lists the currencies a customer may send; each one must
+        // also be an asset of our ledger. The settlement account is the
+        // account at the correspondent bank that pays our SWIFT transfers;
+        // Inventi names it during onboarding. charge_bearer is SHAR (each side
+        // pays its own bank), DEBT (we pay all charges) or CRED (the payee
+        // pays).
+        'swift' => [
+            'enabled'           => (bool) env('SEPA_FINVENTI_SWIFT_ENABLED', false),
+            'currencies'        => (string) (env('SEPA_FINVENTI_SWIFT_CURRENCIES') ?: 'EUR'),
+            'settlement_iban'   => (string) env('SEPA_FINVENTI_SWIFT_SETTLEMENT_IBAN', ''),
+            'settlement_bic'    => (string) env('SEPA_FINVENTI_SWIFT_SETTLEMENT_BIC', ''),
+            'settlement_method' => (string) (env('SEPA_FINVENTI_SWIFT_SETTLEMENT_METHOD') ?: 'INDA'),
+            'charge_bearer'     => (string) (env('SEPA_FINVENTI_SWIFT_CHARGE_BEARER') ?: 'SHAR'),
+        ],
+
+        // TARGET2 (T2 RTGS): large euro payments settled in central bank
+        // money. Finventi's API takes T2 payments we receive and their
+        // returns. It offers no API call to create a T2 payment; those are
+        // made in the Finventi dashboard.
+        't2' => [
+            'enabled' => (bool) env('SEPA_FINVENTI_T2_ENABLED', false),
+        ],
     ],
 ];
