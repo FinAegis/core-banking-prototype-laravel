@@ -173,4 +173,45 @@ final class FinventiClient
 
         return $this->send('post', "/v1/transactions/{$id}/response", $body, null, $seconds);
     }
+
+    /**
+     * POST /v3/payments/cancellations for one payment: ask Finventi to recall
+     * a payment we sent. Finventi takes no idempotency key here; a second
+     * request for a payment whose recall is already under way comes back
+     * REJECTED, so a repeat never makes a second recall.
+     */
+    public function cancelPayment(int $paymentId, string $reason): Response
+    {
+        return $this->send('post', '/v3/payments/cancellations', ['reason' => $reason, 'paymentIds' => [$paymentId]]);
+    }
+
+    /**
+     * GET /v1/cancellation-requests/{id}: one cancellation request (a recall).
+     */
+    public function getCancellation(int $id): Response
+    {
+        return $this->send('get', "/v1/cancellation-requests/{$id}");
+    }
+
+    /**
+     * GET /v2/cancellation-requests for one payment: the recalls made for it.
+     */
+    public function findCancellations(int $paymentId): Response
+    {
+        return $this->send('get', '/v2/cancellation-requests?' . http_build_query(['transactionId' => $paymentId, 'limit' => 100, 'offset' => 0]));
+    }
+
+    /**
+     * POST /v3/cancellation-requests/{id}:respond: our answer to a recall
+     * another bank sent us.
+     *
+     * @param array<string, mixed> $details the responseDetails object
+     */
+    public function respondToCancellation(int $id, bool $accept, array $details): Response
+    {
+        return $this->send('post', "/v3/cancellation-requests/{$id}:respond", [
+            'responseCode'    => $accept ? 'ACCEPTED' : 'REJECTED',
+            'responseDetails' => $details,
+        ]);
+    }
 }

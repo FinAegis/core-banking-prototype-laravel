@@ -30,4 +30,24 @@ final class FinventiIds
             substr($hex, 20, 12),
         );
     }
+
+    /**
+     * Our case id for a Finventi cancellation request (a recall), used in the
+     * camt.056 and camt.029 messages the recall flow passes around. It names
+     * the request, so an answer finds its way back to it.
+     */
+    public static function cancellationCase(int $cancellationId): string
+    {
+        return 'FNVC' . $cancellationId;
+    }
+
+    /**
+     * The Finventi cancellation request id in one of our case ids, or null.
+     */
+    public static function cancellationFromCase(string $caseId): ?int
+    {
+        $id = str_starts_with($caseId, 'FNVC') ? substr($caseId, 4) : '';
+
+        return ctype_digit($id) ? (int) $id : null;
+    }
 }

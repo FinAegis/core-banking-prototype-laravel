@@ -14,6 +14,7 @@ use App\Domain\ISO20022\ValueObjects\Camt056;
 use App\Domain\ISO20022\ValueObjects\Pacs004;
 use App\Domain\Sepa\Aggregates\SepaPaymentAggregate;
 use App\Domain\Sepa\Contracts\SepaTransport;
+use App\Domain\Sepa\Contracts\TracksRecallRequests;
 use App\Domain\Sepa\Enums\SepaDirection;
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Enums\SepaScheme;
@@ -230,6 +231,18 @@ final class SepaRecallService
 
         if (! $this->wasCredited($payment)) {
             $this->exceptions->note($case, 'This payment was never credited, so there is nothing to send back. Refuse the recall.');
+
+            return false;
+        }
+
+        // The system may already have closed the recall, for example because
+        // it was answered elsewhere. The money is then not taken at all. A
+        // repeat after the money was taken goes on, so that it is sent back.
+        $closedElsewhere = $this->transport instanceof TracksRecallRequests
+            && $this->ledger->find($returnReference) === null
+            && ! $this->transport->isRecallOpen($caseId);
+        if ($closedElsewhere) {
+            $this->exceptions->note($case, 'This recall no longer waits for our answer at the payment system; it was answered elsewhere or closed. Nothing was taken from the account. Check the recall at the provider and resolve this case.');
 
             return false;
         }

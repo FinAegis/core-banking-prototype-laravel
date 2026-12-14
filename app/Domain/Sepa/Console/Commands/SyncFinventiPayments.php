@@ -6,6 +6,7 @@ namespace App\Domain\Sepa\Console\Commands;
 
 use App\Domain\Sepa\Enums\SepaDirection;
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
+use App\Domain\Sepa\Finventi\FinventiCancellationSync;
 use App\Domain\Sepa\Finventi\FinventiIncomingPoll;
 use App\Domain\Sepa\Finventi\FinventiStatusSync;
 use App\Domain\Sepa\Models\SepaPayment;
@@ -25,7 +26,8 @@ use Throwable;
  * arrived is still credited (see FinventiIncomingPoll). Last, an instant
  * payment we accepted but that Finventi has not reported as completed for
  * a while is read again, and goes to the operator if it still has not
- * settled.
+ * settled. Recalls whose status has not changed for a while are read again
+ * too (see FinventiCancellationSync::refresh).
  *
  * Returns at once unless SEPA runs on the Finventi transport.
  */
@@ -49,6 +51,7 @@ final class SyncFinventiPayments extends Command
         $this->syncOutgoing();
         $this->syncIncoming();
         $this->checkAcceptedInstants();
+        $this->syncRecalls();
 
         return self::SUCCESS;
     }
@@ -115,6 +118,17 @@ final class SyncFinventiPayments extends Command
             $this->laravel->make(FinventiStatusSync::class)->checkAcceptedInstants();
         } catch (Throwable $e) {
             Log::warning('SEPA: the accepted Finventi instant payments could not be checked.', [
+                'error' => mb_substr($e->getMessage(), 0, 300),
+            ]);
+        }
+    }
+
+    private function syncRecalls(): void
+    {
+        try {
+            $this->laravel->make(FinventiCancellationSync::class)->refresh();
+        } catch (Throwable $e) {
+            Log::warning('SEPA: the Finventi recalls could not be checked.', [
                 'error' => mb_substr($e->getMessage(), 0, 300),
             ]);
         }
