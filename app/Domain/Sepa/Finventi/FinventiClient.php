@@ -214,4 +214,24 @@ final class FinventiClient
             'responseDetails' => $details,
         ]);
     }
+
+    /**
+     * GET /v3/payments for every payment and payment return, in both
+     * directions, that Finventi created from $from up to $to. Used by the
+     * daily reconciliation. Paging works as for listIncomingPayments.
+     */
+    public function listPayments(DateTimeInterface $from, DateTimeInterface $to, ?string $pageToken = null, int $limit = 100): Response
+    {
+        $utc = new DateTimeZone('UTC');
+        $query = [
+            'datetimeFrom' => DateTimeImmutable::createFromInterface($from)->setTimezone($utc)->format('Y-m-d\TH:i:s\Z'),
+            'datetimeTo'   => DateTimeImmutable::createFromInterface($to)->setTimezone($utc)->format('Y-m-d\TH:i:s\Z'),
+            'limit'        => max(1, min(100, $limit)),
+        ];
+        if ($pageToken !== null && $pageToken !== '') {
+            $query['nextPageToken'] = $pageToken;
+        }
+
+        return $this->send('get', '/v3/payments?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986) . '&types=PAYMENT&types=PAYMENT_RETURN');
+    }
 }
