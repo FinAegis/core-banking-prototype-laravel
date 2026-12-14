@@ -257,4 +257,25 @@ final class FinventiClient
 
         return $response;
     }
+
+    /**
+     * POST /account-service/v2/accounts: register an account in Finventi's
+     * platform. The idempotency key is required; a repeat with the same key
+     * returns the account the first call created.
+     *
+     * @param array<string, mixed> $body
+     */
+    public function createAccount(array $body, string $idempotencyKey): Response
+    {
+        return $this->send('post', '/account-service/v2/accounts', $body, $idempotencyKey);
+    }
+
+    /**
+     * GET /account-service/v2/accounts filtered by IBAN: the accounts
+     * Finventi has registered for it.
+     */
+    public function findAccounts(string $iban): Response
+    {
+        return $this->send('get', '/account-service/v2/accounts?' . http_build_query(['iban' => $iban, 'limit' => 10]));
+    }
 }

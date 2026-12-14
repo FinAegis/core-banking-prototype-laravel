@@ -166,5 +166,13 @@ return [
         // completed, not when we accept it. One accepted but not completed
         // after this many minutes goes to the operator.
         'instant_settle_minutes' => 30,
+
+        // Finventi processes payments only for accounts registered in its
+        // platform (the Accounts API, a paid add-on with three free
+        // accounts). When this is on, sepa:finventi-sync registers each SEPA
+        // IBAN allocated in the last register_new_hours; older ones are
+        // registered with sepa:finventi-register-accounts --apply.
+        'register_accounts'  => (bool) env('SEPA_FINVENTI_REGISTER_ACCOUNTS', false),
+        'register_new_hours' => 24,
     ],
 ];

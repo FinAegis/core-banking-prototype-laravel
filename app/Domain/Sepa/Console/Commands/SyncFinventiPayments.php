@@ -6,6 +6,7 @@ namespace App\Domain\Sepa\Console\Commands;
 
 use App\Domain\Sepa\Enums\SepaDirection;
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
+use App\Domain\Sepa\Finventi\FinventiAccountRegistry;
 use App\Domain\Sepa\Finventi\FinventiCancellationSync;
 use App\Domain\Sepa\Finventi\FinventiIncomingPoll;
 use App\Domain\Sepa\Finventi\FinventiStatusSync;
@@ -27,7 +28,8 @@ use Throwable;
  * payment we accepted but that Finventi has not reported as completed for
  * a while is read again, and goes to the operator if it still has not
  * settled. Recalls whose status has not changed for a while are read again
- * too (see FinventiCancellationSync::refresh).
+ * too (see FinventiCancellationSync::refresh), and when account registration
+ * is on, new SEPA IBANs are registered (see FinventiAccountRegistry).
  *
  * Returns at once unless SEPA runs on the Finventi transport.
  */
@@ -52,6 +54,7 @@ final class SyncFinventiPayments extends Command
         $this->syncIncoming();
         $this->checkAcceptedInstants();
         $this->syncRecalls();
+        $this->registerAccounts();
 
         return self::SUCCESS;
     }
@@ -129,6 +132,22 @@ final class SyncFinventiPayments extends Command
             $this->laravel->make(FinventiCancellationSync::class)->refresh();
         } catch (Throwable $e) {
             Log::warning('SEPA: the Finventi recalls could not be checked.', [
+                'error' => mb_substr($e->getMessage(), 0, 300),
+            ]);
+        }
+    }
+
+    private function registerAccounts(): void
+    {
+        if (! FinventiAccountRegistry::isEnabled()) {
+            return;
+        }
+
+        try {
+            $counts = $this->laravel->make(FinventiAccountRegistry::class)->registerNew();
+            $this->line("Registered {$counts['registered']} accounts at Finventi; {$counts['pending']} to try again, {$counts['failed']} refused.");
+        } catch (Throwable $e) {
+            Log::warning('SEPA: new accounts could not be registered with Finventi.', [
                 'error' => mb_substr($e->getMessage(), 0, 300),
             ]);
         }
