@@ -22,7 +22,10 @@ use Throwable;
  * received is sent again with its original idempotency key (see
  * FinventiStatusSync::refreshOutgoing). The command then reads the list of
  * received payments and returns, so that a payment whose webhook never
- * arrived is still credited (see FinventiIncomingPoll).
+ * arrived is still credited (see FinventiIncomingPoll). Last, an instant
+ * payment we accepted but that Finventi has not reported as completed for
+ * a while is read again, and goes to the operator if it still has not
+ * settled.
  *
  * Returns at once unless SEPA runs on the Finventi transport.
  */
@@ -45,6 +48,7 @@ final class SyncFinventiPayments extends Command
 
         $this->syncOutgoing();
         $this->syncIncoming();
+        $this->checkAcceptedInstants();
 
         return self::SUCCESS;
     }
@@ -100,6 +104,17 @@ final class SyncFinventiPayments extends Command
             $this->line("Read {$applied} received payments from Finventi.");
         } catch (Throwable $e) {
             Log::warning('SEPA: the list of payments received through Finventi could not be read.', [
+                'error' => mb_substr($e->getMessage(), 0, 300),
+            ]);
+        }
+    }
+
+    private function checkAcceptedInstants(): void
+    {
+        try {
+            $this->laravel->make(FinventiStatusSync::class)->checkAcceptedInstants();
+        } catch (Throwable $e) {
+            Log::warning('SEPA: the accepted Finventi instant payments could not be checked.', [
                 'error' => mb_substr($e->getMessage(), 0, 300),
             ]);
         }

@@ -113,7 +113,7 @@ final class FinventiClient
      *
      * @throws ConnectionException
      */
-    private function send(string $method, string $path, array $data = [], ?string $idempotencyKey = null, ?int $timeout = null): Response
+    private function send(string $method, string $path, array $data = [], ?string $idempotencyKey = null, int|float|null $timeout = null): Response
     {
         $response = $this->request($this->tokens->token(), $method, $path, $data, $idempotencyKey, $timeout);
 
@@ -132,13 +132,14 @@ final class FinventiClient
      *
      * @throws ConnectionException
      */
-    private function request(string $token, string $method, string $path, array $data, ?string $idempotencyKey, ?int $timeout): Response
+    private function request(string $token, string $method, string $path, array $data, ?string $idempotencyKey, int|float|null $timeout): Response
     {
+        $timeout = max(0.5, $timeout ?? (int) config('sepa.finventi.timeout_seconds', 20));
         $request = Http::baseUrl(rtrim((string) config('sepa.finventi.api_url', ''), '/'))
             ->acceptJson()
             ->withToken($token)
-            ->connectTimeout(max(1, (int) config('sepa.finventi.connect_timeout_seconds', 5)))
-            ->timeout(max(1, $timeout ?? (int) config('sepa.finventi.timeout_seconds', 20)));
+            ->connectTimeout(min($timeout, max(1, (int) config('sepa.finventi.connect_timeout_seconds', 5))))
+            ->timeout($timeout);
 
         if ($idempotencyKey !== null) {
             $request = $request->withHeaders(['Idempotency-Key' => $idempotencyKey]);
@@ -150,5 +151,26 @@ final class FinventiClient
 
         // An empty query array would replace a query string already in the path.
         return $data === [] ? $request->get($path) : $request->get($path, $data);
+    }
+
+    /**
+     * GET /v3/payments/{id} within the given time. Used for an incoming
+     * instant payment that waits for our answer, where the whole answer must
+     * reach Finventi within five seconds.
+     */
+    public function getPaymentWithin(int $id, float $seconds): Response
+    {
+        return $this->send('get', "/v3/payments/{$id}", [], null, $seconds);
+    }
+
+    /**
+     * POST /v1/transactions/{id}/response within the given time: the answer
+     * to an instant payment, with what is left of its five seconds.
+     */
+    public function answerInstantPaymentWithin(int $id, bool $accept, ?string $rejectReason, float $seconds): Response
+    {
+        $body = $accept ? ['response' => 'ACCEPT'] : ['response' => 'REJECT', 'rejectReason' => $rejectReason ?? 'MS03'];
+
+        return $this->send('post', "/v1/transactions/{$id}/response", $body, null, $seconds);
     }
 }

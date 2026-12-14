@@ -288,7 +288,7 @@ describe('incoming payments', function (): void {
         Http::assertNotSent(fn (Request $request): bool => $request->method() === 'POST' && str_starts_with($request->url(), FinventiTestKit::API));
     });
 
-    it('accepts an instant payment waiting for confirmation and credits it', function (): void {
+    it('accepts an instant payment waiting for confirmation and credits it once it is completed', function (): void {
         Http::fake([
             FinventiTestKit::TOKEN_URL                => FinventiTestKit::token(),
             FinventiTestKit::API . '/v3/payments/901' => Http::response(FinventiTestKit::payment([
@@ -309,14 +309,16 @@ describe('incoming payments', function (): void {
 
         Http::assertSent(fn (Request $request): bool => $request->url() === FinventiTestKit::API . '/v1/transactions/901/response'
             && $request->data() === ['response' => 'ACCEPT']);
-        expect(finventiIncoming('FNV901')?->status)->toBe(SepaPaymentStatus::Credited)
+        // Finventi credits on "Completed", not on our acceptance.
+        expect(finventiIncoming('FNV901')?->status)->toBe(SepaPaymentStatus::Received)
             ->and(finventiIncoming('FNV901')?->scheme)->toBe(SepaScheme::SctInst)
-            ->and(finventiWebhookBalance($this->account))->toBe(10500);
+            ->and(finventiWebhookBalance($this->account))->toBe(10000);
 
-        // The later "Completed" notice books nothing more.
-        finventiWebhook($this, FinventiTestKit::notification(['trx_id' => 901, 'direction' => 'INBOUND', 'method' => 'INST', 'status' => 'Completed', 'amount' => 500, 'end_to_end_id' => 'THEIR-E2E-2']))
-            ->assertOk();
-        expect(finventiWebhookBalance($this->account))->toBe(10500);
+        $completed = FinventiTestKit::notification(['trx_id' => 901, 'direction' => 'INBOUND', 'method' => 'INST', 'status' => 'Completed', 'amount' => 500, 'end_to_end_id' => 'THEIR-E2E-2']);
+        finventiWebhook($this, $completed)->assertOk();
+        finventiWebhook($this, $completed)->assertOk();
+        expect(finventiIncoming('FNV901')?->status)->toBe(SepaPaymentStatus::Credited)
+            ->and(finventiWebhookBalance($this->account))->toBe(10500);
     });
 
     it('refuses an instant payment to an IBAN we do not know', function (): void {

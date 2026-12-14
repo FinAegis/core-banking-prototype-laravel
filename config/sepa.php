@@ -147,5 +147,15 @@ return [
         // the stored point is older, the list starts this many hours back.
         'incoming_overlap_minutes' => 30,
         'incoming_lookback_hours'  => 24,
+        // An incoming instant payment that waits for our answer must be
+        // answered within instant_limit_seconds of the webhook. Reading the
+        // payment, the decision and the answer share instant_budget_seconds,
+        // which leaves a margin, and a later answer is logged as an error.
+        'instant_budget_seconds' => 4.0,
+        'instant_limit_seconds'  => 5,
+        // We credit a received instant payment when Finventi reports it
+        // completed, not when we accept it. One accepted but not completed
+        // after this many minutes goes to the operator.
+        'instant_settle_minutes' => 30,
     ],
 ];

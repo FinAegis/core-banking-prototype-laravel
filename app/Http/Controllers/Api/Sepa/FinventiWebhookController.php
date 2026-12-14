@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Sepa;
 
+use App\Domain\Sepa\Finventi\FinventiInstantClock;
 use App\Domain\Sepa\Finventi\FinventiNotice;
 use App\Domain\Sepa\Finventi\FinventiStatusSync;
 use App\Domain\Sepa\Finventi\FinventiWebhookVerifier;
@@ -52,6 +53,13 @@ final class FinventiWebhookController extends Controller
             Log::warning('SEPA: a signed Finventi webhook was not a payment status change and was ignored.');
 
             return response()->json(['ignored' => true]);
+        }
+
+        // An incoming instant payment waits for our answer, which must reach
+        // Finventi within five seconds of this webhook. Reading the payment
+        // and the answer share one time budget from here on.
+        if ($notice->type === 'PAYMENT' && $notice->direction === 'INBOUND' && $notice->status === 'PENDING_CONFIRMATION') {
+            $this->container->make(FinventiInstantClock::class)->start();
         }
 
         try {

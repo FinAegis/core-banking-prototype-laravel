@@ -12,10 +12,14 @@ use App\Domain\Sepa\Enums\SepaDirection;
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Enums\SepaScheme;
 use App\Domain\Sepa\Exceptions\TransportException;
+use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaFinventiTransaction;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Services\SepaExceptionQueue;
+use App\Domain\Sepa\Services\SepaInboundHandler;
 use DateTimeImmutable;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -41,11 +45,18 @@ final class FinventiStatusSync
 
     private const string CODE = '/^[A-Z0-9]{4}$/';
 
+    /** The schemes handled as SEPA credit transfers. Anything else goes to the operator. */
+    private const array SEPA_SCHEMES = ['SEPA_CT', 'SEPA_INST'];
+
+    /** Reading an incoming instant payment keeps this long back for the decision and the answer. */
+    private const float ANSWER_RESERVE_SECONDS = 1.5;
+
     public function __construct(
         private readonly FinventiClient $client,
         private readonly FinventiPaymentSender $sender,
         private readonly InboundMessageSink $sink,
         private readonly SepaExceptionQueue $exceptions,
+        private readonly FinventiInstantClock $clock,
     ) {
     }
 
@@ -170,6 +181,21 @@ final class FinventiStatusSync
         $messageId = self::INCOMING_PREFIX . $notice->id;
         $existing = $this->incomingPayment($messageId);
 
+        // An instant payment we accepted is credited when Finventi reports it
+        // completed, as its incoming payment guide says. Notices before that
+        // change nothing.
+        if ($existing instanceof SepaPayment && $this->acceptedAwaitingSettlement($existing)) {
+            $this->link($transaction, $existing);
+            if ($notice->status === 'COMPLETED') {
+                $this->settle($existing, $notice->id);
+
+                return;
+            }
+            if (in_array($notice->status, ['PENDING_CONFIRMATION', 'ACCEPTED', 'SOME_PROBLEMS'], true)) {
+                return;
+            }
+        }
+
         if (in_array($notice->status, ['PENDING_CONFIRMATION', 'COMPLETED'], true)) {
             // Already handled to the end: a repeat or the "Completed" notice
             // after our confirmation. The handler would ignore it anyway.
@@ -193,7 +219,28 @@ final class FinventiStatusSync
                 return;
             }
 
-            $this->sink->handle($this->pacs008($notice, $details ?? $this->details($notice->id))->toXml());
+            // Waiting for our answer: reading the payment may use only part of
+            // the five seconds, so that the answer still goes out in time.
+            $details ??= $notice->status === 'PENDING_CONFIRMATION' && $this->clock->isRunning()
+                ? $this->details($notice->id, $this->clock->secondsLeft(self::ANSWER_RESERVE_SECONDS))
+                : $this->details($notice->id);
+
+            // Only SEPA credit transfers are handled as such. A received
+            // payment of another scheme (SWIFT, TARGET2, a direct debit) is
+            // left to the operator and never credited or answered here.
+            $scheme = $details['scheme'] ?? null;
+            if (! is_string($scheme) || ! in_array($scheme, self::SEPA_SCHEMES, true)) {
+                $this->openForFinventi('finventi_not_sepa', $notice->id, [
+                    'scheme'          => is_string($scheme) ? mb_substr($scheme, 0, 20) : null,
+                    'finventi_status' => $notice->status,
+                    'amount_cents'    => is_int($details['instructedAmount'] ?? null) ? $details['instructedAmount'] : $notice->amountCents,
+                    'note'            => 'Finventi reports a received payment that is not a SEPA credit transfer. It was not credited or answered. Handle it in the Finventi dashboard.',
+                ]);
+
+                return;
+            }
+
+            $this->sink->handle($this->pacs008($notice, $details)->toXml());
 
             $received = $this->incomingPayment($messageId);
             if ($received instanceof SepaPayment) {
@@ -235,13 +282,19 @@ final class FinventiStatusSync
             ? SepaPayment::query()->where('uuid', $parent->sepa_payment_uuid)->where('direction', SepaDirection::Outgoing->value)->first()
             : null;
 
+        $cents = is_int($details['instructedAmount'] ?? null) ? $details['instructedAmount'] : ($notice->amountCents ?? 0);
+
         if (! $payment instanceof SepaPayment) {
             Log::warning('SEPA: Finventi returned a payment that we cannot match to one we sent.', ['finventi_id' => $notice->id]);
+            $this->openForFinventi('finventi_return_unmatched', $notice->id, [
+                'parent_finventi_id' => is_int($parentId) ? $parentId : null,
+                'amount_cents'       => $cents,
+                'reason_code'        => $this->code($details['originReasonCode'] ?? null),
+                'note'               => 'Money came back for a payment we cannot match to one we sent. Find the original payment in the Finventi dashboard before booking anything.',
+            ]);
 
             return;
         }
-
-        $cents = is_int($details['instructedAmount'] ?? null) ? $details['instructedAmount'] : ($notice->amountCents ?? 0);
 
         $this->sink->handle((new Pacs004(
             messageId: self::INCOMING_PREFIX . 'R' . $notice->id,
@@ -324,6 +377,7 @@ final class FinventiStatusSync
     {
         $now = now();
         $inserted = SepaFinventiTransaction::query()->insertOrIgnore([
+            'tenant_key'        => FinventiTenant::key(),
             'finventi_id'       => $notice->id,
             'direction'         => mb_substr($notice->direction, 0, 10),
             'type'              => mb_substr($notice->type, 0, 30),
@@ -433,11 +487,97 @@ final class FinventiStatusSync
     }
 
     /**
+     * Instant payments we accepted that Finventi has not reported as
+     * completed after the configured minutes. Each is read from Finventi once
+     * more, which credits it when it has settled since; one that still has
+     * not settled goes to the operator.
+     */
+    public function checkAcceptedInstants(): void
+    {
+        $before = now()->subMinutes(max(1, (int) config('sepa.finventi.instant_settle_minutes', 30)));
+        $waiting = SepaPayment::query()
+            ->where('direction', SepaDirection::Incoming->value)
+            ->where('scheme', SepaScheme::SctInst->value)
+            ->where('status', SepaPaymentStatus::Received->value)
+            ->where('message_id', 'like', self::INCOMING_PREFIX . '%')
+            ->lazyById(200);
+
+        foreach ($waiting as $payment) {
+            $acceptedAt = $payment->metadata['instant_accepted_at'] ?? null;
+            if (! is_string($acceptedAt) || ! Carbon::parse($acceptedAt)->lessThan($before)) {
+                continue;
+            }
+
+            $id = (int) substr($payment->message_id, strlen(self::INCOMING_PREFIX));
+            try {
+                $details = $this->details($id);
+                $this->apply(FinventiNotice::fromPayment($details), $details);
+            } catch (Throwable $e) {
+                Log::warning('SEPA: an accepted Finventi instant payment could not be read again.', ['finventi_id' => $id, 'error' => mb_substr($e->getMessage(), 0, 300)]);
+            }
+
+            $payment->refresh();
+            if ($payment->status === SepaPaymentStatus::Received) {
+                $this->exceptions->openOnce('finventi_instant_not_settled', $payment, [
+                    'finventi_id' => $id,
+                    'accepted_at' => $acceptedAt,
+                    'note'        => 'We accepted this instant payment, but Finventi has not reported it as completed, so the customer was not credited. Check its status in the Finventi dashboard.',
+                ]);
+            }
+        }
+    }
+
+    private function acceptedAwaitingSettlement(SepaPayment $payment): bool
+    {
+        return $payment->status === SepaPaymentStatus::Received
+            && $payment->scheme === SepaScheme::SctInst
+            && is_string($payment->metadata['instant_accepted_at'] ?? null);
+    }
+
+    /**
+     * Credit an accepted instant payment that Finventi reports as completed.
+     * A failure goes to the operator, and the next notice or the check of
+     * accepted instant payments tries again.
+     */
+    private function settle(SepaPayment $payment, int $finventiId): void
+    {
+        if (! $this->sink instanceof SepaInboundHandler) {
+            return;
+        }
+
+        try {
+            $this->sink->settleAcceptedInstant($payment);
+        } catch (Throwable $e) {
+            $this->exceptions->openOnce('instant_settle_failed', $payment, [
+                'finventi_id' => $finventiId,
+                'error'       => mb_substr($e->getMessage(), 0, 500),
+            ]);
+
+            throw $e;
+        }
+    }
+
+    /**
+     * Open an operator case about a Finventi transaction that has no SEPA
+     * payment of ours, once per transaction and case type.
+     *
+     * @param array<string, mixed> $details
+     */
+    private function openForFinventi(string $type, int $finventiId, array $details): void
+    {
+        if (SepaException::query()->where('type', $type)->whereNested(fn (QueryBuilder $query) => $query->where('details->finventi_id', $finventiId))->exists()) {
+            return;
+        }
+
+        $this->exceptions->open($type, null, ['finventi_id' => $finventiId] + $details);
+    }
+
+    /**
      * @return array<mixed>
      */
-    private function details(int $id): array
+    private function details(int $id, ?float $seconds = null): array
     {
-        $response = $this->client->getPayment($id);
+        $response = $seconds === null ? $this->client->getPayment($id) : $this->client->getPaymentWithin($id, $seconds);
         $details = $response->json();
         if (! $response->successful() || ! is_array($details)) {
             throw new RuntimeException("Finventi payment {$id} could not be read (HTTP {$response->status()}).");

@@ -17,6 +17,7 @@ use App\Domain\ISO20022\ValueObjects\Pacs004;
 use App\Domain\ISO20022\ValueObjects\Pacs008;
 use App\Domain\Sepa\Contracts\InboundMessageSink;
 use App\Domain\Sepa\Contracts\SepaTransport;
+use App\Domain\Sepa\Contracts\SettlesInstantLater;
 use App\Domain\Sepa\Enums\SepaDirection;
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Enums\SepaScheme;
@@ -146,6 +147,13 @@ final class SepaInboundHandler implements InboundMessageSink
             return;
         }
 
+        // An instant payment we already accepted is credited once it settles
+        // (settleAcceptedInstant). A repeat neither screens it again nor sends
+        // a second answer.
+        if ($this->awaitsSettlement($payment)) {
+            return;
+        }
+
         // Screening comes before any credit or answer. Without an answer the
         // payment is rejected (MS03) rather than credited unchecked. A hit is
         // frozen: EU sanctions rules forbid making money available to a
@@ -218,6 +226,14 @@ final class SepaInboundHandler implements InboundMessageSink
             if ($sent === null) {
                 // It may have reached the system. The payment stays received
                 // and uncredited, and the operator checks it from the case.
+                return;
+            }
+
+            // Some systems settle an accepted payment a moment later and say
+            // so. Until then the customer is not credited.
+            if ($this->transport instanceof SettlesInstantLater && ! $this->transport->isInstantSettled($payment)) {
+                $payment->mergeMetadata(['instant_accepted_at' => now()->toIso8601String()]);
+
                 return;
             }
 
@@ -322,6 +338,45 @@ final class SepaInboundHandler implements InboundMessageSink
         } else {
             $this->exceptions->note($case, 'It is not known whether our acceptance reached the system. If the statement shows the money, freeze the payment (sepa:decide frozen); if not, reject it. Never credit it.');
         }
+    }
+
+    /**
+     * Credit a received instant payment that we accepted earlier and that the
+     * transport now reports as settled. Returns true when the payment is
+     * credited (now or before), false when it does not wait for this, for
+     * example because it was frozen or rejected. The ledger reference is the
+     * same as for any incoming payment, so a repeat books nothing more.
+     */
+    public function settleAcceptedInstant(SepaPayment $payment): bool
+    {
+        $payment->refresh();
+        if ($payment->status === SepaPaymentStatus::Credited) {
+            return true;
+        }
+        if (! $this->awaitsSettlement($payment)) {
+            return false;
+        }
+
+        $account = $payment->account_uuid !== null
+            ? Account::query()->withoutGlobalScopes()->where('uuid', $payment->account_uuid)->first()
+            : null;
+        if (! $account instanceof Account) {
+            $this->exceptions->openOnce('instant_settle_failed', $payment, ['error' => 'The account of this payment no longer exists.']);
+
+            return false;
+        }
+
+        $this->credit($payment, $account);
+        $payment->moveTo(SepaPaymentStatus::Credited, ['settled_at' => now()]);
+
+        return true;
+    }
+
+    private function awaitsSettlement(SepaPayment $payment): bool
+    {
+        return $payment->status === SepaPaymentStatus::Received
+            && $payment->scheme === SepaScheme::SctInst
+            && is_string($payment->metadata['instant_accepted_at'] ?? null);
     }
 
     private function credit(SepaPayment $payment, Account $account): void

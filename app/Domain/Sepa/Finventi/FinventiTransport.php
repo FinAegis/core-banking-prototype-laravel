@@ -10,6 +10,7 @@ use App\Domain\ISO20022\ValueObjects\Pacs002;
 use App\Domain\ISO20022\ValueObjects\Pacs008;
 use App\Domain\ISO20022\ValueObjects\Pacs028;
 use App\Domain\Sepa\Contracts\SepaTransport;
+use App\Domain\Sepa\Contracts\SettlesInstantLater;
 use App\Domain\Sepa\Enums\SepaDirection;
 use App\Domain\Sepa\Enums\SepaScheme;
 use App\Domain\Sepa\Exceptions\TransportException;
@@ -17,6 +18,7 @@ use App\Domain\Sepa\Models\SepaFinventiTransaction;
 use App\Domain\Sepa\Models\SepaPayment;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
@@ -38,7 +40,7 @@ use Throwable;
  * answers are not sent through Finventi yet and are refused before anything
  * leaves.
  */
-final class FinventiTransport implements SepaTransport
+final class FinventiTransport implements SepaTransport, SettlesInstantLater
 {
     private const array REJECT_REASONS = ['AC01', 'AC04', 'AC06', 'AG01', 'AG02', 'AM05', 'BE04', 'MD07', 'MS02', 'MS03', 'RC01', 'RR01', 'RR02', 'RR03', 'RR04'];
 
@@ -50,7 +52,23 @@ final class FinventiTransport implements SepaTransport
         private readonly FinventiClient $client,
         private readonly FinventiPaymentSender $sender,
         private readonly Container $container,
+        private readonly FinventiInstantClock $clock,
     ) {
+    }
+
+    /**
+     * Finventi settles an accepted instant payment a moment after our answer
+     * and reports it as Completed. Only then is the customer credited.
+     */
+    public function isInstantSettled(SepaPayment $payment): bool
+    {
+        $prefix = FinventiStatusSync::INCOMING_PREFIX;
+        $id = str_starts_with($payment->message_id, $prefix) ? substr($payment->message_id, strlen($prefix)) : '';
+        if (! ctype_digit($id)) {
+            return false;
+        }
+
+        return SepaFinventiTransaction::query()->where('finventi_id', (int) $id)->value('status') === 'COMPLETED';
     }
 
     public function submit(string $xml, SepaScheme $scheme): void
@@ -175,12 +193,26 @@ final class FinventiTransport implements SepaTransport
      */
     private function confirm(int $id, bool $accept, ?string $reason): void
     {
+        $rejectReason = $accept ? null : self::reason($reason, self::REJECT_REASONS);
+
         try {
-            $response = $this->client->answerInstantPayment($id, $accept, $accept ? null : self::reason($reason, self::REJECT_REASONS));
+            // While answering a webhook the call gets what is left of the five
+            // seconds; otherwise its own short timeout.
+            $response = $this->clock->isRunning()
+                ? $this->client->answerInstantPaymentWithin($id, $accept, $rejectReason, $this->clock->secondsLeft())
+                : $this->client->answerInstantPayment($id, $accept, $rejectReason);
         } catch (FinventiAuthFailed $e) {
             throw TransportException::notSentBecause('No Finventi token: ' . $e->getMessage());
         } catch (ConnectionException) {
             throw TransportException::outcomeUnknown('Finventi did not answer the confirmation in time.');
+        } finally {
+            if ($this->clock->isLate()) {
+                Log::error('SEPA: the answer to an incoming Finventi instant payment took longer than Finventi allows.', [
+                    'finventi_id' => $id,
+                    'seconds'     => round($this->clock->elapsed(), 3),
+                    'limit'       => (int) config('sepa.finventi.instant_limit_seconds', 5),
+                ]);
+            }
         }
 
         if ($response->successful()) {
