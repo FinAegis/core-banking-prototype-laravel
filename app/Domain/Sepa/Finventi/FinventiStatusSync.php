@@ -90,7 +90,9 @@ final class FinventiStatusSync
     {
         $this->record($notice, $payment?->uuid);
 
-        if (FinventiNotice::isFinalStatus($notice->status)) {
+        // A payment held for a signature is marked at once, so that it is
+        // never shown as sent.
+        if (FinventiNotice::isFinalStatus($notice->status) || $notice->status === 'TO_SIGN') {
             $this->apply($notice);
         }
     }
@@ -158,6 +160,11 @@ final class FinventiStatusSync
             return;
         }
 
+        if ($notice->status !== 'TO_SIGN' && ($payment->metadata['awaiting_signature'] ?? null) === true) {
+            // Signed (here or in the Finventi dashboard), or finished.
+            $payment->mergeMetadata(['awaiting_signature' => null]);
+        }
+
         if ($notice->status === 'COMPLETED') {
             $this->report($payment, 'ACSC', null);
         } elseif ($notice->status === 'REJECTED') {
@@ -168,8 +175,28 @@ final class FinventiStatusSync
             // and a later return books nothing more.
             $this->report($payment, 'RJCT', 'CANCELLED');
         } elseif ($notice->status === 'TO_SIGN') {
-            Log::warning('SEPA: a payment waits for a signature in the Finventi dashboard.', ['sepa_payment' => $payment->uuid, 'finventi_id' => $notice->id]);
+            $this->awaitSignature($payment, $notice->id);
         }
+    }
+
+    /**
+     * Finventi holds the payment until a second API client signs it. The
+     * payment is marked, so that it is shown as not sent yet, and goes to
+     * the operator, who signs it in our admin when a signing client is
+     * configured, or in the Finventi dashboard otherwise.
+     */
+    private function awaitSignature(SepaPayment $payment, int $finventiId): void
+    {
+        if (($payment->metadata['awaiting_signature'] ?? null) !== true) {
+            $payment->mergeMetadata(['awaiting_signature' => true]);
+        }
+
+        $this->exceptions->openOnce('finventi_awaiting_signature', $payment, [
+            'finventi_id' => $finventiId,
+            'note'        => FinventiSigning::isConfigured()
+                ? 'Finventi holds this payment for a second signature. Check it and sign it with the Sign action or sepa:finventi-sign; it is not sent until then.'
+                : 'Finventi holds this payment for a second signature. Sign it in the Finventi dashboard; it is not sent until then.',
+        ]);
     }
 
     /**

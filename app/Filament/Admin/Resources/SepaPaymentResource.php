@@ -9,6 +9,7 @@ use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Enums\SepaScheme;
 use App\Domain\Sepa\Exceptions\SepaOperatorRefused;
 use App\Domain\Sepa\Exceptions\TransportException;
+use App\Domain\Sepa\Finventi\FinventiSigning;
 use App\Domain\Sepa\Models\SepaEvent;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Services\SepaOperatorActions;
@@ -146,6 +147,18 @@ class SepaPaymentResource extends Resource
                     ->action(fn (SepaPayment $record, array $data) => self::attempt(function () use ($record, $data): void {
                         app(SepaRecallService::class)->recallOutgoing($record, (string) $data['reason'], self::operator());
                         Notification::make()->title('The recall was sent.')->success()->send();
+                    })),
+                Action::make('sign')
+                    ->label('Sign')
+                    ->icon('heroicon-o-pencil-square')
+                    ->color('warning')
+                    ->visible(fn (SepaPayment $record): bool => FinventiSigning::isConfigured() && FinventiSigning::awaitsSignature($record))
+                    ->requiresConfirmation()
+                    ->modalHeading('Sign this payment?')
+                    ->modalDescription('The payment system holds this payment until it is signed. Check the receiver, the IBAN and the amount first. Once signed, the payment is sent.')
+                    ->action(fn (SepaPayment $record) => self::attempt(function () use ($record): void {
+                        app(FinventiSigning::class)->sign($record, self::operator());
+                        Notification::make()->title('The payment was signed.')->success()->send();
                     })),
                 Action::make('inquire')
                     ->label('Ask for status')

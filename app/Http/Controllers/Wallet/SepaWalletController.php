@@ -13,6 +13,7 @@ use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Payee\PayeeCheckGate;
 use App\Domain\Sepa\Services\IbanAllocator;
 use App\Domain\Sepa\Services\SepaPaymentService;
+use App\Domain\Sepa\Support\SepaPaymentPresenter;
 use App\Domain\Sepa\Transport\SimulatorTransport;
 use App\Domain\Sepa\ValueObjects\Iban;
 use App\Http\Controllers\Controller;
@@ -192,13 +193,15 @@ final class SepaWalletController extends Controller
         abort_unless($payment instanceof SepaPayment, 404);
 
         $history = [];
+        $awaitingSignature = SepaPaymentPresenter::publicStatus($payment) !== $payment->status->value;
         foreach (SepaEvent::query()->where('aggregate_uuid', $payment->uuid)->orderBy('aggregate_version')->get() as $event) {
             $props = $event->event_properties;
             if (! isset($props['to']) || ! is_string($props['to'])) {
                 continue;
             }
             $history[] = [
-                'label'  => self::statusLabel($props['to']),
+                // Not sent while the payment system still waits for a signature.
+                'label'  => self::statusLabel($props['to'] === 'submitted' && $awaitingSignature ? 'pending' : $props['to']),
                 'reason' => self::reason(isset($props['reasonCode']) && is_string($props['reasonCode']) ? $props['reasonCode'] : null),
                 'at'     => Carbon::parse((string) $event->getRawOriginal('created_at'))->format('Y-m-d H:i:s'),
             ];
@@ -207,7 +210,7 @@ final class SepaWalletController extends Controller
         return view('wallet.sepa.show', [
             'payment' => $payment,
             'history' => $history,
-            'open'    => in_array($payment->status->value, self::OPEN_STATUSES, true),
+            'open'    => in_array(SepaPaymentPresenter::publicStatus($payment), self::OPEN_STATUSES, true),
         ]);
     }
 

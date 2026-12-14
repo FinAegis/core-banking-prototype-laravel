@@ -234,4 +234,27 @@ final class FinventiClient
 
         return $this->send('get', '/v3/payments?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986) . '&types=PAYMENT&types=PAYMENT_RETURN');
     }
+
+    /**
+     * POST /v1/transactions/signatures with the separate signing client:
+     * signs payments that Finventi holds for a signature. Finventi requires
+     * a different API client from the one that created them. The answer
+     * lists the payments it could not sign.
+     *
+     * @param list<int> $transactionIds
+     */
+    public function signTransactions(array $transactionIds): Response
+    {
+        $clientId = (string) config('sepa.finventi.signing_client_id', '');
+        $secret = (string) config('sepa.finventi.signing_client_secret', '');
+        $body = ['transactionIds' => $transactionIds];
+
+        $response = $this->request($this->tokens->tokenFor($clientId, $secret), 'post', '/v1/transactions/signatures', $body, null, null);
+        if ($response->status() === 401) {
+            $this->tokens->forget($clientId);
+            $response = $this->request($this->tokens->tokenFor($clientId, $secret), 'post', '/v1/transactions/signatures', $body, null, null);
+        }
+
+        return $response;
+    }
 }

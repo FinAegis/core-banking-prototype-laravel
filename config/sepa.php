@@ -115,6 +115,15 @@ return [
         'client_id'     => (string) (env('SEPA_FINVENTI_CLIENT_ID') ?: 'api-sepa-gateway-client'),
         'client_secret' => (string) env('SEPA_FINVENTI_CLIENT_SECRET', ''),
 
+        // A second API client that signs payments Finventi holds for a
+        // signature (status TO_SIGN) when the tenant has signing switched
+        // on. Finventi requires it to be a different client from the one
+        // that created the payment. An admin approves each payment in our
+        // admin or with sepa:finventi-sign. Empty means payments are signed
+        // in the Finventi dashboard instead.
+        'signing_client_id'     => (string) env('SEPA_FINVENTI_SIGNING_CLIENT_ID', ''),
+        'signing_client_secret' => (string) env('SEPA_FINVENTI_SIGNING_CLIENT_SECRET', ''),
+
         // Empty means the key Inventi publishes for the environment above.
         // Set it (PEM, line breaks may be written as \n) when Inventi
         // rotates its key, together with the new signature header version.

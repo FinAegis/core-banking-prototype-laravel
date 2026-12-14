@@ -18,17 +18,29 @@ final class FinventiTokenProvider
 {
     private const int EXPIRY_MARGIN_SECONDS = 60;
 
+    /**
+     * The token of the payment client.
+     */
     public function token(): string
     {
-        $cached = Cache::get($this->cacheKey());
+        return $this->tokenFor((string) config('sepa.finventi.client_id', 'api-sepa-gateway-client'), (string) config('sepa.finventi.client_secret', ''));
+    }
+
+    /**
+     * The token of the given API client of our tenant. Each client's token
+     * is cached apart, so the signing client never uses the payment
+     * client's token or the other way round.
+     */
+    public function tokenFor(string $clientId, string $secret): string
+    {
+        $cached = Cache::get($this->cacheKey($clientId));
         if (is_string($cached) && $cached !== '') {
             return $cached;
         }
 
         $tenant = trim((string) config('sepa.finventi.tenant_id', ''));
-        $secret = (string) config('sepa.finventi.client_secret', '');
-        if ($tenant === '' || $secret === '') {
-            throw new FinventiAuthFailed('The Finventi tenant id or client secret is not configured.');
+        if ($tenant === '' || trim($clientId) === '' || $secret === '') {
+            throw new FinventiAuthFailed('The Finventi tenant id, client id or client secret is not configured.');
         }
 
         try {
@@ -38,7 +50,7 @@ final class FinventiTokenProvider
                 ->timeout(max(1, (int) config('sepa.finventi.timeout_seconds', 20)))
                 ->post($this->tokenUrl($tenant), [
                     'grant_type'    => 'client_credentials',
-                    'client_id'     => (string) config('sepa.finventi.client_id', 'api-sepa-gateway-client'),
+                    'client_id'     => $clientId,
                     'client_secret' => $secret,
                 ]);
         } catch (ConnectionException $e) {
@@ -56,7 +68,7 @@ final class FinventiTokenProvider
 
         $expiresIn = $response->json('expires_in');
         $lifetime = is_numeric($expiresIn) ? (int) $expiresIn : 300;
-        Cache::put($this->cacheKey(), $token, max(30, $lifetime - self::EXPIRY_MARGIN_SECONDS));
+        Cache::put($this->cacheKey($clientId), $token, max(30, $lifetime - self::EXPIRY_MARGIN_SECONDS));
 
         return $token;
     }
@@ -64,9 +76,9 @@ final class FinventiTokenProvider
     /**
      * Drop the cached token, for example after the API refused it.
      */
-    public function forget(): void
+    public function forget(?string $clientId = null): void
     {
-        Cache::forget($this->cacheKey());
+        Cache::forget($this->cacheKey($clientId ?? (string) config('sepa.finventi.client_id', 'api-sepa-gateway-client')));
     }
 
     private function tokenUrl(string $tenant): string
@@ -75,12 +87,12 @@ final class FinventiTokenProvider
             . '/realms/' . rawurlencode($tenant) . '/protocol/openid-connect/token';
     }
 
-    private function cacheKey(): string
+    private function cacheKey(string $clientId): string
     {
         return 'sepa:finventi:token:' . hash('sha256', implode('|', [
             (string) config('sepa.finventi.auth_url', ''),
             (string) config('sepa.finventi.tenant_id', ''),
-            (string) config('sepa.finventi.client_id', ''),
+            $clientId,
         ]));
     }
 }

@@ -50,7 +50,7 @@
                                 <a href="{{ route('wallet.sepa.show', $payment->uuid) }}" class="flex items-center justify-between gap-4 hover:underline">
                                     <span class="text-gray-900 dark:text-white">
                                         {{ $outgoing ? 'To ' . $payment->creditor_name : 'From ' . $payment->debtor_name }}
-                                        <span class="block text-xs text-gray-500 dark:text-gray-400">{{ $payment->scheme->value === 'sct_inst' ? 'Instant payment' : 'Ordinary transfer' }} · {{ \App\Http\Controllers\Wallet\SepaWalletController::statusLabel($payment->status->value) }}</span>
+                                        <span class="block text-xs text-gray-500 dark:text-gray-400">{{ $payment->scheme->value === 'sct_inst' ? 'Instant payment' : 'Ordinary transfer' }} · {{ \App\Http\Controllers\Wallet\SepaWalletController::statusLabel(\App\Domain\Sepa\Support\SepaPaymentPresenter::publicStatus($payment)) }}</span>
                                     </span>
                                     <span class="font-semibold {{ $outgoing ? 'text-gray-900 dark:text-white' : 'text-green-700 dark:text-green-400' }}">{{ $outgoing ? '−' : '+' }}{{ bcdiv((string) $payment->amount_cents, '100', 2) }} EUR</span>
                                 </a>
