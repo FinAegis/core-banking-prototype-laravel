@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [7.20.6] - 2026-12-14
+
 ### Added
 - FinAegis has a second way to reach SEPA. It is a connector for the Inventi Payment Platform (Finventi), and it is off by default. A company that has a Finventi tenant turns it on with `SEPA_TRANSPORT=finventi` and its own credentials. Its credit transfers and instant payments then go through the Finventi API instead of a direct CENTROlink connection, and the payment flow, the sanctions screening, the payment statuses and the ledger bookings stay the same.
 - Finventi reports payment statuses with signed webhooks at `/api/v1/sepa/finventi/webhooks`. A webhook is accepted only with a valid signature for the company's own tenant, signed within the last five minutes. The connector credits received payments, answers instant payments that wait for confirmation, and sends back a received payment that it refuses.
