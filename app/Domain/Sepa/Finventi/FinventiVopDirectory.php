@@ -1,0 +1,421 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Sepa\Finventi;
+
+use App\Domain\Account\Models\Account;
+use App\Domain\Auth\Services\PrivyAccountLinker;
+use App\Domain\Sepa\Models\SepaAccountIban;
+use App\Domain\Sepa\Models\SepaFinventiVopEntry;
+use App\Models\User;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Log;
+
+/**
+ * Keeps Finventi's payee check list of our customers up to date. When
+ * another bank checks a name against one of our IBANs, Finventi answers from
+ * this list, which we fill through its account data import service.
+ *
+ * Each run compares our SEPA IBANs and their holders' names with what we
+ * last sent: a new IBAN is added, a changed name is sent again, and the IBAN
+ * of a holder who is gone or deleted their account is taken off. A holder
+ * without a name of their own (the sign-up placeholder) is not listed. Adding, updating and taking off are
+ * each safe to repeat, so an unclear answer is simply tried again by the next
+ * run. Only a keyed hash of each name is stored here, never the name.
+ *
+ * Off unless SEPA is on and SEPA_FINVENTI_VOP_DIRECTORY is true.
+ */
+final class FinventiVopDirectory
+{
+    /** Finventi takes holder names of at most this many characters. */
+    public const int NAME_LENGTH = 70;
+
+    /**
+     * A customer who deleted their account keeps a row with a made-up name
+     * and this address (GdprService::anonymizeUser). Their IBAN is taken off.
+     */
+    private const string ERASED_EMAIL_SUFFIX = '@anonymized.local';
+
+    public function __construct(private readonly FinventiVopClient $client)
+    {
+    }
+
+    public static function isEnabled(): bool
+    {
+        return (bool) config('sepa.enabled', false)
+            && (bool) config('sepa.finventi.vop.directory', false);
+    }
+
+    /**
+     * The work the next run would do, without calling Finventi.
+     *
+     * @return array{add: int, update: int, remove: int}
+     */
+    public function pending(): array
+    {
+        $work = $this->work($this->maxPerRun());
+
+        return ['add' => count($work['add']), 'update' => count($work['update']), 'remove' => count($work['remove'])];
+    }
+
+    /**
+     * Make refused IBANs try again on the next run.
+     */
+    public function retryFailed(): int
+    {
+        return SepaFinventiVopEntry::query()->where('status', SepaFinventiVopEntry::FAILED)->update(['name_hash' => null]);
+    }
+
+    /**
+     * One run. Stops early when Finventi cannot be reached or refuses us;
+     * what is left is done by a later run.
+     *
+     * @return array{listed: int, removed: int, failed: int, stopped: string|null, refused: bool}
+     */
+    public function sync(): array
+    {
+        $result = ['listed' => 0, 'removed' => 0, 'failed' => 0, 'stopped' => null, 'refused' => false];
+        $work = $this->work($this->maxPerRun());
+
+        try {
+            foreach (array_chunk($work['add'], $this->batchSize()) as $batch) {
+                $this->add($batch, $result);
+            }
+            foreach ($work['update'] as $item) {
+                $this->update($item, $result);
+            }
+            foreach (array_chunk($work['remove'], $this->batchSize()) as $batch) {
+                $this->remove($batch, $result);
+            }
+        } catch (FinventiVopStopped $stop) {
+            $result['stopped'] = $stop->getMessage();
+            $result['refused'] = $stop->refused;
+            $log = $stop->refused ? 'error' : 'warning';
+            Log::{$log}('SEPA: the Finventi payee check list run stopped; a later run goes on.', ['reason' => $stop->getMessage()]);
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param list<array{row: SepaAccountIban, name: string|null, hash: string|null}> $batch
+     * @param array{listed: int, removed: int, failed: int, stopped: string|null, refused: bool} $result
+     *
+     * @throws FinventiVopStopped
+     */
+    private function add(array $batch, array &$result): void
+    {
+        $byIban = [];
+        foreach ($batch as $item) {
+            $byIban[(string) $item['row']->iban] = $item;
+        }
+
+        // Recorded before the call: if the answer is lost, Finventi may have
+        // the IBAN, so a holder who is gone by the next run is taken off.
+        foreach ($batch as $item) {
+            $this->mark($item, SepaFinventiVopEntry::PENDING, null);
+        }
+
+        $response = $this->call(fn (): Response => $this->client->importAccounts(array_values(array_map(fn (array $item): array => [
+            'iban'                 => (string) $item['row']->iban,
+            'account_holder_names' => [(string) $item['name']],
+            'client_id'            => $item['row']->account_uuid,
+        ], $batch))));
+
+        if ($response->status() === 400) {
+            foreach ($batch as $item) {
+                $this->mark($item, SepaFinventiVopEntry::FAILED, $item['hash'], $this->problem($response));
+                $result['failed']++;
+            }
+
+            return;
+        }
+
+        if (! $response->successful() || (! is_array($response->json('imported_entries')) && ! is_array($response->json('failed_entries')))) {
+            // Not an answer of the import service, for example a wrong
+            // address. Nothing more is sent until an operator looks.
+            throw new FinventiVopStopped('The Finventi account import gave an answer it does not know: ' . $this->problem($response) . '. Check SEPA_FINVENTI_VOP_API_URL.', true);
+        }
+
+        foreach ($this->list($response->json('imported_entries')) as $entry) {
+            $item = $byIban[$entry['iban'] ?? ''] ?? null;
+            if ($item !== null) {
+                $this->mark($item, SepaFinventiVopEntry::LISTED, $item['hash']);
+                $result['listed']++;
+            }
+        }
+
+        foreach ($this->list($response->json('failed_entries')) as $entry) {
+            $item = $byIban[$entry['iban'] ?? ''] ?? null;
+            if ($item === null) {
+                continue;
+            }
+            $reason = $this->reason($entry['reasons'] ?? null);
+            if (str_contains(mb_strtolower($reason), 'already exists')) {
+                // Added earlier, maybe by a run whose answer was lost: the
+                // import keeps the old name, so the current one is sent.
+                $this->update($item, $result, false);
+
+                continue;
+            }
+            $this->mark($item, SepaFinventiVopEntry::FAILED, $item['hash'], $reason);
+            $result['failed']++;
+        }
+    }
+
+    /**
+     * @param array{row: SepaAccountIban, name: string|null, hash: string|null} $item
+     * @param array{listed: int, removed: int, failed: int, stopped: string|null, refused: bool} $result
+     *
+     * @throws FinventiVopStopped
+     */
+    private function update(array $item, array &$result, bool $addWhenUnknown = true): void
+    {
+        // Recorded before the call: if the answer is lost, Finventi may hold
+        // either name, so the next run sends the name again.
+        $this->mark($item, SepaFinventiVopEntry::PENDING, null);
+
+        $response = $this->call(fn (): Response => $this->client->updateAccount((string) $item['row']->iban, (string) $item['name']));
+
+        if ($response->successful()) {
+            $this->mark($item, SepaFinventiVopEntry::LISTED, $item['hash']);
+            $result['listed']++;
+
+            return;
+        }
+
+        if ($response->status() === 404 && $addWhenUnknown) {
+            // Finventi no longer has the IBAN, so it is added again.
+            $this->add([$item], $result);
+
+            return;
+        }
+
+        $this->mark($item, SepaFinventiVopEntry::FAILED, $item['hash'], $this->problem($response));
+        $result['failed']++;
+    }
+
+    /**
+     * @param list<array{row: SepaAccountIban, name: string|null, hash: string|null}> $batch
+     * @param array{listed: int, removed: int, failed: int, stopped: string|null, refused: bool} $result
+     *
+     * @throws FinventiVopStopped
+     */
+    private function remove(array $batch, array &$result): void
+    {
+        $byIban = [];
+        foreach ($batch as $item) {
+            $byIban[(string) $item['row']->iban] = $item;
+        }
+
+        $response = $this->call(fn (): Response => $this->client->deleteAccounts(array_keys($byIban)));
+        if (! $response->successful()) {
+            foreach ($batch as $item) {
+                $this->mark($item, SepaFinventiVopEntry::FAILED, null, $this->problem($response));
+                $result['failed']++;
+            }
+
+            return;
+        }
+
+        $gone = $response->json('deleted_ibans');
+        foreach (is_array($gone) ? $gone : [] as $iban) {
+            if (is_string($iban) && isset($byIban[$iban])) {
+                $this->mark($byIban[$iban], SepaFinventiVopEntry::REMOVED, null);
+                $result['removed']++;
+            }
+        }
+
+        foreach ($this->list($response->json('failed_entries')) as $entry) {
+            $item = $byIban[$entry['iban'] ?? ''] ?? null;
+            if ($item === null) {
+                continue;
+            }
+            $reason = $this->reason($entry['reason'] ?? null);
+            if (str_contains(mb_strtolower($reason), 'not found')) {
+                // Finventi does not have it, which is what we wanted.
+                $this->mark($item, SepaFinventiVopEntry::REMOVED, null);
+                $result['removed']++;
+
+                continue;
+            }
+            $this->mark($item, SepaFinventiVopEntry::FAILED, null, $reason);
+            $result['failed']++;
+        }
+    }
+
+    /**
+     * Make one call. An unreachable service, a server error or a refusal of
+     * our credentials stops the run; any other answer is returned.
+     *
+     * @param callable(): Response $call
+     *
+     * @throws FinventiVopStopped
+     */
+    private function call(callable $call): Response
+    {
+        try {
+            $response = $call();
+        } catch (ConnectionException $e) {
+            throw new FinventiVopStopped('Finventi could not be reached: ' . mb_substr($e->getMessage(), 0, 150), false);
+        } catch (FinventiAuthFailed $e) {
+            throw new FinventiVopStopped($e->getMessage(), true);
+        }
+
+        if ($response->status() === 401 || $response->status() === 403) {
+            throw new FinventiVopStopped("Finventi refused our payee check client with HTTP {$response->status()}.", true);
+        }
+        if ($response->serverError() || $response->status() === 429) {
+            throw new FinventiVopStopped("Finventi answered HTTP {$response->status()}.", false);
+        }
+
+        return $response;
+    }
+
+    /**
+     * What to send, oldest IBAN first, at most $max items in all.
+     *
+     * @return array{add: list<array{row: SepaAccountIban, name: string|null, hash: string|null}>, update: list<array{row: SepaAccountIban, name: string|null, hash: string|null}>, remove: list<array{row: SepaAccountIban, name: string|null, hash: string|null}>}
+     */
+    private function work(int $max): array
+    {
+        $work = ['add' => [], 'update' => [], 'remove' => []];
+        $count = 0;
+
+        SepaAccountIban::query()->whereNotNull('iban')->orderBy('id')->chunkById(500, function (Collection $rows) use (&$work, &$count, $max): bool {
+            /** @var Collection<int, SepaAccountIban> $rows */
+            $holders = Account::query()->withoutGlobalScopes()->whereIn('uuid', $rows->pluck('account_uuid')->all())->pluck('user_uuid', 'uuid');
+            $names = User::query()->whereIn('uuid', $holders->values()->filter()->all())->get(['uuid', 'name', 'email'])
+                ->reject(fn (User $user): bool => str_ends_with(mb_strtolower((string) $user->email), self::ERASED_EMAIL_SUFFIX))
+                ->pluck('name', 'uuid');
+            $entries = SepaFinventiVopEntry::query()->whereIn('sepa_account_iban_id', $rows->pluck('id')->all())->get()->keyBy('sepa_account_iban_id');
+
+            foreach ($rows as $row) {
+                $userUuid = $holders->get($row->account_uuid);
+                $name = $this->holderName(is_string($userUuid) ? $names->get($userUuid) : null);
+                $item = ['row' => $row, 'name' => $name, 'hash' => $name === null ? null : $this->hash($name)];
+                $action = $this->action($entries->get($row->id), $item['hash']);
+                if ($action === null) {
+                    continue;
+                }
+                match ($action) {
+                    'add'    => $work['add'][] = $item,
+                    'update' => $work['update'][] = $item,
+                    default  => $work['remove'][] = $item,
+                };
+                if (++$count >= $max) {
+                    return false;
+                }
+            }
+
+            return true;
+        });
+
+        return $work;
+    }
+
+    /**
+     * add, update, remove, or null when nothing is to be done.
+     */
+    private function action(?SepaFinventiVopEntry $entry, ?string $hash): ?string
+    {
+        if ($entry === null || $entry->status === SepaFinventiVopEntry::REMOVED) {
+            return $hash === null ? null : 'add';
+        }
+
+        if ($hash === null) {
+            return 'remove';
+        }
+
+        if ($entry->status === SepaFinventiVopEntry::PENDING) {
+            // Finventi may have it under an older name: adding it again
+            // either adds it or, when it is there, sends the current name.
+            return 'add';
+        }
+
+        if ($entry->name_hash === $hash) {
+            return null;
+        }
+
+        // A refused IBAN is added again with the new name, a listed one
+        // gets the new name.
+        return $entry->status === SepaFinventiVopEntry::FAILED ? 'add' : 'update';
+    }
+
+    private function holderName(mixed $name): ?string
+    {
+        $name = is_string($name) ? trim(preg_replace('/\s+/u', ' ', $name) ?? '') : '';
+        if ($name === '' || $name === PrivyAccountLinker::PLACEHOLDER_NAME) {
+            // No name of the holder's own: better no answer for this IBAN
+            // than a match for a made-up name.
+            return null;
+        }
+
+        return mb_substr($name, 0, self::NAME_LENGTH);
+    }
+
+    private function hash(string $name): string
+    {
+        return hash_hmac('sha256', $name, (string) config('app.key'));
+    }
+
+    /**
+     * @param array{row: SepaAccountIban, name: string|null, hash: string|null} $item
+     */
+    private function mark(array $item, string $status, ?string $hash, ?string $error = null): void
+    {
+        SepaFinventiVopEntry::query()->updateOrCreate(
+            ['sepa_account_iban_id' => $item['row']->id],
+            [
+                'iban'       => (string) $item['row']->iban,
+                'status'     => $status,
+                'name_hash'  => $hash,
+                'last_error' => $error === null ? null : mb_substr($error, 0, 300),
+            ],
+        );
+
+        if ($status === SepaFinventiVopEntry::FAILED) {
+            Log::warning('SEPA: Finventi refused an IBAN on the payee check list.', ['iban_id' => $item['row']->id, 'error' => mb_substr((string) $error, 0, 200)]);
+        }
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function list(mixed $entries): array
+    {
+        return array_values(array_filter(is_array($entries) ? $entries : [], 'is_array'));
+    }
+
+    private function reason(mixed $reason): string
+    {
+        if (is_array($reason)) {
+            $reason = implode('; ', array_filter($reason, 'is_string'));
+        }
+
+        return is_string($reason) && trim($reason) !== '' ? trim($reason) : 'No reason given';
+    }
+
+    private function problem(Response $response): string
+    {
+        $detail = $response->json('detail') ?? $response->json('title') ?? $response->json('message');
+
+        return "HTTP {$response->status()}" . (is_string($detail) && $detail !== '' ? ': ' . mb_substr($detail, 0, 200) : '');
+    }
+
+    /**
+     * @return int<1, 1000>
+     */
+    private function batchSize(): int
+    {
+        return max(1, min(1000, (int) config('sepa.finventi.vop.directory_batch_size', 100)));
+    }
+
+    private function maxPerRun(): int
+    {
+        return max(1, (int) config('sepa.finventi.vop.directory_max_per_run', 2000));
+    }
+}

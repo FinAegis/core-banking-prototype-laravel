@@ -1,0 +1,56 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Sepa\Models;
+
+use App\Domain\Sepa\Finventi\FinventiTenant;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+
+/**
+ * A SEPA IBAN of ours on Finventi's payee check list (see
+ * FinventiVopDirectory). Pending: an add or a name update was sent and its
+ * answer is not known yet, so Finventi may or may not have the IBAN, under
+ * either name. Listed: Finventi has it with the name whose hash is kept. Failed: Finventi refused it; it is tried again when the name
+ * changes or an operator asks. Removed: taken off because its holder is gone.
+ *
+ * @property int $id
+ * @property string $tenant_key
+ * @property int $sepa_account_iban_id
+ * @property string $iban
+ * @property string|null $name_hash
+ * @property string $status
+ * @property string|null $last_error
+ */
+class SepaFinventiVopEntry extends Model
+{
+    public const string PENDING = 'pending';
+
+    public const string LISTED = 'listed';
+
+    public const string FAILED = 'failed';
+
+    public const string REMOVED = 'removed';
+
+    protected $table = 'sepa_finventi_vop_entries';
+
+    protected $guarded = ['id'];
+
+    protected static function booted(): void
+    {
+        static::addGlobalScope('finventi_tenant', fn (Builder $query) => $query->where('tenant_key', FinventiTenant::key()));
+        static::creating(function (self $row): void {
+            if (($row->tenant_key ?? '') === '') {
+                $row->tenant_key = FinventiTenant::key();
+            }
+        });
+    }
+
+    protected function casts(): array
+    {
+        return [
+            'sepa_account_iban_id' => 'integer',
+        ];
+    }
+}

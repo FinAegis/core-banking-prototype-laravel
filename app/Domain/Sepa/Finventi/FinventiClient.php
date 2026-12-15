@@ -95,20 +95,6 @@ final class FinventiClient
     }
 
     /**
-     * POST /v1/accounts/payee-verification (Verification of Payee).
-     */
-    public function verifyPayee(string $iban, string $name, string $idempotencyKey): Response
-    {
-        return $this->send(
-            'post',
-            '/v1/accounts/payee-verification',
-            ['accountHolderName' => $name, 'iban' => $iban],
-            $idempotencyKey,
-            (int) config('sepa.finventi.payee_check_timeout_seconds', 5),
-        );
-    }
-
-    /**
      * @param array<string, mixed> $data
      *
      * @throws ConnectionException
