@@ -7,6 +7,7 @@ use App\Domain\Account\Models\Account;
 use App\Domain\Sepa\Enums\SepaDirection;
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Exceptions\SepaRecallRefused;
+use App\Domain\Sepa\Finventi\FinventiCancellationSync;
 use App\Domain\Sepa\Finventi\FinventiIds;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaFinventiCancellation;
@@ -15,6 +16,7 @@ use App\Domain\Sepa\Services\IbanAllocator;
 use App\Domain\Sepa\Services\SepaRecallService;
 use App\Models\User;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use PHPUnit\Framework\TestCase;
@@ -120,7 +122,7 @@ it('puts a recall of a credited payment in the operator queue once, with the day
         ->and($cases->first()?->sepa_payment_id)->toBe($payment->id)
         ->and($cases->first()?->details['case_id'] ?? null)->toBe('FNVC88')
         ->and($cases->first()?->details['reason_code'] ?? null)->toBe('FRAD')
-        ->and(SepaFinventiCancellation::query()->where('cancellation_id', 88)->first()?->answer_by?->toDateString())->toBe('2027-01-04')
+        ->and(SepaFinventiCancellation::query()->where('cancellation_id', 88)->first()?->answer_by?->toDateString())->toBe('2027-01-06')
         ->and(incomingRecallResponses())->toBe([]);
 });
 
@@ -294,18 +296,18 @@ it('warns the operator three business days before the answer is due', function (
     FinventiTestKit::webhook($this, incomingRecallWebhook())->assertOk();
     Http::fake([FinventiTestKit::API . '/v1/cancellation-requests/88' => Http::response(['id' => 88, 'transactionId' => 901, 'direction' => 'INBOUND', 'reason' => 'FRAD', 'status' => 'CANCELLATION_IN_PROGRESS', 'sepaMessageId' => 'X'])]);
 
-    $this->travelTo(now()->setDate(2026, 12, 29)->setTime(10, 0));
+    $this->travelTo(now()->setDate(2026, 12, 30)->setTime(10, 0));
     $this->artisan('sepa:finventi-sync')->assertSuccessful();
     expect(SepaException::query()->where('type', 'finventi_recall_deadline')->count())->toBe(0);
 
-    $this->travelTo(now()->setDate(2026, 12, 30)->setTime(10, 0));
+    $this->travelTo(now()->setDate(2026, 12, 31)->setTime(10, 0));
     $this->artisan('sepa:finventi-sync')->assertSuccessful();
     $this->artisan('sepa:finventi-sync')->assertSuccessful();
 
     $cases = SepaException::query()->where('type', 'finventi_recall_deadline')->get();
     expect($cases)->toHaveCount(1)
         ->and($cases->first()?->sepa_payment_id)->toBe($payment->id)
-        ->and($cases->first()?->details['answer_by'] ?? null)->toBe('2027-01-04');
+        ->and($cases->first()?->details['answer_by'] ?? null)->toBe('2027-01-06');
 });
 
 it('hands a return that failed after an accepted recall to the operator', function (): void {
@@ -376,7 +378,7 @@ it('warns about every recall that is still open near its date, also one without 
     ]);
     FinventiTestKit::webhook($this, incomingRecallWebhook(['cancellationId' => 89, 'trxId' => 999]))->assertStatus(500);
 
-    $this->travelTo(now()->setDate(2026, 12, 30)->setTime(10, 0));
+    $this->travelTo(now()->setDate(2026, 12, 31)->setTime(10, 0));
     $this->artisan('sepa:finventi-sync')->assertSuccessful();
     $this->artisan('sepa:finventi-sync')->assertSuccessful();
 
@@ -388,14 +390,24 @@ it('warns about every recall that is still open near its date, also one without 
         ->and(SepaException::query()->where('type', 'recall_received')->count())->toBe(0);
 });
 
-it('refuses a recall of a payment already sent back with ARDT and without text, which Finventi fills in', function (): void {
+it('refuses a recall of a payment already sent back with ARDT and the text every SEPA refusal needs', function (): void {
     $payment = incomingRecallCredited($this, $this->iban);
     SepaPayment::query()->whereKey($payment->id)->update(['status' => SepaPaymentStatus::Returned->value]);
     Http::fake([FinventiTestKit::API . '/v3/cancellation-requests/88:respond' => Http::response(null, 200)]);
 
     FinventiTestKit::webhook($this, incomingRecallWebhook())->assertOk();
 
-    expect(incomingRecallResponses())->toBe([['responseCode' => 'REJECTED', 'responseDetails' => ['rejectionReasonCode' => 'ARDT']]]);
+    $responses = incomingRecallResponses();
+    expect($responses)->toHaveCount(1)
+        ->and($responses[0]['responseCode'] ?? null)->toBe('REJECTED')
+        ->and($responses[0]['responseDetails']['rejectionReasonCode'] ?? null)->toBe('ARDT')
+        ->and(mb_strlen((string) ($responses[0]['responseDetails']['additionalInformation'] ?? '')))->toBeGreaterThan(0);
+});
+
+it('counts the recall answer deadline in TARGET business days, skipping Good Friday and Easter Monday', function (): void {
+    $received = Carbon::parse('2027-03-22 09:00:00');
+
+    expect(FinventiCancellationSync::answerBy($received)->toDateString())->toBe('2027-04-14');
 });
 
 it('refuses a recall of a payment we rejected and never settled with NOOR', function (): void {
