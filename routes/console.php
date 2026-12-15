@@ -499,6 +499,15 @@ Schedule::command('sepa:finventi-rails-sync')
     ->withoutOverlapping()
     ->onOneServer();
 
+// Finventi payee check list: our SEPA IBANs and their holders' names, so that
+// Finventi can answer other banks that check a name against one of our IBANs.
+// Returns at once unless SEPA_ENABLED=true and SEPA_FINVENTI_VOP_DIRECTORY=true.
+Schedule::command('sepa:finventi-vop-directory')
+    ->everyFifteenMinutes()
+    ->description('Send our SEPA IBANs and holder names to the Finventi payee check list')
+    ->withoutOverlapping()
+    ->onOneServer();
+
 // SEPA operator queue: payments stuck after their debit, refunds that were
 // never booked (booked here) and instant payments unknown for too long.
 Schedule::command('sepa:scan-exceptions')

@@ -562,6 +562,7 @@ class OpsVerifyEnvCommand extends Command
         $this->checkSepaTransport();
         $this->checkFinventiSigning();
         $this->checkFinventiAccounts();
+        $this->checkFinventiVopDirectory();
         $this->checkSepaProviders();
         $this->checkFinventiRails();
         $this->checkPimlicoBundlerUrl();
@@ -838,8 +839,7 @@ class OpsVerifyEnvCommand extends Command
     }
 
     /**
-     * The Finventi credentials that are not set. The transport and the payee
-     * name check both log in with them.
+     * The Finventi credentials of the payment client that are not set.
      *
      * @return list<string>
      */
@@ -849,6 +849,66 @@ class OpsVerifyEnvCommand extends Command
             $this->configString('sepa.finventi.tenant_id') === '' ? 'SEPA_FINVENTI_TENANT_ID' : null,
             $this->configString('sepa.finventi.client_secret') === '' ? 'SEPA_FINVENTI_CLIENT_SECRET' : null,
         ]));
+    }
+
+    /**
+     * The Finventi credentials of the payee check client that are not set.
+     * The name check and the payee check list both log in with them.
+     *
+     * @return list<string>
+     */
+    private function finventiVopMissing(): array
+    {
+        return array_values(array_filter([
+            $this->configString('sepa.finventi.tenant_id') === '' ? 'SEPA_FINVENTI_TENANT_ID' : null,
+            $this->configString('sepa.finventi.vop.client_secret') === '' ? 'SEPA_FINVENTI_VOP_CLIENT_SECRET' : null,
+        ]));
+    }
+
+    /**
+     * The Finventi payee check sandbox: its environment name, or an address
+     * of its auth server or of the payee check service.
+     */
+    private function finventiVopUsesSandbox(): bool
+    {
+        return $this->configString('sepa.finventi.environment') !== 'production'
+            || str_contains($this->configString('sepa.finventi.auth_url'), 'sandbox')
+            || str_contains($this->configString('sepa.finventi.vop.api_url'), 'sandbox');
+    }
+
+    /**
+     * Our customers' IBANs and names on Finventi's payee check list. It needs
+     * SEPA on and the payee check client, and real names never go to the
+     * sandbox from production.
+     */
+    private function checkFinventiVopDirectory(): void
+    {
+        if (! (bool) config('sepa.finventi.vop.directory', false)) {
+            $this->add(self::CATEGORY_CONDITIONAL, 'sepa.finventi.vop_directory', self::SKIP, 'Our customers are not on the Finventi payee check list (SEPA_FINVENTI_VOP_DIRECTORY=false).');
+
+            return;
+        }
+
+        if (! (bool) config('sepa.enabled', false)) {
+            $this->add(self::CATEGORY_CONDITIONAL, 'sepa.finventi.vop_directory', self::FAIL, 'SEPA_FINVENTI_VOP_DIRECTORY=true needs SEPA_ENABLED=true; otherwise nothing is sent.');
+
+            return;
+        }
+
+        $missing = $this->finventiVopMissing();
+        if ($missing !== []) {
+            $this->add(self::CATEGORY_CONDITIONAL, 'sepa.finventi.vop_directory', self::FAIL, 'SEPA_FINVENTI_VOP_DIRECTORY=true is set, but these are missing: ' . implode(', ', $missing) . '.');
+
+            return;
+        }
+
+        if ($this->laravel->environment('production') && $this->finventiVopUsesSandbox()) {
+            $this->add(self::CATEGORY_CONDITIONAL, 'sepa.finventi.vop_directory', self::FAIL, 'SEPA_FINVENTI_VOP_DIRECTORY=true points at the Finventi sandbox, which would receive our customers\' real names and IBANs. Set SEPA_FINVENTI_ENVIRONMENT=production with the production SEPA_FINVENTI_AUTH_URL and SEPA_FINVENTI_VOP_API_URL.');
+
+            return;
+        }
+
+        $this->add(self::CATEGORY_CONDITIONAL, 'sepa.finventi.vop_directory', self::PASS, 'Our customers\' IBANs and names are sent to the Finventi payee check list every fifteen minutes.');
     }
 
     /**
@@ -931,17 +991,17 @@ class OpsVerifyEnvCommand extends Command
             }
 
             // The Finventi payee name check sends real names and IBANs to
-            // Finventi, whatever transport moves the money, so it needs the
-            // same credentials and the same production hosts.
+            // Finventi's separate payee check service, whatever transport
+            // moves the money, so it needs its own client and production hosts.
             if ($name === 'sepa.vop' && $provider === 'finventi') {
-                $missing = $this->finventiMissing();
+                $missing = $this->finventiVopMissing();
                 if ($missing !== []) {
                     $this->add(self::CATEGORY_CONDITIONAL, $name, self::FAIL, 'SEPA_VOP_PROVIDER=finventi is set, but these are missing: ' . implode(', ', $missing) . '.');
 
                     continue;
                 }
-                if ($this->laravel->environment('production') && $this->finventiUsesSandbox()) {
-                    $this->add(self::CATEGORY_CONDITIONAL, $name, self::FAIL, 'SEPA_VOP_PROVIDER=finventi points at the Finventi sandbox, which would receive real names and IBANs. Set SEPA_FINVENTI_ENVIRONMENT=production with the production SEPA_FINVENTI_AUTH_URL and SEPA_FINVENTI_API_URL.');
+                if ($this->laravel->environment('production') && $this->finventiVopUsesSandbox()) {
+                    $this->add(self::CATEGORY_CONDITIONAL, $name, self::FAIL, 'SEPA_VOP_PROVIDER=finventi points at the Finventi sandbox, which would receive real names and IBANs. Set SEPA_FINVENTI_ENVIRONMENT=production with the production SEPA_FINVENTI_AUTH_URL and SEPA_FINVENTI_VOP_API_URL.');
 
                     continue;
                 }

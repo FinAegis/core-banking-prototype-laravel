@@ -22,6 +22,8 @@ final class FinventiTestKit
 
     public const string API = 'https://api.finventi.test';
 
+    public const string VOP = 'https://api.vop.finventi.test';
+
     public const string TENANT = 'tenant1';
 
     public const string TOKEN_URL = self::AUTH . '/realms/' . self::TENANT . '/protocol/openid-connect/token';
@@ -48,6 +50,9 @@ final class FinventiTestKit
             'sepa.finventi.client_secret'           => 'secret-1',
             'sepa.finventi.webhook_public_key'      => self::publicKey(),
             'sepa.finventi.webhook_max_age_seconds' => 300,
+            'sepa.finventi.vop.api_url'             => self::VOP,
+            'sepa.finventi.vop.client_id'           => 'api-vop-client',
+            'sepa.finventi.vop.client_secret'       => 'vop-secret-1',
         ]);
     }
 

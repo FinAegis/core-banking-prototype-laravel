@@ -51,9 +51,10 @@ return [
     // Verification of Payee: the payee's name is checked against the IBAN
     // before a payment is sent. A result other than a match needs the
     // customer's confirmation (payee_check_accepted). simulated = the demo
-    // check (ops:verify-env fails it in production). finventi = the name check
-    // of the Inventi Payment Platform, with the credentials of the finventi
-    // section below.
+    // check (ops:verify-env fails it in production). finventi = Finventi's
+    // separate payee check service, with the tenant of the finventi section
+    // below and its own API client (finventi.vop). It works whatever
+    // transport moves the money.
     'vop' => [
         'provider' => (string) env('SEPA_VOP_PROVIDER', 'simulated'),
     ],
@@ -139,7 +140,6 @@ return [
         // An answer to an incoming instant payment must reach Inventi within
         // five seconds, so that call waits less.
         'instant_answer_timeout_seconds' => 3,
-        'payee_check_timeout_seconds'    => 5,
 
         // sepa:finventi-sync looks at an outgoing payment without a final
         // status once it is this old, and again after the same time. An
@@ -181,6 +181,32 @@ return [
         // for this tenant.
         'existing_rows_tenant_key' => (string) env('SEPA_FINVENTI_EXISTING_ROWS_TENANT_KEY', ''),
         'register_new_hours'       => 24,
+
+        // Finventi's separate Verification of Payee service. It has its own
+        // host and its own API client of our tenant (api-vop-client, its
+        // secret in the Finventi dashboard), and signs in at the same auth
+        // server. Production uses https://api.vop.finventi.com. Real checks
+        // of other banks' customers need our own qualified website
+        // certificate (QWAC) enabled at Finventi; before that its sandbox
+        // answers from fixed test accounts.
+        'vop' => [
+            'api_url'         => (string) (env('SEPA_FINVENTI_VOP_API_URL') ?: 'https://api.vop-sandbox.finventi.com'),
+            'client_id'       => (string) (env('SEPA_FINVENTI_VOP_CLIENT_ID') ?: 'api-vop-client'),
+            'client_secret'   => (string) env('SEPA_FINVENTI_VOP_CLIENT_SECRET', ''),
+            'timeout_seconds' => 5,
+
+            // Our side of the check: when another bank asks whether a name
+            // belongs to one of our IBANs, Finventi answers from the list we
+            // give it. With this on, sepa:finventi-vop-directory (every
+            // fifteen minutes) adds each SEPA IBAN with its holder's name,
+            // sends a changed name, and takes an IBAN off once its holder is
+            // gone. Names and IBANs go to Finventi, so the privacy notice
+            // must name Finventi before this is switched on. Not needed when
+            // the Finventi Accounts API add-on keeps that list instead.
+            'directory'             => (bool) env('SEPA_FINVENTI_VOP_DIRECTORY', false),
+            'directory_batch_size'  => 100,
+            'directory_max_per_run' => 2000,
+        ],
 
         // The other payment rails Finventi offers next to SEPA credit
         // transfers. Each one has its own switch, and every switch is off
