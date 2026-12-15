@@ -42,6 +42,12 @@ final class PrivyAccountLinker
     /**
      * Erased accounts get `deleted-<uuid>@anonymized.local` addresses.
      */
+    /**
+     * The name of an account whose sign-in gave no name. It is not the
+     * holder's name, so it is never shown to other banks as one.
+     */
+    public const string PLACEHOLDER_NAME = 'New User';
+
     private const ANONYMIZED_EMAIL_SUFFIX = '@anonymized.local';
 
     public function __construct(
@@ -318,7 +324,7 @@ final class PrivyAccountLinker
 
         $user = new User();
         $user->forceFill([
-            'name'              => $name !== '' ? $name : 'New User',
+            'name'              => $name !== '' ? $name : self::PLACEHOLDER_NAME,
             'email'             => $email,
             'password'          => Str::random(64),  // unusable; auth gated by Privy
             'email_verified_at' => now(),  // Privy already verified

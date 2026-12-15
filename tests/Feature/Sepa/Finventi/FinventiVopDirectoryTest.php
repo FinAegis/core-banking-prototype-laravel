@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Domain\Account\Models\Account;
+use App\Domain\Auth\Services\PrivyAccountLinker;
 use App\Domain\Sepa\Models\SepaFinventiVopEntry;
 use App\Domain\Sepa\Services\IbanAllocator;
 use App\Models\User;
@@ -360,3 +361,79 @@ it('never sends an unclear connection error to the log as a refusal', function (
 
     expect(SepaFinventiVopEntry::query()->where('status', SepaFinventiVopEntry::FAILED)->count())->toBe(0);
 });
+
+it('takes the IBAN off when the add answer was lost and the holder is then gone', function (): void {
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                  => FinventiTestKit::token(),
+        FinventiTestKit::VOP . '/v1/accounts'       => fn () => throw new ConnectionException('timed out after the import was saved'),
+        FinventiTestKit::VOP . '/v1/accounts/ibans' => Http::response(['total_count' => 1, 'deleted_count' => 1, 'deleted_ibans' => [$this->iban], 'failed_count' => 0, 'failed_entries' => []]),
+    ]);
+    $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
+
+    vopEraseHolder($this->user);
+    $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
+
+    expect(vopDirectoryCalls('DELETE'))->toHaveCount(1)
+        ->and(vopEntry($this->iban)?->status)->toBe(SepaFinventiVopEntry::REMOVED);
+});
+
+it('sends the name again when an update answer was lost and the name went back', function (): void {
+    Http::fake([
+        FinventiTestKit::TOKEN_URL            => FinventiTestKit::token(),
+        FinventiTestKit::VOP . '/v1/accounts' => Http::sequence()
+            ->push(vopImportAnswer([$this->iban]))
+            ->push(vopImportAnswer([], [$this->iban => 'Account already exists'])),
+        FinventiTestKit::VOP . '/v1/accounts/iban/' . $this->iban => Http::sequence()
+            ->pushFailedConnection()
+            ->push(['iban' => $this->iban, 'account_holder_names' => ['Ona Onaite'], 'aliases' => []]),
+    ]);
+    $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
+
+    $this->user->update(['name' => 'Ona Petraitiene']);
+    $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
+    $this->user->update(['name' => 'Ona Onaite']);
+    $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
+
+    $updates = vopDirectoryCalls('PUT');
+    expect($updates)->toHaveCount(2)
+        ->and($updates[1]->data())->toBe(['account_holder_names' => ['Ona Onaite']])
+        ->and(vopEntry($this->iban)?->status)->toBe(SepaFinventiVopEntry::LISTED);
+});
+
+it('never sends the placeholder name of a customer who gave no name', function (): void {
+    $this->user->update(['name' => PrivyAccountLinker::PLACEHOLDER_NAME]);
+
+    $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
+
+    Http::assertNothingSent();
+});
+
+it('takes the IBAN off when the name becomes the placeholder', function (): void {
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                  => FinventiTestKit::token(),
+        FinventiTestKit::VOP . '/v1/accounts'       => Http::response(vopImportAnswer([$this->iban])),
+        FinventiTestKit::VOP . '/v1/accounts/ibans' => Http::response(['total_count' => 1, 'deleted_count' => 1, 'deleted_ibans' => [$this->iban], 'failed_count' => 0, 'failed_entries' => []]),
+    ]);
+    $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
+
+    $this->user->update(['name' => PrivyAccountLinker::PLACEHOLDER_NAME]);
+    $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
+
+    expect(vopDirectoryCalls('PUT'))->toBe([])
+        ->and(vopEntry($this->iban)?->status)->toBe(SepaFinventiVopEntry::REMOVED);
+});
+
+it('stops with a failure when the add answer is not one it knows', function (int $status, array $body): void {
+    Http::fake([
+        FinventiTestKit::TOKEN_URL            => FinventiTestKit::token(),
+        FinventiTestKit::VOP . '/v1/accounts' => Http::response($body, $status),
+    ]);
+
+    $this->artisan('sepa:finventi-vop-directory')->assertFailed();
+
+    expect(SepaFinventiVopEntry::query()->where('status', SepaFinventiVopEntry::LISTED)->count())->toBe(0);
+})->with([
+    'not found'      => [404, ['title' => 'Not Found']],
+    'wrong method'   => [405, []],
+    'an empty reply' => [200, ['status' => 'ok']],
+]);

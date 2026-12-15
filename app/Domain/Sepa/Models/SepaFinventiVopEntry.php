@@ -10,8 +10,9 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * A SEPA IBAN of ours on Finventi's payee check list (see
- * FinventiVopDirectory). Listed: Finventi has it with the name whose hash
- * is kept. Failed: Finventi refused it; it is tried again when the name
+ * FinventiVopDirectory). Pending: an add or a name update was sent and its
+ * answer is not known yet, so Finventi may or may not have the IBAN, under
+ * either name. Listed: Finventi has it with the name whose hash is kept. Failed: Finventi refused it; it is tried again when the name
  * changes or an operator asks. Removed: taken off because its holder is gone.
  *
  * @property int $id
@@ -24,6 +25,8 @@ use Illuminate\Database\Eloquent\Model;
  */
 class SepaFinventiVopEntry extends Model
 {
+    public const string PENDING = 'pending';
+
     public const string LISTED = 'listed';
 
     public const string FAILED = 'failed';

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Sepa\Finventi;
 
 use App\Domain\Account\Models\Account;
+use App\Domain\Auth\Services\PrivyAccountLinker;
 use App\Domain\Sepa\Models\SepaAccountIban;
 use App\Domain\Sepa\Models\SepaFinventiVopEntry;
 use App\Models\User;
@@ -20,7 +21,8 @@ use Illuminate\Support\Facades\Log;
  *
  * Each run compares our SEPA IBANs and their holders' names with what we
  * last sent: a new IBAN is added, a changed name is sent again, and the IBAN
- * of a holder who is gone or deleted their account is taken off. Adding, updating and taking off are
+ * of a holder who is gone or deleted their account is taken off. A holder
+ * without a name of their own (the sign-up placeholder) is not listed. Adding, updating and taking off are
  * each safe to repeat, so an unclear answer is simply tried again by the next
  * run. Only a keyed hash of each name is stored here, never the name.
  *
@@ -111,6 +113,12 @@ final class FinventiVopDirectory
             $byIban[(string) $item['row']->iban] = $item;
         }
 
+        // Recorded before the call: if the answer is lost, Finventi may have
+        // the IBAN, so a holder who is gone by the next run is taken off.
+        foreach ($batch as $item) {
+            $this->mark($item, SepaFinventiVopEntry::PENDING, null);
+        }
+
         $response = $this->call(fn (): Response => $this->client->importAccounts(array_values(array_map(fn (array $item): array => [
             'iban'                 => (string) $item['row']->iban,
             'account_holder_names' => [(string) $item['name']],
@@ -124,6 +132,12 @@ final class FinventiVopDirectory
             }
 
             return;
+        }
+
+        if (! $response->successful() || (! is_array($response->json('imported_entries')) && ! is_array($response->json('failed_entries')))) {
+            // Not an answer of the import service, for example a wrong
+            // address. Nothing more is sent until an operator looks.
+            throw new FinventiVopStopped('The Finventi account import gave an answer it does not know: ' . $this->problem($response) . '. Check SEPA_FINVENTI_VOP_API_URL.', true);
         }
 
         foreach ($this->list($response->json('imported_entries')) as $entry) {
@@ -160,6 +174,10 @@ final class FinventiVopDirectory
      */
     private function update(array $item, array &$result, bool $addWhenUnknown = true): void
     {
+        // Recorded before the call: if the answer is lost, Finventi may hold
+        // either name, so the next run sends the name again.
+        $this->mark($item, SepaFinventiVopEntry::PENDING, null);
+
         $response = $this->call(fn (): Response => $this->client->updateAccount((string) $item['row']->iban, (string) $item['name']));
 
         if ($response->successful()) {
@@ -312,6 +330,12 @@ final class FinventiVopDirectory
             return 'remove';
         }
 
+        if ($entry->status === SepaFinventiVopEntry::PENDING) {
+            // Finventi may have it under an older name: adding it again
+            // either adds it or, when it is there, sends the current name.
+            return 'add';
+        }
+
         if ($entry->name_hash === $hash) {
             return null;
         }
@@ -324,8 +348,13 @@ final class FinventiVopDirectory
     private function holderName(mixed $name): ?string
     {
         $name = is_string($name) ? trim(preg_replace('/\s+/u', ' ', $name) ?? '') : '';
+        if ($name === '' || $name === PrivyAccountLinker::PLACEHOLDER_NAME) {
+            // No name of the holder's own: better no answer for this IBAN
+            // than a match for a made-up name.
+            return null;
+        }
 
-        return $name === '' ? null : mb_substr($name, 0, self::NAME_LENGTH);
+        return mb_substr($name, 0, self::NAME_LENGTH);
     }
 
     private function hash(string $name): string
