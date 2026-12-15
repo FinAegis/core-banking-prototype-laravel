@@ -5,7 +5,7 @@
 @section('seo')
     @include('partials.seo', [
         'title' => 'Changelog | ' . config('brand.name', 'Zelta'),
-        'description' => 'Release history for the ' . config('brand.name') . ' open-source core banking platform. Each entry lists what was added, changed and fixed from v7.0 to v7.20.6.',
+        'description' => 'Release history for the ' . config('brand.name') . ' open-source core banking platform. Each entry lists what was added, changed and fixed from v7.0 to v7.20.7.',
         'keywords' => 'changelog, release notes, updates, ' . config('brand.name', 'Zelta') . ', version history, core banking',
     ])
 
@@ -43,6 +43,19 @@
 
             @php
                 $releases = [
+                    [
+                        'version' => 'v7.20.7',
+                        'date' => 'December 15, 2026',
+                        'label' => 'SEPA',
+                        'label_color' => 'slate',
+                        'badge_color' => 'bg-slate-100 text-slate-700 border-slate-200',
+                        'dot_color' => 'bg-slate-500',
+                        'items' => [
+                            'SEPA on Finventi now handles recalls, a nightly comparison with Finventi\'s own record, payments that need a second signature, and account registration.',
+                            'The Finventi connector can also handle SEPA Direct Debit, SWIFT and received T2 payments. Each has its own switch, and all of them are off by default.',
+                            'The payee name check uses Finventi\'s separate service, and Finventi can answer other banks that check a name against one of our accounts.',
+                        ],
+                    ],
                     [
                         'version' => 'v7.20.6',
                         'date' => 'December 14, 2026',
