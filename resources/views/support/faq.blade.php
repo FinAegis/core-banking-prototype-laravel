@@ -14,7 +14,7 @@
     $faqText = [
         'status' => [
             'question' => 'What is the current status of ' . $faqBrand . '?',
-            'intro' => $faqBrand . ' is an open-source reference platform for core banking software. The current version is v7.20.6. You can try it for free in the sandbox.',
+            'intro' => $faqBrand . ' is an open-source reference platform for core banking software. The current version is v7.20.7. You can try it for free in the sandbox.',
             'items' => [
                 'The platform has ' . config('brand.domain_count') . ' domain modules. They include decentralised finance, cross-chain transfers, privacy, rewards and a Model Context Protocol server for AI agents.',
                 'It offers more than 1,000 API routes and a GraphQL API that covers 43 domains.',
@@ -389,9 +389,10 @@
                     </button>
                     <div class="faq-answer px-6 py-4 bg-white rounded-b-lg">
                         <p class="text-slate-500">
-                            Version 7.20.6 is the latest release.
+                            Version 7.20.7 is the latest release.
                         </p>
                         <ul class="list-disc list-inside mt-2 text-slate-500 space-y-1">
+                            <li>Version 7.20.7 finishes SEPA on Finventi with recalls, reconciliation and SEPA Direct Debit, SWIFT and T2 payments. All of it is off by default.</li>
                             <li>Version 7.20.6 adds a second way to reach SEPA, through the Finventi payment platform. It is off by default.</li>
                             <li>Version 7.20.5 checks your own SEPA customers against the sanctions list every day, as the SEPA Regulation requires. Instant payments are no longer checked one by one.</li>
                             <li>Version 7.20.4 can screen SEPA payments against the EU consolidated sanctions list. It is off by default.</li>

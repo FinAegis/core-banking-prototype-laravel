@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [7.20.7] - 2026-12-15
+
 ### Added
 - SEPA recalls now work through Finventi. An operator can recall a sent payment, and the connector follows Finventi's answer. When the other bank returns the money, it is credited as a return; when the bank refuses, the case is closed with its reason. A recall that another bank sends us arrives by webhook or by the minute sync and goes to the operator queue with its answer date, fifteen business days later. The operator either sends the money back, which debits the account exactly once through the ledger, or refuses with a reason code. Before the debit the recall is read from Finventi itself, and only one operator can answer a recall at a time. When Finventi refuses our acceptance because the recall was closed meanwhile, the money is given back to the customer and the case stays open. The queue warns three business days before the answer date about every open recall. A recall of a payment that is not SEPA goes to the operator and is never answered automatically, and a step that failed is tried again until it works.
 - `sepa:finventi-reconcile` compares one day of SEPA payments with Finventi's own record and opens an operator case for each difference: a payment only one side knows, a different amount, a different status, a missing ledger booking, or money Finventi returned that we did not book. A payment that is missing from the day is looked up at Finventi before a case is opened, because it may belong to another day of Finventi's record. It runs every night at 01:30 UTC for the day before, and an operator can run it for any past day with `--date`.

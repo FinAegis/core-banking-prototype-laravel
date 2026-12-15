@@ -3254,6 +3254,22 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.20.7 — SEPA on Finventi, Finished (December 2026)
+
+**Theme**: The Finventi connector covers the whole life of a SEPA payment and the other rails Finventi offers. Every new part is off by default.
+
+### Added
+- SEPA recalls in both directions, with an operator queue, answer dates on the TARGET calendar and exactly one ledger debit when money is sent back (#1440, #1443).
+- `sepa:finventi-reconcile` compares each day of payments with Finventi's own record every night and opens an operator case for each difference (#1440).
+- Payments that Finventi holds for a second signature are shown as pending and can be approved by an admin through a separate signing client, or cancelled and refunded (#1440).
+- Account registration with Finventi's Accounts API for each new SEPA IBAN, behind `SEPA_FINVENTI_REGISTER_ACCOUNTS` (#1440).
+- SEPA Direct Debit collections and debits, SWIFT transfers in both directions and received T2 payments, each behind its own switch (#1439).
+- Finventi's payee check list: with `SEPA_FINVENTI_VOP_DIRECTORY=true` our IBANs and holder names are kept on the list, so other banks can check a name against them (#1444).
+
+### Changed
+- `SEPA_VOP_PROVIDER=finventi` uses Finventi's separate payee check service with its own address and API client (#1444).
+- Finventi payment ids are unique per tenant and environment, so a sandbox tenant and a production tenant can never mix their payments (#1440).
+
 ## Version 7.20.6 — Finventi Connector, a Correct Status Page and the FinAegis Home Page (December 2026)
 
 **Theme**: FinAegis can reach SEPA through the Finventi payment platform, the status page reports the app interface correctly, and finaegis.org shows SEPA where visitors look.
