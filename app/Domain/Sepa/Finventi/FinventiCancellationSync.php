@@ -9,6 +9,7 @@ use App\Domain\ISO20022\ValueObjects\Camt056;
 use App\Domain\Sepa\Contracts\InboundMessageSink;
 use App\Domain\Sepa\Enums\SepaDirection;
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
+use App\Domain\Sepa\Finventi\Rails\TargetCalendar;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaFinventiCancellation;
 use App\Domain\Sepa\Models\SepaFinventiTransaction;
@@ -199,9 +200,9 @@ final class FinventiCancellationSync
     }
 
     /**
-     * The last business day to answer a recall received on the given day.
-     * Weekends are skipped; the TARGET2 holidays are not, so the date may be
-     * a day or two early, which errs on the safe side.
+     * The last business day to answer a recall received on the given day,
+     * counted on the TARGET calendar: weekends and the six fixed TARGET
+     * holidays are skipped, national holidays are not.
      */
     public static function answerBy(Carbon $received): Carbon
     {
@@ -387,7 +388,7 @@ final class FinventiCancellationSync
     {
         while ($days > 0) {
             $day = $day->addDay();
-            if (! $day->isWeekend()) {
+            if (TargetCalendar::isBusinessDay($day)) {
                 $days--;
             }
         }
@@ -399,7 +400,7 @@ final class FinventiCancellationSync
     {
         while ($days > 0) {
             $day = $day->subDay();
-            if (! $day->isWeekend()) {
+            if (TargetCalendar::isBusinessDay($day)) {
                 $days--;
             }
         }

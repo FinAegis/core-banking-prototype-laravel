@@ -57,8 +57,8 @@ final class FinventiTransport implements SepaTransport, SettlesInstantLater, Tra
 
     /**
      * The text sent with a refusal. Finventi requires one for every refused
-     * SEPA recall (1 to 1300 characters) and passes it to the other bank,
-     * except with ARDT, where it fills in the text itself.
+     * SEPA recall (1 to 1300 characters), ARDT included, and passes it to the
+     * other bank. Only a SWIFT refusal with ARDT must leave it out.
      */
     private const array RECALL_REFUSAL_TEXT = [
         'AC04' => 'The account the payment was credited to is closed.',
@@ -67,6 +67,7 @@ final class FinventiTransport implements SepaTransport, SettlesInstantLater, Tra
         'NOAS' => 'The account holder did not answer our request.',
         'CUST' => 'The account holder does not agree to return the payment.',
         'AGNT' => 'The request was not made by the bank that sent the payment.',
+        'ARDT' => 'The payment was already returned to the sender.',
         'LEGL' => 'The payment cannot be returned for legal reasons.',
         'NARR' => 'The payment cannot be returned.',
     ];
@@ -306,11 +307,7 @@ final class FinventiTransport implements SepaTransport, SettlesInstantLater, Tra
 
         $reason = $answer->reasonCode !== null && in_array($answer->reasonCode, self::RECALL_REFUSAL_REASONS, true) ? $answer->reasonCode : 'NARR';
 
-        // Finventi fills in the text for ARDT itself (the returned payment's
-        // reference) and refuses a request that sends one.
-        $this->respond($row, false, $reason === 'ARDT'
-            ? ['rejectionReasonCode' => $reason]
-            : ['rejectionReasonCode' => $reason, 'additionalInformation' => self::RECALL_REFUSAL_TEXT[$reason] ?? self::RECALL_REFUSAL_TEXT['NARR']]);
+        $this->respond($row, false, ['rejectionReasonCode' => $reason, 'additionalInformation' => self::RECALL_REFUSAL_TEXT[$reason] ?? self::RECALL_REFUSAL_TEXT['NARR']]);
     }
 
     /**
