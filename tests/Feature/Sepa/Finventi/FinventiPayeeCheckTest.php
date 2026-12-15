@@ -109,7 +109,7 @@ it('reports the check as not possible when Finventi refuses it', function (int $
 
     expect(app(PayeeCheckGate::class)->check(Iban::fromString('DE89370400440532013000'), 'Hans Muster')->result)
         ->toBe(PayeeMatch::NotPossible);
-})->with([400, 403, 500]);
+})->with(['bad request' => [400], 'forbidden' => [403], 'server error' => [500]]);
 
 it('reports the check as not possible on an answer it cannot read', function (): void {
     Http::fake([

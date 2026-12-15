@@ -333,8 +333,9 @@ it('is scheduled every fifteen minutes', function (): void {
     $event = collect(app(Illuminate\Console\Scheduling\Schedule::class)->events())
         ->first(fn ($event): bool => str_contains((string) $event->command, 'sepa:finventi-vop-directory'));
 
-    expect($event)->not->toBeNull()
-        ->and($event->expression)->toBe('*/15 * * * *');
+    expect($event)->toBeInstanceOf(Illuminate\Console\Scheduling\Event::class);
+    assert($event instanceof Illuminate\Console\Scheduling\Event);
+    expect($event->expression)->toBe('*/15 * * * *');
 });
 
 it('does not let one tenant see the list of another', function (): void {
