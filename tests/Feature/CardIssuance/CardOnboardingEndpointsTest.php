@@ -42,7 +42,6 @@ function cardholderPayload(array $overrides = []): array
 {
     return array_merge([
         'first_name'      => 'Ada', 'last_name' => 'Lovelace', 'email' => 'ada@example.com', 'phone' => '+37060000000',
-        'birthday'        => '1990-01-01', 'address' => 'Gedimino 1', 'city' => 'Vilnius', 'zip_code' => '01103',
         'country'         => 'LT', 'nationality' => 'LT', 'occupation' => '15-1252', 'annual_salary' => '30001-50000',
         'account_purpose' => 'Everyday spending', 'expected_monthly_volume' => '1001-5000', 'document_issue_date' => '2020-05-01',
     ], $overrides);
@@ -102,13 +101,16 @@ it('describes the first onboarding step to a pilot user', function (): void {
         ->assertJsonPath('data.form.options.expected_monthly_volume.1', ['value' => '1001-5000', 'label' => '$1,001 to $5,000']);
 
     $fields = collect($response->json('data.form.fields'));
+    // Lepo's user needs only the email and names; the issuer takes the other
+    // details from the identity check. The phone is for the card itself, and
+    // the country and nationality for our own US rule.
     expect($fields->pluck('name')->all())->toBe([
-        'first_name', 'last_name', 'email', 'phone', 'birthday', 'address', 'address_line2', 'city', 'state', 'zip_code',
-        'country', 'nationality', 'occupation', 'annual_salary', 'account_purpose', 'expected_monthly_volume', 'document_issue_date',
+        'first_name', 'last_name', 'email', 'phone', 'country', 'nationality',
+        'occupation', 'annual_salary', 'account_purpose', 'expected_monthly_volume', 'document_issue_date',
     ])
-        ->and($fields->firstWhere('name', 'birthday'))->toMatchArray(['type' => 'date', 'required' => true, 'min_age' => 18])
+        ->and($fields->firstWhere('name', 'phone'))->toMatchArray(['type' => 'phone', 'required' => true, 'format' => 'e164'])
         ->and($fields->firstWhere('name', 'country'))->toMatchArray(['type' => 'country', 'required' => true, 'excluded' => ['US']])
-        ->and($fields->firstWhere('name', 'address_line2'))->toMatchArray(['required' => false])
+        ->and($fields->firstWhere('name', 'nationality'))->toMatchArray(['type' => 'country', 'required' => true, 'excluded' => ['US']])
         ->and($fields->firstWhere('name', 'occupation'))->toMatchArray(['type' => 'select', 'required' => true]);
     Http::assertNothingSent();
 });
@@ -198,7 +200,7 @@ it('still shows the form when Lepo cannot list occupations', function (): void {
 });
 
 it('creates a lepo cardholder for a pilot user', function (): void {
-    pilotUser();
+    $user = pilotUser();
     Http::fake(['lepo.test/api/v2/users' => Http::response(['id' => 12345], 201)]);
 
     $this->withHeader('Idempotency-Key', (string) Str::uuid())
@@ -206,26 +208,72 @@ it('creates a lepo cardholder for a pilot user', function (): void {
         ->assertCreated()
         ->assertJsonPath('data.provider', 'lepo')
         ->assertJsonPath('data.kyc_status', 'pending');
+
+    $cardholder = Cardholder::query()->where('user_id', $user->id)->firstOrFail();
+    expect($cardholder->phone)->toBe('+37060000000')->and($cardholder->shipping_country)->toBe('LT')
+        ->and($cardholder->shipping_address_line1)->toBeNull()->and($cardholder->shipping_city)->toBeNull()->and($cardholder->shipping_postal_code)->toBeNull()
+        ->and($cardholder->verification_data['nationality'] ?? null)->toBe('LT')
+        ->and($cardholder->verification_data)->not->toHaveKey('date_of_birth');
 });
 
-it('refuses US nationals', function (): void {
+it('sends Lepo only the email, the names, our user id and the country when it creates the user', function (): void {
+    $user = pilotUser();
+    Http::fake(['lepo.test/api/v2/users' => Http::response(['id' => 12345], 201)]);
+
+    // An older app may still send the longer form; those fields are ignored.
+    $this->withHeader('Idempotency-Key', (string) Str::uuid())
+        ->postJson('/api/v1/cards/cardholder', cardholderPayload(['birthday' => '1990-01-01', 'address' => 'Gedimino 1', 'city' => 'Vilnius', 'zip_code' => '01103']))
+        ->assertCreated();
+
+    Http::assertSent(fn (Illuminate\Http\Client\Request $r): bool => str_ends_with($r->url(), '/users') && $r->method() === 'POST'
+        && array_keys($r->data()) === ['email', 'firstName', 'lastName', 'externalUserId', 'country']
+        && $r['externalUserId'] === $user->uuid && $r['country'] === 'LT');
+    expect(Cardholder::query()->where('user_id', $user->id)->firstOrFail()->shipping_address_line1)->toBeNull();
+});
+
+it('refuses US nationals and US residents', function (array $override): void {
     pilotUser();
     Http::fake();
 
     $this->withHeader('Idempotency-Key', (string) Str::uuid())
-        ->postJson('/api/v1/cards/cardholder', cardholderPayload(['nationality' => 'US']))
+        ->postJson('/api/v1/cards/cardholder', cardholderPayload($override))
         ->assertStatus(422)
         ->assertJsonPath('error.code', 'ERR_CARDS_023');
     Http::assertNothingSent();
-});
+})->with([
+    'nationality' => [['nationality' => 'US']],
+    'residence'   => [['country' => 'US']],
+]);
 
 it('validates the cardholder form', function (): void {
     pilotUser();
 
     $this->withHeader('Idempotency-Key', (string) Str::uuid())
-        ->postJson('/api/v1/cards/cardholder', cardholderPayload(['birthday' => now()->subYears(17)->format('Y-m-d'), 'country' => 'LTU']))
+        ->postJson('/api/v1/cards/cardholder', cardholderPayload(['phone' => '060000000', 'country' => 'LTU']))
         ->assertStatus(422)
-        ->assertJsonValidationErrors(['birthday', 'country']);
+        ->assertJsonValidationErrors(['phone', 'country'])
+        ->assertJsonMissingValidationErrors(['birthday', 'address', 'city', 'zip_code']);
+});
+
+it('keeps the details a cardholder gave in the longer form', function (): void {
+    $user = pilotUser();
+    $cardholder = endpointCardholder($user, 'pending');
+    $cardholder->forceFill([
+        'phone'             => '+37060000000', 'shipping_address_line1' => 'Gedimino 1', 'shipping_city' => 'Vilnius', 'shipping_postal_code' => '01103', 'shipping_country' => 'LT',
+        'verification_data' => ['date_of_birth' => '1990-01-01', 'nationality' => 'LT', 'questionnaire' => ['occupation' => '15-1252']],
+    ])->save();
+    Http::fake();
+
+    $this->getJson('/api/v1/cards/onboarding')->assertOk()->assertJsonPath('data.step', 'kyc');
+    $this->withHeader('Idempotency-Key', (string) Str::uuid())
+        ->postJson('/api/v1/cards/cardholder', ['occupation' => '15-1252', 'annual_salary' => '30001-50000', 'account_purpose' => 'Travel',
+            'expected_monthly_volume'                        => '1001-5000', 'document_issue_date' => '2020-05-01'])
+        ->assertOk();
+
+    $cardholder->refresh();
+    expect($cardholder->shipping_address_line1)->toBe('Gedimino 1')->and($cardholder->shipping_city)->toBe('Vilnius')->and($cardholder->phone)->toBe('+37060000000')
+        ->and($cardholder->verification_data['date_of_birth'] ?? null)->toBe('1990-01-01')
+        ->and($cardholder->verification_data['questionnaire']['accountPurpose'] ?? null)->toBe('Travel');
 });
 
 it('starts the identity check on a hosted page', function (): void {

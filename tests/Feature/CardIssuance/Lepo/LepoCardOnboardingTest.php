@@ -26,12 +26,6 @@ function lepoProfile(string $nationality = 'LT', string $country = 'LT'): Cardho
         lastName: 'Lovelace',
         email: 'ada@example.com',
         phone: '+37060000000',
-        dateOfBirth: '1990-01-01',
-        addressLine1: 'Gedimino 1',
-        addressLine2: 'Apt 2',
-        city: 'Vilnius',
-        state: null,
-        postalCode: '01103',
         country: $country,
         nationality: $nationality,
         occupation: 'engineer',
@@ -65,9 +59,13 @@ it('creates a lepo user and a local cardholder', function (): void {
         ->and($cardholder->issuer_cardholder_id)->toBe('12345')
         ->and($cardholder->kyc_status)->toBe('pending')
         ->and($cardholder->verification_data['questionnaire']['occupation'] ?? null)->toBe('engineer');
+    // Lepo needs only the email, the names and our user id; the issuer takes
+    // the other details from the identity check (Lepo, 2026-12-16).
     Http::assertSent(fn (Request $request): bool => $request['externalUserId'] === $user->uuid
-        && $request['address'] === 'Gedimino 1, Apt 2'
+        && array_keys($request->data()) === ['email', 'firstName', 'lastName', 'externalUserId', 'country']
         && $request['country'] === 'LT');
+    expect($cardholder->phone)->toBe('+37060000000')->and($cardholder->shipping_address_line1)->toBeNull()
+        ->and($cardholder->verification_data)->not->toHaveKey('date_of_birth');
 });
 
 it('refuses US nationals before calling lepo', function (string $nationality, string $country): void {

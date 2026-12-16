@@ -27,8 +27,6 @@ final class LepoCardholderForm
     /** Countries and nationalities without cards in v1. */
     public const EXCLUDED_COUNTRIES = ['US'];
 
-    public const MIN_AGE = 18;
-
     /** Questionnaire field → the key Lepo uses for it. */
     public const QUESTIONNAIRE_KEYS = [
         'occupation'              => 'occupation',
@@ -118,6 +116,12 @@ final class LepoCardholderForm
     }
 
     /**
+     * Lepo's user needs only the email and the names; the card issuer takes
+     * the date of birth and the address from the identity check (Lepo,
+     * 2026-12-16). The phone is required to open a card at Lepo, and the
+     * country and nationality are read by our own rule that refuses US
+     * residents and US nationals.
+     *
      * @return list<array<string, mixed>>
      */
     private function personalFields(): array
@@ -129,12 +133,6 @@ final class LepoCardholderForm
             ['name' => 'last_name', 'type' => 'text', 'required' => true, 'max_length' => $nameLength],
             ['name' => 'email', 'type' => 'email', 'required' => true],
             ['name' => 'phone', 'type' => 'phone', 'required' => true, 'format' => 'e164'],
-            ['name' => 'birthday', 'type' => 'date', 'required' => true, 'min_age' => self::MIN_AGE],
-            ['name' => 'address', 'type' => 'text', 'required' => true, 'max_length' => 255],
-            ['name' => 'address_line2', 'type' => 'text', 'required' => false, 'max_length' => 255],
-            ['name' => 'city', 'type' => 'text', 'required' => true, 'max_length' => 100],
-            ['name' => 'state', 'type' => 'text', 'required' => false, 'max_length' => 100],
-            ['name' => 'zip_code', 'type' => 'text', 'required' => true, 'max_length' => 20],
             ['name' => 'country', 'type' => 'country', 'required' => true, 'excluded' => self::EXCLUDED_COUNTRIES],
             ['name' => 'nationality', 'type' => 'country', 'required' => true, 'excluded' => self::EXCLUDED_COUNTRIES],
         ];
