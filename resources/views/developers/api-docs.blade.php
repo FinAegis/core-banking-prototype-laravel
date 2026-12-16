@@ -49,6 +49,7 @@
                     <a href="#x402" class="text-emerald-600 hover:text-emerald-800">x402 Protocol</a>
                     <a href="#iso20022" class="text-blue-600 hover:text-blue-800">ISO 20022</a>
                     <a href="#open-banking" class="text-teal-600 hover:text-teal-800">Open Banking</a>
+                    <a href="#sepa" class="text-blue-700 hover:text-blue-900">SEPA Payments</a>
                     <a href="#payment-rails" class="text-orange-600 hover:text-orange-800">Payment Rails</a>
                     <a href="#interledger" class="text-purple-600 hover:text-purple-800">Interledger</a>
                     <a href="#ledger" class="text-slate-600 hover:text-slate-900">Ledger</a>
@@ -85,7 +86,7 @@
                         
                         <div class="prose prose-lg max-w-none">
                             <p>The {{ config('brand.name', 'Zelta') }} API gives programs access to the platform. The platform has {{ config('brand.domain_count') }} domain modules and more than 1,000 API routes. The API follows REST conventions, so each resource has its own predictable address.</p>
-                            <p>The API covers core banking, cross-chain transfers, decentralised finance, reporting modules, mobile payments, the Partner API, ISO 20022, open banking, United States payment rails and AI queries.</p>
+                            <p>The API covers core banking, cross-chain transfers, decentralised finance, reporting modules, mobile payments, the Partner API, ISO 20022, open banking, SEPA payments, United States payment rails and AI queries.</p>
                             
                             <h3>Base URL</h3>
                             <p>Core banking endpoints live under <code>/api/v2</code>. Newer modules live under <code>/api/v1</code> or under their own prefix, as each section below shows.</p>
@@ -235,23 +236,23 @@ curl -H "Authorization: Bearer your_api_key" \
                                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
                                     <div>
                                         <span class="inline-block bg-green-100 text-green-800 text-xs font-medium px-2.5 py-0.5 rounded">GET</span>
-                                        <span class="ml-2 font-mono text-sm">/transactions</span>
+                                        <span class="ml-2 font-mono text-sm">/accounts/{uuid}/transactions</span>
                                     </div>
                                 </div>
                                 
-                                <p class="text-gray-600 mb-4">This endpoint lists transactions, one page at a time.</p>
+                                <p class="text-gray-600 mb-4">This endpoint lists the transactions of one account, one page at a time.</p>
                                 
                                 <h4 class="font-semibold mb-2">Query Parameters:</h4>
                                 <ul class="list-disc list-inside text-gray-600 mb-4 space-y-1">
                                     <li><code class="bg-gray-100 px-1">page</code> - Page number (default: 1)</li>
-                                    <li><code class="bg-gray-100 px-1">per_page</code> - Items per page (default: 20, max: 100)</li>
+                                    <li><code class="bg-gray-100 px-1">per_page</code> - Items per page (default: 50, max: 100)</li>
                                     <li><code class="bg-gray-100 px-1">asset_code</code> - Filter by asset code</li>
-                                    <li><code class="bg-gray-100 px-1">status</code> - Filter by status</li>
+                                    <li><code class="bg-gray-100 px-1">type</code> - Filter by <code>credit</code> or <code>debit</code></li>
                                 </ul>
                                 
                                 <x-code-block language="bash">
 curl -H "Authorization: Bearer your_api_key" \
-     "{{ config('app.url') }}/api/v2/transactions?page=1&per_page=20"
+     "{{ config('app.url') }}/api/v2/accounts/{uuid}/transactions?page=1&per_page=20"
                                 </x-code-block>
                             </div>
                             
@@ -1416,7 +1417,7 @@ curl -X POST \
   -d '{
     "query": "{ accounts(first: 10) { data { id name currency balance { available total } } } }"
   }' \
-  {{ config('app.url') }}/api/graphql
+  {{ config('app.url') }}/graphql
                                 </x-code-block>
 
                                 <h4 class="font-semibold mb-2 mt-6">Example Query:</h4>
@@ -1642,6 +1643,103 @@ curl -X POST \
                         </div>
                     </section>
 
+                    <!-- SEPA Payments API -->
+                    <section id="sepa" class="mb-16">
+                        <h2 class="text-3xl font-bold text-gray-900 mb-8">SEPA Payments API</h2>
+
+                        <div class="prose prose-lg max-w-none mb-8">
+                            <p>The SEPA API sends and receives euro payments for a customer's account. It covers ordinary credit transfers and instant credit transfers. Each customer account gets its own Lithuanian international bank account number, called an IBAN.</p>
+                            <p>The connector runs on a built-in simulator of CENTROlink by default. CENTROlink is the payment system of the Bank of Lithuania. The simulator moves no real money. A licensed participant switches to its own connection with the <code>SEPA_TRANSPORT</code> setting.</p>
+                            <p>The routes start with <code>/api/v1/sepa</code> and need an API key. They exist only while SEPA is switched on with <code>SEPA_ENABLED</code>. When it is off, they answer 404.</p>
+                            <p class="text-sm text-gray-500">5 endpoints &middot; <a href="{{ route('features.show', 'payment-rails') }}#sepa" class="text-blue-700 hover:text-blue-900">How the connector works</a> &middot; <a href="/api/documentation#/SEPA" target="_blank" class="text-blue-700 hover:text-blue-900">View in Swagger UI</a></p>
+                        </div>
+
+                        <div class="space-y-8">
+                            <div class="border rounded-lg p-6">
+                                <h3 class="text-xl font-semibold mb-4">Account IBAN</h3>
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                                    <div>
+                                        <span class="inline-block bg-green-100 text-green-800 text-xs font-medium px-2.5 py-0.5 rounded">GET</span>
+                                        <span class="ml-2 font-mono text-sm">/api/v1/sepa/account</span>
+                                    </div>
+                                </div>
+                                <p class="text-gray-600 mb-4">This endpoint returns the IBAN of one of your accounts and the bank identifier code, called a BIC. Other banks send euro to this IBAN. The IBAN is given out on the first call and never changes.</p>
+                                <x-code-block language="bash">
+curl -H "Authorization: Bearer your_api_key" \
+     "{{ config('app.url') }}/api/v1/sepa/account?account_uuid={account_uuid}"
+                                </x-code-block>
+                            </div>
+
+                            <div class="border rounded-lg p-6">
+                                <h3 class="text-xl font-semibold mb-4">Check the Payee Name</h3>
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                                    <div>
+                                        <span class="inline-block bg-orange-100 text-orange-800 text-xs font-medium px-2.5 py-0.5 rounded">POST</span>
+                                        <span class="ml-2 font-mono text-sm">/api/v1/sepa/payee-checks</span>
+                                    </div>
+                                </div>
+                                <p class="text-gray-600 mb-4">This endpoint checks that a name belongs to an IBAN before you pay. The result is <code>match</code>, <code>close_match</code>, <code>no_match</code> or <code>not_possible</code>. A close match also returns the name the account is held in, so the payer can correct it. Each user can make 30 checks a minute.</p>
+                                <x-code-block language="bash">
+curl -X POST \
+  -H "Authorization: Bearer your_api_key" \
+  -H "Content-Type: application/json" \
+  -d '{"iban": "DE89370400440532013000", "name": "Hans Muster"}' \
+  {{ config('app.url') }}/api/v1/sepa/payee-checks
+                                </x-code-block>
+                            </div>
+
+                            <div class="border rounded-lg p-6">
+                                <h3 class="text-xl font-semibold mb-4">Send a Payment</h3>
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                                    <div>
+                                        <span class="inline-block bg-orange-100 text-orange-800 text-xs font-medium px-2.5 py-0.5 rounded">POST</span>
+                                        <span class="ml-2 font-mono text-sm">/api/v1/sepa/payments</span>
+                                    </div>
+                                </div>
+                                <p class="text-gray-600 mb-4">This endpoint sends euro from one of your accounts to an IBAN in a SEPA country. The request needs an Idempotency-Key header, and the same key always returns the same payment. The money leaves the account at once. It comes back if the payment is rejected or returned.</p>
+                                <p class="text-gray-600 mb-4">Set <code>scheme</code> to <code>sct_inst</code> for an instant payment. An instant payment usually gets its answer in the same response. When the answer is late, the status stays <code>unknown</code> until the payment system decides. The payment is never shown as failed while it may still settle.</p>
+                                <p class="text-gray-600 mb-4">When the payee check did not give a match, the payment is refused with <code>ERR_SEPA_009</code>. Send it again with <code>payee_check_accepted</code> set to true if the payer confirms the name.</p>
+                                <x-code-block language="bash">
+curl -X POST \
+  -H "Authorization: Bearer your_api_key" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 3b9d0a7e-5c41-4f2e-8d6a-1e7c9f0b2a64" \
+  -d '{
+    "account_uuid": "{account_uuid}",
+    "creditor_name": "Hans Muster",
+    "creditor_iban": "DE89370400440532013000",
+    "amount": "25.00",
+    "remittance_info": "Invoice 1042",
+    "scheme": "sct"
+  }' \
+  {{ config('app.url') }}/api/v1/sepa/payments
+                                </x-code-block>
+                            </div>
+
+                            <div class="border rounded-lg p-6">
+                                <h3 class="text-xl font-semibold mb-4">List Payments</h3>
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                                    <div>
+                                        <span class="inline-block bg-green-100 text-green-800 text-xs font-medium px-2.5 py-0.5 rounded">GET</span>
+                                        <span class="ml-2 font-mono text-sm">/api/v1/sepa/payments</span>
+                                    </div>
+                                </div>
+                                <p class="text-gray-600 mb-4">This endpoint lists your sent and received SEPA payments. The newest come first, 20 to a page.</p>
+                            </div>
+
+                            <div class="border rounded-lg p-6">
+                                <h3 class="text-xl font-semibold mb-4">Payment Status</h3>
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                                    <div>
+                                        <span class="inline-block bg-green-100 text-green-800 text-xs font-medium px-2.5 py-0.5 rounded">GET</span>
+                                        <span class="ml-2 font-mono text-sm">/api/v1/sepa/payments/{payment}</span>
+                                    </div>
+                                </div>
+                                <p class="text-gray-600 mb-4">This endpoint returns one payment and its status. A sent payment is <code>pending</code>, <code>held</code>, <code>submitted</code>, <code>unknown</code>, <code>settled</code>, <code>returned</code> or <code>rejected</code>. A received payment is <code>received</code>, <code>credited</code> or <code>frozen</code>. A held or frozen payment waits for a compliance decision after a sanctions list hit.</p>
+                            </div>
+                        </div>
+                    </section>
+
                     <!-- Payment Rails API -->
                     <section id="payment-rails" class="mb-16">
                         <h2 class="text-3xl font-bold text-gray-900 mb-8">Payment Rails API</h2>
@@ -1829,6 +1927,7 @@ curl -X POST \
 
                         <div class="prose prose-lg max-w-none mb-8">
                             <p>The x402 protocol lets an API charge small payments in USDC over plain HTTP. A paid endpoint answers an unpaid request with HTTP 402 and the payment terms. AI agents can pay on their own within spending limits, and payments can settle on several networks.</p>
+                            <p>All x402 routes start with <code>/api/v1/x402</code>. The discovery document is at <code>/api/.well-known/x402-configuration</code>.</p>
                             <p class="text-sm text-gray-500">15 endpoints &middot; <a href="/api/documentation#/X402" target="_blank" class="text-emerald-600 hover:text-emerald-800">View in Swagger UI</a></p>
                         </div>
 
@@ -1838,13 +1937,12 @@ curl -X POST \
                                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
                                     <div>
                                         <span class="inline-block bg-green-100 text-green-800 text-xs font-medium px-2.5 py-0.5 rounded">GET</span>
-                                        <span class="ml-2 font-mono text-sm">/x402/status</span>
+                                        <span class="ml-2 font-mono text-sm">/api/v1/x402/status</span>
                                     </div>
                                 </div>
-                                <p class="text-gray-600 mb-4">This endpoint returns the x402 status, the supported networks and assets, and whether the facilitator is reachable.</p>
+                                <p class="text-gray-600 mb-4">This endpoint returns the x402 status, the supported networks and assets, and whether the facilitator is reachable. It needs no API key.</p>
                                 <x-code-block language="bash">
-curl -H "Authorization: Bearer your_api_key" \
-     {{ config('app.url') }}/api/v2/x402/status
+curl {{ config('app.url') }}/api/v1/x402/status
                                 </x-code-block>
                             </div>
 
@@ -1853,13 +1951,12 @@ curl -H "Authorization: Bearer your_api_key" \
                                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
                                     <div>
                                         <span class="inline-block bg-green-100 text-green-800 text-xs font-medium px-2.5 py-0.5 rounded">GET</span>
-                                        <span class="ml-2 font-mono text-sm">/x402/supported</span>
+                                        <span class="ml-2 font-mono text-sm">/api/v1/x402/supported</span>
                                     </div>
                                 </div>
-                                <p class="text-gray-600 mb-4">This endpoint lists the networks and assets that x402 payments can settle on.</p>
+                                <p class="text-gray-600 mb-4">This endpoint lists the networks and assets that x402 payments can settle on. It needs no API key.</p>
                                 <x-code-block language="bash">
-curl -H "Authorization: Bearer your_api_key" \
-     {{ config('app.url') }}/api/v2/x402/supported
+curl {{ config('app.url') }}/api/v1/x402/supported
                                 </x-code-block>
                             </div>
 
@@ -1868,22 +1965,23 @@ curl -H "Authorization: Bearer your_api_key" \
                                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
                                     <div>
                                         <span class="inline-block bg-orange-100 text-orange-800 text-xs font-medium px-2.5 py-0.5 rounded">POST</span>
-                                        <span class="ml-2 font-mono text-sm">/x402/endpoints</span>
+                                        <span class="ml-2 font-mono text-sm">/api/v1/x402/endpoints</span>
                                     </div>
                                 </div>
-                                <p class="text-gray-600 mb-4">This endpoint registers an API endpoint as paid and sets its price.</p>
+                                <p class="text-gray-600 mb-4">This endpoint registers an API endpoint as paid and sets its price in US dollars. Only administrators can set prices, because a price applies to the whole platform. An Idempotency-Key header is optional. A repeated request with the same key returns the first answer. A <code>GET</code> on the same address lists the paid endpoints.</p>
                                 <x-code-block language="bash">
 curl -X POST \
   -H "Authorization: Bearer your_api_key" \
   -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 6f1c2a52-0d0e-4a8e-9a43-2f1d3c9b7e10" \
   -d '{
-    "path": "/v2/premium/data",
-    "price_usd_cents": 100,
+    "method": "GET",
+    "path": "/api/v1/paid/data",
+    "price": "0.01",
     "network": "eip155:8453",
-    "asset": "USDC",
     "description": "Premium market data"
   }' \
-  {{ config('app.url') }}/api/v2/x402/endpoints
+  {{ config('app.url') }}/api/v1/x402/endpoints
                                 </x-code-block>
                             </div>
 
@@ -1892,13 +1990,13 @@ curl -X POST \
                                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
                                     <div>
                                         <span class="inline-block bg-green-100 text-green-800 text-xs font-medium px-2.5 py-0.5 rounded">GET</span>
-                                        <span class="ml-2 font-mono text-sm">/x402/payments</span>
+                                        <span class="ml-2 font-mono text-sm">/api/v1/x402/payments</span>
                                     </div>
                                 </div>
                                 <p class="text-gray-600 mb-4">This endpoint returns the x402 payment history and the settlement status of each payment.</p>
                                 <x-code-block language="bash">
 curl -H "Authorization: Bearer your_api_key" \
-     "{{ config('app.url') }}/api/v2/x402/payments?page=1&per_page=20"
+     "{{ config('app.url') }}/api/v1/x402/payments?page=1&per_page=20"
                                 </x-code-block>
                             </div>
 
@@ -1907,13 +2005,13 @@ curl -H "Authorization: Bearer your_api_key" \
                                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
                                     <div>
                                         <span class="inline-block bg-green-100 text-green-800 text-xs font-medium px-2.5 py-0.5 rounded">GET</span>
-                                        <span class="ml-2 font-mono text-sm">/x402/spending-limits</span>
+                                        <span class="ml-2 font-mono text-sm">/api/v1/x402/spending-limits</span>
                                     </div>
                                 </div>
                                 <p class="text-gray-600 mb-4">This endpoint shows and manages the spending limits for automatic x402 payments, including AI agent budgets.</p>
                                 <x-code-block language="bash">
 curl -H "Authorization: Bearer your_api_key" \
-     {{ config('app.url') }}/api/v2/x402/spending-limits
+     {{ config('app.url') }}/api/v1/x402/spending-limits
                                 </x-code-block>
                             </div>
 
@@ -2032,6 +2130,7 @@ if (response.status === 402) {
                                 <li><a href="#x402" class="text-emerald-600 hover:text-emerald-800 flex justify-between"><span>x402 Protocol</span><span class="text-gray-400">15 endpoints</span></a></li>
                                 <li><a href="#iso20022" class="text-blue-600 hover:text-blue-800 flex justify-between"><span>ISO 20022</span><span class="text-gray-400">8 message types</span></a></li>
                                 <li><a href="#open-banking" class="text-teal-600 hover:text-teal-800 flex justify-between"><span>Open Banking</span><span class="text-gray-400">Consents and payments</span></a></li>
+                                <li><a href="#sepa" class="text-blue-700 hover:text-blue-900 flex justify-between"><span>SEPA Payments</span><span class="text-gray-400">Runs on a simulator</span></a></li>
                                 <li><a href="#payment-rails" class="text-orange-600 hover:text-orange-800 flex justify-between"><span>Payment Rails</span><span class="text-gray-400">Five rails</span></a></li>
                                 <li><a href="#interledger" class="text-purple-600 hover:text-purple-800 flex justify-between"><span>Interledger</span><span class="text-gray-400">Quotes and payments</span></a></li>
                                 <li><a href="#ledger" class="text-slate-600 hover:text-slate-800 flex justify-between"><span>Ledger</span><span class="text-gray-400">Double-entry</span></a></li>

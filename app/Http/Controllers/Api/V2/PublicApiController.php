@@ -18,7 +18,7 @@ use OpenApi\Attributes as OA;
 class PublicApiController extends Controller
 {
         #[OA\Get(
-            path: '/',
+            path: '/api/v2',
             operationId: 'getApiInfo',
             tags: ['Public API'],
             summary: 'Get API information',
@@ -82,7 +82,7 @@ class PublicApiController extends Controller
     }
 
         #[OA\Get(
-            path: '/status',
+            path: '/api/v2/status',
             operationId: 'getApiStatus',
             tags: ['Public API'],
             summary: 'Get API status',

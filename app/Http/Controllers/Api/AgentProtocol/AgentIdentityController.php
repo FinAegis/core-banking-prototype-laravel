@@ -377,7 +377,7 @@ class AgentIdentityController extends Controller
     }
 
         #[OA\Get(
-            path: '/.well-known/ap2-configuration',
+            path: '/api/.well-known/ap2-configuration',
             operationId: 'ap2Configuration',
             tags: ['Agent Protocol - Identity'],
             summary: 'AP2 well-known configuration endpoint'

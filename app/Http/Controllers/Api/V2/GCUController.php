@@ -21,7 +21,7 @@ use OpenApi\Attributes as OA;
 class GCUController extends Controller
 {
         #[OA\Get(
-            path: '/gcu',
+            path: '/api/v2/gcu',
             operationId: 'getGCUInfo',
             tags: ['GCU'],
             summary: 'Get GCU information',
@@ -100,7 +100,7 @@ class GCUController extends Controller
     }
 
         #[OA\Get(
-            path: '/gcu/value-history',
+            path: '/api/v2/gcu/value-history',
             operationId: 'getGCUValueHistory',
             tags: ['GCU'],
             summary: 'Get GCU value history',
@@ -181,7 +181,7 @@ class GCUController extends Controller
     }
 
         #[OA\Get(
-            path: '/gcu/governance/active-polls',
+            path: '/api/v2/gcu/governance/active-polls',
             operationId: 'getGCUActivePolls',
             tags: ['GCU'],
             summary: 'Get active GCU demo governance polls',
@@ -244,7 +244,7 @@ class GCUController extends Controller
     }
 
         #[OA\Get(
-            path: '/gcu/composition',
+            path: '/api/v2/gcu/composition',
             operationId: 'getGCUComposition',
             tags: ['GCU'],
             summary: 'Get real-time GCU composition data',
@@ -357,7 +357,7 @@ class GCUController extends Controller
     }
 
         #[OA\Get(
-            path: '/gcu/supported-banks',
+            path: '/api/v2/gcu/supported-banks',
             operationId: 'getGCUSupportedBanks',
             tags: ['GCU'],
             summary: 'Get illustrative bank list for the GCU demo',

@@ -22,7 +22,7 @@ use RuntimeException;
 class WebhookController extends Controller
 {
         #[OA\Get(
-            path: '/webhooks',
+            path: '/api/v2/webhooks',
             operationId: 'listWebhooks',
             tags: ['Webhooks'],
             summary: 'List webhooks',
@@ -75,7 +75,7 @@ class WebhookController extends Controller
     }
 
         #[OA\Post(
-            path: '/webhooks',
+            path: '/api/v2/webhooks',
             operationId: 'createWebhook',
             tags: ['Webhooks'],
             summary: 'Create webhook',
@@ -158,7 +158,7 @@ class WebhookController extends Controller
     }
 
         #[OA\Get(
-            path: '/webhooks/{id}',
+            path: '/api/v2/webhooks/{id}',
             operationId: 'getWebhook',
             tags: ['Webhooks'],
             summary: 'Get webhook details',
@@ -219,7 +219,7 @@ class WebhookController extends Controller
     }
 
         #[OA\Put(
-            path: '/webhooks/{id}',
+            path: '/api/v2/webhooks/{id}',
             operationId: 'updateWebhook',
             tags: ['Webhooks'],
             summary: 'Update webhook',
@@ -285,7 +285,7 @@ class WebhookController extends Controller
     }
 
         #[OA\Delete(
-            path: '/webhooks/{id}',
+            path: '/api/v2/webhooks/{id}',
             operationId: 'deleteWebhook',
             tags: ['Webhooks'],
             summary: 'Delete webhook',
@@ -313,7 +313,7 @@ class WebhookController extends Controller
     }
 
         #[OA\Get(
-            path: '/webhooks/{id}/deliveries',
+            path: '/api/v2/webhooks/{id}/deliveries',
             operationId: 'listWebhookDeliveries',
             tags: ['Webhooks'],
             summary: 'List webhook deliveries',
@@ -359,7 +359,7 @@ class WebhookController extends Controller
     }
 
         #[OA\Get(
-            path: '/webhooks/events',
+            path: '/api/v2/webhooks/events',
             operationId: 'listWebhookEvents',
             tags: ['Webhooks'],
             summary: 'List available webhook events',

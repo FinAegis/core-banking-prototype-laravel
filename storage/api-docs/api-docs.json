@@ -15,11 +15,11 @@
     },
     "servers": [
         {
-            "url": "http://localhost/api/v2",
+            "url": "http://localhost",
             "description": "API Server"
         },
         {
-            "url": "http://localhost/api/v2",
+            "url": "http://localhost",
             "description": "API Server"
         }
     ],
@@ -3319,7 +3319,7 @@
                 ]
             }
         },
-        "/.well-known/ap2-configuration": {
+        "/api/.well-known/ap2-configuration": {
             "get": {
                 "tags": [
                     "Agent Protocol - Identity"
@@ -28901,7 +28901,7 @@
                 }
             }
         },
-        "/.well-known/mpp-configuration": {
+        "/api/.well-known/mpp-configuration": {
             "get": {
                 "tags": [
                     "Machine Payments"
@@ -52340,7 +52340,7 @@
                 ]
             }
         },
-        "/gcu": {
+        "/api/v2/gcu": {
             "get": {
                 "tags": [
                     "GCU"
@@ -52443,7 +52443,7 @@
                 }
             }
         },
-        "/gcu/value-history": {
+        "/api/v2/gcu/value-history": {
             "get": {
                 "tags": [
                     "GCU"
@@ -52550,7 +52550,7 @@
                 }
             }
         },
-        "/gcu/governance/active-polls": {
+        "/api/v2/gcu/governance/active-polls": {
             "get": {
                 "tags": [
                     "GCU"
@@ -52623,7 +52623,7 @@
                 }
             }
         },
-        "/gcu/composition": {
+        "/api/v2/gcu/composition": {
             "get": {
                 "tags": [
                     "GCU"
@@ -52758,7 +52758,7 @@
                 }
             }
         },
-        "/gcu/supported-banks": {
+        "/api/v2/gcu/supported-banks": {
             "get": {
                 "tags": [
                     "GCU"
@@ -52825,7 +52825,7 @@
                 }
             }
         },
-        "/gcu/buy": {
+        "/api/v2/gcu/buy": {
             "post": {
                 "tags": [
                     "GCU Trading"
@@ -52965,7 +52965,7 @@
                 ]
             }
         },
-        "/gcu/sell": {
+        "/api/v2/gcu/sell": {
             "post": {
                 "tags": [
                     "GCU Trading"
@@ -53105,7 +53105,7 @@
                 ]
             }
         },
-        "/gcu/quote": {
+        "/api/v2/gcu/quote": {
             "get": {
                 "tags": [
                     "GCU Trading"
@@ -53233,7 +53233,7 @@
                 ]
             }
         },
-        "/gcu/trading-limits": {
+        "/api/v2/gcu/trading-limits": {
             "get": {
                 "tags": [
                     "GCU Trading"
@@ -53325,7 +53325,7 @@
                 ]
             }
         },
-        "/": {
+        "/api/v2": {
             "get": {
                 "tags": [
                     "Public API"
@@ -53397,7 +53397,7 @@
                 }
             }
         },
-        "/status": {
+        "/api/v2/status": {
             "get": {
                 "tags": [
                     "Public API"
@@ -53727,7 +53727,7 @@
                 ]
             }
         },
-        "/webhooks": {
+        "/api/v2/webhooks": {
             "get": {
                 "tags": [
                     "Webhooks"
@@ -53894,7 +53894,7 @@
                 ]
             }
         },
-        "/webhooks/{id}": {
+        "/api/v2/webhooks/{id}": {
             "get": {
                 "tags": [
                     "Webhooks"
@@ -54078,7 +54078,7 @@
                 ]
             }
         },
-        "/webhooks/{id}/deliveries": {
+        "/api/v2/webhooks/{id}/deliveries": {
             "get": {
                 "tags": [
                     "Webhooks"
@@ -54127,7 +54127,7 @@
                 ]
             }
         },
-        "/webhooks/events": {
+        "/api/v2/webhooks/events": {
             "get": {
                 "tags": [
                     "Webhooks"
@@ -57189,7 +57189,7 @@
                                     },
                                     "path": {
                                         "type": "string",
-                                        "example": "api/v1/ai/query"
+                                        "example": "/api/v1/ai/query"
                                     },
                                     "price": {
                                         "type": "string",
@@ -57839,7 +57839,7 @@
                 }
             }
         },
-        "/.well-known/x402-configuration": {
+        "/api/.well-known/x402-configuration": {
             "get": {
                 "tags": [
                     "X402 Protocol"

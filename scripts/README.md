@@ -24,3 +24,7 @@ The favicon design features the "FA" letters representing FinAegis with a gradie
 ### Updating the Design
 
 To modify the favicon design, edit the SVG content in `generate-favicons-simple.php` and re-run the script.
+
+## Postman Collection
+
+`postman-spec.php` prepares the OpenAPI file for the public Postman collection. It keeps only the operations that the application routes, so the collection has no request that answers 404. The steps are in [docs/09-DEVELOPER/README.md](../docs/09-DEVELOPER/README.md#postman-collection).

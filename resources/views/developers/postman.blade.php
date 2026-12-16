@@ -46,7 +46,7 @@
                         </div>
                     </div>
                     <h2 class="text-3xl font-bold text-gray-900 mb-4">Download Postman Collection</h2>
-                    <p class="text-lg text-gray-600 mb-8">The collection is generated from the OpenAPI specification. The environment file holds the base address and your API key.</p>
+                    <p class="text-lg text-gray-600 mb-8">The collection is generated from the OpenAPI specification. It holds only endpoints that the platform really serves, including the SEPA and x402 endpoints. The environment file holds the base address and your API key.</p>
                     
                     <div class="flex flex-col sm:flex-row justify-center space-y-4 sm:space-y-0 sm:space-x-4">
                         <a href="/postman/{{ $collectionFile }}" 
@@ -78,13 +78,13 @@
                             </div>
                             <p class="text-gray-600 mb-4">Open Postman and import the collection file you downloaded.</p>
                             <div class="bg-gray-50 border border-gray-200 rounded-lg p-4">
-                                <div class="flex items-center space-x-2 text-sm">
+                                <div class="flex flex-wrap items-center gap-2 text-sm">
                                     <span class="bg-white px-3 py-1 rounded border border-gray-300 font-medium">File</span>
-                                    <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <svg class="w-4 h-4 flex-shrink-0 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
                                     </svg>
                                     <span class="bg-white px-3 py-1 rounded border border-gray-300 font-medium">Import</span>
-                                    <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <svg class="w-4 h-4 flex-shrink-0 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
                                     </svg>
                                     <span class="bg-blue-50 px-3 py-1 rounded border border-blue-200 font-medium text-blue-700">{{ config('brand.name', 'Zelta') }}-API.postman_collection.json</span>
@@ -101,13 +101,13 @@
                             </div>
                             <p class="text-gray-600 mb-4">Import the environment file. It holds the variables the requests use.</p>
                             <div class="bg-gray-50 border border-gray-200 rounded-lg p-4">
-                                <div class="flex items-center space-x-2 text-sm">
+                                <div class="flex flex-wrap items-center gap-2 text-sm">
                                     <span class="bg-white px-3 py-1 rounded border border-gray-300 font-medium">Environments</span>
-                                    <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <svg class="w-4 h-4 flex-shrink-0 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
                                     </svg>
                                     <span class="bg-white px-3 py-1 rounded border border-gray-300 font-medium">Import</span>
-                                    <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <svg class="w-4 h-4 flex-shrink-0 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
                                     </svg>
                                     <span class="bg-blue-50 px-3 py-1 rounded border border-blue-200 font-medium text-blue-700">{{ config('brand.name', 'Zelta') }}-Environment.postman_environment.json</span>
@@ -132,7 +132,7 @@
                                     </div>
                                     <div class="flex-1">
                                         <p class="text-sm font-medium text-gray-900">Configure API Key</p>
-                                        <p class="text-sm text-gray-600 mt-1">Replace the value of the <code class="bg-white px-2 py-1 rounded text-xs border border-gray-200">api_key</code> variable with your own API key.</p>
+                                        <p class="text-sm text-gray-600 mt-1">Replace the value of the <code class="bg-white px-2 py-1 rounded text-xs border border-gray-200">bearerToken</code> variable with your own API key. Every request that needs a sign-in sends it as a bearer token.</p>
                                     </div>
                                 </div>
                             </div>
@@ -143,61 +143,29 @@
                         <h3 class="text-lg font-semibold mb-4">Environment Variables</h3>
                         <div class="space-y-3">
                             <div class="bg-white rounded-lg p-3 border border-gray-200">
-                                <div class="flex justify-between items-center">
+                                <div class="flex justify-between items-center gap-3">
                                     <div class="flex items-center space-x-2">
-                                        <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <svg class="w-4 h-4 flex-shrink-0 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path>
                                         </svg>
-                                        <code class="text-sm font-medium text-blue-600">base_url</code>
+                                        <code class="text-sm font-medium text-blue-600">baseUrl</code>
                                     </div>
-                                    <span class="text-sm text-gray-600">{{ config('app.url') }}/api/v2</span>
+                                    <span class="text-sm text-gray-600">{{ config('app.url') }}</span>
                                 </div>
                             </div>
                             <div class="bg-white rounded-lg p-3 border border-gray-200">
-                                <div class="flex justify-between items-center">
+                                <div class="flex justify-between items-center gap-3">
                                     <div class="flex items-center space-x-2">
-                                        <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path>
-                                        </svg>
-                                        <code class="text-sm font-medium text-blue-600">sandbox_url</code>
-                                    </div>
-                                    <span class="text-sm text-gray-600">{{ config('app.url') }}/api/v2</span>
-                                </div>
-                            </div>
-                            <div class="bg-white rounded-lg p-3 border border-gray-200">
-                                <div class="flex justify-between items-center">
-                                    <div class="flex items-center space-x-2">
-                                        <svg class="w-4 h-4 text-orange-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <svg class="w-4 h-4 flex-shrink-0 text-orange-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"></path>
                                         </svg>
-                                        <code class="text-sm font-medium text-orange-600">api_key</code>
+                                        <code class="text-sm font-medium text-orange-600">bearerToken</code>
                                     </div>
                                     <span class="text-sm text-gray-500 italic">your_api_key_here</span>
                                 </div>
                             </div>
-                            <div class="bg-white rounded-lg p-3 border border-gray-200">
-                                <div class="flex justify-between items-center">
-                                    <div class="flex items-center space-x-2">
-                                        <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
-                                        </svg>
-                                        <code class="text-sm font-medium text-gray-600">account_uuid</code>
-                                    </div>
-                                    <span class="text-sm text-gray-500 italic">set_after_account_creation</span>
-                                </div>
-                            </div>
-                            <div class="bg-white rounded-lg p-3 border border-gray-200">
-                                <div class="flex justify-between items-center">
-                                    <div class="flex items-center space-x-2">
-                                        <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path>
-                                        </svg>
-                                        <code class="text-sm font-medium text-gray-600">transfer_uuid</code>
-                                    </div>
-                                    <span class="text-sm text-gray-500 italic">set_after_transfer_creation</span>
-                                </div>
-                            </div>
                         </div>
+                        <p class="text-sm text-gray-600 mt-4">The base address has no path. Each request carries its full path, for example <code class="bg-white px-1 rounded border border-gray-200">/api/v1/sepa/payments</code>.</p>
                     </div>
                 </div>
             </section>
@@ -216,7 +184,7 @@
                         </div>
                         <h3 class="text-lg font-semibold mb-2">Authentication</h3>
                         <p class="text-gray-600 text-sm mb-3">Requests for signing in, tokens, passkeys and two-factor authentication.</p>
-                        <span class="text-sm text-green-600 font-medium">Folder: auth</span>
+                        <span class="text-sm text-green-600 font-medium">Folder: api/auth</span>
                     </div>
 
                     <div class="border rounded-lg p-6">
@@ -227,7 +195,18 @@
                         </div>
                         <h3 class="text-lg font-semibold mb-2">Accounts</h3>
                         <p class="text-gray-600 text-sm mb-3">Requests that open accounts and read their balances.</p>
-                        <span class="text-sm text-blue-600 font-medium">Folder: accounts</span>
+                        <span class="text-sm text-blue-600 font-medium">Folder: api/accounts</span>
+                    </div>
+
+                    <div class="border rounded-lg p-6">
+                        <div class="w-12 h-12 bg-slate-100 rounded-lg flex items-center justify-center mb-4">
+                            <svg class="w-6 h-6 text-slate-700" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.121 15.536c-1.171 1.952-3.07 1.952-4.242 0-1.172-1.953-1.172-5.119 0-7.072 1.171-1.952 3.07-1.952 4.242 0M8 10.5h4m-4 3h4m9-1.5a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                            </svg>
+                        </div>
+                        <h3 class="text-lg font-semibold mb-2">SEPA Payments</h3>
+                        <p class="text-gray-600 text-sm mb-3">Requests that read an account's IBAN, check a payee's name, and send and list euro payments. The connector runs on a simulator by default.</p>
+                        <span class="text-sm text-slate-700 font-medium">Folder: api/v1/sepa</span>
                     </div>
 
                     <div class="border rounded-lg p-6">
@@ -238,7 +217,7 @@
                         </div>
                         <h3 class="text-lg font-semibold mb-2">Wallet</h3>
                         <p class="text-gray-600 text-sm mb-3">Requests for wallet addresses, balances, quotes and non-custodial sends.</p>
-                        <span class="text-sm text-purple-600 font-medium">Folder: v1/wallet</span>
+                        <span class="text-sm text-purple-600 font-medium">Folder: api/v1/wallet</span>
                     </div>
 
                     <div class="border rounded-lg p-6">
@@ -248,8 +227,8 @@
                             </svg>
                         </div>
                         <h3 class="text-lg font-semibold mb-2">Exchange Rates</h3>
-                        <p class="text-gray-600 text-sm mb-3">Requests that read exchange rates and their providers.</p>
-                        <span class="text-sm text-yellow-600 font-medium">Folder: exchange-rates</span>
+                        <p class="text-gray-600 text-sm mb-3">Requests that read exchange rates and convert an amount from one currency to another.</p>
+                        <span class="text-sm text-yellow-600 font-medium">Folder: api/exchange-rates</span>
                     </div>
 
                     <div class="border rounded-lg p-6">
@@ -260,7 +239,7 @@
                         </div>
                         <h3 class="text-lg font-semibold mb-2">Workflows</h3>
                         <p class="text-gray-600 text-sm mb-3">Requests that list workflows, their status and their compensation steps.</p>
-                        <span class="text-sm text-red-600 font-medium">Folder: workflows</span>
+                        <span class="text-sm text-red-600 font-medium">Folder: api/workflows</span>
                     </div>
 
                     <div class="border rounded-lg p-6">
@@ -271,7 +250,7 @@
                         </div>
                         <h3 class="text-lg font-semibold mb-2">Webhooks</h3>
                         <p class="text-gray-600 text-sm mb-3">Requests that set up webhooks and list their deliveries.</p>
-                        <span class="text-sm text-indigo-600 font-medium">Folder: webhooks</span>
+                        <span class="text-sm text-indigo-600 font-medium">Folder: api/v2/webhooks</span>
                     </div>
 
                     <div class="border rounded-lg p-6">
@@ -282,7 +261,7 @@
                         </div>
                         <h3 class="text-lg font-semibold mb-2">CrossChain</h3>
                         <p class="text-gray-600 text-sm mb-3">Requests for bridge quotes, bridge transfers and swaps between networks. The bridge adapters cover Wormhole, LayerZero and Axelar. Integration adapters for third-party APIs; no partnership or endorsement implied.</p>
-                        <span class="text-sm text-cyan-600 font-medium">Folder: v1/crosschain</span>
+                        <span class="text-sm text-cyan-600 font-medium">Folder: api/v1/crosschain</span>
                     </div>
 
                     <div class="border rounded-lg p-6">
@@ -292,8 +271,8 @@
                             </svg>
                         </div>
                         <h3 class="text-lg font-semibold mb-2">Decentralised Finance</h3>
-                        <p class="text-gray-600 text-sm mb-3">Requests for swap quotes across decentralised exchanges, lending markets, staking and positions. The adapters cover Uniswap, Curve, Aave and Lido.</p>
-                        <span class="text-sm text-emerald-600 font-medium">Folder: v1/defi</span>
+                        <p class="text-gray-600 text-sm mb-3">Requests for protocols, swap quotes, lending markets, the portfolio and open positions. The adapters cover Uniswap, Curve, Aave and Lido.</p>
+                        <span class="text-sm text-emerald-600 font-medium">Folder: api/v1/defi</span>
                     </div>
 
                     <div class="border rounded-lg p-6">
@@ -304,7 +283,7 @@
                         </div>
                         <h3 class="text-lg font-semibold mb-2">Regulatory Reporting</h3>
                         <p class="text-gray-600 text-sm mb-3">Requests for the reporting modules. These modules are modelled on European markets and crypto-asset rules and on the Travel Rule.</p>
-                        <span class="text-sm text-rose-600 font-medium">Folder: regtech</span>
+                        <span class="text-sm text-rose-600 font-medium">Folder: api/regtech</span>
                     </div>
 
                     <div class="border rounded-lg p-6">
@@ -315,7 +294,7 @@
                         </div>
                         <h3 class="text-lg font-semibold mb-2">Mobile</h3>
                         <p class="text-gray-600 text-sm mb-3">Requests for the mobile app, such as devices, biometric sign-in, notifications and sessions.</p>
-                        <span class="text-sm text-violet-600 font-medium">Folder: mobile</span>
+                        <span class="text-sm text-violet-600 font-medium">Folder: api/mobile</span>
                     </div>
 
                     <div class="border rounded-lg p-6">
@@ -326,7 +305,7 @@
                         </div>
                         <h3 class="text-lg font-semibold mb-2">Partner API</h3>
                         <p class="text-gray-600 text-sm mb-3">Requests for partner billing, usage, branding, SDK generation and embeddable widgets.</p>
-                        <span class="text-sm text-amber-600 font-medium">Folder: partner</span>
+                        <span class="text-sm text-amber-600 font-medium">Folder: api/partner</span>
                     </div>
 
                     <div class="border rounded-lg p-6">
@@ -337,7 +316,7 @@
                         </div>
                         <h3 class="text-lg font-semibold mb-2">AI</h3>
                         <p class="text-gray-600 text-sm mb-3">Requests that query transactions in plain language, analyse spending and list the agent tools.</p>
-                        <span class="text-sm text-sky-600 font-medium">Folder: ai</span>
+                        <span class="text-sm text-sky-600 font-medium">Folder: api/ai</span>
                     </div>
                 </div>
             </section>

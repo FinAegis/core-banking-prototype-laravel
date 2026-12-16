@@ -102,15 +102,18 @@ You can import the Postman collection to test the API quickly:
 
 1. Open Postman.
 2. Import `public/postman/Zelta-API.postman_collection.json`.
-3. Set the environment variables `base_url` and `token`.
+3. Import `public/postman/Zelta-Environment.postman_environment.json`, or set the variables `baseUrl` (your deployment, without a path) and `bearerToken` (your API key) yourself.
 4. Send requests.
 
 The collection is **generated** from the OpenAPI spec, so do not edit it by hand.
+Some annotations still describe endpoints whose routes were removed. `scripts/postman-spec.php` drops every operation without a route, so the collection never offers a request that answers 404.
 To regenerate it after API changes, run:
 
 ```bash
 APP_URL=http://localhost php artisan l5-swagger:generate
-npx openapi-to-postmanv2 -s storage/api-docs/api-docs.json \
+php artisan route:list --json > /tmp/routes.json
+php scripts/postman-spec.php /tmp/routes.json storage/api-docs/api-docs.json > /tmp/postman-spec.json
+npx openapi-to-postmanv2 -s /tmp/postman-spec.json \
   -o public/postman/Zelta-API.postman_collection.json -p
 ```
 
