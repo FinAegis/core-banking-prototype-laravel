@@ -58,7 +58,7 @@ class X402StatusController extends Controller
      * Well-known x402 protocol discovery endpoint.
      */
     #[OA\Get(
-        path: '/.well-known/x402-configuration',
+        path: '/api/.well-known/x402-configuration',
         operationId: 'x402WellKnown',
         summary: 'x402 protocol discovery endpoint',
         tags: ['X402 Protocol']

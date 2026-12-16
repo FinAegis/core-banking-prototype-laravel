@@ -201,6 +201,9 @@
                         </svg>
                         Open Plugin Marketplace
                     </a>
+                    <a href="{{ route('marketplace.index') }}" class="inline-flex items-center px-8 py-3 border border-white text-white font-semibold rounded-lg hover:bg-violet-700 transition">
+                        See the public plugin list
+                    </a>
                 </div>
                 <p class="text-violet-200 text-sm mt-4">You need an administrator account. Changing plugins while the platform runs must also be switched on, and it is on by default only in demo and development setups.</p>
             </div>

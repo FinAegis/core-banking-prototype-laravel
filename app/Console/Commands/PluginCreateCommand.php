@@ -6,6 +6,7 @@ namespace App\Console\Commands;
 
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
 
 class PluginCreateCommand extends Command
 {
@@ -61,7 +62,8 @@ class PluginCreateCommand extends Command
         File::put("{$pluginPath}/plugin.json", $manifest);
 
         // Create ServiceProvider stub
-        $namespace = 'Plugins\\' . ucfirst($vendor) . '\\' . ucfirst($name);
+        // The loader resolves the entry point in this namespace.
+        $namespace = 'Plugins\\' . Str::studly($vendor) . '\\' . Str::studly($name);
         $provider = <<<PHP
 <?php
 
@@ -91,6 +93,12 @@ PHP;
         $this->line('  - plugin.json (manifest)');
         $this->line('  - src/ServiceProvider.php');
         $this->line('  - routes/, config/, migrations/, tests/');
+        $autoload = (string) json_encode(
+            [$namespace . '\\' => "plugins/{$vendor}/{$name}/src/"],
+            JSON_UNESCAPED_SLASHES,
+        );
+        $this->line('Add this entry to autoload.psr-4 in composer.json, then run composer dump-autoload:');
+        $this->line('  ' . trim($autoload, '{}'));
 
         return self::SUCCESS;
     }

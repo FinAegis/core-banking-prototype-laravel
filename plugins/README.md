@@ -39,7 +39,7 @@ plugins/{vendor}/{name}/
 ### PluginHookInterface
 
 ```php
-use App\Infrastructure\Plugins\PluginHookInterface;
+use App\Infrastructure\Plugins\Contracts\PluginHookInterface;
 
 class MyListener implements PluginHookInterface
 {

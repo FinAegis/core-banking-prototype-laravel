@@ -36,7 +36,7 @@ class GCUTradingController extends Controller
     }
 
         #[OA\Post(
-            path: '/gcu/buy',
+            path: '/api/v2/gcu/buy',
             operationId: 'buyGCU',
             tags: ['GCU Trading'],
             summary: 'Simulated GCU purchase (GCU demo module)',
@@ -222,7 +222,7 @@ class GCUTradingController extends Controller
     }
 
         #[OA\Post(
-            path: '/gcu/sell',
+            path: '/api/v2/gcu/sell',
             operationId: 'sellGCU',
             tags: ['GCU Trading'],
             summary: 'Simulated GCU sale (GCU demo module)',
@@ -406,7 +406,7 @@ class GCUTradingController extends Controller
     }
 
         #[OA\Get(
-            path: '/gcu/quote',
+            path: '/api/v2/gcu/quote',
             operationId: 'getGCUQuote',
             tags: ['GCU Trading'],
             summary: 'Get simulated GCU conversion quote (demo)',
@@ -512,7 +512,7 @@ class GCUTradingController extends Controller
     }
 
         #[OA\Get(
-            path: '/gcu/trading-limits',
+            path: '/api/v2/gcu/trading-limits',
             operationId: 'getGCUTradingLimits',
             tags: ['GCU Trading'],
             summary: 'Get user\'s GCU demo conversion limits',

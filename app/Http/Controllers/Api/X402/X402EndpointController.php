@@ -88,7 +88,7 @@ class X402EndpointController extends Controller
         security: [['sanctum' => []]],
         requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(required: ['method', 'path', 'price'], properties: [
         new OA\Property(property: 'method', type: 'string', enum: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),
-        new OA\Property(property: 'path', type: 'string', example: 'api/v1/ai/query'),
+        new OA\Property(property: 'path', type: 'string', example: '/api/v1/ai/query'),
         new OA\Property(property: 'price', type: 'string', example: '0.01'),
         new OA\Property(property: 'network', type: 'string', example: 'eip155:8453'),
         new OA\Property(property: 'description', type: 'string'),

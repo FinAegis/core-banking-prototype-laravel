@@ -113,7 +113,7 @@ class MppStatusController extends Controller
     }
 
     #[OA\Get(
-        path: '/.well-known/mpp-configuration',
+        path: '/api/.well-known/mpp-configuration',
         operationId: 'mppWellKnown',
         summary: 'MPP discovery endpoint',
         description: 'Returns the .well-known/mpp-configuration JSON for protocol discovery.',

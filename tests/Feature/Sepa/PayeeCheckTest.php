@@ -138,3 +138,18 @@ it('suggests the holder name for a close match before sending', function (): voi
         ->assertJsonPath('error.payee_check.result', 'close_match')
         ->assertJsonPath('error.payee_check.suggested_name', 'Hans Muster');
 });
+
+it('answers 409 when the confirmed payment reuses the key of the refusal', function (): void {
+    // The API reference tells clients to send the confirmed payment with a
+    // new Idempotency-Key, because the first key keeps the refusal.
+    $this->postJson('/api/v1/sepa/payments', sepaPayeeBody($this->account->uuid), ['Idempotency-Key' => 'sepa-payee-key-0005'])
+        ->assertStatus(422)
+        ->assertJsonPath('error.code', 'ERR_SEPA_009');
+
+    $this->postJson('/api/v1/sepa/payments', sepaPayeeBody($this->account->uuid, ['payee_check_accepted' => true]), ['Idempotency-Key' => 'sepa-payee-key-0005'])
+        ->assertStatus(409)
+        ->assertJsonPath('error.code', 'ERR_IDEMPOTENCY_409');
+
+    expect(SepaPayment::query()->count())->toBe(0)
+        ->and(sepaPayeeBalance($this->account))->toBe(10000);
+});

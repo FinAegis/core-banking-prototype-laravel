@@ -92,6 +92,7 @@
 ├── migrations/
 └── tests/</pre>
                 </div>
+                <p class="mt-3 text-slate-600 text-sm">The service provider gets the namespace <code class="code-font bg-slate-100 px-1.5 py-0.5 rounded">Plugins\MyCompany\PaymentAnalytics</code>. The command prints an autoload entry for it. Add that entry to <code class="code-font bg-slate-100 px-1.5 py-0.5 rounded">autoload.psr-4</code> in <code class="code-font bg-slate-100 px-1.5 py-0.5 rounded">composer.json</code> and run <code class="code-font bg-slate-100 px-1.5 py-0.5 rounded">composer dump-autoload</code>, so the plugin can be loaded.</p>
             </div>
 
             <!-- Step 2: Manifest -->
@@ -135,7 +136,7 @@
                     <div class="code-header"><span>src/ServiceProvider.php</span></div>
                     <pre class="code-block p-4 text-slate-300"><span class="text-purple-400">namespace</span> Plugins\MyCompany\PaymentAnalytics;
 
-<span class="text-purple-400">use</span> App\Infrastructure\Plugins\PluginHookInterface;
+<span class="text-purple-400">use</span> App\Infrastructure\Plugins\Contracts\PluginHookInterface;
 <span class="text-purple-400">use</span> App\Infrastructure\Plugins\PluginHookManager;
 <span class="text-purple-400">use</span> Illuminate\Support\ServiceProvider <span class="text-purple-400">as</span> BaseServiceProvider;
 

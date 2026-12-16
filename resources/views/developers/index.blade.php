@@ -675,7 +675,7 @@
                         </a>
 
                         <!-- SEPA -->
-                        <a href="{{ route('features.show', 'payment-rails') }}#sepa" class="group block">
+                        <a href="{{ route('developers.show', 'api-docs') }}#sepa" class="group block">
                             <div class="bg-white rounded-xl border border-gray-200 p-6 hover:shadow-lg transition-all hover:-translate-y-1 h-full">
                                 <div class="flex items-center mb-3">
                                     <div class="w-10 h-10 bg-slate-900 rounded-lg flex items-center justify-center text-white mr-3">
@@ -695,7 +695,7 @@
                                     <li>POST /api/v1/sepa/payments</li>
                                     <li>POST /api/v1/sepa/payee-checks</li>
                                 </ul>
-                                <span class="text-blue-600 text-sm font-medium group-hover:text-blue-700">Read about the connector &rarr;</span>
+                                <span class="text-blue-600 text-sm font-medium group-hover:text-blue-700">View endpoints &rarr;</span>
                             </div>
                         </a>
 

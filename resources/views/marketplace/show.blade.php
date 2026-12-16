@@ -53,7 +53,7 @@
                     @endif
                 </div>
                 <p class="text-slate-500 mb-4">
-                    by <span class="font-medium text-slate-700">{{ $plugin->vendor }}</span>
+                    by <span class="font-medium text-slate-700">{{ $plugin->author ?: $plugin->vendor }}</span>
                     &middot; v{{ $plugin->version }}
                     @if($plugin->license)
                     &middot; {{ $plugin->license }}
@@ -76,7 +76,7 @@
                 <dl class="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
                     <div>
                         <dt class="text-slate-500">Vendor</dt>
-                        <dd class="font-medium">{{ $plugin->vendor }}</dd>
+                        <dd class="font-medium code-font">{{ $plugin->vendor }}</dd>
                     </div>
                     <div>
                         <dt class="text-slate-500">Name</dt>

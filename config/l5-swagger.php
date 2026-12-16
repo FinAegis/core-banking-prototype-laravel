@@ -326,7 +326,10 @@ return [
          * Constants which can be used in annotations
          */
         'constants' => [
-            'L5_SWAGGER_CONST_HOST' => env('APP_URL', 'http://localhost') . '/api/v2',
+            // A relative server: the explorer sends requests to the site that
+            // serves the page, and the committed api-docs.json is the same for
+            // every APP_URL, so CI's drift check stays stable.
+            'L5_SWAGGER_CONST_HOST' => '/',
         ],
     ],
 ];

@@ -3,10 +3,10 @@
     "name": "compliance-notifier",
     "version": "1.0.0",
     "display_name": "Compliance Notifier",
-    "description": "Sends Slack/webhook notifications when compliance alerts or KYC status changes occur. Demonstrates api:external permission and multi-hook registration.",
-    "author": "Zelta Team",
+    "description": "This example plugin shows how a plugin listens to two hooks and asks for permission to make outbound web requests. The platform does not fire the compliance.alert and compliance.kyc hooks yet, and the webhook address setting it reads is not defined. The plugin therefore sends nothing on its own.",
+    "author": "FinAegis contributors",
     "license": "MIT",
-    "homepage": "https://zelta.app/marketplace/zelta/compliance-notifier",
+    "homepage": "https://github.com/FinAegis/core-banking-prototype-laravel/tree/main/plugins/zelta/compliance-notifier",
     "entry_point": "ServiceProvider",
     "permissions": [
         "events:listen",
