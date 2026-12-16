@@ -133,6 +133,8 @@
     @else
         @if ($state === 'used')
             <p>This link has already been used. Go back to the app and open the card details again.</p>
+        @elseif ($state === 'busy')
+            <p>Your card details were opened a moment ago. Please wait a few seconds and try again.</p>
         @elseif ($state === 'unavailable')
             <p>The card details could not be shown right now. Please try again in a few minutes.</p>
         @else

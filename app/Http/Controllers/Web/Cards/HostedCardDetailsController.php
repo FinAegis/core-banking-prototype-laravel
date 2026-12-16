@@ -42,8 +42,9 @@ final class HostedCardDetailsController extends Controller
 
         try {
             $widget = $this->cards->widgetToken($owned);
-        } catch (CardProviderException) {
-            return $this->page('unavailable', 502);
+        } catch (CardProviderException $e) {
+            // Lepo allows one card-details request per card every 15 seconds.
+            return $e->reason() === 'provider_busy' ? $this->page('busy', 429) : $this->page('unavailable', 502);
         }
 
         // Lepo's own card page, framed: it tells this page how it went by

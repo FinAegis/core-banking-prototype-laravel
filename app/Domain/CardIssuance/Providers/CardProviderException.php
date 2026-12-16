@@ -95,6 +95,15 @@ final class CardProviderException extends RuntimeException
         return new self("The PIN change was refused: {$reason}.", $reason);
     }
 
+    /**
+     * The provider refused the request for now because it came too soon
+     * after the last one (HTTP 429). Trying again a few seconds later works.
+     */
+    public static function providerBusy(string $provider): self
+    {
+        return new self("Card provider '{$provider}' asked to wait before the next request.", 'provider_busy');
+    }
+
     public static function providerUnavailable(string $provider, ?string $code): self
     {
         $label = $code !== null && $code !== '' ? " [{$code}]" : '';

@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A plugin page said "by zelta" while its author is FinAegis contributors. The header now names the author, and the vendor shows as an identifier.
 - Small icons on the SDK and Postman pages no longer shrink to nothing on a phone.
 - A card withdrawal now waits until the exchanged USDC is available at the card provider before it asks the provider to send it. The provider settles the exchange a few seconds after it answers, and a withdrawal sent before that was refused and stopped for an operator. The job checks the available USDC every minute and sends the withdrawal once the balance covers the amount. When the balance does not cover it within an hour, the withdrawal stops for an operator with the reason `USDC_NOT_SETTLED`, and `cards:resolve-withdrawal resume` continues it with a fresh hour. While it waits, the app shows the withdrawal as in progress.
+- Opening the card details twice within a few seconds no longer fails. The card provider allows one card-details request per card every 15 seconds, so the answer is now kept for 14 seconds, encrypted in the cache, and reused for the same card. When the provider still asks to wait, the page asks the person to wait a few seconds and try again instead of showing an error.
 
 ## [7.20.7] - 2026-12-15
 

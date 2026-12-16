@@ -14,8 +14,10 @@ use App\Domain\CardIssuance\Providers\CardProviderException;
 use App\Domain\CardIssuance\Services\CardPushNotifications;
 use App\Infrastructure\Lepo\LepoApiException;
 use App\Infrastructure\Lepo\LepoClient;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -58,6 +60,12 @@ final class LepoCardLifecycle
      * webhook quiet; it may come before or after the card is read again.
      */
     private const OWNER_CHANGE_SECONDS = 300;
+
+    /**
+     * Lepo allows one widget request per card every 15 seconds; its answer
+     * is reused for less than that.
+     */
+    public const WIDGET_REUSE_SECONDS = 14;
 
     /**
      * The local card row, before Lepo opens the card, of the chosen product
@@ -431,11 +439,26 @@ final class LepoCardLifecycle
      * data from Interlace (2026-12-03 and 12-04). The page is kept only when
      * it is on an allowed https host.
      *
+     * Lepo allows one widget request per card every 15 seconds and answers
+     * 429 to the next one. The answer is kept encrypted in the cache for at
+     * most WIDGET_REUSE_SECONDS, for this card and its owner, so opening the
+     * details twice in a row asks Lepo once. A 429 is the `provider_busy`
+     * reason: the owner is asked to wait a few seconds.
+     *
      * @return array{token: string, expires_in: int, page_url: string|null}
      */
     public function widgetToken(Card $card): array
     {
-        $response = $this->call(fn (): array => $this->client->getCardWidget($this->token($card), $this->lepoUserId($this->cardholderOf($card))));
+        $kept = $this->keptWidget($card);
+        if ($kept !== null) {
+            return $kept;
+        }
+
+        try {
+            $response = $this->client->getCardWidget($this->token($card), $this->lepoUserId($this->cardholderOf($card)));
+        } catch (LepoApiException $e) {
+            throw $e->httpStatus() === 429 ? CardProviderException::providerBusy('lepo') : CardProviderException::providerUnavailable('lepo', $e->lepoCode());
+        }
 
         $token = $response['widgetToken'] ?? null;
         if (! is_string($token) || $token === '') {
@@ -443,8 +466,58 @@ final class LepoCardLifecycle
         }
 
         $expiresIn = $response['expiresIn'] ?? 300;
+        $widget = ['token' => $token, 'expires_in' => is_numeric($expiresIn) ? (int) $expiresIn : 300, 'page_url' => self::widgetPageUrl($response['widgetUrl'] ?? null)];
+        $this->keepWidget($card, $widget);
 
-        return ['token' => $token, 'expires_in' => is_numeric($expiresIn) ? (int) $expiresIn : 300, 'page_url' => self::widgetPageUrl($response['widgetUrl'] ?? null)];
+        return $widget;
+    }
+
+    public static function widgetCacheKey(Card $card): string
+    {
+        return "cards:lepo:widget:{$card->id}:{$card->user_id}";
+    }
+
+    /**
+     * @param  array{token: string, expires_in: int, page_url: string|null}  $widget
+     */
+    private function keepWidget(Card $card, array $widget): void
+    {
+        // Never longer than the token itself lives.
+        $seconds = min(self::WIDGET_REUSE_SECONDS, $widget['expires_in'] - 1);
+        if ($seconds <= 0) {
+            return;
+        }
+
+        $entry = ['token' => $widget['token'], 'expires_at' => now()->addSeconds($widget['expires_in'])->getTimestamp(), 'page_url' => $widget['page_url']];
+        Cache::put(self::widgetCacheKey($card), Crypt::encryptString((string) json_encode($entry)), $seconds);
+    }
+
+    /**
+     * @return array{token: string, expires_in: int, page_url: string|null}|null
+     */
+    private function keptWidget(Card $card): ?array
+    {
+        $raw = Cache::get(self::widgetCacheKey($card));
+        if (! is_string($raw) || $raw === '') {
+            return null;
+        }
+
+        try {
+            $entry = json_decode(Crypt::decryptString($raw), true);
+        } catch (DecryptException) {
+            return null;
+        }
+
+        if (! is_array($entry) || ! is_string($entry['token'] ?? null) || ! is_int($entry['expires_at'] ?? null)) {
+            return null;
+        }
+
+        $left = $entry['expires_at'] - now()->getTimestamp();
+        if ($left <= 0) {
+            return null;
+        }
+
+        return ['token' => $entry['token'], 'expires_in' => $left, 'page_url' => is_string($entry['page_url'] ?? null) ? $entry['page_url'] : null];
     }
 
     /**
