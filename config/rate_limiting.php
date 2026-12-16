@@ -247,11 +247,12 @@ return [
         'type_multipliers' => [
             'query'       => 1.0,
             'transaction' => 0.5,
-            'mutation'    => 0.5,
             'auth'        => 0.1,
             'webhook'     => 2.0,
             'admin'       => 1.0,
             'public'      => 1.0,
+            // Equal to query on purpose, as in ApiRateLimitMiddleware.
+            'mutation' => 1.0,
         ],
         'enforce_monthly_limits' => env('PARTNER_ENFORCE_MONTHLY_LIMITS', true),
     ],

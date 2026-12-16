@@ -112,8 +112,10 @@ describe('API Rate Limiting System', function () {
         expect($response->headers->get('X-RateLimit-Remaining'))->toBe('4');
     });
 
-    test('mutation routes have their own limit instead of the query limit', function () {
+    test('mutation routes keep the limit they had through the query fallback', function () {
         // Writes such as SEPA payments and card changes use api.rate_limit:mutation.
+        // Its values equal query until a stricter value is decided, so no
+        // route changes.
         $middleware = app(ApiRateLimitMiddleware::class);
         $request = Request::create('/api/v1/sepa/payments', 'POST');
         $request->setUserResolver(fn () => $this->user);
@@ -121,7 +123,9 @@ describe('API Rate Limiting System', function () {
 
         $response = $middleware->handle($request, fn () => response()->json(['success' => true]), 'mutation');
 
-        expect($response->headers->get('X-RateLimit-Limit'))->toBe('30');
+        expect($response->headers->get('X-RateLimit-Limit'))->toBe('100')
+            ->and(ApiRateLimitMiddleware::getRateLimitConfig('mutation'))->toBe(ApiRateLimitMiddleware::getRateLimitConfig('query'))
+            ->and(config('rate_limiting.partner_tiers.type_multipliers.mutation'))->toBe(config('rate_limiting.partner_tiers.type_multipliers.query'));
     });
 });
 

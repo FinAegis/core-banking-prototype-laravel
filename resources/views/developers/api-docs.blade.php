@@ -2098,7 +2098,7 @@ if (response.status === 402) {
                                 <tbody class="divide-y divide-gray-200">
                                     <tr><td class="px-4 py-3 text-gray-700">Read requests</td><td class="px-4 py-3"><code class="bg-gray-100 px-2 py-0.5 rounded">100 requests/minute</code></td></tr>
                                     <tr><td class="px-4 py-3 text-gray-700">Transactions</td><td class="px-4 py-3"><code class="bg-gray-100 px-2 py-0.5 rounded">30 requests/minute</code></td></tr>
-                                    <tr><td class="px-4 py-3 text-gray-700">Other requests that change data</td><td class="px-4 py-3"><code class="bg-gray-100 px-2 py-0.5 rounded">30 requests/minute</code></td></tr>
+                                    <tr><td class="px-4 py-3 text-gray-700">Other requests that change data</td><td class="px-4 py-3"><code class="bg-gray-100 px-2 py-0.5 rounded">100 requests/minute</code></td></tr>
                                     <tr><td class="px-4 py-3 text-gray-700">Sign-in</td><td class="px-4 py-3"><code class="bg-gray-100 px-2 py-0.5 rounded">3 requests/minute</code></td></tr>
                                     <tr><td class="px-4 py-3 text-gray-700">Public endpoints</td><td class="px-4 py-3"><code class="bg-gray-100 px-2 py-0.5 rounded">60 requests/minute</code></td></tr>
                                     <tr><td class="px-4 py-3 text-gray-700">Administration</td><td class="px-4 py-3"><code class="bg-gray-100 px-2 py-0.5 rounded">200 requests/minute</code></td></tr>

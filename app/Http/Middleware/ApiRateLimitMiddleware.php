@@ -33,11 +33,14 @@ class ApiRateLimitMiddleware
             'block_duration' => 60,
         ],
         // Writes that change something (cards, SEPA payments, PINs,
-        // certificates): fewer than reads, as many as transactions.
+        // certificates). Equal to query on purpose: these routes had the
+        // query values through the fallback, and they keep them until the
+        // owner decides on a stricter value. The SEPA payee name checks have
+        // their own limit in PayeeCheckGate.
         'mutation' => [
-            'limit'          => 30,     // 30 requests
+            'limit'          => 100,    // 100 requests
             'window'         => 60,    // per minute
-            'block_duration' => 60,
+            'block_duration' => 30,
         ],
         'query' => [
             'limit'          => 100,    // 100 requests
