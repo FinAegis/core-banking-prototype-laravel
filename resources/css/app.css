@@ -7,7 +7,7 @@
 }
 
 /* ──────────────────────────────────────────────
-   FinAegis Design System v2
+   FinAegis design tokens
    ────────────────────────────────────────────── */
 
 @layer base {
@@ -39,14 +39,14 @@
         opacity: 1;
         transform: translateY(0);
     }
-    .stagger-1 { transition-delay: 0.1s; }
-    .stagger-2 { transition-delay: 0.2s; }
-    .stagger-3 { transition-delay: 0.3s; }
-    .stagger-4 { transition-delay: 0.4s; }
-    .stagger-5 { transition-delay: 0.5s; }
-    .stagger-6 { transition-delay: 0.6s; }
-    .stagger-7 { transition-delay: 0.7s; }
-    .stagger-8 { transition-delay: 0.8s; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .animate-on-scroll,
+    .animate-on-scroll.is-visible {
+        opacity: 1;
+        transform: none;
+        transition: none;
+    }
 }
 
 /* ── Background patterns ── */
@@ -57,136 +57,214 @@
             linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px);
         background-size: 48px 48px;
     }
+}
 
-    .bg-dot-pattern {
-        background-image: radial-gradient(rgba(255,255,255,0.07) 1px, transparent 1px);
-        background-size: 24px 24px;
+/* ──────────────────────────────────────────────
+   Site design system (public pages)
+
+   The home page sets the language: a navy hero, white and light grey
+   bands with thin rules, Plus Jakarta Sans for headings and Figtree for
+   text. Pages build on components/site/hero and components/site/cta and
+   on the classes below. Colour carries meaning and is never decoration:
+   blue is the accent and marks what you can click, emerald means done or
+   available, amber means demo, simulated or a caution, and red means
+   refused or failed.
+   ────────────────────────────────────────────── */
+
+/* ── Headings and text ── */
+@layer components {
+    .site-h1 {
+        @apply font-display font-extrabold text-white text-[2.25rem] leading-[1.08] tracking-[-0.03em] sm:text-5xl lg:text-[3.5rem];
     }
-
-    .bg-grid-light {
-        background-image:
-            linear-gradient(rgba(0,0,0,0.02) 1px, transparent 1px),
-            linear-gradient(90deg, rgba(0,0,0,0.02) 1px, transparent 1px);
-        background-size: 48px 48px;
+    .site-h1-compact {
+        @apply font-display font-extrabold text-white text-[2rem] leading-[1.1] tracking-[-0.025em] sm:text-[2.5rem] lg:text-5xl;
     }
-
-    .bg-gradient-radial {
-        background: radial-gradient(ellipse at center, var(--tw-gradient-from) 0%, var(--tw-gradient-to) 70%);
+    .site-h2 {
+        @apply font-display text-3xl font-bold tracking-tight text-slate-900 lg:text-[2.75rem] lg:leading-[1.1];
+    }
+    .site-h3 {
+        @apply font-display text-xl font-bold text-slate-900;
+    }
+    .site-lead {
+        @apply text-lg leading-relaxed text-slate-600;
+    }
+    .site-link {
+        @apply font-semibold text-blue-700 underline decoration-blue-300 underline-offset-4 hover:text-blue-800 hover:decoration-blue-700;
     }
 }
 
-/* ── Glass morphism ── */
+/* ── Sections ── */
 @layer components {
-    .glass {
-        background: rgba(255, 255, 255, 0.03);
-        backdrop-filter: blur(12px);
-        -webkit-backdrop-filter: blur(12px);
-        border: 1px solid rgba(255, 255, 255, 0.06);
+    /* Standard band, as on the home page */
+    .site-section {
+        @apply py-20 lg:py-28;
     }
-
-    .glass-light {
-        background: rgba(255, 255, 255, 0.7);
-        backdrop-filter: blur(12px);
-        -webkit-backdrop-filter: blur(12px);
-        border: 1px solid rgba(255, 255, 255, 0.2);
+    /* Reference and documentation pages, where sections follow each other closely */
+    .site-section-dense {
+        @apply py-16 lg:py-20;
+    }
+    .site-section-head {
+        @apply max-w-3xl mb-12 lg:mb-14;
+    }
+    /* The closing call to action sits on white under a thin rule */
+    .site-cta {
+        border-top: 1px solid var(--fa-border);
+    }
+    /* Two ruled bands that meet share one rule, not two */
+    .site section.border-y + section.border-y,
+    .site section.border-y + .site-cta,
+    .site section.border-b + .site-cta {
+        border-top-width: 0;
     }
 }
 
-/* ── Cards (shadcn-inspired) ── */
+/* ── Hero (components/site/hero) ── */
 @layer components {
-    /* Light card — thin border, subtle lift */
-    .card-elevated {
-        background: white;
-        border: 1px solid var(--fa-border);
-        border-radius: 0.75rem;
-        transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    .site-hero {
+        @apply relative bg-fa-navy;
     }
-    .card-elevated:hover {
-        border-color: var(--fa-border-hover);
-        box-shadow: 0 8px 30px rgba(0, 0, 0, 0.06),
-                    0 0 0 1px rgba(59, 130, 246, 0.05);
-        transform: translateY(-2px);
+    .site-hero-lead > p {
+        @apply text-lg sm:text-xl leading-relaxed text-slate-300;
     }
+    .site-hero-lead > p + p {
+        @apply mt-4 text-base sm:text-base text-slate-400;
+    }
+    .site-hero-compact .site-hero-lead > p {
+        @apply text-lg sm:text-lg;
+    }
+}
 
-    /* Feature card — for grids of feature descriptions */
+/* ── Cards: one style. White, a thin border, no shadow. A card that is a
+   link darkens its border on hover; a card that is not a link stays still. ── */
+@layer components {
     .card-feature {
         background: white;
         border: 1px solid var(--fa-border);
         border-radius: 0.75rem;
         padding: 1.75rem;
-        transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+        min-width: 0;
     }
-    .card-feature:hover {
-        border-color: rgba(59, 130, 246, 0.3);
-        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05),
-                    0 0 0 1px rgba(59, 130, 246, 0.08);
-        transform: translateY(-2px);
+    .card-elevated {
+        background: white;
+        border: 1px solid var(--fa-border);
+        border-radius: 0.75rem;
+        min-width: 0;
+    }
+    a.card-feature,
+    a.card-elevated,
+    .card-link {
+        transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+    a.card-feature:hover,
+    a.card-elevated:hover,
+    .card-link:hover {
+        border-color: var(--fa-border-hover);
     }
 
-    /* Stat card — compact metric display */
+    /* Stat card — compact figure on the light grey surface */
     .card-stat {
         background: var(--fa-surface);
         border: 1px solid var(--fa-border);
-        border-radius: 0.625rem;
+        border-radius: 0.75rem;
         padding: 1.25rem 1.5rem;
     }
 
-    /* Pricing card — elevated with more presence */
+    /* Pricing card — same card, with more room */
     .card-pricing {
         background: white;
         border: 1px solid var(--fa-border);
-        border-radius: 1rem;
+        border-radius: 0.75rem;
         padding: 2rem;
-        transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-    }
-    .card-pricing:hover {
-        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.08);
-        transform: translateY(-2px);
     }
     .card-pricing.is-featured {
-        border-color: var(--fa-accent);
-        border-width: 2px;
-        box-shadow: 0 8px 30px rgba(59, 130, 246, 0.12);
+        border-color: #2563eb;
+        box-shadow: inset 0 0 0 1px #2563eb;
     }
 
-    /* Dark card — for navy sections */
+    /* Dark card — the same card on a navy band */
     .card-dark {
-        background: rgba(255, 255, 255, 0.03);
-        border: 1px solid rgba(255, 255, 255, 0.06);
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(255, 255, 255, 0.1);
         border-radius: 0.75rem;
-        transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
     }
-    .card-dark:hover {
-        background: rgba(255, 255, 255, 0.05);
-        border-color: rgba(255, 255, 255, 0.12);
-        box-shadow: 0 0 30px rgba(59, 130, 246, 0.08);
+    a.card-dark {
+        transition: border-color 0.15s ease, background-color 0.15s ease;
     }
-
-    .card-glow:hover {
-        box-shadow: 0 0 40px var(--fa-glow),
-                    0 8px 30px rgba(0, 0, 0, 0.1);
+    a.card-dark:hover {
+        background: rgba(255, 255, 255, 0.06);
+        border-color: rgba(255, 255, 255, 0.2);
     }
 }
 
-/* ── Icon containers ── */
+/* ── Icon tile: one size and one accent colour on every page ── */
 @layer components {
-    .icon-box {
-        width: 3rem;
-        height: 3rem;
+    .icon-box,
+    .icon-box-lg {
+        width: 2.75rem;
+        height: 2.75rem;
         display: flex;
         align-items: center;
         justify-content: center;
         border-radius: 0.625rem;
         flex-shrink: 0;
+        background: #eff6ff;
+        color: #1d4ed8;
+        box-shadow: inset 0 0 0 1px #dbeafe;
     }
-    .icon-box-lg {
-        width: 3.5rem;
-        height: 3.5rem;
-        display: flex;
+    .icon-box svg,
+    .icon-box-lg svg {
+        width: 1.375rem;
+        height: 1.375rem;
+        color: inherit;
+    }
+    :where(.bg-fa-navy, .site-dark, .site-hero) .icon-box,
+    :where(.bg-fa-navy, .site-dark, .site-hero) .icon-box-lg {
+        background: rgba(255, 255, 255, 0.06);
+        color: #93c5fd;
+        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+    }
+
+    /* Step number — only for content that really is a sequence */
+    .step-num {
+        display: inline-flex;
         align-items: center;
         justify-content: center;
-        border-radius: 0.75rem;
         flex-shrink: 0;
+        width: 2.25rem;
+        height: 2.25rem;
+        border-radius: 9999px;
+        background: white;
+        color: #0f172a;
+        box-shadow: inset 0 0 0 1.5px #cbd5e1;
+        font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+    }
+    /* The text beside a step number may shrink, so a long code line
+       scrolls inside its block instead of widening the page on a phone */
+    .step-num ~ * {
+        min-width: 0;
+    }
+    :where(.bg-fa-navy, .site-dark, .site-hero) .step-num {
+        background: rgba(255, 255, 255, 0.06);
+        color: white;
+        box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.25);
+    }
+}
+
+/* ── Notices: amber says demo, simulated or take care; blue gives information ── */
+@layer components {
+    .notice-demo {
+        @apply rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-relaxed text-amber-900;
+    }
+    .notice-info {
+        @apply rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm leading-relaxed text-blue-900;
+    }
+    :where(.bg-fa-navy, .site-dark, .site-hero) .notice-demo {
+        @apply border-amber-300/25 bg-amber-400/10 text-slate-200;
+    }
+    :where(.bg-fa-navy, .site-dark, .site-hero) .notice-info {
+        @apply border-blue-300/25 bg-blue-400/10 text-slate-200;
     }
 }
 
@@ -214,87 +292,86 @@
         color: #1e40af;
     }
     .badge-accent {
-        background: rgba(59, 130, 246, 0.1);
-        color: var(--fa-accent);
+        background: #eff6ff;
+        color: #1d4ed8;
+    }
+    .badge-neutral {
+        background: #f1f5f9;
+        color: #475569;
     }
 }
 
-/* ── Buttons ── */
+/* ── Buttons: one set. Primary is the one main action of a section,
+   secondary and outline are the others. No lift, no glow; a visible
+   outline marks keyboard focus. ── */
 @layer components {
-    .btn-primary {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        padding: 0.75rem 2rem;
-        background: var(--fa-accent);
-        color: white;
-        font-weight: 600;
-        border-radius: 0.5rem;
-        transition: all 0.2s ease;
-        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1),
-                    0 0 0 0 rgba(59, 130, 246, 0);
-    }
-    .btn-primary:hover {
-        background: #2563eb;
-        box-shadow: 0 4px 14px rgba(59, 130, 246, 0.35),
-                    0 0 0 0 rgba(59, 130, 246, 0);
-        transform: translateY(-1px);
-    }
-
-    /* Secondary — dark button for light backgrounds */
-    .btn-secondary {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        padding: 0.75rem 2rem;
-        background: var(--fa-navy);
-        color: white;
-        font-weight: 600;
-        border-radius: 0.5rem;
-        transition: all 0.2s ease;
-    }
-    .btn-secondary:hover {
-        background: var(--fa-navy-light);
-        box-shadow: 0 4px 14px rgba(12, 18, 34, 0.25);
-        transform: translateY(-1px);
-    }
-
-    /* Outline — white text for dark backgrounds */
-    .btn-outline {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        padding: 0.75rem 2rem;
-        background: transparent;
-        color: white;
-        font-weight: 600;
-        border: 1.5px solid rgba(255, 255, 255, 0.25);
-        border-radius: 0.5rem;
-        transition: all 0.2s ease;
-    }
-    .btn-outline:hover {
-        background: rgba(255, 255, 255, 0.08);
-        border-color: rgba(255, 255, 255, 0.5);
-        transform: translateY(-1px);
-    }
-
-    /* Outline dark — dark text for light backgrounds */
+    .btn-primary,
+    .btn-secondary,
+    .btn-outline,
     .btn-outline-dark {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        padding: 0.75rem 2rem;
-        background: transparent;
-        color: var(--fa-navy);
+        gap: 0.5rem;
+        padding: 0.75rem 1.5rem;
         font-weight: 600;
-        border: 1.5px solid var(--fa-border);
+        line-height: 1.5rem;
         border-radius: 0.5rem;
-        transition: all 0.2s ease;
+        transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+    .btn-primary:focus-visible,
+    .btn-secondary:focus-visible,
+    .btn-outline:focus-visible,
+    .btn-outline-dark:focus-visible {
+        outline: 2px solid #2563eb;
+        outline-offset: 2px;
+    }
+
+    /* Primary — blue. White on blue-600 passes the 4.5:1 contrast rule. */
+    .btn-primary {
+        background: #2563eb;
+        color: white;
+    }
+    .btn-primary:hover {
+        background: #1d4ed8;
+    }
+
+    /* Secondary — dark button for light backgrounds */
+    .btn-secondary {
+        background: #0f172a;
+        color: white;
+    }
+    .btn-secondary:hover {
+        background: #334155;
+    }
+
+    /* Outline — white text for dark backgrounds */
+    .btn-outline {
+        background: transparent;
+        color: white;
+        border: 1px solid rgba(255, 255, 255, 0.25);
+    }
+    .btn-outline:hover {
+        background: rgba(255, 255, 255, 0.06);
+        border-color: rgba(255, 255, 255, 0.45);
+    }
+    .btn-outline:focus-visible {
+        outline-color: #93c5fd;
+    }
+
+    /* Outline dark — dark text for light backgrounds */
+    .btn-outline-dark {
+        background: white;
+        color: #1e293b;
+        border: 1px solid #cbd5e1;
     }
     .btn-outline-dark:hover {
-        border-color: var(--fa-border-hover);
         background: var(--fa-surface);
-        transform: translateY(-1px);
+        border-color: var(--fa-border-hover);
+    }
+
+    :where(.bg-fa-navy, .site-dark, .site-hero) .btn-primary:focus-visible {
+        outline-color: #93c5fd;
     }
 
     .btn-ghost {
@@ -305,19 +382,39 @@
         color: #94a3b8;
         font-weight: 500;
         border-radius: 0.375rem;
-        transition: all 0.2s ease;
+        transition: color 0.15s ease, background-color 0.15s ease;
     }
     .btn-ghost:hover {
         color: white;
         background: rgba(255, 255, 255, 0.05);
     }
 
-    /* Size modifier — large CTA buttons */
+    /* Size modifier — the hero and the closing call to action */
     .btn-lg {
-        padding: 1rem 2.5rem;
+        padding: 0.875rem 1.75rem;
         font-size: 1rem;
-        border-radius: 0.5rem;
     }
+
+    /* Size modifier — a small action inside a card */
+    .btn-sm {
+        padding: 0.5rem 1rem;
+        font-size: 0.875rem;
+    }
+}
+
+/* ── Long paths in running text wrap on a phone instead of widening the page ── */
+:where(.site) :where(p, li, dd) > code {
+    overflow-wrap: anywhere;
+}
+
+/* ── Keyboard focus on the public pages (body.site). :where() keeps this
+   weaker than any focus style a page sets on purpose. ── */
+:where(.site) :where(a, button, summary, [role="button"], [tabindex]):focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 2px;
+}
+:where(.site) :where(#main-nav, footer, .bg-fa-navy, .site-dark, .site-hero) :where(a, button, summary, [role="button"], [tabindex]):focus-visible {
+    outline-color: #93c5fd;
 }
 
 /* ── Feature list items ── */
@@ -333,19 +430,7 @@
         width: 1.25rem;
         height: 1.25rem;
         margin-top: 0.125rem;
-        background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%2316a34a' stroke-width='2.5'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M5 13l4 4L19 7'/%3E%3C/svg%3E") center / contain no-repeat;
-    }
-}
-
-/* ── Section dividers ── */
-@layer components {
-    .section-divider {
-        height: 1px;
-        background: linear-gradient(90deg, transparent, rgba(59, 130, 246, 0.2), transparent);
-    }
-    .section-divider-subtle {
-        height: 1px;
-        background: linear-gradient(90deg, transparent, var(--fa-border), transparent);
+        background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%232563eb' stroke-width='2.5'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M5 13l4 4L19 7'/%3E%3C/svg%3E") center / contain no-repeat;
     }
 }
 
@@ -362,7 +447,7 @@
         top: 0.5rem;
         bottom: 0;
         width: 2px;
-        background: linear-gradient(to bottom, var(--fa-accent), var(--fa-teal));
+        background: #bfdbfe;
         border-radius: 1px;
     }
     .timeline-node {
@@ -386,49 +471,12 @@
     }
 }
 
-/* ── Glow effects ── */
-@layer utilities {
-    .glow-blue {
-        box-shadow: 0 0 60px rgba(59, 130, 246, 0.15);
-    }
-    .glow-teal {
-        box-shadow: 0 0 60px rgba(20, 184, 166, 0.15);
-    }
-    .glow-gold {
-        box-shadow: 0 0 60px rgba(245, 158, 11, 0.15);
-    }
-    .text-gradient {
-        background: linear-gradient(135deg, #3b82f6, #14b8a6);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        background-clip: text;
-    }
-    .text-gradient-gold {
-        background: linear-gradient(135deg, #f59e0b, #ef4444);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        background-clip: text;
-    }
-}
-
 /* ── Nav transparency → solid on scroll ── */
 .nav-scrolled {
     background: rgba(12, 18, 34, 0.95) !important;
     backdrop-filter: blur(16px) !important;
     -webkit-backdrop-filter: blur(16px) !important;
     border-bottom-color: rgba(255, 255, 255, 0.06) !important;
-}
-
-/* ── Responsive hero typography ── */
-@layer components {
-    .hero-title {
-        font-size: clamp(2rem, 5vw + 0.5rem, 3.75rem);
-        line-height: 1.1;
-    }
-    .hero-subtitle {
-        font-size: clamp(1rem, 1.5vw + 0.5rem, 1.25rem);
-        color: var(--fa-text-muted);
-    }
 }
 
 /* ── Breadcrumb ── */
@@ -523,4 +571,7 @@
 @keyframes pageEnter {
     from { opacity: 0; transform: translateY(8px); }
     to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .page-enter { animation: none; }
 }

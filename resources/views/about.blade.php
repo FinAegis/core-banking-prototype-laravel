@@ -18,47 +18,35 @@
 @endsection
 
 @section('content')
-    <!-- Hero Section -->
-    <section class="bg-fa-navy relative overflow-hidden">
-        <div class="absolute inset-0 bg-grid-pattern"></div>
-        <div class="absolute bottom-1/4 -left-20 w-72 h-72 bg-blue-500/8 rounded-full blur-[100px]"></div>
-        <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 lg:py-24">
-            <div class="text-center">
-                <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/[0.04] border border-white/[0.08] text-sm text-slate-400 mb-8">
-                    <svg class="w-4 h-4 text-fa-teal" fill="currentColor" viewBox="0 0 20 20">
-                        <path fill-rule="evenodd" d="M12.316 3.051a1 1 0 01.633 1.265l-4 12a1 1 0 11-1.898-.632l4-12a1 1 0 011.265-.633zM5.707 6.293a1 1 0 010 1.414L3.414 10l2.293 2.293a1 1 0 11-1.414 1.414l-3-3a1 1 0 010-1.414l3-3a1 1 0 011.414 0zm8.586 0a1 1 0 011.414 0l3 3a1 1 0 010 1.414l-3 3a1 1 0 11-1.414-1.414L16.586 10l-2.293-2.293a1 1 0 010-1.414z" clip-rule="evenodd"/>
-                    </svg>
-                    Open Source Project
-                </div>
-                @include('partials.breadcrumb', ['items' => [['name' => 'About', 'url' => url('/about')]]])
-                <h1 class="font-display text-4xl md:text-5xl lg:text-6xl font-extrabold text-white tracking-tight mb-6">About <span class="text-gradient">{{ config('brand.name', 'Zelta') }}</span></h1>
-                <p class="text-lg text-slate-400 max-w-2xl mx-auto">
-                    {{ config('brand.name', 'Zelta') }} is open-source core banking software built with Laravel. Its {{ config('brand.domain_count') }} domain modules range from accounts and payments to governance and AI agents.
-                </p>
-            </div>
-        </div>
-        <div class="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-blue-500/20 to-transparent"></div>
-    </section>
+    <x-site.hero :title="'About ' . config('brand.name', 'Zelta')">
+        <x-slot:before>
+            <p class="text-sm text-slate-400 mb-4">Open Source Project</p>
+            @include('partials.breadcrumb', ['items' => [['name' => 'About', 'url' => url('/about')]]])
+        </x-slot:before>
+        <p>
+            {{ config('brand.name', 'Zelta') }} is open-source core banking software built with Laravel. Its {{ config('brand.domain_count') }} domain modules range from accounts and payments to governance and AI agents.
+        </p>
+    </x-site.hero>
 
     <!-- What It Is -->
-    <section class="py-24 bg-white">
+    <section class="site-section bg-white">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
-                <div class="animate-on-scroll">
-                    <h2 class="font-display text-3xl lg:text-4xl font-bold text-slate-900 mb-6">What Is {{ config('brand.name', 'Zelta') }}?</h2>
-                    <p class="text-lg text-slate-600 mb-4 leading-relaxed">
+                <div>
+                    <h2 class="site-h2 mb-6">What Is {{ config('brand.name', 'Zelta') }}?</h2>
+                    <p class="site-lead mb-4">
                         {{ config('brand.name', 'Zelta') }} is an open-source reference platform for core banking, built with Laravel. It uses event sourcing and domain-driven design across {{ config('brand.domain_count') }} domain modules. It is a platform to learn from and build on, not a bank. Its standards modules, such as the payment-message and open banking modules, work at the message layer and run in demo mode. They have no live connection to banks or payment schemes.
                     </p>
-                    <p class="text-lg text-slate-600 mb-6 leading-relaxed">
+                    <p class="site-lead mb-6">
                         It includes the <strong>Global Currency Unit (GCU) demo</strong>. The demo is a reference implementation of a unit valued against a basket of currencies, built with FinAegis. It is not issued, offered or sold to anyone, and it has no monetary value.
                     </p>
-                    <div class="card-stat border-l-4 !border-l-blue-500 bg-blue-50/50">
-                        <p class="text-sm text-slate-700">
+                    <div class="notice-demo" role="note">
+                        <p>
                             <strong>This site is a sandbox.</strong> Every transaction uses test data, so you can try every feature freely.
                         </p>
                     </div>
                     <div class="mt-8">
-                        <a href="{{ route('features') }}" class="inline-flex items-center text-blue-600 font-semibold hover:text-blue-700 transition text-sm">
+                        <a href="{{ route('features') }}" class="inline-flex items-center text-sm font-semibold text-blue-700 hover:underline">
                             Explore the features
                             <svg class="ml-2 w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
                         </a>
@@ -66,10 +54,9 @@
                 </div>
 
                 <!-- Architecture Illustration -->
-                <div class="animate-on-scroll stagger-2">
-                    <div class="bg-slate-50 border border-slate-200 rounded-2xl p-8 relative overflow-hidden">
-                        <div class="absolute inset-0 bg-grid-light"></div>
-                        <svg class="w-full h-72 relative" viewBox="0 0 400 300" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <div>
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-8">
+                        <svg class="w-full h-72" viewBox="0 0 400 300" fill="none" xmlns="http://www.w3.org/2000/svg">
                             <circle cx="200" cy="150" r="70" fill="#f1f5f9" stroke="#3b82f6" stroke-width="1.5"/>
                             <path d="M170 120C170 120 180 110 190 110C200 110 210 115 215 120C220 125 225 130 225 140C225 150 220 155 210 160C200 165 190 160 185 155C180 150 175 140 175 130C175 125 170 120 170 120Z" fill="#3b82f6" opacity="0.1"/>
                             <path d="M155 140C155 140 160 135 165 135C170 135 175 140 175 145C175 150 170 155 165 155C160 155 155 150 155 145V140Z" fill="#3b82f6" opacity="0.1"/>
@@ -94,7 +81,7 @@
                             <text x="140" y="200" font-family="monospace" font-size="11" fill="#3b82f6" opacity="0.5">CHF</text>
                             <text x="250" y="200" font-family="monospace" font-size="11" fill="#3b82f6" opacity="0.5">Au</text>
                             <ellipse cx="200" cy="150" rx="90" ry="30" fill="none" stroke="#3b82f6" stroke-width="1" opacity="0.2" stroke-dasharray="5,5"/>
-                            <ellipse cx="200" cy="150" rx="110" ry="40" fill="none" stroke="#14b8a6" stroke-width="1" opacity="0.15" stroke-dasharray="5,5"/>
+                            <ellipse cx="200" cy="150" rx="110" ry="40" fill="none" stroke="#94a3b8" stroke-width="1" opacity="0.3" stroke-dasharray="5,5"/>
                             <text x="178" y="255" font-family="monospace" font-size="18" fill="#3b82f6" opacity="0.5">&lt;/&gt;</text>
                         </svg>
                     </div>
@@ -104,12 +91,11 @@
     </section>
 
     <!-- Why Build This -->
-    <section class="py-24 bg-slate-50/50">
+    <section class="site-section bg-slate-50 border-y border-slate-200">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="text-center mb-14 animate-on-scroll">
-                <h2 class="font-display text-3xl md:text-4xl font-bold text-slate-900">Why Build This?</h2>
-                <p class="mt-4 text-lg text-slate-500">These are the questions behind the project.</p>
-            </div>
+            <x-site.section-head title="Why Build This?">
+                These are the questions behind the project.
+            </x-site.section-head>
             <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
                 @php
                     $reasons = [
@@ -119,9 +105,9 @@
                     ];
                 @endphp
                 @foreach($reasons as $i => $reason)
-                <div class="card-feature animate-on-scroll stagger-{{ $i + 1 }}">
-                    <div class="icon-box-lg bg-{{ $reason['color'] }}-50 mb-5">
-                        <svg class="w-6 h-6 text-{{ $reason['color'] }}-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="{{ $reason['icon'] }}"/></svg>
+                <div class="card-feature">
+                    <div class="icon-box mb-5">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="{{ $reason['icon'] }}"/></svg>
                     </div>
                     <h3 class="font-display text-xl font-bold text-slate-900 mb-3">{{ $reason['title'] }}</h3>
                     <p class="text-slate-500 leading-relaxed">{{ $reason['desc'] }}</p>
@@ -132,12 +118,12 @@
     </section>
 
     <!-- What's Inside (Timeline) -->
-    <section class="py-24 bg-white">
-        <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="text-center mb-14 animate-on-scroll">
-                <h2 class="font-display text-3xl md:text-4xl font-bold text-slate-900">What's Inside</h2>
-                <p class="mt-4 text-lg text-slate-500">These are the main capabilities in the platform.</p>
-            </div>
+    <section class="site-section bg-white">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div class="max-w-3xl">
+            <x-site.section-head title="What's Inside">
+                These are the main capabilities in the platform.
+            </x-site.section-head>
 
             @php
                 $capabilities = [
@@ -161,7 +147,7 @@
                 ];
             @endphp
 
-            <div class="timeline animate-on-scroll">
+            <div class="timeline">
                 @foreach($capabilities as $cap)
                 <div class="timeline-node">
                     <h3 class="font-display text-lg font-bold text-slate-900 mb-1.5">{{ $cap['title'] }}</h3>
@@ -169,33 +155,34 @@
                 </div>
                 @endforeach
             </div>
-            <p class="mt-8 text-xs text-slate-400 text-center">Integration adapters for third-party APIs; no partnership or endorsement implied.</p>
+            <p class="mt-8 text-xs text-slate-500">Integration adapters for third-party APIs; no partnership or endorsement implied.</p>
             {{-- F4 GCU disclaimer (see docs/REGULATORY-CLAIMS.md) --}}
-            <div class="mt-6 bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-slate-600" role="note">
+            <div class="mt-6 notice-demo" role="note">
                 The Global Currency Unit (GCU) is a software demonstration — a reference implementation built with FinAegis. It is not issued, offered or sold to anyone and has no monetary value. Any GCU balances, conversions or basket "votes" shown in the demo are simulated. Offering to the public in the EU a token that references a basket of currencies and/or commodities would require authorisation as an asset-referenced token issuer under MiCA (Title III); no such authorisation is held.
             </div>
+          </div>
         </div>
     </section>
 
     <!-- Open Source -->
-    <section class="py-24 bg-slate-50/50">
-        <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="text-center mb-14 animate-on-scroll">
-                <h2 class="font-display text-3xl md:text-4xl font-bold text-slate-900">Open Source</h2>
-                <p class="mt-4 text-lg text-slate-500">The full source code is public.</p>
-            </div>
+    <section class="site-section bg-slate-50 border-y border-slate-200">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div class="max-w-4xl">
+            <x-site.section-head title="Open Source">
+                The full source code is public.
+            </x-site.section-head>
 
-            <div class="card-feature !p-8 mb-8 text-center animate-on-scroll stagger-1">
-                <svg class="w-12 h-12 text-slate-900 mx-auto mb-4" fill="currentColor" viewBox="0 0 24 24">
+            <div class="card-feature !p-8 mb-8">
+                <svg class="w-10 h-10 text-slate-900 mb-4" fill="currentColor" viewBox="0 0 24 24">
                     <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/>
                 </svg>
                 <h3 class="font-display text-xl font-bold text-slate-900 mb-2">Apache-2.0 Licensed</h3>
-                <p class="text-slate-500 mb-6 max-w-lg mx-auto">
+                <p class="text-slate-600 mb-6 max-w-lg">
                     {{ config('brand.name', 'Zelta') }} is fully open source under the Apache 2.0 license. You can fork it, learn from it and build on it.
                 </p>
-                <div class="flex flex-col sm:flex-row gap-3 justify-center">
+                <div class="flex flex-col sm:flex-row gap-3">
                     <a href="{{ config('brand.github_url') }}" target="_blank" class="btn-secondary">
-                        <svg class="w-4 h-4 mr-2" fill="currentColor" viewBox="0 0 24 24"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>
+                        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>
                         View on GitHub
                     </a>
                     <a href="{{ route('developers') }}" class="btn-outline-dark">
@@ -204,13 +191,13 @@
                 </div>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-5 animate-on-scroll stagger-2">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div class="card-feature">
                     <h4 class="font-display text-base font-bold text-slate-900 mb-2">For Developers</h4>
                     <p class="text-sm text-slate-500 mb-3">
                         Fork the code, contribute features, or study how a banking system is built from the inside.
                     </p>
-                    <a href="{{ config('brand.github_url') }}" target="_blank" class="text-sm text-blue-600 font-semibold hover:text-blue-700 transition">
+                    <a href="{{ config('brand.github_url') }}" target="_blank" class="text-sm font-semibold text-blue-700 hover:underline">
                         Contribute on GitHub &rarr;
                     </a>
                 </div>
@@ -219,30 +206,24 @@
                     <p class="text-sm text-slate-500 mb-3">
                         You can build your own product on the {{ config('brand.domain_count') }} domain modules. The code is licensed under Apache 2.0, so you can change it to fit your needs.
                     </p>
-                    <a href="{{ route('developers') }}" class="text-sm text-blue-600 font-semibold hover:text-blue-700 transition">
+                    <a href="{{ route('developers') }}" class="text-sm font-semibold text-blue-700 hover:underline">
                         View Documentation &rarr;
                     </a>
                 </div>
             </div>
+          </div>
         </div>
     </section>
 
-    <!-- CTA -->
-    <section class="bg-fa-navy relative overflow-hidden">
-        <div class="absolute inset-0 bg-dot-pattern"></div>
-        <div class="relative max-w-4xl mx-auto text-center px-4 sm:px-6 lg:px-8 py-20">
-            <h2 class="font-display text-3xl md:text-4xl font-bold text-white mb-4">Try the Sandbox</h2>
-            <p class="text-lg text-slate-400 mb-10 max-w-2xl mx-auto">
-                Create a free sandbox account to try the banking interface with test data. You can also explore the Global Currency Unit demo and its simulated governance votes.
-            </p>
-            <div class="flex flex-col sm:flex-row gap-4 justify-center">
-                <a href="{{ route('register') }}" class="btn-primary px-8 py-4 text-lg">
-                    Create Free Account
-                </a>
-                <a href="{{ route('features') }}" class="btn-outline px-8 py-4 text-lg">
-                    See Features
-                </a>
-            </div>
-        </div>
-    </section>
+    <x-site.cta title="Try the Sandbox">
+        Create a free sandbox account to try the banking interface with test data. You can also explore the Global Currency Unit demo and its simulated governance votes.
+        <x-slot:actions>
+            <a href="{{ route('register') }}" class="btn-primary btn-lg">
+                Create Free Account
+            </a>
+            <a href="{{ route('features') }}" class="btn-outline-dark btn-lg">
+                See Features
+            </a>
+        </x-slot:actions>
+    </x-site.cta>
 @endsection

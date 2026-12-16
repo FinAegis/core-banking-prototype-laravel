@@ -50,7 +50,6 @@
 <link href="https://fonts.bunny.net/css?family=fira-code:400,500&display=swap" rel="stylesheet" />
 <style>
     .code-font     { font-family: 'Fira Code', monospace; }
-    .mcp-gradient  { background: linear-gradient(135deg, #059669 0%, #0891b2 100%); }
     .code-container { position: relative; background: #0f1419; border-radius: 0.75rem; overflow: hidden; }
     .code-header    { background: #0f172a; padding: 0.5rem 1rem; font-size: 0.75rem; font-family: 'Figtree', sans-serif; color: #94a3b8; display: flex; justify-content: space-between; align-items: center; }
     .code-block     { font-family: 'Fira Code', monospace; font-size: 0.875rem; line-height: 1.5; overflow-x: auto; white-space: pre; }
@@ -60,48 +59,44 @@
 
 @section('content')
 
-<!-- Hero -->
-<section class="mcp-gradient text-white relative overflow-hidden">
-    <div class="absolute inset-0" aria-hidden="true">
-        <div class="absolute top-20 left-10 w-72 h-72 bg-emerald-400 rounded-full mix-blend-multiply filter blur-xl opacity-20 animate-pulse"></div>
-        <div class="absolute top-40 right-10 w-72 h-72 bg-cyan-400 rounded-full mix-blend-multiply filter blur-xl opacity-20 animate-pulse" style="animation-delay: 1s;"></div>
-    </div>
-    <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-24">
-        <div class="text-center">
-            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-white/10 text-white/80 border border-white/20 mb-4">
-                The catalog has {{ $toolCount }} tools, {{ count($resources) }} resources and {{ count($scopes) }} permission scopes.
-            </span>
-            <h1 class="text-4xl md:text-5xl font-extrabold tracking-tight mb-4">Model Context Protocol Server</h1>
-            <p class="text-xl text-white/80 max-w-2xl mx-auto">
-                The Model Context Protocol server connects AI agents to a {{ $serverName }} account. Claude Desktop, Cursor, Continue.dev and other agents that follow the protocol use one endpoint, and OAuth protects every connection.
-            </p>
-            <div class="mt-8 inline-flex items-center gap-3 bg-black/30 rounded-lg px-5 py-3 code-font text-sm">
-                <span class="text-emerald-300">$</span>
+<x-site.hero title="Model Context Protocol Server" variant="compact">
+    <x-slot:before>
+        <p class="text-sm text-slate-400">
+            The catalog has {{ $toolCount }} tools, {{ count($resources) }} resources and {{ count($scopes) }} permission scopes.
+        </p>
+    </x-slot:before>
+    <p>
+        The Model Context Protocol server connects AI agents to a {{ $serverName }} account. Claude Desktop, Cursor, Continue.dev and other agents that follow the protocol use one endpoint, and OAuth protects every connection.
+    </p>
+    <x-slot:aside>
+        <div class="card-dark p-6">
+            <div class="flex items-center gap-3 bg-slate-950 rounded-xl px-5 py-3 code-font text-sm text-slate-200">
+                <span class="text-blue-300">$</span>
                 <span>npx -y &#64;finaegis/mcp</span>
             </div>
-            <p class="mt-3 text-sm text-white/70">You can also use the remote address directly: <code class="code-font">{{ $mcpUrl }}</code></p>
+            <p class="mt-4 text-sm text-slate-400">You can also use the remote address directly: <code class="code-font text-slate-300 break-all">{{ $mcpUrl }}</code></p>
         </div>
-    </div>
-</section>
+    </x-slot:aside>
+</x-site.hero>
 
 <!-- Connect in 30s -->
-<section class="bg-white py-16" id="connect">
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h2 class="text-3xl font-bold mb-2">Connect your agent</h2>
-        <p class="text-slate-600 mb-6">The first launch opens a browser window where you approve the connection. Each client keeps its own token, so later launches connect without asking again.</p>
+<section class="site-section-dense bg-white" id="connect">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <h2 class="site-h2">Connect your agent</h2>
+        <p class="site-lead mt-4 mb-8 max-w-3xl">The first launch opens a browser window where you approve the connection. Each client keeps its own token, so later launches connect without asking again.</p>
 
-        <div class="mb-8 p-4 rounded-lg bg-emerald-50 border border-emerald-200 flex items-start gap-3">
-            <svg class="w-5 h-5 text-emerald-600 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+        <div class="notice-info mb-8 flex items-start gap-3 max-w-3xl">
+            <svg class="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
             </svg>
-            <div class="text-sm text-emerald-900">
-                <strong>Before you start:</strong> the public server is run by Zelta, a wallet built on FinAegis, so you connect with a Zelta account. You can sign up for free at <a href="https://zelta.app" target="_blank" rel="noopener" class="font-semibold underline hover:no-underline">zelta.app</a> with a one-time code sent to your email. Then come back here.
+            <div>
+                <strong>Before you start:</strong> the public server is run by Zelta, a wallet built on FinAegis, so you connect with a Zelta account. You can sign up for free at <a href="https://zelta.app" target="_blank" rel="noopener" class="font-semibold text-blue-700 underline hover:no-underline">zelta.app</a> with a one-time code sent to your email. Then come back here.
             </div>
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div class="border border-slate-200 rounded-xl p-6">
-                <h3 class="font-bold text-lg mb-3">Claude Desktop</h3>
+            <div class="card-feature p-6">
+                <h3 class="font-display font-bold text-lg text-slate-900 mb-3">Claude Desktop</h3>
                 <p class="text-sm text-slate-600 mb-3">Add this to <code class="code-font text-xs">claude_desktop_config.json</code>.</p>
                 <pre class="code-block bg-slate-900 text-slate-200 rounded-md p-3 text-xs">{
   "mcpServers": {
@@ -111,14 +106,14 @@
   }
 }</pre>
             </div>
-            <div class="border border-slate-200 rounded-xl p-6">
-                <h3 class="font-bold text-lg mb-3">Cursor</h3>
+            <div class="card-feature p-6">
+                <h3 class="font-display font-bold text-lg text-slate-900 mb-3">Cursor</h3>
                 <p class="text-sm text-slate-600 mb-3">Open Settings, then Features, then MCP, and choose Add Server.</p>
                 <pre class="code-block bg-slate-900 text-slate-200 rounded-md p-3 text-xs">URL: {{ $mcpUrl }}</pre>
                 <p class="text-xs text-slate-500 mt-3">Continue.dev uses the same URL under <code class="code-font">experimental.modelContextProtocolServer</code>.</p>
             </div>
-            <div class="border border-slate-200 rounded-xl p-6">
-                <h3 class="font-bold text-lg mb-3">Clients that only run local servers</h3>
+            <div class="card-feature p-6">
+                <h3 class="font-display font-bold text-lg text-slate-900 mb-3">Clients that only run local servers</h3>
                 <p class="text-sm text-slate-600 mb-3">Older clients cannot connect to a remote server over HTTP. They can run this local wrapper instead.</p>
                 <pre class="code-block bg-slate-900 text-slate-200 rounded-md p-3 text-xs">npx -y &#64;finaegis/mcp</pre>
                 <p class="text-xs text-slate-500 mt-3">The wrapper keeps the token in your operating system's keychain. Run it with <code class="code-font">--logout</code> to remove the token.</p>
@@ -128,23 +123,23 @@
 </section>
 
 <!-- Discovery -->
-<section class="bg-slate-50 py-16" id="discovery">
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h2 class="text-3xl font-bold mb-2">Discovery</h2>
-        <p class="text-slate-600 mb-8">Clients read these live OAuth metadata documents before they connect. They tell the client where to register and where to ask for a token.</p>
+<section class="site-section-dense bg-slate-50 border-y border-slate-200" id="discovery">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <h2 class="site-h2">Discovery</h2>
+        <p class="site-lead mt-4 mb-8 max-w-3xl">Clients read these live OAuth metadata documents before they connect. They tell the client where to register and where to ask for a token.</p>
         <div class="space-y-3">
-            <div class="flex flex-col md:flex-row md:items-center gap-2 bg-white border border-slate-200 rounded-lg px-4 py-3">
-                <span class="code-font font-semibold text-emerald-600">GET</span>
-                <code class="code-font text-sm break-all"><a href="{{ $prmUrl }}" rel="noopener" class="hover:underline">{{ $prmUrl }}</a></code>
+            <div class="card-feature flex flex-col md:flex-row md:items-center gap-2 px-4 py-3">
+                <span class="code-font font-semibold text-emerald-700">GET</span>
+                <code class="code-font text-sm break-all"><a href="{{ $prmUrl }}" rel="noopener" class="text-blue-700 hover:underline">{{ $prmUrl }}</a></code>
                 <span class="text-sm text-slate-500 md:ml-auto">Protected resource metadata (RFC 9728)</span>
             </div>
-            <div class="flex flex-col md:flex-row md:items-center gap-2 bg-white border border-slate-200 rounded-lg px-4 py-3">
-                <span class="code-font font-semibold text-emerald-600">GET</span>
-                <code class="code-font text-sm break-all"><a href="{{ $asMetaUrl }}" rel="noopener" class="hover:underline">{{ $asMetaUrl }}</a></code>
+            <div class="card-feature flex flex-col md:flex-row md:items-center gap-2 px-4 py-3">
+                <span class="code-font font-semibold text-emerald-700">GET</span>
+                <code class="code-font text-sm break-all"><a href="{{ $asMetaUrl }}" rel="noopener" class="text-blue-700 hover:underline">{{ $asMetaUrl }}</a></code>
                 <span class="text-sm text-slate-500 md:ml-auto">Authorization server metadata (RFC 8414)</span>
             </div>
-            <div class="flex flex-col md:flex-row md:items-center gap-2 bg-white border border-slate-200 rounded-lg px-4 py-3">
-                <span class="code-font font-semibold text-orange-600">POST</span>
+            <div class="card-feature flex flex-col md:flex-row md:items-center gap-2 px-4 py-3">
+                <span class="code-font font-semibold text-orange-700">POST</span>
                 <code class="code-font text-sm break-all">{{ rtrim($authServer, '/') }}/oauth/register</code>
                 <span class="text-sm text-slate-500 md:ml-auto">Dynamic client registration (RFC 7591)</span>
             </div>
@@ -153,11 +148,11 @@
 </section>
 
 <!-- Scope catalog -->
-<section class="bg-white py-16" id="scopes">
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h2 class="text-3xl font-bold mb-2">Scope catalog</h2>
-        <p class="text-slate-600 mb-8">A scope is a permission. The user grants scopes on the consent screen the first time an agent connects. Each tool needs exactly one scope, except <code class="code-font">mpp.discovery</code>, which is public.</p>
-        <div class="overflow-x-auto border border-slate-200 rounded-xl">
+<section class="site-section-dense bg-white" id="scopes">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <h2 class="site-h2">Scope catalog</h2>
+        <p class="site-lead mt-4 mb-8 max-w-3xl">A scope is a permission. The user grants scopes on the consent screen the first time an agent connects. Each tool needs exactly one scope, except <code class="code-font">mpp.discovery</code>, which is public.</p>
+        <div class="card-elevated overflow-x-auto">
             <table class="w-full">
                 <thead class="bg-slate-50">
                     <tr>
@@ -168,7 +163,7 @@
                 <tbody class="divide-y divide-slate-100">
                     @foreach($scopes as $name => $desc)
                     <tr>
-                        <td class="px-4 py-3 align-top"><code class="code-font text-sm font-semibold text-cyan-700">{{ $name }}</code></td>
+                        <td class="px-4 py-3 align-top"><code class="code-font text-sm font-semibold text-slate-800">{{ $name }}</code></td>
                         <td class="px-4 py-3 text-slate-600 text-sm">{{ $desc }}</td>
                     </tr>
                     @endforeach
@@ -179,11 +174,11 @@
 </section>
 
 <!-- Tool catalog -->
-<section class="bg-slate-50 py-16" id="tools">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h2 class="text-3xl font-bold mb-2">Tools this codebase can offer</h2>
-        <p class="text-slate-600 mb-8">The catalog has {{ $toolCount }} tools. On the public server at mcp.zelta.app, the tools that move money inside the platform are switched off. A tool that is switched off does not appear in <code class="code-font">tools/list</code>, and calling it returns <code class="code-font">-32004</code>. Operators switch tools on and off with the <code class="code-font">MCP_TOOL_*</code> environment variables. The write tools that create accounts, send payments, trade and send text messages are off by default outside demo and test environments.</p>
-        <div class="overflow-x-auto border border-slate-200 rounded-xl bg-white">
+<section class="site-section-dense bg-slate-50 border-y border-slate-200" id="tools">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <h2 class="site-h2">Tools this codebase can offer</h2>
+        <p class="site-lead mt-4 mb-8 max-w-3xl">The catalog has {{ $toolCount }} tools. On the public server at mcp.zelta.app, the tools that move money inside the platform are switched off. A tool that is switched off does not appear in <code class="code-font">tools/list</code>, and calling it returns <code class="code-font">-32004</code>. Operators switch tools on and off with the <code class="code-font">MCP_TOOL_*</code> environment variables. The write tools that create accounts, send payments, trade and send text messages are off by default outside demo and test environments.</p>
+        <div class="card-elevated overflow-x-auto">
             <table class="w-full">
                 <thead class="bg-slate-50">
                     <tr>
@@ -199,16 +194,16 @@
                         <td class="px-4 py-3 align-top"><code class="code-font text-sm font-semibold">{{ $name }}</code></td>
                         <td class="px-4 py-3 align-top">
                             @if(! empty($entry['scope']))
-                                <code class="code-font text-xs text-cyan-700">{{ $entry['scope'] }}</code>
+                                <code class="code-font text-xs text-slate-700">{{ $entry['scope'] }}</code>
                             @else
                                 <span class="text-xs text-slate-500">public</span>
                             @endif
                         </td>
                         <td class="px-4 py-3 align-top text-xs">
                             @if(! empty($entry['is_write']))
-                                <span class="inline-flex items-center px-2 py-0.5 rounded-full bg-orange-100 text-orange-700 font-semibold">write</span>
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold">write</span>
                             @else
-                                <span class="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-semibold">read</span>
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold">read</span>
                             @endif
                         </td>
                         <td class="px-4 py-3 align-top text-xs text-slate-600">
@@ -232,11 +227,11 @@
 </section>
 
 <!-- Resources -->
-<section class="bg-white py-16" id="resources">
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h2 class="text-3xl font-bold mb-2">Read-only resources</h2>
-        <p class="text-slate-600 mb-8">A resource is an address that an agent can read without calling a tool. Reading a resource costs less than a tool call and suits browsing.</p>
-        <div class="overflow-x-auto border border-slate-200 rounded-xl">
+<section class="site-section-dense bg-white" id="resources">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <h2 class="site-h2">Read-only resources</h2>
+        <p class="site-lead mt-4 mb-8 max-w-3xl">A resource is an address that an agent can read without calling a tool. Reading a resource costs less than a tool call and suits browsing.</p>
+        <div class="card-elevated overflow-x-auto">
             <table class="w-full">
                 <thead class="bg-slate-50">
                     <tr>
@@ -248,7 +243,7 @@
                     @foreach($resources as $uri => $entry)
                     <tr>
                         <td class="px-4 py-3"><code class="code-font text-sm">{{ $uri }}</code></td>
-                        <td class="px-4 py-3 text-sm"><code class="code-font text-xs text-cyan-700">{{ $entry['scope'] ?? '—' }}</code></td>
+                        <td class="px-4 py-3 text-sm"><code class="code-font text-xs text-slate-700">{{ $entry['scope'] ?? '—' }}</code></td>
                     </tr>
                     @endforeach
                 </tbody>
@@ -258,11 +253,11 @@
 </section>
 
 <!-- Error code reference -->
-<section class="bg-slate-50 py-16" id="errors">
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h2 class="text-3xl font-bold mb-2">JSON-RPC error codes</h2>
-        <p class="text-slate-600 mb-8">These codes describe protocol errors. When a tool itself fails, the result carries <code class="code-font">isError: true</code> instead of one of these codes.</p>
-        <div class="overflow-x-auto border border-slate-200 rounded-xl bg-white">
+<section class="site-section-dense bg-slate-50 border-y border-slate-200" id="errors">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <h2 class="site-h2">JSON-RPC error codes</h2>
+        <p class="site-lead mt-4 mb-8 max-w-3xl">These codes describe protocol errors. When a tool itself fails, the result carries <code class="code-font">isError: true</code> instead of one of these codes.</p>
+        <div class="card-elevated overflow-x-auto">
             <table class="w-full">
                 <thead class="bg-slate-50">
                     <tr>
@@ -285,16 +280,16 @@
 </section>
 
 <!-- Spending + idempotency -->
-<section class="bg-white py-16" id="policies">
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h2 class="text-3xl font-bold mb-6">Built-in policies</h2>
+<section class="site-section-dense bg-white" id="policies">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <h2 class="site-h2 mb-8">Built-in policies</h2>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div class="border border-slate-200 rounded-xl p-6">
-                <h3 class="font-bold text-lg mb-3">Spending limits</h3>
+            <div class="card-feature p-6">
+                <h3 class="font-display font-bold text-lg text-slate-900 mb-3">Spending limits</h3>
                 <p class="text-slate-600 text-sm">Each token has its own spending limit. The default is <strong>${{ number_format(((int) config('mcp.spending.default_daily_limit_minor', 50000)) / 100, 2) }} in any 24 hours</strong>. The user can choose a different limit on the consent screen. The server reserves the amount before the tool runs and releases it if anything fails. The limit applies to <code class="code-font text-xs">payment.transfer</code>, <code class="code-font text-xs">ramp.start</code> and <code class="code-font text-xs">sms.send</code>, which costs a fixed amount per message. It does not count <code class="code-font text-xs">exchange.trade</code> yet, because the value of a trade is known only after the order fills.</p>
             </div>
-            <div class="border border-slate-200 rounded-xl p-6">
-                <h3 class="font-bold text-lg mb-3">Idempotency</h3>
+            <div class="card-feature p-6">
+                <h3 class="font-display font-bold text-lg text-slate-900 mb-3">Idempotency</h3>
                 <p class="text-slate-600 text-sm">Every write tool needs an <code class="code-font text-xs">idempotency_key</code>, such as a UUID, of at most 128 characters. The server keeps the result for 24 hours and returns it for a repeated call. A lock in Redis stops two retries that arrive at the same time from both running.</p>
             </div>
         </div>
@@ -302,9 +297,9 @@
 </section>
 
 <!-- CTA -->
-<section class="bg-slate-50 py-12">
-    <div class="max-w-5xl mx-auto px-4 text-center">
-        <a href="{{ route('developers') }}" class="inline-flex items-center gap-2 text-emerald-600 hover:text-emerald-800 font-medium">
+<section class="py-10 bg-slate-50 border-y border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <a href="{{ route('developers') }}" class="inline-flex items-center gap-2 font-semibold text-blue-700 hover:text-blue-800">
             <svg class="w-4 h-4 rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
             Back to Developer Hub
         </a>

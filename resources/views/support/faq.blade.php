@@ -89,9 +89,6 @@
 
 @push('styles')
 <style>
-    .faq-item {
-        transition: all 0.3s ease;
-    }
     .faq-answer {
         max-height: 0;
         overflow: hidden;
@@ -104,41 +101,39 @@
         padding-top: 1rem;
         padding-bottom: 1rem;
     }
+    @media (prefers-reduced-motion: reduce) {
+        .faq-answer,
+        .faq-question svg {
+            transition: none;
+        }
+    }
 </style>
 @endpush
 
 @section('content')
 
-    <!-- Hero Section -->
-    <section class="bg-fa-navy relative overflow-hidden">
-        <div class="absolute inset-0 bg-grid-pattern"></div>
-        <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 lg:py-24">
-            <div class="text-center">
-                <h1 class="font-display text-5xl lg:text-6xl font-extrabold text-white tracking-tight mb-6">Frequently Asked Questions</h1>
-                <p class="text-xl text-slate-400 max-w-3xl mx-auto">
-                    This page answers common questions about the {{ config('brand.name', 'Zelta') }} platform and the GCU demo.
-                </p>
+    <x-site.hero title="Frequently Asked Questions" variant="compact">
+        <p>
+            This page answers common questions about the {{ config('brand.name', 'Zelta') }} platform and the GCU demo.
+        </p>
 
-                <!-- Search Bar -->
-                <div class="mt-8 max-w-xl mx-auto">
-                    <div class="relative">
-                        <input type="text" id="faq-search" placeholder="Search for answers..."
-                            class="w-full px-6 py-3 rounded-lg text-slate-900 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-white">
-                        <svg class="absolute right-4 top-3.5 w-5 h-5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
-                        </svg>
-                    </div>
-                </div>
+        <!-- Search Bar -->
+        <div class="mt-8 max-w-xl">
+            <div class="relative">
+                <input type="text" id="faq-search" placeholder="Search for answers..."
+                    class="w-full pl-5 pr-12 py-3 rounded-lg bg-white border border-slate-300 text-slate-900 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-400 focus:border-blue-400">
+                <svg class="absolute right-4 top-3.5 w-5 h-5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                </svg>
             </div>
         </div>
-        <div class="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-blue-500/20 to-transparent"></div>
-    </section>
+    </x-site.hero>
 
     <!-- Category Filter -->
-    <section class="py-8 bg-white border-b">
-        <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="flex flex-wrap gap-2 justify-center">
-                <button class="category-filter active px-4 py-2 rounded-full bg-indigo-600 text-white transition" data-category="all">
+    <section class="py-8 bg-white">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex flex-wrap gap-2">
+                <button class="category-filter active px-4 py-2 rounded-full bg-blue-600 text-white transition" data-category="all">
                     All Questions
                 </button>
                 <button class="category-filter px-4 py-2 rounded-full bg-slate-200 text-slate-600 hover:bg-slate-300 transition" data-category="getting-started">
@@ -161,21 +156,21 @@
     </section>
 
     <!-- FAQ Items -->
-    <section class="py-20 bg-slate-50">
-        <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="space-y-4" id="faq-container">
+    <section class="site-section bg-slate-50 border-y border-slate-200">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="max-w-4xl space-y-4" id="faq-container">
                 
                 <!-- Platform Status Questions -->
-                <div class="faq-item" data-category="platform">
-                    <button class="faq-question w-full text-left px-6 py-4 bg-white rounded-lg hover:bg-slate-50 transition shadow-sm">
+                <div class="faq-item card-elevated overflow-hidden" data-category="platform">
+                    <button class="faq-question w-full text-left px-6 py-4 hover:bg-slate-50 transition">
                         <div class="flex justify-between items-center">
-                            <h3 class="text-lg font-semibold text-slate-900">{{ $faqText['status']['question'] }}</h3>
+                            <h3 class="font-display text-lg font-semibold text-slate-900">{{ $faqText['status']['question'] }}</h3>
                             <svg class="w-5 h-5 text-slate-400 transform transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
                             </svg>
                         </div>
                     </button>
-                    <div class="faq-answer px-6 py-4 bg-white rounded-b-lg">
+                    <div class="faq-answer px-6 py-4">
                         <p class="text-slate-500">
                             {{ $faqText['status']['intro'] }}
                         </p>
@@ -190,16 +185,16 @@
                     </div>
                 </div>
 
-                <div class="faq-item" data-category="platform">
-                    <button class="faq-question w-full text-left px-6 py-4 bg-white rounded-lg hover:bg-slate-50 transition shadow-sm">
+                <div class="faq-item card-elevated overflow-hidden" data-category="platform">
+                    <button class="faq-question w-full text-left px-6 py-4 hover:bg-slate-50 transition">
                         <div class="flex justify-between items-center">
-                            <h3 class="text-lg font-semibold text-slate-900">{{ $faqText['money']['question'] }}</h3>
+                            <h3 class="font-display text-lg font-semibold text-slate-900">{{ $faqText['money']['question'] }}</h3>
                             <svg class="w-5 h-5 text-slate-400 transform transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
                             </svg>
                         </div>
                     </button>
-                    <div class="faq-answer px-6 py-4 bg-white rounded-b-lg">
+                    <div class="faq-answer px-6 py-4">
                         <p class="text-slate-500">
                             {{ $faqText['money']['intro'] }}
                         </p>
@@ -214,16 +209,16 @@
                     </div>
                 </div>
 
-                <div class="faq-item" data-category="platform">
-                    <button class="faq-question w-full text-left px-6 py-4 bg-white rounded-lg hover:bg-slate-50 transition shadow-sm">
+                <div class="faq-item card-elevated overflow-hidden" data-category="platform">
+                    <button class="faq-question w-full text-left px-6 py-4 hover:bg-slate-50 transition">
                         <div class="flex justify-between items-center">
-                            <h3 class="text-lg font-semibold text-slate-900">{{ $faqText['sepa']['question'] }}</h3>
+                            <h3 class="font-display text-lg font-semibold text-slate-900">{{ $faqText['sepa']['question'] }}</h3>
                             <svg class="w-5 h-5 text-slate-400 transform transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
                             </svg>
                         </div>
                     </button>
-                    <div class="faq-answer px-6 py-4 bg-white rounded-b-lg">
+                    <div class="faq-answer px-6 py-4">
                         <p class="text-slate-500">
                             {{ $faqText['sepa']['intro'] }}
                         </p>
@@ -234,22 +229,22 @@
                         </ul>
                         <p class="text-slate-500 mt-3">
                             {{ $faqText['sepa']['outro'] }}
-                            <a href="{{ route('features.show', 'payment-rails') }}#sepa" class="text-blue-600 hover:underline">Read about the connector.</a>
+                            <a href="{{ route('features.show', 'payment-rails') }}#sepa" class="text-blue-700 hover:underline">Read about the connector.</a>
                         </p>
                     </div>
                 </div>
 
                 <!-- Getting Started Questions -->
-                <div class="faq-item" data-category="getting-started">
-                    <button class="faq-question w-full text-left px-6 py-4 bg-white rounded-lg hover:bg-slate-50 transition shadow-sm">
+                <div class="faq-item card-elevated overflow-hidden" data-category="getting-started">
+                    <button class="faq-question w-full text-left px-6 py-4 hover:bg-slate-50 transition">
                         <div class="flex justify-between items-center">
-                            <h3 class="text-lg font-semibold text-slate-900">{{ $faqText['start']['question'] }}</h3>
+                            <h3 class="font-display text-lg font-semibold text-slate-900">{{ $faqText['start']['question'] }}</h3>
                             <svg class="w-5 h-5 text-slate-400 transform transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
                             </svg>
                         </div>
                     </button>
-                    <div class="faq-answer px-6 py-4 bg-white rounded-b-lg">
+                    <div class="faq-answer px-6 py-4">
                         <p class="text-slate-500">
                             {{ $faqText['start']['intro'] }}
                         </p>
@@ -264,16 +259,16 @@
                     </div>
                 </div>
 
-                <div class="faq-item" data-category="getting-started">
-                    <button class="faq-question w-full text-left px-6 py-4 bg-white rounded-lg hover:bg-slate-50 transition shadow-sm">
+                <div class="faq-item card-elevated overflow-hidden" data-category="getting-started">
+                    <button class="faq-question w-full text-left px-6 py-4 hover:bg-slate-50 transition">
                         <div class="flex justify-between items-center">
-                            <h3 class="text-lg font-semibold text-slate-900">Is {{ config('brand.name', 'Zelta') }} open source?</h3>
+                            <h3 class="font-display text-lg font-semibold text-slate-900">Is {{ config('brand.name', 'Zelta') }} open source?</h3>
                             <svg class="w-5 h-5 text-slate-400 transform transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
                             </svg>
                         </div>
                     </button>
-                    <div class="faq-answer px-6 py-4 bg-white rounded-b-lg">
+                    <div class="faq-answer px-6 py-4">
                         <p class="text-slate-500">
                             Yes. {{ config('brand.name', 'Zelta') }} is open source under the Apache 2.0 license.
                         </p>
@@ -290,16 +285,16 @@
                 </div>
 
                 <!-- GCU Questions -->
-                <div class="faq-item" data-category="gcu">
-                    <button class="faq-question w-full text-left px-6 py-4 bg-white rounded-lg hover:bg-slate-50 transition shadow-sm">
+                <div class="faq-item card-elevated overflow-hidden" data-category="gcu">
+                    <button class="faq-question w-full text-left px-6 py-4 hover:bg-slate-50 transition">
                         <div class="flex justify-between items-center">
-                            <h3 class="text-lg font-semibold text-slate-900">{{ $faqText['gcu']['question'] }}</h3>
+                            <h3 class="font-display text-lg font-semibold text-slate-900">{{ $faqText['gcu']['question'] }}</h3>
                             <svg class="w-5 h-5 text-slate-400 transform transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
                             </svg>
                         </div>
                     </button>
-                    <div class="faq-answer px-6 py-4 bg-white rounded-b-lg">
+                    <div class="faq-answer px-6 py-4">
                         <p class="text-slate-500">
                             {{ $faqText['gcu']['intro'] }}
                         </p>
@@ -309,16 +304,16 @@
                     </div>
                 </div>
 
-                <div class="faq-item" data-category="gcu">
-                    <button class="faq-question w-full text-left px-6 py-4 bg-white rounded-lg hover:bg-slate-50 transition shadow-sm">
+                <div class="faq-item card-elevated overflow-hidden" data-category="gcu">
+                    <button class="faq-question w-full text-left px-6 py-4 hover:bg-slate-50 transition">
                         <div class="flex justify-between items-center">
-                            <h3 class="text-lg font-semibold text-slate-900">{{ $faqText['voting']['question'] }}</h3>
+                            <h3 class="font-display text-lg font-semibold text-slate-900">{{ $faqText['voting']['question'] }}</h3>
                             <svg class="w-5 h-5 text-slate-400 transform transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
                             </svg>
                         </div>
                     </button>
-                    <div class="faq-answer px-6 py-4 bg-white rounded-b-lg">
+                    <div class="faq-answer px-6 py-4">
                         <p class="text-slate-500">
                             {{ $faqText['voting']['intro'] }}
                         </p>
@@ -326,16 +321,16 @@
                 </div>
 
                 <!-- Technical Questions -->
-                <div class="faq-item" data-category="technical">
-                    <button class="faq-question w-full text-left px-6 py-4 bg-white rounded-lg hover:bg-slate-50 transition shadow-sm">
+                <div class="faq-item card-elevated overflow-hidden" data-category="technical">
+                    <button class="faq-question w-full text-left px-6 py-4 hover:bg-slate-50 transition">
                         <div class="flex justify-between items-center">
-                            <h3 class="text-lg font-semibold text-slate-900">What technology stack does {{ config('brand.name', 'Zelta') }} use?</h3>
+                            <h3 class="font-display text-lg font-semibold text-slate-900">What technology stack does {{ config('brand.name', 'Zelta') }} use?</h3>
                             <svg class="w-5 h-5 text-slate-400 transform transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
                             </svg>
                         </div>
                     </button>
-                    <div class="faq-answer px-6 py-4 bg-white rounded-b-lg">
+                    <div class="faq-answer px-6 py-4">
                         <p class="text-slate-500">
                             {{ config('brand.name', 'Zelta') }} is a Laravel 12 application written in PHP 8.4.
                         </p>
@@ -353,16 +348,16 @@
                     </div>
                 </div>
 
-                <div class="faq-item" data-category="technical">
-                    <button class="faq-question w-full text-left px-6 py-4 bg-white rounded-lg hover:bg-slate-50 transition shadow-sm">
+                <div class="faq-item card-elevated overflow-hidden" data-category="technical">
+                    <button class="faq-question w-full text-left px-6 py-4 hover:bg-slate-50 transition">
                         <div class="flex justify-between items-center">
-                            <h3 class="text-lg font-semibold text-slate-900">How many API endpoints are available?</h3>
+                            <h3 class="font-display text-lg font-semibold text-slate-900">How many API endpoints are available?</h3>
                             <svg class="w-5 h-5 text-slate-400 transform transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
                             </svg>
                         </div>
                     </button>
-                    <div class="faq-answer px-6 py-4 bg-white rounded-b-lg">
+                    <div class="faq-answer px-6 py-4">
                         <p class="text-slate-500">
                             The platform registers more than 1,000 API routes.
                         </p>
@@ -378,16 +373,16 @@
                 </div>
 
                 <!-- Recent releases -->
-                <div class="faq-item" data-category="future">
-                    <button class="faq-question w-full text-left px-6 py-4 bg-white rounded-lg hover:bg-slate-50 transition shadow-sm">
+                <div class="faq-item card-elevated overflow-hidden" data-category="future">
+                    <button class="faq-question w-full text-left px-6 py-4 hover:bg-slate-50 transition">
                         <div class="flex justify-between items-center">
-                            <h3 class="text-lg font-semibold text-slate-900">What changed in recent releases?</h3>
+                            <h3 class="font-display text-lg font-semibold text-slate-900">What changed in recent releases?</h3>
                             <svg class="w-5 h-5 text-slate-400 transform transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
                             </svg>
                         </div>
                     </button>
-                    <div class="faq-answer px-6 py-4 bg-white rounded-b-lg">
+                    <div class="faq-answer px-6 py-4">
                         <p class="text-slate-500">
                             Version 7.20.7 is the latest release.
                         </p>
@@ -414,16 +409,16 @@
                     </div>
                 </div>
 
-                <div class="faq-item" data-category="future">
-                    <button class="faq-question w-full text-left px-6 py-4 bg-white rounded-lg hover:bg-slate-50 transition shadow-sm">
+                <div class="faq-item card-elevated overflow-hidden" data-category="future">
+                    <button class="faq-question w-full text-left px-6 py-4 hover:bg-slate-50 transition">
                         <div class="flex justify-between items-center">
-                            <h3 class="text-lg font-semibold text-slate-900">Will there be mobile apps?</h3>
+                            <h3 class="font-display text-lg font-semibold text-slate-900">Will there be mobile apps?</h3>
                             <svg class="w-5 h-5 text-slate-400 transform transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
                             </svg>
                         </div>
                     </button>
-                    <div class="faq-answer px-6 py-4 bg-white rounded-b-lg">
+                    <div class="faq-answer px-6 py-4">
                         <p class="text-slate-500">
                             Yes. The Zelta mobile wallet is built on this platform with Expo and React Native.
                         </p>
@@ -440,25 +435,21 @@
                         </p>
                     </div>
                 </div>
-
-                <!-- Contact Support -->
-                <div class="mt-12 bg-indigo-50 rounded-xl p-8 text-center">
-                    <h3 class="text-xl font-semibold text-slate-900 mb-4">Can't find what you're looking for?</h3>
-                    <p class="text-slate-500 mb-6">
-                        You can send us a message or ask the community on GitHub.
-                    </p>
-                    <div class="flex flex-col sm:flex-row gap-4 justify-center">
-                        <a href="{{ route('support.contact') }}" class="btn-primary">
-                            Contact Support
-                        </a>
-                        <a href="{{ config('brand.github_url') }}/discussions" class="btn-outline-dark">
-                            GitHub Discussions
-                        </a>
-                    </div>
-                </div>
             </div>
         </div>
     </section>
+
+    <x-site.cta title="Can't find what you're looking for?">
+        You can send us a message or ask the community on GitHub.
+        <x-slot:actions>
+            <a href="{{ route('support.contact') }}" class="btn-primary btn-lg">
+                Contact Support
+            </a>
+            <a href="{{ config('brand.github_url') }}/discussions" class="btn-outline-dark btn-lg">
+                GitHub Discussions
+            </a>
+        </x-slot:actions>
+    </x-site.cta>
 
     <script>
         // FAQ Toggle
@@ -479,11 +470,11 @@
                 
                 // Update active filter
                 document.querySelectorAll('.category-filter').forEach(f => {
-                    f.classList.remove('bg-indigo-600', 'text-white');
+                    f.classList.remove('bg-blue-600', 'text-white');
                     f.classList.add('bg-slate-200', 'text-slate-600');
                 });
                 filter.classList.remove('bg-slate-200', 'text-slate-600');
-                filter.classList.add('bg-indigo-600', 'text-white');
+                filter.classList.add('bg-blue-600', 'text-white');
                 
                 // Filter FAQ items
                 document.querySelectorAll('.faq-item').forEach(item => {

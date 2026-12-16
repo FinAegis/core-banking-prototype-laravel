@@ -7,7 +7,7 @@
         @if(!$loop->last)
             <a href="{{ $item['url'] }}">{{ $item['name'] }}</a>
         @else
-            <span class="text-slate-500">{{ $item['name'] }}</span>
+            <span class="text-slate-300">{{ $item['name'] }}</span>
         @endif
     @endforeach
 </nav>
