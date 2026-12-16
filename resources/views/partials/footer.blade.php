@@ -38,7 +38,7 @@
             @if(config('brand.show_promo_pages'))
             <!-- Product -->
             <div class="col-span-1 md:col-span-2">
-                <h4 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-4">Product</h4>
+                <h2 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-4">Product</h2>
                 <ul class="space-y-2.5">
                     @if(Route::has('platform'))<li><a href="{{ route('platform') }}" class="text-sm text-slate-400 hover:text-white transition-colors">Platform</a></li>@endif
                     @if(Route::has('features'))<li><a href="{{ route('features') }}" class="text-sm text-slate-400 hover:text-white transition-colors">Features</a></li>@endif
@@ -53,7 +53,7 @@
 
             <!-- Developers -->
             <div class="col-span-1 md:col-span-2">
-                <h4 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-4">Developers</h4>
+                <h2 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-4">Developers</h2>
                 <ul class="space-y-2.5">
                     @if(Route::has('developers'))<li><a href="{{ route('developers') }}" class="text-sm text-slate-400 hover:text-white transition-colors">Developer Hub</a></li>@endif
                     <li><a href="/api/documentation" class="text-sm text-slate-400 hover:text-white transition-colors">API Reference</a></li>
@@ -66,7 +66,7 @@
 
             <!-- Company -->
             <div class="col-span-1 md:col-span-2">
-                <h4 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-4">Company</h4>
+                <h2 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-4">Company</h2>
                 <ul class="space-y-2.5">
                     @if(Route::has('about'))<li><a href="{{ route('about') }}" class="text-sm text-slate-400 hover:text-white transition-colors">About</a></li>@endif
                     @if(Route::has('blog') && rescue(fn () => \App\Models\BlogPost::query()->published()->exists(), false, false))<li><a href="{{ route('blog') }}" class="text-sm text-slate-400 hover:text-white transition-colors">Blog</a></li>@endif
@@ -78,7 +78,7 @@
             @else
             <!-- Help -->
             <div class="col-span-1 md:col-span-2">
-                <h4 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-4">Help</h4>
+                <h2 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-4">Help</h2>
                 <ul class="space-y-2.5">
                     @if(Route::has('status'))<li><a href="{{ route('status') }}" class="text-sm text-slate-400 hover:text-white transition-colors">Status</a></li>@endif
                     <li><a href="mailto:{{ config('brand.support_email') }}" class="text-sm text-slate-400 hover:text-white transition-colors">Contact support</a></li>

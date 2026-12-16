@@ -32,8 +32,9 @@ it('opens the page with the shared hero and one h1', function (string $path): vo
 it('ends the feature pages with the shared call to action', function (string $path): void {
     $html = (string) $this->get($path)->assertOk()->getContent();
 
-    expect($html)->toMatch('/<section[^>]*class="[^"]*\bsite-cta\b/')
-        ->and($html)->toContain('btn-primary');
+    // The navigation has a btn-primary link of its own, so look inside the closing band only.
+    expect(preg_match('/<section[^>]*class="[^"]*\bsite-cta\b[^"]*"[^>]*>(.*?)<\/section>/s', $html, $cta))->toBe(1)
+        ->and($cta[1])->toMatch('/<a [^>]*class="btn-primary\b/');
 })->with([
     'the home page'  => ['/'],
     'a feature page' => ['/features/x402-protocol'],
@@ -44,4 +45,29 @@ it('marks every public page so the shared focus outline applies', function (): v
     $html = (string) $this->get('/about')->assertOk()->getContent();
 
     expect($html)->toMatch('/<body class="site\b/');
+});
+
+it('renders an ampersand in the hero title once, escaped', function (): void {
+    $view = $this->blade('<x-site.hero title="Banks & Fintechs"><p>A short lead.</p></x-site.hero>');
+
+    $view->assertSee('<h1 class="site-h1">Banks &amp; Fintechs</h1>', false)
+        ->assertDontSee('&amp;amp;', false)
+        ->assertSee('<div class="site-hero-lead mt-6 max-w-2xl"><p>A short lead.</p></div>', false);
+});
+
+it('renders the compact hero with a side column', function (): void {
+    $view = $this->blade(
+        '<x-site.hero title="API Reference" variant="compact">'
+        . '<p>Every endpoint with a sample request.</p>'
+        . '<x-slot:aside><pre>curl /api/v1/status</pre></x-slot:aside>'
+        . '</x-site.hero>'
+    );
+
+    $html = (string) $view;
+
+    expect($html)->toMatch('/<section class="site-hero site-hero-compact">/')
+        ->and($html)->toContain('<h1 class="site-h1-compact">API Reference</h1>')
+        ->and($html)->toContain('grid lg:grid-cols-12')
+        ->and($html)->toContain('<div class="lg:col-span-5 min-w-0"><pre>curl /api/v1/status</pre></div>')
+        ->and(substr_count($html, '<h1'))->toBe(1);
 });
