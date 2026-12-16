@@ -11,6 +11,7 @@ use App\Domain\Sepa\Models\SepaCustomerScreening;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaSanctionsList;
 use App\Domain\Sepa\Models\SepaScreeningClearance;
+use App\Domain\Sepa\Screening\SanctionsNameNormaliser;
 use App\Domain\Sepa\Screening\ScreeningClearances;
 use App\Domain\Sepa\Screening\ScreeningGate;
 use App\Domain\Sepa\Screening\ScreeningResult;
@@ -148,7 +149,10 @@ final class CustomerScreening
         $row->save();
 
         if ($openCase) {
-            $case = $this->exceptions->open(self::CASE_TYPE, null, [
+            // Two checks of a first result can both find a new hit. The one
+            // that comes second takes the case the other one opened.
+            $case = $confirmed ? null : $this->openCaseFor($user, $result->entityKey);
+            $case ??= $this->exceptions->open(self::CASE_TYPE, null, [
                 'user_id'      => $user->id,
                 'user_uuid'    => $user->uuid,
                 'name'         => (string) $user->name,
@@ -164,6 +168,20 @@ final class CustomerScreening
         }
 
         return $row;
+    }
+
+    /**
+     * The open case of this customer for this list entry, if there is one.
+     */
+    private function openCaseFor(User $user, ?string $entityKey): ?SepaException
+    {
+        return SepaException::query()
+            ->where('type', self::CASE_TYPE)
+            ->whereNull('sepa_payment_id')
+            ->where('status', SepaException::OPEN)
+            ->whereNested(fn (QueryBuilder $query) => $query->where('details->user_id', $user->id)->where('details->entity_key', $entityKey))
+            ->orderBy('id')
+            ->first();
     }
 
     /**
@@ -306,12 +324,38 @@ final class CustomerScreening
 
     /**
      * The customer an allow-list entry was made for, while their name and
-     * birth date are still the ones it covers.
+     * birth date are still the ones it covers. The entry covers a name as
+     * the list check compares it (case, spaces and accents do not count),
+     * and it keeps only the first 200 characters of the name, so screened
+     * customers are compared the same way and the key decides.
      */
     private function customerOf(SepaScreeningClearance $clearance): ?User
     {
-        return User::query()->where('name', $clearance->subject_name)->orderBy('id')->get()
-            ->first(fn (User $user): bool => hash_equals($clearance->subject_key, ScreeningClearances::customerKey($user, self::birthDate($user))));
+        $wanted = SanctionsNameNormaliser::normalise($clearance->subject_name);
+        $cut = mb_strlen($clearance->subject_name) >= ScreeningClearances::SUBJECT_NAME_LENGTH;
+        if ($cut) {
+            // The last word may be cut, so only the words before it count.
+            $wanted = trim((string) preg_replace('/\s*\S*$/', '', $wanted));
+        }
+
+        $found = null;
+        User::query()->whereIn('id', SepaCustomerScreening::query()->select('user_id'))->orderBy('id')
+            ->chunkById(500, function ($users) use ($clearance, $wanted, $cut, &$found): bool {
+                foreach ($users as $user) {
+                    /** @var User $user */
+                    $name = SanctionsNameNormaliser::normalise((string) $user->name);
+                    $candidate = $cut ? str_starts_with($name . ' ', $wanted . ' ') || $wanted === '' : $name === $wanted;
+                    if ($candidate && hash_equals($clearance->subject_key, ScreeningClearances::customerKey($user, self::birthDate($user)))) {
+                        $found = $user;
+
+                        return false;
+                    }
+                }
+
+                return true;
+            });
+
+        return $found;
     }
 
     /**

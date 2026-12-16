@@ -250,6 +250,47 @@ it('stores the first result of a customer once when two checks race', function (
         ->and(SepaException::query()->where('type', 'customer_screening_hit')->count())->toBe(1);
 });
 
+it('opens no second case when another check of the first result already opened one', function (): void {
+    $user = sepaCustomer('Sanctioned Person');
+
+    // Another check stored this customer's first hit and opened its case,
+    // but has not yet linked the case to the stored result.
+    $raced = null;
+    SepaCustomerScreening::creating(function (SepaCustomerScreening $row) use ($user, &$raced): void {
+        if ($raced === null && (int) $row->user_id === (int) $user->id) {
+            SepaCustomerScreening::query()->insert(['user_id' => $user->id, 'status' => 'hit', 'entity_key' => 'simulated:SANCTIONED PERSON', 'checked_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+            $raced = app(SepaExceptionQueue::class)->open('customer_screening_hit', null, ['user_id' => $user->id, 'entity_key' => 'simulated:SANCTIONED PERSON']);
+        }
+    });
+
+    $row = app(CustomerScreening::class)->screen($user);
+
+    expect($raced)->toBeInstanceOf(SepaException::class)
+        ->and(SepaException::query()->where('type', 'customer_screening_hit')->count())->toBe(1)
+        ->and($row->case_uuid)->toBe($raced?->uuid)
+        ->and(app(CustomerScreening::class)->status($user))->toBe(CustomerScreening::BLOCKED);
+});
+
+it('checks the customer again at once when a clearance is revoked after a rename that keeps the cleared name', function (string $rename): void {
+    $user = sepaCustomer('Sanctioned Person ' . str_repeat('Longname ', 25));
+    $screening = app(CustomerScreening::class);
+    $screening->screen($user);
+    $screening->decide($user, 'cleared', $this->admin, 'Another person: other birth date.');
+
+    // The same name for the list check, written another way.
+    $user->update(['name' => $rename === 'case and spaces' ? '  sanctioned   PERSON ' . str_repeat('LONGNAME  ', 25) : $user->name]);
+    $screening->screen($user);
+    expect($screening->status($user))->toBe(CustomerScreening::CLEAR);
+
+    $screening->revokeClearance(SepaScreeningClearance::query()->sole(), $this->admin, 'The birth date in the profile was wrong.');
+
+    expect(SepaCustomerScreening::query()->where('user_id', $user->id)->value('status'))->toBe('hit')
+        ->and($screening->status($user))->toBe(CustomerScreening::BLOCKED);
+})->with([
+    'a name longer than the stored one' => ['unchanged'],
+    'case and spaces'                   => ['case and spaces'],
+]);
+
 it('keeps the hit details of a confirmed customer whatever later checks say', function (array $listed, int $newCases): void {
     $user = sepaCustomer('Sanctioned Person');
     $screening = app(CustomerScreening::class);

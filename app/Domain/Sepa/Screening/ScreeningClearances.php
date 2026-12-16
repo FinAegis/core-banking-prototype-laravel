@@ -23,6 +23,9 @@ final class ScreeningClearances
 
     public const string COUNTERPARTY = 'counterparty';
 
+    /** The stored name of the subject keeps at most this many characters. */
+    public const int SUBJECT_NAME_LENGTH = 200;
+
     public static function customerKey(User $user, ?string $birthDate): string
     {
         return hash('sha256', implode('|', [self::CUSTOMER, (string) $user->id, SanctionsNameNormaliser::normalise((string) $user->name), $birthDate ?? '']));
@@ -83,7 +86,7 @@ final class ScreeningClearances
         return SepaScreeningClearance::query()->create([
             'kind'         => $kind,
             'subject_key'  => $subjectKey,
-            'subject_name' => mb_substr($subjectName, 0, 200),
+            'subject_name' => mb_substr($subjectName, 0, self::SUBJECT_NAME_LENGTH),
             'entity_key'   => mb_substr($entityKey, 0, 120),
             'matched_name' => mb_substr($matchedName, 0, 600),
             'reason'       => $reason,
