@@ -16,8 +16,7 @@
 <link href="https://fonts.bunny.net/css?family=fira-code:400,500&display=swap" rel="stylesheet" />
 <style>
     .code-font { font-family: 'Fira Code', monospace; }
-    .gql-gradient { background: linear-gradient(135deg, #e535ab 0%, #7c3aed 100%); }
-    .code-container { position: relative; background: #0f1419; border-radius: 0.75rem; overflow: hidden; }
+    .code-container { position: relative; background: #020617; border-radius: 0.75rem; overflow: hidden; }
     .code-header { background: #0f172a; padding: 0.5rem 1rem; font-size: 0.75rem; font-family: 'Figtree', sans-serif; color: #94a3b8; display: flex; justify-content: space-between; align-items: center; }
     .code-block { font-family: 'Fira Code', monospace; font-size: 0.875rem; line-height: 1.5; overflow-x: auto; white-space: pre; }
 </style>
@@ -25,43 +24,36 @@
 
 @section('content')
 
-<!-- Hero -->
-<section class="gql-gradient text-white relative overflow-hidden">
-    <div class="absolute inset-0" aria-hidden="true">
-        <div class="absolute top-20 left-10 w-72 h-72 bg-pink-400 rounded-full mix-blend-multiply filter blur-xl opacity-20 animate-pulse"></div>
-        <div class="absolute top-40 right-10 w-72 h-72 bg-violet-400 rounded-full mix-blend-multiply filter blur-xl opacity-20 animate-pulse" style="animation-delay: 1s;"></div>
-    </div>
-    <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-24">
-        <div class="text-center">
-            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-white/10 text-white/80 border border-white/20 mb-4">43 Domain Schemas</span>
-            <h1 class="text-4xl md:text-5xl font-extrabold tracking-tight mb-4">GraphQL API</h1>
-            <p class="text-xl text-white/80 max-w-2xl mx-auto">
-                One GraphQL endpoint answers queries for 43 domains. Subscriptions send live updates, and a Sanctum token signs each request in. Lighthouse joins the domain schemas into one schema.
-            </p>
-        </div>
-    </div>
-</section>
+<x-site.hero title="GraphQL API" variant="compact">
+    <x-slot:before>
+        <p class="text-sm text-slate-400">43 Domain Schemas</p>
+    </x-slot:before>
+    <p>
+        One GraphQL endpoint answers queries for 43 domains. Subscriptions send live updates, and a Sanctum token signs each request in. Lighthouse joins the domain schemas into one schema.
+    </p>
+</x-site.hero>
 
 <!-- Quick Start -->
-<section class="bg-white py-16">
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h2 class="text-3xl font-bold mb-8">Quick Start</h2>
+<section class="site-section-dense bg-white">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="max-w-5xl">
+        <h2 class="site-h2 mb-8">Quick Start</h2>
 
         <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-            <div class="border border-slate-200 rounded-xl p-5">
-                <div class="text-2xl mb-2">1</div>
-                <h3 class="font-semibold mb-1">Endpoint</h3>
-                <code class="code-font text-sm bg-pink-50 text-pink-700 px-2 py-1 rounded">POST /graphql</code>
+            <div class="card-feature p-5">
+                <div class="step-num mb-3">1</div>
+                <h3 class="font-display font-semibold mb-1">Endpoint</h3>
+                <code class="code-font text-sm bg-slate-100 text-slate-800 px-2 py-1 rounded">POST /graphql</code>
             </div>
-            <div class="border border-slate-200 rounded-xl p-5">
-                <div class="text-2xl mb-2">2</div>
-                <h3 class="font-semibold mb-1">Authentication</h3>
-                <code class="code-font text-sm bg-pink-50 text-pink-700 px-2 py-1 rounded">Authorization: Bearer {token}</code>
+            <div class="card-feature p-5">
+                <div class="step-num mb-3">2</div>
+                <h3 class="font-display font-semibold mb-1">Authentication</h3>
+                <code class="code-font text-sm bg-slate-100 text-slate-800 px-2 py-1 rounded">Authorization: Bearer {token}</code>
             </div>
-            <div class="border border-slate-200 rounded-xl p-5">
-                <div class="text-2xl mb-2">3</div>
-                <h3 class="font-semibold mb-1">Introspection</h3>
-                <code class="code-font text-sm bg-pink-50 text-pink-700 px-2 py-1 rounded">{ __schema { types { name } } }</code>
+            <div class="card-feature p-5">
+                <div class="step-num mb-3">3</div>
+                <h3 class="font-display font-semibold mb-1">Introspection</h3>
+                <code class="code-font text-sm bg-slate-100 text-slate-800 px-2 py-1 rounded">{ __schema { types { name } } }</code>
             </div>
         </div>
 
@@ -126,13 +118,15 @@
             </div>
         </div>
     </div>
+    </div>
 </section>
 
 <!-- Domain Schemas -->
-<section class="bg-slate-50 py-16">
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h2 class="text-3xl font-bold mb-4">Domain Schemas</h2>
-        <p class="text-slate-600 mb-8">The endpoint is built from 45 schema files. Forty-three of them belong to domains, and the other two hold shared directives and the subscriptions. Each domain schema brings its own queries, mutations and types.</p>
+<section class="site-section-dense bg-slate-50 border-y border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="max-w-5xl">
+        <h2 class="site-h2 mb-4">Domain Schemas</h2>
+        <p class="site-lead max-w-3xl mb-8">The endpoint is built from 45 schema files. Forty-three of them belong to domains, and the other two hold shared directives and the subscriptions. Each domain schema brings its own queries, mutations and types.</p>
 
         @php
         $schemaGroups = [
@@ -203,8 +197,8 @@
         <div class="space-y-6">
             @foreach($schemaGroups as $group => $schemas)
             <div>
-                <h3 class="font-semibold text-sm text-pink-700 uppercase tracking-wider mb-3">{{ $group }}</h3>
-                <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                <h3 class="font-display font-semibold text-base text-slate-900 mb-3">{{ $group }}</h3>
+                <div class="card-elevated overflow-hidden">
                     <table class="w-full text-sm">
                         <tbody class="divide-y divide-slate-100">
                             @foreach($schemas as $s)
@@ -222,13 +216,15 @@
             @endforeach
         </div>
     </div>
+    </div>
 </section>
 
 <!-- Subscriptions -->
-<section class="bg-white py-16">
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h2 class="text-3xl font-bold mb-4">Real-Time Subscriptions</h2>
-        <p class="text-slate-600 mb-8">A subscription keeps a WebSocket connection open and sends each change as it happens. The server uses the Pusher protocol through Soketi.</p>
+<section class="site-section-dense bg-white">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="max-w-5xl">
+        <h2 class="site-h2 mb-4">Real-Time Subscriptions</h2>
+        <p class="site-lead max-w-3xl mb-8">A subscription keeps a WebSocket connection open and sends each change as it happens. The server uses the Pusher protocol through Soketi.</p>
 
         @php
         $subs = [
@@ -244,10 +240,10 @@
 
         <div class="space-y-2 mb-8">
             @foreach($subs as $sub)
-            <div class="flex items-center gap-3 border border-slate-200 rounded-lg px-4 py-3">
-                <span class="code-font text-sm font-semibold text-pink-600 w-56">{{ $sub['name'] }}</span>
+            <div class="flex flex-wrap items-center gap-3 bg-white border border-slate-200 rounded-lg px-4 py-3">
+                <span class="code-font text-sm font-semibold text-slate-900 sm:w-56">{{ $sub['name'] }}</span>
                 <code class="code-font text-xs bg-slate-100 px-2 py-0.5 rounded text-slate-600">{{ $sub['args'] }}</code>
-                <span class="text-sm text-slate-500 flex-1 text-right">{{ $sub['desc'] }}</span>
+                <span class="text-sm text-slate-500 flex-1 min-w-0 sm:text-right">{{ $sub['desc'] }}</span>
             </div>
             @endforeach
         </div>
@@ -263,49 +259,52 @@
 }</pre>
         </div>
     </div>
+    </div>
 </section>
 
 <!-- Rate Limits & Security -->
-<section class="bg-slate-50 py-16">
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h2 class="text-3xl font-bold mb-8">Rate Limits & Security</h2>
+<section class="site-section-dense bg-slate-50 border-y border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="max-w-5xl">
+        <h2 class="site-h2 mb-8">Rate Limits & Security</h2>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div class="bg-white rounded-xl border border-slate-200 p-6">
-                <h3 class="font-semibold text-lg mb-4">Rate Limits</h3>
+            <div class="card-feature p-6">
+                <h3 class="font-display font-semibold text-lg mb-4">Rate Limits</h3>
                 <div class="space-y-3 text-sm">
                     <div class="flex justify-between"><span class="text-slate-600">Guest requests</span><code class="code-font bg-slate-100 px-2 py-0.5 rounded">30 / min</code></div>
                     <div class="flex justify-between"><span class="text-slate-600">Authenticated requests</span><code class="code-font bg-slate-100 px-2 py-0.5 rounded">120 / min</code></div>
                 </div>
-                <p class="text-xs text-slate-500 mt-3">The <a href="{{ route('developers.show', 'api-docs') }}#rate-limits" class="text-pink-600 hover:text-pink-800">rate limits section of the API docs</a> also covers the REST and webhook limits.</p>
+                <p class="text-xs text-slate-500 mt-3">The <a href="{{ route('developers.show', 'api-docs') }}#rate-limits" class="text-blue-700 hover:underline">rate limits section of the API docs</a> also covers the REST and webhook limits.</p>
             </div>
-            <div class="bg-white rounded-xl border border-slate-200 p-6">
-                <h3 class="font-semibold text-lg mb-4">Query Limits</h3>
+            <div class="card-feature p-6">
+                <h3 class="font-display font-semibold text-lg mb-4">Query Limits</h3>
                 <div class="space-y-3 text-sm">
                     <div class="flex justify-between"><span class="text-slate-600">Max complexity</span><code class="code-font bg-slate-100 px-2 py-0.5 rounded">200</code></div>
                     <div class="flex justify-between"><span class="text-slate-600">Max depth</span><code class="code-font bg-slate-100 px-2 py-0.5 rounded">10 levels</code></div>
                     <div class="flex justify-between"><span class="text-slate-600">Max query cost</span><code class="code-font bg-slate-100 px-2 py-0.5 rounded">500</code></div>
                 </div>
             </div>
-            <div class="bg-white rounded-xl border border-slate-200 p-6">
-                <h3 class="font-semibold text-lg mb-4">Scalars</h3>
+            <div class="card-feature p-6">
+                <h3 class="font-display font-semibold text-lg mb-4">Scalars</h3>
                 <div class="space-y-3 text-sm">
                     <div class="flex justify-between"><span class="text-slate-600"><code class="code-font">Date</code></span><code class="code-font text-xs bg-slate-100 px-2 py-0.5 rounded">Y-m-d (2026-03-15)</code></div>
                     <div class="flex justify-between"><span class="text-slate-600"><code class="code-font">DateTime</code></span><code class="code-font text-xs bg-slate-100 px-2 py-0.5 rounded">Y-m-d H:i:s</code></div>
                 </div>
             </div>
-            <div class="bg-white rounded-xl border border-slate-200 p-6">
-                <h3 class="font-semibold text-lg mb-4">Multi-Tenancy</h3>
+            <div class="card-feature p-6">
+                <h3 class="font-display font-semibold text-lg mb-4">Multi-Tenancy</h3>
                 <p class="text-sm text-slate-600">The <code class="code-font bg-slate-100 px-1 rounded">@tenant</code> directive limits each operation to the signed-in user's team. A team cannot read another team's data.</p>
             </div>
         </div>
     </div>
+    </div>
 </section>
 
 <!-- Back to Developers -->
-<section class="bg-white py-12">
-    <div class="max-w-5xl mx-auto px-4 text-center">
-        <a href="{{ route('developers') }}" class="inline-flex items-center gap-2 text-pink-600 hover:text-pink-800 font-medium">
+<section class="site-section-dense bg-white">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <a href="{{ route('developers') }}" class="inline-flex items-center gap-2 text-blue-700 hover:underline font-medium">
             <svg class="w-4 h-4 rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
             Back to Developer Hub
         </a>

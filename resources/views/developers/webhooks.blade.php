@@ -16,9 +16,6 @@
     .code-font {
         font-family: 'Fira Code', monospace;
     }
-    .webhook-gradient {
-        background: linear-gradient(135deg, #f59e0b 0%, #ef4444 100%);
-    }
     .code-block {
                 font-family: 'Fira Code', monospace;
                 font-size: 0.875rem;
@@ -26,67 +23,33 @@
                 overflow-x: auto;
                 white-space: pre;
             }
-            @keyframes ping {
-                75%, 100% {
-                    transform: scale(2);
-                    opacity: 0;
-                }
-            }
-            .animate-ping-slow {
-                animation: ping 3s cubic-bezier(0, 0, 0.2, 1) infinite;
-            }
-            .floating-card {
-                animation: float 6s ease-in-out infinite;
-            }
-            @keyframes float {
-                0%, 100% { transform: translateY(0px); }
-                50% { transform: translateY(-20px); }
-            }
         </style>
 @endpush
 
 @section('content')
 
-        <!-- Hero Section -->
-        <section class="webhook-gradient text-white relative overflow-hidden">
-            <!-- Animated Background Elements -->
-            <div class="absolute inset-0">
-                <div class="absolute top-20 left-10 w-72 h-72 bg-yellow-400 rounded-full mix-blend-multiply filter blur-xl opacity-20 animate-blob"></div>
-                <div class="absolute top-40 right-10 w-72 h-72 bg-red-400 rounded-full mix-blend-multiply filter blur-xl opacity-20 animate-blob animation-delay-2000"></div>
-                <div class="absolute -bottom-8 left-20 w-72 h-72 bg-orange-400 rounded-full mix-blend-multiply filter blur-xl opacity-20 animate-blob animation-delay-4000"></div>
-            </div>
-
-            <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-24">
-                <div class="text-center">
-                    <div class="inline-flex items-center px-4 py-2 bg-white/10 backdrop-blur-sm rounded-full text-sm mb-6">
-                        <span class="w-2 h-2 bg-green-400 rounded-full mr-2"></span>
-                        <span>Event notifications</span>
-                    </div>
-                    <h1 class="text-5xl md:text-7xl font-bold mb-6">
-                        Webhooks
-                    </h1>
-                    <p class="text-xl md:text-2xl text-yellow-100 max-w-3xl mx-auto">
-                        A webhook sends a notification to your server when something happens on the platform. Your application learns about account, transaction and transfer events without asking for them.
-                    </p>
-                </div>
-            </div>
-        </section>
+        <x-site.hero title="Webhooks" variant="compact">
+            <x-slot:before>
+                <p class="text-sm text-slate-400">Event notifications</p>
+            </x-slot:before>
+            <p>
+                A webhook sends a notification to your server when something happens on the platform. Your application learns about account, transaction and transfer events without asking for them.
+            </p>
+        </x-site.hero>
 
         <!-- How It Works Section -->
-        <section class="py-20 bg-white">
+        <section class="site-section-dense bg-white">
             <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                <div class="text-center mb-16">
-                    <h2 class="font-display text-3xl md:text-4xl font-bold text-slate-900 mb-4">How Webhooks Work</h2>
-                    <p class="text-xl text-slate-500 max-w-3xl mx-auto">
+                <div class="mb-16">
+                    <h2 class="site-h2 mb-4">How Webhooks Work</h2>
+                    <p class="site-lead max-w-3xl">
                         The platform sends an HTTP POST request to your address for each event you subscribe to. Only platform administrators can set up webhooks, because a webhook receives every subscribed event on the platform.
                     </p>
                 </div>
 
                 <!-- Flow Diagram -->
-                <div class="relative mb-16">
-                    <div class="hidden md:block absolute top-1/2 left-0 right-0 h-0.5 bg-gradient-to-r from-yellow-200 via-orange-200 to-red-200 transform -translate-y-1/2"></div>
-                    
-                    <div class="grid md:grid-cols-4 gap-8 relative">
+                <div class="mb-16">
+                    <div class="grid md:grid-cols-4 gap-8">
                         @php
                             $steps = [
                                 ['icon' => 'M13 10V3L4 14h7v7l9-11h-7z', 'color' => 'yellow', 'title' => 'An Event Happens', 'description' => 'For example, a transfer completes or an account is frozen.'],
@@ -97,18 +60,13 @@
                         @endphp
 
                         @foreach($steps as $index => $step)
-                        <div class="text-center relative">
-                            <div class="relative inline-block">
-                                <div class="w-20 h-20 bg-{{ $step['color'] }}-100 rounded-full flex items-center justify-center relative z-10">
-                                    <svg class="w-10 h-10 text-{{ $step['color'] }}-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="{{ $step['icon'] }}"></path>
-                                    </svg>
-                                </div>
-                                @if($index === 0)
-                                <div class="absolute inset-0 bg-{{ $step['color'] }}-400 rounded-full animate-ping-slow"></div>
-                                @endif
+                        <div class="card-feature p-6">
+                            <div class="icon-box">
+                                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="{{ $step['icon'] }}"></path>
+                                </svg>
                             </div>
-                            <h3 class="text-lg font-semibold mt-4 mb-2">{{ $step['title'] }}</h3>
+                            <h3 class="font-display text-lg font-semibold mt-4 mb-2">{{ $step['title'] }}</h3>
                             <p class="text-slate-500 text-sm">{{ $step['description'] }}</p>
                         </div>
                         @endforeach
@@ -116,8 +74,8 @@
                 </div>
 
                 <!-- Quick Setup -->
-                <div class="bg-gradient-to-r from-yellow-50 to-orange-50 rounded-3xl p-8 text-center">
-                    <h3 class="text-2xl font-bold text-slate-900 mb-4">Quick Setup</h3>
+                <div class="bg-slate-50 rounded-xl border border-slate-200 p-8">
+                    <h3 class="font-display text-2xl font-bold text-slate-900 mb-4">Quick Setup</h3>
                     <x-code-block language="bash">
 curl -X POST {{ config('app.url') }}/api/v2/webhooks \
   -H "Authorization: Bearer YOUR_API_KEY" \
@@ -129,11 +87,11 @@ curl -X POST {{ config('app.url') }}/api/v2/webhooks \
         </section>
 
         <!-- Event Types -->
-        <section class="py-20 bg-gray-50">
+        <section class="site-section-dense bg-slate-50 border-y border-slate-200">
             <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                <div class="text-center mb-16">
-                    <h2 class="font-display text-3xl md:text-4xl font-bold text-slate-900 mb-4">Available Events</h2>
-                    <p class="text-xl text-slate-500">You choose the events a webhook receives. The API returns the current list at <code class="code-font text-base">GET /api/v2/webhooks/events</code>.</p>
+                <div class="mb-16">
+                    <h2 class="site-h2 mb-4">Available Events</h2>
+                    <p class="site-lead max-w-3xl">You choose the events a webhook receives. The API returns the current list at <code class="code-font text-base">GET /api/v2/webhooks/events</code>.</p>
                 </div>
 
                 <div class="grid lg:grid-cols-2 gap-8">
@@ -206,22 +164,22 @@ curl -X POST {{ config('app.url') }}/api/v2/webhooks \
                     @endphp
 
                     @foreach($eventCategories as $category)
-                    <div class="bg-white rounded-2xl shadow-lg overflow-hidden hover:shadow-xl transition-shadow">
-                        <div class="bg-gradient-to-r from-{{ $category['color'] }}-500 to-{{ $category['color'] }}-600 p-6">
+                    <div class="card-elevated overflow-hidden">
+                        <div class="border-b border-slate-200 p-6">
                             <div class="flex items-center space-x-3">
-                                <div class="w-12 h-12 bg-white/20 backdrop-blur-sm rounded-lg flex items-center justify-center">
-                                    <svg class="w-7 h-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <div class="icon-box">
+                                    <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="{{ $category['icon'] }}"></path>
                                     </svg>
                                 </div>
-                                <h3 class="text-xl font-semibold text-white">{{ $category['title'] }}</h3>
+                                <h3 class="font-display text-xl font-semibold text-slate-900">{{ $category['title'] }}</h3>
                             </div>
                         </div>
                         <div class="p-6">
                             <div class="space-y-3">
                                 @foreach($category['events'] as $event)
-                                <div class="flex items-center justify-between p-3 hover:bg-gray-50 rounded-lg transition-colors">
-                                    <code class="code-font text-sm bg-gray-100 px-3 py-1 rounded text-{{ $category['color'] }}-700">{{ $event['name'] }}</code>
+                                <div class="flex items-center justify-between p-3 rounded-lg">
+                                    <code class="code-font text-sm bg-slate-100 px-3 py-1 rounded text-slate-800">{{ $event['name'] }}</code>
                                     <span class="text-sm text-slate-500">{{ $event['desc'] }}</span>
                                 </div>
                                 @endforeach
@@ -234,24 +192,22 @@ curl -X POST {{ config('app.url') }}/api/v2/webhooks \
         </section>
 
         <!-- Implementation Guide -->
-        <section class="py-20 bg-white">
+        <section class="site-section-dense bg-white">
             <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                <div class="text-center mb-16">
-                    <h2 class="font-display text-3xl md:text-4xl font-bold text-slate-900 mb-4">Implementation Guide</h2>
-                    <p class="text-xl text-slate-500 mb-8">Each delivery is signed. The <code class="code-font text-base">X-Webhook-Signature</code> header holds an HMAC SHA-256 signature of the raw body, made with the webhook's secret. Its value has the form <code class="code-font text-base">sha256=&lt;hex&gt;</code>. A failed delivery is retried after 1, 5 and 15 minutes.</p>
-                    <div class="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-2xl p-8 max-w-3xl mx-auto">
-                        <div class="flex items-center justify-center mb-6">
-                            <div class="w-16 h-16 bg-indigo-100 rounded-full flex items-center justify-center">
-                                <svg class="w-8 h-8 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"></path>
-                                </svg>
-                            </div>
+                <div>
+                    <h2 class="site-h2 mb-4">Implementation Guide</h2>
+                    <p class="site-lead max-w-3xl mb-8">Each delivery is signed. The <code class="code-font text-base">X-Webhook-Signature</code> header holds an HMAC SHA-256 signature of the raw body, made with the webhook's secret. Its value has the form <code class="code-font text-base">sha256=&lt;hex&gt;</code>. A failed delivery is retried after 1, 5 and 15 minutes.</p>
+                    <div class="card-feature !p-8 max-w-3xl">
+                        <div class="icon-box mb-6">
+                            <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"></path>
+                            </svg>
                         </div>
-                        <h3 class="text-2xl font-bold text-slate-900 mb-4">Code Examples</h3>
+                        <h3 class="font-display text-2xl font-bold text-slate-900 mb-4">Code Examples</h3>
                         <p class="text-slate-500 mb-6">The examples page shows how to receive a webhook. It covers signature checks, error handling and safe handling of repeated deliveries.</p>
-                        <a href="{{ route('developers.show', 'examples') }}#webhooks" class="inline-flex items-center bg-indigo-600 text-white px-8 py-3 rounded-lg font-semibold hover:bg-indigo-700 transition duration-200">
+                        <a href="{{ route('developers.show', 'examples') }}#webhooks" class="btn-primary">
                             View Webhook Examples
-                            <svg class="w-5 h-5 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path>
                             </svg>
                         </a>
@@ -262,43 +218,17 @@ curl -X POST {{ config('app.url') }}/api/v2/webhooks \
 
 
 
-        <!-- CTA -->
-        <section class="bg-fa-navy relative overflow-hidden">
-            <div class="absolute inset-0 bg-dot-pattern"></div>
-            <div class="relative max-w-4xl mx-auto text-center px-4 sm:px-6 lg:px-8 py-20">
-                <h2 class="font-display text-3xl md:text-4xl font-bold text-white mb-4">Set up a webhook</h2>
-                <p class="text-lg text-slate-400 mb-10 max-w-2xl mx-auto">
-                    The API reference describes every webhook endpoint and field.
-                </p>
-                <div class="flex flex-col sm:flex-row gap-4 justify-center">
-                    <a href="{{ route('developers') }}" class="btn-primary px-8 py-4 text-lg">
-                        View Documentation
-                    </a>
-                    <a href="{{ route('developers.show', 'api-docs') }}" class="btn-outline px-8 py-4 text-lg">
-                        API Reference
-                    </a>
-                </div>
-            </div>
-        </section>
-
-        <!-- Animation Styles -->
-        <style>
-            @keyframes blob {
-                0% { transform: translate(0px, 0px) scale(1); }
-                33% { transform: translate(30px, -50px) scale(1.1); }
-                66% { transform: translate(-20px, 20px) scale(0.9); }
-                100% { transform: translate(0px, 0px) scale(1); }
-            }
-            .animate-blob {
-                animation: blob 7s infinite;
-            }
-            .animation-delay-2000 {
-                animation-delay: 2s;
-            }
-            .animation-delay-4000 {
-                animation-delay: 4s;
-            }
-        </style>
+        <x-site.cta title="Set up a webhook">
+            The API reference describes every webhook endpoint and field.
+            <x-slot:actions>
+                <a href="{{ route('developers') }}" class="btn-primary btn-lg">
+                    View Documentation
+                </a>
+                <a href="{{ route('developers.show', 'api-docs') }}" class="btn-outline-dark btn-lg">
+                    API Reference
+                </a>
+            </x-slot:actions>
+        </x-site.cta>
 @endsection
 
 @push('scripts')

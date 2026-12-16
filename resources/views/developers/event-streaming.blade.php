@@ -16,8 +16,7 @@
 <link href="https://fonts.bunny.net/css?family=fira-code:400,500&display=swap" rel="stylesheet" />
 <style>
     .code-font { font-family: 'Fira Code', monospace; }
-    .stream-gradient { background: linear-gradient(135deg, #dc2626 0%, #f97316 100%); }
-    .code-container { position: relative; background: #0f1419; border-radius: 0.75rem; overflow: hidden; }
+    .code-container { position: relative; background: #020617; border-radius: 0.75rem; overflow: hidden; }
     .code-header { background: #0f172a; padding: 0.5rem 1rem; font-size: 0.75rem; font-family: 'Figtree', sans-serif; color: #94a3b8; display: flex; justify-content: space-between; align-items: center; }
     .code-block { font-family: 'Fira Code', monospace; font-size: 0.875rem; line-height: 1.5; overflow-x: auto; white-space: pre; }
 </style>
@@ -25,42 +24,35 @@
 
 @section('content')
 
-<!-- Hero -->
-<section class="stream-gradient text-white relative overflow-hidden">
-    <div class="absolute inset-0" aria-hidden="true">
-        <div class="absolute top-20 left-10 w-72 h-72 bg-red-400 rounded-full mix-blend-multiply filter blur-xl opacity-20 animate-pulse"></div>
-        <div class="absolute top-40 right-10 w-72 h-72 bg-orange-400 rounded-full mix-blend-multiply filter blur-xl opacity-20 animate-pulse" style="animation-delay: 1s;"></div>
-    </div>
-    <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-24">
-        <div class="text-center">
-            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-white/10 text-white/80 border border-white/20 mb-4">15 Domain Streams</span>
-            <h1 class="text-4xl md:text-5xl font-extrabold tracking-tight mb-4">Event Streaming</h1>
-            <p class="text-xl text-white/80 max-w-2xl mx-auto">
-                Event streaming sends domain events through Redis Streams as they happen. Workers in consumer groups share the reading and processing.
-            </p>
-        </div>
-    </div>
-</section>
+<x-site.hero title="Event Streaming" variant="compact">
+    <x-slot:before>
+        <p class="text-sm text-slate-400">15 Domain Streams</p>
+    </x-slot:before>
+    <p>
+        Event streaming sends domain events through Redis Streams as they happen. Workers in consumer groups share the reading and processing.
+    </p>
+</x-site.hero>
 
 <!-- Architecture -->
-<section class="bg-white py-16">
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h2 class="text-3xl font-bold mb-8">How It Works</h2>
+<section class="site-section-dense bg-white">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="max-w-5xl">
+        <h2 class="site-h2 mb-8">How It Works</h2>
 
         <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
-            <div class="border border-slate-200 rounded-xl p-5 text-center">
-                <div class="text-3xl mb-2">1</div>
-                <h3 class="font-semibold mb-2">Publish</h3>
+            <div class="card-feature p-5">
+                <div class="step-num mb-3">1</div>
+                <h3 class="font-display font-semibold mb-2">Publish</h3>
                 <p class="text-sm text-slate-600">Domain services publish their events. Each domain has its own Redis Stream.</p>
             </div>
-            <div class="border border-slate-200 rounded-xl p-5 text-center">
-                <div class="text-3xl mb-2">2</div>
-                <h3 class="font-semibold mb-2">Stream</h3>
+            <div class="card-feature p-5">
+                <div class="step-num mb-3">2</div>
+                <h3 class="font-display font-semibold mb-2">Stream</h3>
                 <p class="text-sm text-slate-600">Redis Streams keeps the events for the consumer groups. It trims old entries when a stream reaches its maximum length.</p>
             </div>
-            <div class="border border-slate-200 rounded-xl p-5 text-center">
-                <div class="text-3xl mb-2">3</div>
-                <h3 class="font-semibold mb-2">Consume</h3>
+            <div class="card-feature p-5">
+                <div class="step-num mb-3">3</div>
+                <h3 class="font-display font-semibold mb-2">Consume</h3>
                 <p class="text-sm text-slate-600">Workers read events in batches, process them and confirm each one. A message that is not confirmed is delivered again.</p>
             </div>
         </div>
@@ -114,13 +106,15 @@
 }</pre>
         </div>
     </div>
+    </div>
 </section>
 
 <!-- Domain Streams -->
-<section class="bg-slate-50 py-16">
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h2 class="text-3xl font-bold mb-4">Available Streams</h2>
-        <p class="text-slate-600 mb-8">Each domain publishes to its own Redis Stream. The stream keys start with the value of <code class="code-font bg-slate-200 px-1.5 py-0.5 rounded">EVENT_STREAMING_PREFIX</code>, which is <code class="code-font bg-slate-200 px-1.5 py-0.5 rounded">{{ config('event-streaming.prefix', 'finaegis:events') }}</code> here.</p>
+<section class="site-section-dense bg-slate-50 border-y border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="max-w-5xl">
+        <h2 class="site-h2 mb-4">Available Streams</h2>
+        <p class="site-lead max-w-3xl mb-8">Each domain publishes to its own Redis Stream. The stream keys start with the value of <code class="code-font bg-slate-200 px-1.5 py-0.5 rounded">EVENT_STREAMING_PREFIX</code>, which is <code class="code-font bg-slate-200 px-1.5 py-0.5 rounded">{{ config('event-streaming.prefix', 'finaegis:events') }}</code> here.</p>
 
         @php
         $streams = [
@@ -142,7 +136,7 @@
         ];
         @endphp
 
-        <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+        <div class="card-elevated overflow-hidden">
             <table class="w-full text-sm">
                 <thead class="bg-slate-50">
                     <tr>
@@ -155,7 +149,7 @@
                     @foreach($streams as $s)
                     <tr>
                         <td class="px-4 py-2.5 font-medium">{{ $s['domain'] }}</td>
-                        <td class="px-4 py-2.5"><code class="code-font text-xs bg-red-50 text-red-700 px-2 py-0.5 rounded">{{ $s['stream'] }}</code></td>
+                        <td class="px-4 py-2.5"><code class="code-font text-xs bg-slate-100 text-slate-800 px-2 py-0.5 rounded">{{ $s['stream'] }}</code></td>
                         <td class="px-4 py-2.5 text-slate-600">{{ $s['desc'] }}</td>
                     </tr>
                     @endforeach
@@ -163,14 +157,16 @@
             </table>
         </div>
     </div>
+    </div>
 </section>
 
 <!-- Message Format & Config -->
-<section class="bg-white py-16">
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+<section class="site-section-dense bg-white">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="max-w-5xl">
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
             <div>
-                <h2 class="text-2xl font-bold mb-4">Message Format</h2>
+                <h2 class="font-display text-2xl font-bold text-slate-900 mb-4">Message Format</h2>
                 <div class="code-container">
                     <div class="code-header"><span>Redis Stream entry</span></div>
                     <pre class="code-block p-4 text-slate-300">{
@@ -183,7 +179,7 @@
                 </div>
             </div>
             <div>
-                <h2 class="text-2xl font-bold mb-4">Configuration</h2>
+                <h2 class="font-display text-2xl font-bold text-slate-900 mb-4">Configuration</h2>
                 <div class="space-y-2 text-sm">
                     @php
                     $configs = [
@@ -199,9 +195,9 @@
                     ];
                     @endphp
                     @foreach($configs as $c)
-                    <div class="flex items-baseline gap-2 border border-slate-200 rounded-lg px-3 py-2">
+                    <div class="flex items-baseline gap-2 bg-white border border-slate-200 rounded-lg px-3 py-2">
                         <code class="code-font text-xs bg-slate-100 px-1.5 py-0.5 rounded">{{ $c[0] }}</code>
-                        <span class="text-slate-400 text-xs">{{ $c[1] }}</span>
+                        <span class="text-slate-500 text-xs">{{ $c[1] }}</span>
                         <span class="text-slate-500 text-xs ml-auto">{{ $c[2] }}</span>
                     </div>
                     @endforeach
@@ -210,7 +206,7 @@
         </div>
 
         <div class="mt-8">
-            <h3 class="font-semibold text-lg mb-3">Monitoring</h3>
+            <h3 class="font-display font-semibold text-lg mb-3">Monitoring</h3>
             <div class="code-container">
                 <div class="code-header"><span>CLI commands</span></div>
                 <pre class="code-block p-4 text-green-400">php artisan event-stream:monitor                    <span class="text-slate-500"># All streams</span>
@@ -219,15 +215,17 @@ php artisan event-stream:monitor --json             <span class="text-slate-500"
             </div>
         </div>
     </div>
+    </div>
 </section>
 
 <!-- Consumer Group Operations -->
-<section class="bg-slate-50 py-16">
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h2 class="text-2xl font-bold mb-4">Consumer Group Operations</h2>
-        <p class="text-slate-600 mb-6">A consumer group lets several workers share one stream. If a worker stops, another worker claims its unconfirmed messages.</p>
+<section class="site-section-dense bg-slate-50 border-y border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="max-w-5xl">
+        <h2 class="site-h2 mb-4">Consumer Group Operations</h2>
+        <p class="site-lead max-w-3xl mb-8">A consumer group lets several workers share one stream. If a worker stops, another worker claims its unconfirmed messages.</p>
 
-        <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+        <div class="card-elevated overflow-hidden">
             <table class="w-full text-sm">
                 <thead class="bg-slate-50">
                     <tr>
@@ -246,12 +244,13 @@ php artisan event-stream:monitor --json             <span class="text-slate-500"
             </table>
         </div>
     </div>
+    </div>
 </section>
 
 <!-- Back -->
-<section class="bg-white py-12">
-    <div class="max-w-5xl mx-auto px-4 text-center">
-        <a href="{{ route('developers') }}" class="inline-flex items-center gap-2 text-red-600 hover:text-red-800 font-medium">
+<section class="site-section-dense bg-white">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <a href="{{ route('developers') }}" class="inline-flex items-center gap-2 text-blue-700 hover:underline font-medium">
             <svg class="w-4 h-4 rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
             Back to Developer Hub
         </a>

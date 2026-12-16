@@ -16,7 +16,6 @@
 <link href="https://fonts.bunny.net/css?family=fira-code:400,500&display=swap" rel="stylesheet" />
 <style>
     .code-font { font-family: 'Fira Code', monospace; }
-    .plugin-gradient { background: linear-gradient(135deg, #7c3aed 0%, #2563eb 100%); }
     .code-block {
         font-family: 'Fira Code', monospace;
         font-size: 0.875rem;
@@ -26,7 +25,7 @@
     }
     .code-container {
         position: relative;
-        background: #0f1419;
+        background: #020617;
         border-radius: 0.75rem;
         overflow: hidden;
     }
@@ -45,36 +44,27 @@
 
 @section('content')
 
-<!-- Hero -->
-<section class="plugin-gradient text-white relative overflow-hidden">
-    <div class="absolute inset-0" aria-hidden="true">
-        <div class="absolute top-20 left-10 w-72 h-72 bg-purple-400 rounded-full mix-blend-multiply filter blur-xl opacity-20 animate-pulse"></div>
-        <div class="absolute top-40 right-10 w-72 h-72 bg-blue-400 rounded-full mix-blend-multiply filter blur-xl opacity-20 animate-pulse" style="animation-delay: 1s;"></div>
-    </div>
-    <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-24">
-        <div class="text-center">
-            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-white/10 text-white/80 border border-white/20 mb-4">
-                Developer Guide
-            </span>
-            <h1 class="text-4xl md:text-5xl font-extrabold tracking-tight mb-4">Plugin Development</h1>
-            <p class="text-xl text-white/80 max-w-2xl mx-auto">
-                A plugin adds features to {{ $brand }} without changing the core code. It listens to hooks, declares its permissions and runs inside a sandbox.
-            </p>
-        </div>
-    </div>
-</section>
+<x-site.hero title="Plugin Development" variant="compact">
+    <x-slot:before>
+        <p class="text-sm text-slate-400">Developer Guide</p>
+    </x-slot:before>
+    <p>
+        A plugin adds features to {{ $brand }} without changing the core code. It listens to hooks, declares its permissions and runs inside a sandbox.
+    </p>
+</x-site.hero>
 
 <!-- Quick Start -->
-<section class="bg-white py-16">
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h2 class="text-3xl font-bold mb-8">Quick Start</h2>
+<section class="site-section-dense bg-white">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="max-w-5xl">
+        <h2 class="site-h2 mb-8">Quick Start</h2>
 
         <div class="space-y-6">
             <!-- Step 1: Scaffold -->
-            <div class="border border-slate-200 rounded-xl p-6">
+            <div class="card-feature p-6">
                 <div class="flex items-center gap-3 mb-4">
-                    <span class="flex h-8 w-8 items-center justify-center rounded-full bg-purple-100 text-purple-700 font-bold text-sm">1</span>
-                    <h3 class="text-lg font-semibold">Scaffold a plugin</h3>
+                    <span class="step-num">1</span>
+                    <h3 class="font-display text-lg font-semibold">Scaffold a plugin</h3>
                 </div>
                 <div class="code-container">
                     <div class="code-header"><span>Terminal</span></div>
@@ -96,10 +86,10 @@
             </div>
 
             <!-- Step 2: Manifest -->
-            <div class="border border-slate-200 rounded-xl p-6">
+            <div class="card-feature p-6">
                 <div class="flex items-center gap-3 mb-4">
-                    <span class="flex h-8 w-8 items-center justify-center rounded-full bg-purple-100 text-purple-700 font-bold text-sm">2</span>
-                    <h3 class="text-lg font-semibold">Configure the manifest</h3>
+                    <span class="step-num">2</span>
+                    <h3 class="font-display text-lg font-semibold">Configure the manifest</h3>
                 </div>
                 <div class="code-container">
                     <div class="code-header"><span>plugin.json</span></div>
@@ -127,10 +117,10 @@
             </div>
 
             <!-- Step 3: Hook -->
-            <div class="border border-slate-200 rounded-xl p-6">
+            <div class="card-feature p-6">
                 <div class="flex items-center gap-3 mb-4">
-                    <span class="flex h-8 w-8 items-center justify-center rounded-full bg-purple-100 text-purple-700 font-bold text-sm">3</span>
-                    <h3 class="text-lg font-semibold">Register a hook listener</h3>
+                    <span class="step-num">3</span>
+                    <h3 class="font-display text-lg font-semibold">Register a hook listener</h3>
                 </div>
                 <div class="code-container">
                     <div class="code-header"><span>src/ServiceProvider.php</span></div>
@@ -172,10 +162,10 @@
             </div>
 
             <!-- Step 4: Install -->
-            <div class="border border-slate-200 rounded-xl p-6">
+            <div class="card-feature p-6">
                 <div class="flex items-center gap-3 mb-4">
-                    <span class="flex h-8 w-8 items-center justify-center rounded-full bg-purple-100 text-purple-700 font-bold text-sm">4</span>
-                    <h3 class="text-lg font-semibold">Install and enable</h3>
+                    <span class="step-num">4</span>
+                    <h3 class="font-display text-lg font-semibold">Install and enable</h3>
                 </div>
                 <div class="code-container">
                     <div class="code-header"><span>Terminal</span></div>
@@ -186,13 +176,15 @@ php artisan plugin:list</pre>
             </div>
         </div>
     </div>
+    </div>
 </section>
 
 <!-- Available Hooks -->
-<section class="bg-slate-50 py-16">
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h2 class="text-3xl font-bold mb-8">Available Hooks</h2>
-        <p class="text-slate-600 mb-6">A plugin registers listeners for these hook points. The listeners run one after another. If one listener throws an exception, the platform logs it and still runs the others. Today the platform fires five of these hooks: <code class="code-font bg-slate-200 px-1.5 py-0.5 rounded">account.created</code>, <code class="code-font bg-slate-200 px-1.5 py-0.5 rounded">payment.completed</code> and <code class="code-font bg-slate-200 px-1.5 py-0.5 rounded">payment.failed</code> for deposits, <code class="code-font bg-slate-200 px-1.5 py-0.5 rounded">order.placed</code> and <code class="code-font bg-slate-200 px-1.5 py-0.5 rounded">order.matched</code>. The other hook points are defined but not fired yet.</p>
+<section class="site-section-dense bg-slate-50 border-y border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="max-w-5xl">
+        <h2 class="site-h2 mb-4">Available Hooks</h2>
+        <p class="site-lead max-w-3xl mb-8">A plugin registers listeners for these hook points. The listeners run one after another. If one listener throws an exception, the platform logs it and still runs the others. Today the platform fires five of these hooks: <code class="code-font bg-slate-200 px-1.5 py-0.5 rounded">account.created</code>, <code class="code-font bg-slate-200 px-1.5 py-0.5 rounded">payment.completed</code> and <code class="code-font bg-slate-200 px-1.5 py-0.5 rounded">payment.failed</code> for deposits, <code class="code-font bg-slate-200 px-1.5 py-0.5 rounded">order.placed</code> and <code class="code-font bg-slate-200 px-1.5 py-0.5 rounded">order.matched</code>. The other hook points are defined but not fired yet.</p>
 
         @php
         $hookGroups = [
@@ -234,8 +226,8 @@ php artisan plugin:list</pre>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             @foreach($hookGroups as $category => $hooks)
-            <div class="bg-white rounded-xl border border-slate-200 p-5">
-                <h3 class="font-semibold text-sm text-purple-700 uppercase tracking-wider mb-3">{{ $category }}</h3>
+            <div class="card-feature p-5">
+                <h3 class="font-display font-semibold text-base text-slate-900 mb-3">{{ $category }}</h3>
                 <div class="space-y-2">
                     @foreach($hooks as $hook)
                     <div class="flex items-baseline gap-2">
@@ -248,13 +240,15 @@ php artisan plugin:list</pre>
             @endforeach
         </div>
     </div>
+    </div>
 </section>
 
 <!-- Permissions -->
-<section class="bg-white py-16">
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h2 class="text-3xl font-bold mb-4">Permission Model</h2>
-        <p class="text-slate-600 mb-8">Plugins declare required permissions in <code class="code-font bg-slate-100 px-1.5 py-0.5 rounded">plugin.json</code>. The sandbox checks them while the plugin runs. Access that the plugin did not declare throws a <code class="code-font bg-slate-100 px-1.5 py-0.5 rounded">RuntimeException</code>.</p>
+<section class="site-section-dense bg-white">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="max-w-5xl">
+        <h2 class="site-h2 mb-4">Permission Model</h2>
+        <p class="site-lead max-w-3xl mb-8">Plugins declare required permissions in <code class="code-font bg-slate-100 px-1.5 py-0.5 rounded">plugin.json</code>. The sandbox checks them while the plugin runs. Access that the plugin did not declare throws a <code class="code-font bg-slate-100 px-1.5 py-0.5 rounded">RuntimeException</code>.</p>
 
         @php
         $permGroups = [
@@ -281,7 +275,7 @@ php artisan plugin:list</pre>
         ];
         @endphp
 
-        <div class="overflow-hidden rounded-xl border border-slate-200">
+        <div class="card-elevated overflow-hidden">
             <table class="w-full text-sm">
                 <thead class="bg-slate-50">
                     <tr>
@@ -297,7 +291,7 @@ php artisan plugin:list</pre>
                             @if($i === 0)
                             <td class="px-4 py-2.5 text-slate-600 font-medium" rowspan="{{ count($perms) }}">{{ $category }}</td>
                             @endif
-                            <td class="px-4 py-2.5"><code class="code-font text-sm bg-purple-50 text-purple-700 px-2 py-0.5 rounded">{{ $p['perm'] }}</code></td>
+                            <td class="px-4 py-2.5"><code class="code-font text-sm bg-slate-100 text-slate-800 px-2 py-0.5 rounded">{{ $p['perm'] }}</code></td>
                             <td class="px-4 py-2.5 text-slate-600">{{ $p['desc'] }}</td>
                         </tr>
                         @endforeach
@@ -306,29 +300,31 @@ php artisan plugin:list</pre>
             </table>
         </div>
     </div>
+    </div>
 </section>
 
 <!-- Security Scanner -->
-<section class="bg-slate-50 py-16">
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h2 class="text-3xl font-bold mb-4">Security Scanner</h2>
-        <p class="text-slate-600 mb-8">The security scanner checks a plugin's code for dangerous patterns. You run it with <code class="code-font bg-slate-200 px-1.5 py-0.5 rounded">plugin:verify</code>, from the admin panel or through the API. It sorts what it finds into four levels.</p>
+<section class="site-section-dense bg-slate-50 border-y border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="max-w-5xl">
+        <h2 class="site-h2 mb-4">Security Scanner</h2>
+        <p class="site-lead max-w-3xl mb-8">The security scanner checks a plugin's code for dangerous patterns. You run it with <code class="code-font bg-slate-200 px-1.5 py-0.5 rounded">plugin:verify</code>, from the admin panel or through the API. It sorts what it finds into four levels.</p>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div class="bg-white rounded-xl border-l-4 border-red-500 p-5">
-                <h3 class="font-bold text-red-700 mb-2">Critical</h3>
-                <p class="text-sm text-slate-600">These are the most serious findings. They include <code class="code-font bg-red-50 px-1 rounded">eval()</code>, <code class="code-font bg-red-50 px-1 rounded">exec()</code>, <code class="code-font bg-red-50 px-1 rounded">shell_exec()</code>, <code class="code-font bg-red-50 px-1 rounded">system()</code>, backtick execution and dynamic includes.</p>
+            <div class="card-feature p-5">
+                <h3 class="font-display font-bold text-red-700 mb-2">Critical</h3>
+                <p class="text-sm text-slate-600">These are the most serious findings. They include <code class="code-font bg-slate-100 px-1 rounded">eval()</code>, <code class="code-font bg-slate-100 px-1 rounded">exec()</code>, <code class="code-font bg-slate-100 px-1 rounded">shell_exec()</code>, <code class="code-font bg-slate-100 px-1 rounded">system()</code>, backtick execution and dynamic includes.</p>
             </div>
-            <div class="bg-white rounded-xl border-l-4 border-orange-500 p-5">
-                <h3 class="font-bold text-orange-700 mb-2">High</h3>
-                <p class="text-sm text-slate-600">These findings need a careful review. They include <code class="code-font bg-orange-50 px-1 rounded">DB::raw()</code>, <code class="code-font bg-orange-50 px-1 rounded">unserialize()</code>, <code class="code-font bg-orange-50 px-1 rounded">extract()</code> and direct <code class="code-font bg-orange-50 px-1 rounded">env()</code> access.</p>
+            <div class="card-feature p-5">
+                <h3 class="font-display font-bold text-amber-800 mb-2">High</h3>
+                <p class="text-sm text-slate-600">These findings need a careful review. They include <code class="code-font bg-slate-100 px-1 rounded">DB::raw()</code>, <code class="code-font bg-slate-100 px-1 rounded">unserialize()</code>, <code class="code-font bg-slate-100 px-1 rounded">extract()</code> and direct <code class="code-font bg-slate-100 px-1 rounded">env()</code> access.</p>
             </div>
-            <div class="bg-white rounded-xl border-l-4 border-yellow-500 p-5">
-                <h3 class="font-bold text-yellow-700 mb-2">Medium</h3>
-                <p class="text-sm text-slate-600">These findings are warnings. They include remote <code class="code-font bg-yellow-50 px-1 rounded">file_get_contents()</code> and <code class="code-font bg-yellow-50 px-1 rounded">curl_exec()</code> calls. Declare the <code class="code-font bg-yellow-50 px-1 rounded">api:external</code> permission instead.</p>
+            <div class="card-feature p-5">
+                <h3 class="font-display font-bold text-amber-700 mb-2">Medium</h3>
+                <p class="text-sm text-slate-600">These findings are warnings. They include remote <code class="code-font bg-slate-100 px-1 rounded">file_get_contents()</code> and <code class="code-font bg-slate-100 px-1 rounded">curl_exec()</code> calls. Declare the <code class="code-font bg-slate-100 px-1 rounded">api:external</code> permission instead.</p>
             </div>
-            <div class="bg-white rounded-xl border-l-4 border-blue-500 p-5">
-                <h3 class="font-bold text-blue-700 mb-2">Low</h3>
+            <div class="card-feature p-5">
+                <h3 class="font-display font-bold text-slate-900 mb-2">Low</h3>
                 <p class="text-sm text-slate-600">These findings are for information. They point to unusual code that may need a second look.</p>
             </div>
         </div>
@@ -338,17 +334,19 @@ php artisan plugin:list</pre>
             <pre class="code-block p-4 text-green-400">php artisan plugin:verify my-company/payment-analytics</pre>
         </div>
     </div>
+    </div>
 </section>
 
 <!-- Plugin Lifecycle -->
-<section class="bg-white py-16">
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h2 class="text-3xl font-bold mb-8">Plugin Lifecycle</h2>
+<section class="site-section-dense bg-white">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="max-w-5xl">
+        <h2 class="site-h2 mb-8">Plugin Lifecycle</h2>
 
         <div class="flex flex-col md:flex-row items-center gap-4 mb-8">
             @foreach(['Scaffold', 'Install', 'Enable', 'Active', 'Disable', 'Remove'] as $i => $step)
             <div class="flex items-center gap-2">
-                <div class="px-4 py-2 rounded-lg {{ $step === 'Active' ? 'bg-green-100 text-green-800 border border-green-300' : 'bg-slate-100 text-slate-700 border border-slate-200' }} font-semibold text-sm">
+                <div class="px-4 py-2 rounded-lg {{ $step === 'Active' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-white text-slate-700 border border-slate-200' }} font-semibold text-sm">
                     {{ $step }}
                 </div>
                 @if($i < 5)
@@ -358,7 +356,7 @@ php artisan plugin:list</pre>
             @endforeach
         </div>
 
-        <div class="overflow-hidden rounded-xl border border-slate-200">
+        <div class="card-elevated overflow-hidden">
             <table class="w-full text-sm">
                 <thead class="bg-slate-50">
                     <tr>
@@ -378,15 +376,17 @@ php artisan plugin:list</pre>
             </table>
         </div>
     </div>
+    </div>
 </section>
 
 <!-- Manifest Reference -->
-<section class="bg-slate-50 py-16">
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h2 class="text-3xl font-bold mb-4">Manifest Reference</h2>
-        <p class="text-slate-600 mb-6">These are all the fields of <code class="code-font bg-slate-200 px-1.5 py-0.5 rounded">plugin.json</code>.</p>
+<section class="site-section-dense bg-slate-50 border-y border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="max-w-5xl">
+        <h2 class="site-h2 mb-4">Manifest Reference</h2>
+        <p class="site-lead max-w-3xl mb-8">These are all the fields of <code class="code-font bg-slate-200 px-1.5 py-0.5 rounded">plugin.json</code>.</p>
 
-        <div class="overflow-hidden rounded-xl border border-slate-200">
+        <div class="card-elevated overflow-hidden">
             <table class="w-full text-sm">
                 <thead class="bg-slate-100">
                     <tr>
@@ -397,33 +397,35 @@ php artisan plugin:list</pre>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 bg-white">
-                    <tr><td class="px-4 py-2"><code class="code-font">vendor</code></td><td class="px-4 py-2 text-slate-500">string</td><td class="px-4 py-2 text-green-600">Yes</td><td class="px-4 py-2 text-slate-600">Vendor identifier (alphanumeric, hyphens, underscores)</td></tr>
-                    <tr><td class="px-4 py-2"><code class="code-font">name</code></td><td class="px-4 py-2 text-slate-500">string</td><td class="px-4 py-2 text-green-600">Yes</td><td class="px-4 py-2 text-slate-600">Plugin name (alphanumeric, hyphens, underscores)</td></tr>
-                    <tr><td class="px-4 py-2"><code class="code-font">version</code></td><td class="px-4 py-2 text-slate-500">string</td><td class="px-4 py-2 text-green-600">Yes</td><td class="px-4 py-2 text-slate-600">Semantic version (X.Y.Z)</td></tr>
-                    <tr><td class="px-4 py-2"><code class="code-font">display_name</code></td><td class="px-4 py-2 text-slate-500">string</td><td class="px-4 py-2 text-slate-400">No</td><td class="px-4 py-2 text-slate-600">Human-readable name (defaults to name)</td></tr>
-                    <tr><td class="px-4 py-2"><code class="code-font">description</code></td><td class="px-4 py-2 text-slate-500">string</td><td class="px-4 py-2 text-slate-400">No</td><td class="px-4 py-2 text-slate-600">Plugin description</td></tr>
-                    <tr><td class="px-4 py-2"><code class="code-font">author</code></td><td class="px-4 py-2 text-slate-500">string</td><td class="px-4 py-2 text-slate-400">No</td><td class="px-4 py-2 text-slate-600">Author name</td></tr>
-                    <tr><td class="px-4 py-2"><code class="code-font">license</code></td><td class="px-4 py-2 text-slate-500">string</td><td class="px-4 py-2 text-slate-400">No</td><td class="px-4 py-2 text-slate-600">License type (default: Apache-2.0)</td></tr>
-                    <tr><td class="px-4 py-2"><code class="code-font">entry_point</code></td><td class="px-4 py-2 text-slate-500">string</td><td class="px-4 py-2 text-slate-400">No</td><td class="px-4 py-2 text-slate-600">ServiceProvider class name (default: ServiceProvider)</td></tr>
-                    <tr><td class="px-4 py-2"><code class="code-font">permissions</code></td><td class="px-4 py-2 text-slate-500">string[]</td><td class="px-4 py-2 text-slate-400">No</td><td class="px-4 py-2 text-slate-600">Required permissions (see table above)</td></tr>
-                    <tr><td class="px-4 py-2"><code class="code-font">dependencies</code></td><td class="px-4 py-2 text-slate-500">object</td><td class="px-4 py-2 text-slate-400">No</td><td class="px-4 py-2 text-slate-600">Semver constraints: <code class="code-font">{"vendor/name": "^1.0"}</code></td></tr>
-                    <tr><td class="px-4 py-2"><code class="code-font">extra</code></td><td class="px-4 py-2 text-slate-500">object</td><td class="px-4 py-2 text-slate-400">No</td><td class="px-4 py-2 text-slate-600">Custom metadata, such as dashboard links and a settings schema</td></tr>
+                    <tr><td class="px-4 py-2"><code class="code-font">vendor</code></td><td class="px-4 py-2 text-slate-500">string</td><td class="px-4 py-2 font-medium text-slate-900">Yes</td><td class="px-4 py-2 text-slate-600">Vendor identifier (alphanumeric, hyphens, underscores)</td></tr>
+                    <tr><td class="px-4 py-2"><code class="code-font">name</code></td><td class="px-4 py-2 text-slate-500">string</td><td class="px-4 py-2 font-medium text-slate-900">Yes</td><td class="px-4 py-2 text-slate-600">Plugin name (alphanumeric, hyphens, underscores)</td></tr>
+                    <tr><td class="px-4 py-2"><code class="code-font">version</code></td><td class="px-4 py-2 text-slate-500">string</td><td class="px-4 py-2 font-medium text-slate-900">Yes</td><td class="px-4 py-2 text-slate-600">Semantic version (X.Y.Z)</td></tr>
+                    <tr><td class="px-4 py-2"><code class="code-font">display_name</code></td><td class="px-4 py-2 text-slate-500">string</td><td class="px-4 py-2 text-slate-500">No</td><td class="px-4 py-2 text-slate-600">Human-readable name (defaults to name)</td></tr>
+                    <tr><td class="px-4 py-2"><code class="code-font">description</code></td><td class="px-4 py-2 text-slate-500">string</td><td class="px-4 py-2 text-slate-500">No</td><td class="px-4 py-2 text-slate-600">Plugin description</td></tr>
+                    <tr><td class="px-4 py-2"><code class="code-font">author</code></td><td class="px-4 py-2 text-slate-500">string</td><td class="px-4 py-2 text-slate-500">No</td><td class="px-4 py-2 text-slate-600">Author name</td></tr>
+                    <tr><td class="px-4 py-2"><code class="code-font">license</code></td><td class="px-4 py-2 text-slate-500">string</td><td class="px-4 py-2 text-slate-500">No</td><td class="px-4 py-2 text-slate-600">License type (default: Apache-2.0)</td></tr>
+                    <tr><td class="px-4 py-2"><code class="code-font">entry_point</code></td><td class="px-4 py-2 text-slate-500">string</td><td class="px-4 py-2 text-slate-500">No</td><td class="px-4 py-2 text-slate-600">ServiceProvider class name (default: ServiceProvider)</td></tr>
+                    <tr><td class="px-4 py-2"><code class="code-font">permissions</code></td><td class="px-4 py-2 text-slate-500">string[]</td><td class="px-4 py-2 text-slate-500">No</td><td class="px-4 py-2 text-slate-600">Required permissions (see table above)</td></tr>
+                    <tr><td class="px-4 py-2"><code class="code-font">dependencies</code></td><td class="px-4 py-2 text-slate-500">object</td><td class="px-4 py-2 text-slate-500">No</td><td class="px-4 py-2 text-slate-600">Semver constraints: <code class="code-font">{"vendor/name": "^1.0"}</code></td></tr>
+                    <tr><td class="px-4 py-2"><code class="code-font">extra</code></td><td class="px-4 py-2 text-slate-500">object</td><td class="px-4 py-2 text-slate-500">No</td><td class="px-4 py-2 text-slate-600">Custom metadata, such as dashboard links and a settings schema</td></tr>
                 </tbody>
             </table>
         </div>
     </div>
+    </div>
 </section>
 
 <!-- REST & GraphQL APIs -->
-<section class="bg-white py-16">
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h2 class="text-3xl font-bold mb-4">REST & GraphQL APIs</h2>
-        <p class="text-slate-600 mb-8">You can also manage plugins through the REST API or through GraphQL.</p>
+<section class="site-section-dense bg-white">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="max-w-5xl">
+        <h2 class="site-h2 mb-4">REST & GraphQL APIs</h2>
+        <p class="site-lead max-w-3xl mb-8">You can also manage plugins through the REST API or through GraphQL.</p>
 
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <!-- REST -->
             <div>
-                <h3 class="font-semibold text-lg mb-4">REST Endpoints</h3>
+                <h3 class="font-display font-semibold text-lg mb-4">REST Endpoints</h3>
                 <div class="space-y-2">
                     @php
                     $endpoints = [
@@ -438,7 +440,7 @@ php artisan plugin:list</pre>
                     @endphp
                     @foreach($endpoints as $ep)
                     <div class="flex items-center gap-3 text-sm border border-slate-200 rounded-lg px-3 py-2">
-                        <span class="code-font font-semibold {{ $ep[0] === 'GET' ? 'text-green-600' : 'text-blue-600' }} w-12">{{ $ep[0] }}</span>
+                        <span class="code-font font-semibold {{ $ep[0] === 'GET' ? 'text-green-700' : 'text-blue-700' }} w-12">{{ $ep[0] }}</span>
                         <code class="code-font text-slate-700 flex-1">{{ $ep[1] }}</code>
                         <span class="text-slate-500 text-xs hidden sm:inline">{{ $ep[2] }}</span>
                     </div>
@@ -448,7 +450,7 @@ php artisan plugin:list</pre>
 
             <!-- GraphQL -->
             <div>
-                <h3 class="font-semibold text-lg mb-4">GraphQL Operations</h3>
+                <h3 class="font-display font-semibold text-lg mb-4">GraphQL Operations</h3>
                 <div class="space-y-2">
                     @php
                     $gqlOps = [
@@ -462,7 +464,7 @@ php artisan plugin:list</pre>
                     @endphp
                     @foreach($gqlOps as $op)
                     <div class="flex items-center gap-3 text-sm border border-slate-200 rounded-lg px-3 py-2">
-                        <span class="code-font font-semibold {{ $op[0] === 'Query' ? 'text-purple-600' : 'text-orange-600' }} w-16">{{ $op[0] }}</span>
+                        <span class="code-font font-semibold {{ $op[0] === 'Query' ? 'text-green-700' : 'text-blue-700' }} w-16">{{ $op[0] }}</span>
                         <code class="code-font text-slate-700 flex-1">{{ $op[1] }}</code>
                         <span class="text-slate-500 text-xs hidden sm:inline">{{ $op[2] }}</span>
                     </div>
@@ -471,12 +473,13 @@ php artisan plugin:list</pre>
             </div>
         </div>
     </div>
+    </div>
 </section>
 
 <!-- Back to Developers -->
-<section class="bg-slate-50 py-12">
-    <div class="max-w-5xl mx-auto px-4 text-center">
-        <a href="{{ route('developers') }}" class="inline-flex items-center gap-2 text-purple-600 hover:text-purple-800 font-medium">
+<section class="site-section-dense bg-slate-50 border-y border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <a href="{{ route('developers') }}" class="inline-flex items-center gap-2 text-blue-700 hover:underline font-medium">
             <svg class="w-4 h-4 rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
             Back to Developer Hub
         </a>

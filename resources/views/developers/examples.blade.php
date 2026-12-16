@@ -17,26 +17,26 @@
         display: flex;
         gap: 0.25rem;
         margin-bottom: 1.5rem;
-        background: #f3f4f6;
+        background: #f1f5f9;
         padding: 0.25rem;
         border-radius: 0.5rem;
     }
     .code-tab {
         padding: 0.5rem 1rem;
         font-weight: 500;
-        color: #6b7280;
+        color: #475569;
         cursor: pointer;
         border-radius: 0.375rem;
-        transition: all 0.2s;
+        transition: color 0.2s, background-color 0.2s;
         font-size: 0.875rem;
     }
     .code-tab:hover {
-        color: #374151;
-        background: #e5e7eb;
+        color: #334155;
+        background: #e2e8f0;
     }
     .code-tab.active {
         color: white;
-        background: #4f46e5;
+        background: #2563eb;
     }
     .tab-content {
         display: none;
@@ -46,19 +46,19 @@
     }
     /* Code example wrapper */
     .code-example-wrapper {
-        border: 1px solid #e5e7eb;
+        border: 1px solid #e2e8f0;
         border-radius: 0.5rem;
         overflow: hidden;
     }
     .code-example-header {
-        background: #f9fafb;
+        background: #f8fafc;
         padding: 0.75rem 1rem;
-        border-bottom: 1px solid #e5e7eb;
+        border-bottom: 1px solid #e2e8f0;
         display: flex;
         align-items: center;
         justify-content: space-between;
     }
-    /* Animation */
+    /* Tab fade (the tab script adds this class) */
     @keyframes fadeIn {
         from {
             opacity: 0;
@@ -70,159 +70,152 @@
     .animate-fade-in {
         animation: fadeIn 0.3s ease-out;
     }
+    @media (prefers-reduced-motion: reduce) {
+        .animate-fade-in {
+            animation: none;
+        }
+    }
 </style>
 @endpush
 
 @section('content')
-    <!-- Hero Section -->
-    <section class="relative overflow-hidden bg-gradient-to-br from-green-600 to-blue-600 text-white">
-        <div class="absolute inset-0">
-            <div class="absolute inset-0 bg-gradient-to-t from-black/50 to-transparent"></div>
-        </div>
-        
-        <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-24">
-            <div class="text-center">
-                <h1 class="text-5xl md:text-6xl font-bold mb-6">
-                    Code Examples
-                </h1>
-                <p class="text-xl md:text-2xl text-green-100 max-w-3xl mx-auto">
-                    These examples show common tasks with the {{ config('brand.name', 'Zelta') }} API. Copy them as a starting point for your own code.
-                </p>
-                <p class="text-base text-green-100 max-w-3xl mx-auto mt-4">
-                    The official SDKs cover accounts, transactions, transfers, assets, exchange rates, baskets, the GCU demo and webhooks. Some JavaScript and Python examples also call helpers the SDKs do not include yet, such as waiting for a transfer, workflows and the AI and MCP clients. For those, call the REST endpoints listed in the API docs.
-                </p>
-            </div>
-        </div>
-    </section>
+    <x-site.hero title="Code Examples" variant="compact">
+        <p>
+            These examples show common tasks with the {{ config('brand.name', 'Zelta') }} API. Copy them as a starting point for your own code.
+        </p>
+        <p>
+            The official SDKs cover accounts, transactions, transfers, assets, exchange rates, baskets, the GCU demo and webhooks. Some JavaScript and Python examples also call helpers the SDKs do not include yet, such as waiting for a transfer, workflows and the AI and MCP clients. For those, call the REST endpoints listed in the API docs.
+        </p>
+    </x-site.hero>
 
     <!-- Example Categories -->
-    <section class="py-16 bg-gray-50">
+    <section class="site-section-dense bg-slate-50 border-y border-slate-200">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="text-center mb-12">
-                <h2 class="text-3xl font-bold text-gray-900">Browse by Category</h2>
+            <div class="mb-12">
+                <h2 class="site-h2">Browse by Category</h2>
             </div>
             
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                <a href="#basic-operations" class="group bg-white rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 p-6 hover:transform hover:-translate-y-1">
-                    <div class="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center mb-4 group-hover:bg-blue-200 transition-colors">
-                        <svg class="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <a href="#basic-operations" class="card-feature p-6">
+                    <div class="icon-box mb-4">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
                         </svg>
                     </div>
-                    <h3 class="font-semibold text-gray-900 mb-2">Basic Operations</h3>
-                    <p class="text-gray-600 text-sm">Create accounts, read balances and send simple transfers.</p>
+                    <h3 class="font-display font-semibold text-slate-900 mb-2">Basic Operations</h3>
+                    <p class="text-slate-600 text-sm">Create accounts, read balances and send simple transfers.</p>
                 </a>
 
-                <a href="#advanced-workflows" class="group bg-white rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 p-6 hover:transform hover:-translate-y-1">
-                    <div class="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center mb-4 group-hover:bg-green-200 transition-colors">
-                        <svg class="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <a href="#advanced-workflows" class="card-feature p-6">
+                    <div class="icon-box mb-4">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
                         </svg>
                     </div>
-                    <h3 class="font-semibold text-gray-900 mb-2">Advanced Workflows</h3>
-                    <p class="text-gray-600 text-sm">Run multi-step transactions, batch jobs and sagas.</p>
+                    <h3 class="font-display font-semibold text-slate-900 mb-2">Advanced Workflows</h3>
+                    <p class="text-slate-600 text-sm">Run multi-step transactions, batch jobs and sagas.</p>
                 </a>
 
-                <a href="#webhooks" class="group bg-white rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 p-6 hover:transform hover:-translate-y-1">
-                    <div class="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center mb-4 group-hover:bg-purple-200 transition-colors">
-                        <svg class="w-6 h-6 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <a href="#webhooks" class="card-feature p-6">
+                    <div class="icon-box mb-4">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-5 5v-5zM4 19h6v2a2 2 0 002 2h4a2 2 0 002-2v-2h2a2 2 0 002-2V9a2 2 0 00-2-2h-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v2H4a2 2 0 00-2 2v8a2 2 0 002 2z"/>
                         </svg>
                     </div>
-                    <h3 class="font-semibold text-gray-900 mb-2">Webhooks</h3>
-                    <p class="text-gray-600 text-sm">Receive event notifications and handle them.</p>
+                    <h3 class="font-display font-semibold text-slate-900 mb-2">Webhooks</h3>
+                    <p class="text-slate-600 text-sm">Receive event notifications and handle them.</p>
                 </a>
 
-                <a href="#error-handling" class="group bg-white rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 p-6 hover:transform hover:-translate-y-1">
-                    <div class="w-12 h-12 bg-red-100 rounded-lg flex items-center justify-center mb-4 group-hover:bg-red-200 transition-colors">
-                        <svg class="w-6 h-6 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <a href="#error-handling" class="card-feature p-6">
+                    <div class="icon-box mb-4">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
                         </svg>
                     </div>
-                    <h3 class="font-semibold text-gray-900 mb-2">Error Handling</h3>
-                    <p class="text-gray-600 text-sm">Handle errors and retry failed requests.</p>
+                    <h3 class="font-display font-semibold text-slate-900 mb-2">Error Handling</h3>
+                    <p class="text-slate-600 text-sm">Handle errors and retry failed requests.</p>
                 </a>
 
-                <a href="#ai-agent" class="group bg-white rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 p-6 hover:transform hover:-translate-y-1">
-                    <div class="w-12 h-12 bg-indigo-100 rounded-lg flex items-center justify-center mb-4 group-hover:bg-indigo-200 transition-colors">
-                        <svg class="w-6 h-6 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <a href="#ai-agent" class="card-feature p-6">
+                    <div class="icon-box mb-4">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>
                         </svg>
                     </div>
-                    <h3 class="font-semibold text-gray-900 mb-2">AI Agent Integration</h3>
-                    <p class="text-gray-600 text-sm">Use the banking AI assistant and its tools.</p>
+                    <h3 class="font-display font-semibold text-slate-900 mb-2">AI Agent Integration</h3>
+                    <p class="text-slate-600 text-sm">Use the banking AI assistant and its tools.</p>
                 </a>
 
-                <a href="#mcp-tools" class="group bg-white rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 p-6 hover:transform hover:-translate-y-1">
-                    <div class="w-12 h-12 bg-yellow-100 rounded-lg flex items-center justify-center mb-4 group-hover:bg-yellow-200 transition-colors">
-                        <svg class="w-6 h-6 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <a href="#mcp-tools" class="card-feature p-6">
+                    <div class="icon-box mb-4">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
                         </svg>
                     </div>
-                    <h3 class="font-semibold text-gray-900 mb-2">MCP Tools</h3>
-                    <p class="text-gray-600 text-sm">Connect agents through the Model Context Protocol.</p>
+                    <h3 class="font-display font-semibold text-slate-900 mb-2">MCP Tools</h3>
+                    <p class="text-slate-600 text-sm">Connect agents through the Model Context Protocol.</p>
                 </a>
 
-                <a href="#crosschain-defi" class="group bg-white rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 p-6 hover:transform hover:-translate-y-1">
-                    <div class="w-12 h-12 bg-cyan-100 rounded-lg flex items-center justify-center mb-4 group-hover:bg-cyan-200 transition-colors">
-                        <svg class="w-6 h-6 text-cyan-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <a href="#crosschain-defi" class="card-feature p-6">
+                    <div class="icon-box mb-4">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/>
                         </svg>
                     </div>
-                    <h3 class="font-semibold text-gray-900 mb-2">Cross-Chain and Decentralised Finance</h3>
-                    <p class="text-gray-600 text-sm">Bridge tokens between networks and swap on decentralised exchanges.</p>
+                    <h3 class="font-display font-semibold text-slate-900 mb-2">Cross-Chain and Decentralised Finance</h3>
+                    <p class="text-slate-600 text-sm">Bridge tokens between networks and swap on decentralised exchanges.</p>
                 </a>
 
-                <a href="#regtech-compliance" class="group bg-white rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 p-6 hover:transform hover:-translate-y-1">
-                    <div class="w-12 h-12 bg-emerald-100 rounded-lg flex items-center justify-center mb-4 group-hover:bg-emerald-200 transition-colors">
-                        <svg class="w-6 h-6 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <a href="#regtech-compliance" class="card-feature p-6">
+                    <div class="icon-box mb-4">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
                         </svg>
                     </div>
-                    <h3 class="font-semibold text-gray-900 mb-2">Reporting Modules</h3>
-                    <p class="text-gray-600 text-sm">Run the Travel Rule check before a transfer.</p>
+                    <h3 class="font-display font-semibold text-slate-900 mb-2">Reporting Modules</h3>
+                    <p class="text-slate-600 text-sm">Run the Travel Rule check before a transfer.</p>
                 </a>
 
-                <a href="#baas-partner" class="group bg-white rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 p-6 hover:transform hover:-translate-y-1">
-                    <div class="w-12 h-12 bg-amber-100 rounded-lg flex items-center justify-center mb-4 group-hover:bg-amber-200 transition-colors">
-                        <svg class="w-6 h-6 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <a href="#baas-partner" class="card-feature p-6">
+                    <div class="icon-box mb-4">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/>
                         </svg>
                     </div>
-                    <h3 class="font-semibold text-gray-900 mb-2">Partner API</h3>
-                    <p class="text-gray-600 text-sm">Apply to become a partner institution.</p>
+                    <h3 class="font-display font-semibold text-slate-900 mb-2">Partner API</h3>
+                    <p class="text-slate-600 text-sm">Apply to become a partner institution.</p>
                 </a>
 
-                <a href="#ai-transactions" class="group bg-white rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 p-6 hover:transform hover:-translate-y-1">
-                    <div class="w-12 h-12 bg-violet-100 rounded-lg flex items-center justify-center mb-4 group-hover:bg-violet-200 transition-colors">
-                        <svg class="w-6 h-6 text-violet-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <a href="#ai-transactions" class="card-feature p-6">
+                    <div class="icon-box mb-4">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
                         </svg>
                     </div>
-                    <h3 class="font-semibold text-gray-900 mb-2">AI Transaction Query</h3>
-                    <p class="text-gray-600 text-sm">Search transactions with a question in plain language.</p>
+                    <h3 class="font-display font-semibold text-slate-900 mb-2">AI Transaction Query</h3>
+                    <p class="text-slate-600 text-sm">Search transactions with a question in plain language.</p>
                 </a>
             </div>
         </div>
     </section>
 
     <!-- Examples Content -->
-    <section class="py-16">
+    <section class="site-section-dense bg-white">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             
             <!-- Basic Operations -->
             <div id="basic-operations" class="mb-20">
-                <h2 class="text-3xl font-bold text-gray-900 mb-8">Basic Operations</h2>
+                <h2 class="site-h2 mb-8">Basic Operations</h2>
                 
                 <div class="space-y-12">
                     <!-- Create Account Example -->
-                    <div class="bg-white rounded-xl shadow-lg overflow-hidden">
-                        <div class="bg-gradient-to-r from-blue-50 to-indigo-50 px-6 py-5 border-b">
+                    <div class="card-elevated overflow-hidden">
+                        <div class="bg-slate-50 px-6 py-5 border-b border-slate-200">
                             <div class="flex items-center justify-between">
                                 <div>
-                                    <h3 class="text-xl font-semibold text-gray-900">Create Account and Get Balance</h3>
-                                    <p class="text-gray-600 mt-1">This example creates an account and reads its balances.</p>
+                                    <h3 class="font-display text-xl font-semibold text-slate-900">Create Account and Get Balance</h3>
+                                    <p class="text-slate-600 mt-1">This example creates an account and reads its balances.</p>
                                 </div>
                                 <div class="flex items-center gap-2">
                                     <span class="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-xs font-medium">POST</span>
@@ -403,16 +396,16 @@ curl -X GET {{ config('app.url') }}/api/v2/accounts/acct_1234567890abcdef/balanc
                     </div>
 
                     <!-- Simple Transfer Example -->
-                    <div class="bg-white rounded-xl shadow-lg overflow-hidden">
-                        <div class="bg-gradient-to-r from-green-50 to-emerald-50 px-6 py-5 border-b">
+                    <div class="card-elevated overflow-hidden">
+                        <div class="bg-slate-50 px-6 py-5 border-b border-slate-200">
                             <div class="flex items-center justify-between">
                                 <div>
-                                    <h3 class="text-xl font-semibold text-gray-900">Simple Money Transfer</h3>
-                                    <p class="text-gray-600 mt-1">This example moves funds between two accounts. A workflow processes the transfer.</p>
+                                    <h3 class="font-display text-xl font-semibold text-slate-900">Simple Money Transfer</h3>
+                                    <p class="text-slate-600 mt-1">This example moves funds between two accounts. A workflow processes the transfer.</p>
                                 </div>
                                 <div class="flex items-center gap-2">
-                                    <span class="px-3 py-1 bg-purple-100 text-purple-700 rounded-full text-xs font-medium">POST</span>
-                                    <span class="px-3 py-1 bg-orange-100 text-orange-700 rounded-full text-xs font-medium">Workflow</span>
+                                    <span class="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-xs font-medium">POST</span>
+                                    <span class="px-3 py-1 bg-slate-100 text-slate-700 rounded-full text-xs font-medium">Workflow</span>
                                 </div>
                             </div>
                         </div>
@@ -543,16 +536,16 @@ transfer_funds(
                         </div>
                     </div>
                     <!-- List Transactions Example -->
-                    <div class="bg-white rounded-xl shadow-lg overflow-hidden">
-                        <div class="bg-gradient-to-r from-purple-50 to-pink-50 px-6 py-5 border-b">
+                    <div class="card-elevated overflow-hidden">
+                        <div class="bg-slate-50 px-6 py-5 border-b border-slate-200">
                             <div class="flex items-center justify-between">
                                 <div>
-                                    <h3 class="text-xl font-semibold text-gray-900">List Account Transactions</h3>
-                                    <p class="text-gray-600 mt-1">This example reads the transaction history one page at a time, with filters.</p>
+                                    <h3 class="font-display text-xl font-semibold text-slate-900">List Account Transactions</h3>
+                                    <p class="text-slate-600 mt-1">This example reads the transaction history one page at a time, with filters.</p>
                                 </div>
                                 <div class="flex items-center gap-2">
                                     <span class="px-3 py-1 bg-green-100 text-green-700 rounded-full text-xs font-medium">GET</span>
-                                    <span class="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-xs font-medium">Paginated</span>
+                                    <span class="px-3 py-1 bg-slate-100 text-slate-700 rounded-full text-xs font-medium">Paginated</span>
                                 </div>
                             </div>
                         </div>
@@ -680,12 +673,12 @@ sort=-created_at" \
 
             <!-- Advanced Workflows -->
             <div id="advanced-workflows" class="mb-20">
-                <h2 class="text-3xl font-bold text-gray-900 mb-8">Advanced Workflows</h2>
+                <h2 class="site-h2 mb-8">Advanced Workflows</h2>
                 
-                <div class="bg-white rounded-xl shadow-lg overflow-hidden">
-                    <div class="bg-gray-50 px-6 py-4 border-b">
-                        <h3 class="text-xl font-semibold text-gray-900">Multi-Currency Conversion with Transfer</h3>
-                        <p class="text-gray-600 mt-1">This example converts a currency and sends a transfer in one workflow.</p>
+                <div class="card-elevated overflow-hidden">
+                    <div class="bg-slate-50 px-6 py-4 border-b border-slate-200">
+                        <h3 class="font-display text-xl font-semibold text-slate-900">Multi-Currency Conversion with Transfer</h3>
+                        <p class="text-slate-600 mt-1">This example converts a currency and sends a transfer in one workflow.</p>
                     </div>
                     
                     <div class="p-6">
@@ -758,19 +751,19 @@ convertAndTransfer(
 
             <!-- Webhooks -->
             <div id="webhooks" class="mb-20">
-                <h2 class="text-3xl font-bold text-gray-900 mb-8">Webhooks</h2>
+                <h2 class="site-h2 mb-8">Webhooks</h2>
                 
                 <div class="space-y-8">
-                    <div class="bg-white rounded-xl shadow-lg overflow-hidden">
-                        <div class="bg-gray-50 px-6 py-4 border-b">
-                            <h3 class="text-xl font-semibold text-gray-900">Setting Up Webhook Endpoints</h3>
-                            <p class="text-gray-600 mt-1">This example receives webhook events and checks their signatures.</p>
+                    <div class="card-elevated overflow-hidden">
+                        <div class="bg-slate-50 px-6 py-4 border-b border-slate-200">
+                            <h3 class="font-display text-xl font-semibold text-slate-900">Setting Up Webhook Endpoints</h3>
+                            <p class="text-slate-600 mt-1">This example receives webhook events and checks their signatures.</p>
                         </div>
                         
                         <div class="p-6">
                             <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
                                 <div>
-                                    <h4 class="font-semibold text-gray-900 mb-3">Express.js Handler</h4>
+                                    <h4 class="font-semibold text-slate-900 mb-3">Express.js Handler</h4>
                                     <x-code-block language="javascript">
 const express = require('express');
 const crypto = require('crypto');
@@ -856,7 +849,7 @@ async function handleWorkflowCompleted(workflow) {
                                 </div>
                                 
                                 <div>
-                                    <h4 class="font-semibold text-gray-900 mb-3">Webhook Configuration</h4>
+                                    <h4 class="font-semibold text-slate-900 mb-3">Webhook Configuration</h4>
                                     <x-code-block language="javascript">
 // Configure webhook endpoints
 async function setupWebhooks() {
@@ -897,20 +890,20 @@ async function testWebhook(webhookId) {
 
             <!-- AI Agent Integration -->
             <div id="ai-agent" class="mb-20">
-                <h2 class="text-3xl font-bold text-gray-900 mb-8">AI Agent Integration</h2>
+                <h2 class="site-h2 mb-8">AI Agent Integration</h2>
                 
                 <div class="space-y-12">
                     <!-- Basic AI Chat Example -->
-                    <div class="bg-white rounded-xl shadow-lg overflow-hidden">
-                        <div class="bg-gradient-to-r from-indigo-50 to-purple-50 px-6 py-5 border-b">
+                    <div class="card-elevated overflow-hidden">
+                        <div class="bg-slate-50 px-6 py-5 border-b border-slate-200">
                             <div class="flex items-center justify-between">
                                 <div>
-                                    <h3 class="text-xl font-semibold text-gray-900">AI Banking Assistant Chat</h3>
-                                    <p class="text-gray-600 mt-1">This example sends chat messages to the banking AI assistant. The assistant keeps the context of the conversation.</p>
+                                    <h3 class="font-display text-xl font-semibold text-slate-900">AI Banking Assistant Chat</h3>
+                                    <p class="text-slate-600 mt-1">This example sends chat messages to the banking AI assistant. The assistant keeps the context of the conversation.</p>
                                 </div>
                                 <div class="flex items-center gap-2">
-                                    <span class="px-3 py-1 bg-indigo-100 text-indigo-700 rounded-full text-xs font-medium">AI</span>
-                                    <span class="px-3 py-1 bg-purple-100 text-purple-700 rounded-full text-xs font-medium">MCP</span>
+                                    <span class="px-3 py-1 bg-slate-100 text-slate-700 rounded-full text-xs font-medium">AI</span>
+                                    <span class="px-3 py-1 bg-slate-100 text-slate-700 rounded-full text-xs font-medium">MCP</span>
                                 </div>
                             </div>
                         </div>
@@ -1150,16 +1143,16 @@ asyncio.run(banking_conversation())
                     </div>
 
                     <!-- AI Workflow Orchestration Example -->
-                    <div class="bg-white rounded-xl shadow-lg overflow-hidden">
-                        <div class="bg-gradient-to-r from-purple-50 to-pink-50 px-6 py-5 border-b">
+                    <div class="card-elevated overflow-hidden">
+                        <div class="bg-slate-50 px-6 py-5 border-b border-slate-200">
                             <div class="flex items-center justify-between">
                                 <div>
-                                    <h3 class="text-xl font-semibold text-gray-900">AI-Driven Workflow Orchestration</h3>
-                                    <p class="text-gray-600 mt-1">This example lets the AI assistant decide the steps of a multi-step operation.</p>
+                                    <h3 class="font-display text-xl font-semibold text-slate-900">AI-Driven Workflow Orchestration</h3>
+                                    <p class="text-slate-600 mt-1">This example lets the AI assistant decide the steps of a multi-step operation.</p>
                                 </div>
                                 <div class="flex items-center gap-2">
-                                    <span class="px-3 py-1 bg-purple-100 text-purple-700 rounded-full text-xs font-medium">Workflow</span>
-                                    <span class="px-3 py-1 bg-pink-100 text-pink-700 rounded-full text-xs font-medium">AI</span>
+                                    <span class="px-3 py-1 bg-slate-100 text-slate-700 rounded-full text-xs font-medium">Workflow</span>
+                                    <span class="px-3 py-1 bg-slate-100 text-slate-700 rounded-full text-xs font-medium">AI</span>
                                 </div>
                             </div>
                         </div>
@@ -1269,11 +1262,11 @@ handleCustomerRequest('cust_123',
                     </div>
                     
                     <!-- Live Demo Link -->
-                    <div class="bg-gradient-to-r from-indigo-50 to-purple-50 rounded-xl p-8 text-center">
-                        <h3 class="text-2xl font-bold text-gray-900 mb-4">Try the AI Agent Live</h3>
-                        <p class="text-gray-600 mb-6">The demo page lets you try the banking AI assistant.</p>
-                        <a href="{{ route('demo.ai-agent') }}" class="inline-flex items-center justify-center px-8 py-3 bg-indigo-600 text-white rounded-lg font-semibold hover:bg-indigo-700 transition-all transform hover:scale-105 shadow-lg">
-                            <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <div class="bg-slate-50 rounded-xl border border-slate-200 p-8">
+                        <h3 class="font-display text-2xl font-bold text-slate-900 mb-4">Try the AI Agent Live</h3>
+                        <p class="text-slate-600 mb-6">The demo page lets you try the banking AI assistant.</p>
+                        <a href="{{ route('demo.ai-agent') }}" class="btn-primary">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
                             </svg>
                             Launch Live Demo
@@ -1284,20 +1277,20 @@ handleCustomerRequest('cust_123',
 
             <!-- MCP Tools -->
             <div id="mcp-tools" class="mb-20">
-                <h2 class="text-3xl font-bold text-gray-900 mb-8">MCP Tools Integration</h2>
+                <h2 class="site-h2 mb-8">MCP Tools Integration</h2>
                 
                 <div class="space-y-12">
                     <!-- MCP Tool Registration -->
-                    <div class="bg-white rounded-xl shadow-lg overflow-hidden">
-                        <div class="bg-gradient-to-r from-yellow-50 to-orange-50 px-6 py-5 border-b">
+                    <div class="card-elevated overflow-hidden">
+                        <div class="bg-slate-50 px-6 py-5 border-b border-slate-200">
                             <div class="flex items-center justify-between">
                                 <div>
-                                    <h3 class="text-xl font-semibold text-gray-900">MCP Tool Registration and Usage</h3>
-                                    <p class="text-gray-600 mt-1">This example registers your own banking tool for AI agents.</p>
+                                    <h3 class="font-display text-xl font-semibold text-slate-900">MCP Tool Registration and Usage</h3>
+                                    <p class="text-slate-600 mt-1">This example registers your own banking tool for AI agents.</p>
                                 </div>
                                 <div class="flex items-center gap-2">
-                                    <span class="px-3 py-1 bg-yellow-100 text-yellow-700 rounded-full text-xs font-medium">MCP</span>
-                                    <span class="px-3 py-1 bg-orange-100 text-orange-700 rounded-full text-xs font-medium">Tools</span>
+                                    <span class="px-3 py-1 bg-slate-100 text-slate-700 rounded-full text-xs font-medium">MCP</span>
+                                    <span class="px-3 py-1 bg-slate-100 text-slate-700 rounded-full text-xs font-medium">Tools</span>
                                 </div>
                             </div>
                         </div>
@@ -1672,15 +1665,15 @@ aiClient.on('tool_executed', (event) => {
                     </div>
 
                     <!-- MCP Workflow Example -->
-                    <div class="bg-white rounded-xl shadow-lg overflow-hidden">
-                        <div class="bg-gradient-to-r from-orange-50 to-red-50 px-6 py-5 border-b">
+                    <div class="card-elevated overflow-hidden">
+                        <div class="bg-slate-50 px-6 py-5 border-b border-slate-200">
                             <div class="flex items-center justify-between">
                                 <div>
-                                    <h3 class="text-xl font-semibold text-gray-900">Complex MCP Workflow Integration</h3>
-                                    <p class="text-gray-600 mt-1">This example combines several tools in one banking operation.</p>
+                                    <h3 class="font-display text-xl font-semibold text-slate-900">Complex MCP Workflow Integration</h3>
+                                    <p class="text-slate-600 mt-1">This example combines several tools in one banking operation.</p>
                                 </div>
                                 <div class="flex items-center gap-2">
-                                    <span class="px-3 py-1 bg-orange-100 text-orange-700 rounded-full text-xs font-medium">Advanced</span>
+                                    <span class="px-3 py-1 bg-slate-100 text-slate-700 rounded-full text-xs font-medium">Advanced</span>
                                 </div>
                             </div>
                         </div>
@@ -1814,19 +1807,19 @@ processLoanApplication('cust_456', {
 
             <!-- Cross-Chain and Decentralised Finance -->
             <div id="crosschain-defi" class="mb-20">
-                <h2 class="text-3xl font-bold text-gray-900 mb-8">Cross-Chain and Decentralised Finance</h2>
+                <h2 class="site-h2 mb-8">Cross-Chain and Decentralised Finance</h2>
 
                 <div class="space-y-12">
                     <!-- Cross-Chain Bridge Quote + Initiate -->
-                    <div class="bg-white rounded-xl shadow-lg overflow-hidden">
-                        <div class="bg-gradient-to-r from-cyan-50 to-blue-50 px-6 py-5 border-b">
+                    <div class="card-elevated overflow-hidden">
+                        <div class="bg-slate-50 px-6 py-5 border-b border-slate-200">
                             <div class="flex items-center justify-between">
                                 <div>
-                                    <h3 class="text-xl font-semibold text-gray-900">Cross-Chain Bridge: Quote and Initiate</h3>
-                                    <p class="text-gray-600 mt-1">This example gets a bridge quote from the Wormhole, LayerZero and Axelar adapters and starts the transfer. Integration adapters for third-party APIs; no partnership or endorsement implied.</p>
+                                    <h3 class="font-display text-xl font-semibold text-slate-900">Cross-Chain Bridge: Quote and Initiate</h3>
+                                    <p class="text-slate-600 mt-1">This example gets a bridge quote from the Wormhole, LayerZero and Axelar adapters and starts the transfer. Integration adapters for third-party APIs; no partnership or endorsement implied.</p>
                                 </div>
                                 <div class="flex items-center gap-2">
-                                    <span class="px-3 py-1 bg-cyan-100 text-cyan-700 rounded-full text-xs font-medium">v1</span>
+                                    <span class="px-3 py-1 bg-slate-100 text-slate-700 rounded-full text-xs font-medium">v1</span>
                                     <span class="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-xs font-medium">POST</span>
                                 </div>
                             </div>
@@ -1928,15 +1921,15 @@ curl -X POST {{ config('app.url') }}/api/v1/crosschain/bridge/initiate \
                     </div>
 
                     <!-- Decentralised Finance Swap Quote + Execute -->
-                    <div class="bg-white rounded-xl shadow-lg overflow-hidden">
-                        <div class="bg-gradient-to-r from-teal-50 to-green-50 px-6 py-5 border-b">
+                    <div class="card-elevated overflow-hidden">
+                        <div class="bg-slate-50 px-6 py-5 border-b border-slate-200">
                             <div class="flex items-center justify-between">
                                 <div>
-                                    <h3 class="text-xl font-semibold text-gray-900">Quote and Run a Swap on a Decentralised Exchange</h3>
-                                    <p class="text-gray-600 mt-1">This example compares swap quotes across decentralised exchanges and runs the swap through the best route. The adapters cover Uniswap and Curve. Integration adapters for third-party APIs; no partnership or endorsement implied.</p>
+                                    <h3 class="font-display text-xl font-semibold text-slate-900">Quote and Run a Swap on a Decentralised Exchange</h3>
+                                    <p class="text-slate-600 mt-1">This example compares swap quotes across decentralised exchanges and runs the swap through the best route. The adapters cover Uniswap and Curve. Integration adapters for third-party APIs; no partnership or endorsement implied.</p>
                                 </div>
                                 <div class="flex items-center gap-2">
-                                    <span class="px-3 py-1 bg-teal-100 text-teal-700 rounded-full text-xs font-medium">v1</span>
+                                    <span class="px-3 py-1 bg-slate-100 text-slate-700 rounded-full text-xs font-medium">v1</span>
                                     <span class="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-xs font-medium">POST</span>
                                 </div>
                             </div>
@@ -2041,19 +2034,19 @@ curl -X POST {{ config('app.url') }}/api/v1/defi/swap/execute \
 
             <!-- RegTech & Compliance -->
             <div id="regtech-compliance" class="mb-20">
-                <h2 class="text-3xl font-bold text-gray-900 mb-8">Reporting Modules</h2>
+                <h2 class="site-h2 mb-8">Reporting Modules</h2>
 
                 <div class="space-y-12">
                     <!-- Travel Rule Compliance Check -->
-                    <div class="bg-white rounded-xl shadow-lg overflow-hidden">
-                        <div class="bg-gradient-to-r from-emerald-50 to-green-50 px-6 py-5 border-b">
+                    <div class="card-elevated overflow-hidden">
+                        <div class="bg-slate-50 px-6 py-5 border-b border-slate-200">
                             <div class="flex items-center justify-between">
                                 <div>
-                                    <h3 class="text-xl font-semibold text-gray-900">Travel Rule Check</h3>
-                                    <p class="text-gray-600 mt-1">This example runs the data-exchange check modelled on the Travel Rule of the Financial Action Task Force before a transfer. The check does not by itself make a deployment compliant.</p>
+                                    <h3 class="font-display text-xl font-semibold text-slate-900">Travel Rule Check</h3>
+                                    <p class="text-slate-600 mt-1">This example runs the data-exchange check modelled on the Travel Rule of the Financial Action Task Force before a transfer. The check does not by itself make a deployment compliant.</p>
                                 </div>
                                 <div class="flex items-center gap-2">
-                                    <span class="px-3 py-1 bg-emerald-100 text-emerald-700 rounded-full text-xs font-medium">v2</span>
+                                    <span class="px-3 py-1 bg-slate-100 text-slate-700 rounded-full text-xs font-medium">v2</span>
                                     <span class="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-xs font-medium">POST</span>
                                 </div>
                             </div>
@@ -2135,19 +2128,19 @@ curl -X POST {{ config('app.url') }}/api/regtech/travel-rule/check \
 
             <!-- BaaS & Partner API -->
             <div id="baas-partner" class="mb-20">
-                <h2 class="text-3xl font-bold text-gray-900 mb-8">Partner API</h2>
+                <h2 class="site-h2 mb-8">Partner API</h2>
 
                 <div class="space-y-12">
                     <!-- Partner Onboarding -->
-                    <div class="bg-white rounded-xl shadow-lg overflow-hidden">
-                        <div class="bg-gradient-to-r from-amber-50 to-yellow-50 px-6 py-5 border-b">
+                    <div class="card-elevated overflow-hidden">
+                        <div class="bg-slate-50 px-6 py-5 border-b border-slate-200">
                             <div class="flex items-center justify-between">
                                 <div>
-                                    <h3 class="text-xl font-semibold text-gray-900">Partner Institution Application</h3>
-                                    <p class="text-gray-600 mt-1">This example sends an application from a financial institution that wants to become a partner. An operator reviews each application before the partner gets API credentials.</p>
+                                    <h3 class="font-display text-xl font-semibold text-slate-900">Partner Institution Application</h3>
+                                    <p class="text-slate-600 mt-1">This example sends an application from a financial institution that wants to become a partner. An operator reviews each application before the partner gets API credentials.</p>
                                 </div>
                                 <div class="flex items-center gap-2">
-                                    <span class="px-3 py-1 bg-amber-100 text-amber-700 rounded-full text-xs font-medium">v2</span>
+                                    <span class="px-3 py-1 bg-slate-100 text-slate-700 rounded-full text-xs font-medium">v2</span>
                                     <span class="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-xs font-medium">POST</span>
                                 </div>
                             </div>
@@ -2259,21 +2252,21 @@ curl {{ config('app.url') }}/api/v2/financial-institutions/application/{applicat
 
             <!-- AI Transaction Query -->
             <div id="ai-transactions" class="mb-20">
-                <h2 class="text-3xl font-bold text-gray-900 mb-8">AI Transaction Query</h2>
+                <h2 class="site-h2 mb-8">AI Transaction Query</h2>
 
                 <div class="space-y-12">
                     <!-- AI Transaction Search -->
-                    <div class="bg-white rounded-xl shadow-lg overflow-hidden">
-                        <div class="bg-gradient-to-r from-violet-50 to-purple-50 px-6 py-5 border-b">
+                    <div class="card-elevated overflow-hidden">
+                        <div class="bg-slate-50 px-6 py-5 border-b border-slate-200">
                             <div class="flex items-center justify-between">
                                 <div>
-                                    <h3 class="text-xl font-semibold text-gray-900">Transaction Search in Plain Language</h3>
-                                    <p class="text-gray-600 mt-1">This example asks about transactions in plain language. The AI query endpoint turns the question into transaction filters.</p>
+                                    <h3 class="font-display text-xl font-semibold text-slate-900">Transaction Search in Plain Language</h3>
+                                    <p class="text-slate-600 mt-1">This example asks about transactions in plain language. The AI query endpoint turns the question into transaction filters.</p>
                                 </div>
                                 <div class="flex items-center gap-2">
-                                    <span class="px-3 py-1 bg-violet-100 text-violet-700 rounded-full text-xs font-medium">v2</span>
+                                    <span class="px-3 py-1 bg-slate-100 text-slate-700 rounded-full text-xs font-medium">v2</span>
                                     <span class="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-xs font-medium">POST</span>
-                                    <span class="px-3 py-1 bg-indigo-100 text-indigo-700 rounded-full text-xs font-medium">AI</span>
+                                    <span class="px-3 py-1 bg-slate-100 text-slate-700 rounded-full text-xs font-medium">AI</span>
                                 </div>
                             </div>
                         </div>
@@ -2378,12 +2371,12 @@ curl -X POST {{ config('app.url') }}/api/ai/query/transactions \
 
             <!-- Error Handling -->
             <div id="error-handling" class="mb-20">
-                <h2 class="text-3xl font-bold text-gray-900 mb-8">Error Handling</h2>
+                <h2 class="site-h2 mb-8">Error Handling</h2>
                 
-                <div class="bg-white rounded-xl shadow-lg overflow-hidden">
-                    <div class="bg-gray-50 px-6 py-4 border-b">
-                        <h3 class="text-xl font-semibold text-gray-900">Error Handling with Retries</h3>
-                        <p class="text-gray-600 mt-1">This example retries a failed request automatically and reports the errors it cannot fix.</p>
+                <div class="card-elevated overflow-hidden">
+                    <div class="bg-slate-50 px-6 py-4 border-b border-slate-200">
+                        <h3 class="font-display text-xl font-semibold text-slate-900">Error Handling with Retries</h3>
+                        <p class="text-slate-600 mt-1">This example retries a failed request automatically and reports the errors it cannot fix.</p>
                     </div>
                     
                     <div class="p-6">
@@ -2524,21 +2517,17 @@ async function robustTransfer(fromAccount, toAccount, amount) {
         </div>
     </section>
 
-    <!-- CTA Section -->
-    <section class="py-16 bg-gradient-to-br from-green-600 to-blue-600 text-white">
-        <div class="max-w-4xl mx-auto text-center px-4 sm:px-6 lg:px-8">
-            <h2 class="text-3xl md:text-4xl font-bold mb-4">Start building</h2>
-            <p class="text-xl text-green-100 mb-8">Use these examples as a starting point for your {{ config('brand.name', 'Zelta') }} integration.</p>
-            <div class="flex flex-col sm:flex-row gap-4 justify-center">
-                <a href="{{ route('register') }}" class="inline-flex items-center justify-center px-8 py-3 bg-white text-green-600 rounded-lg font-semibold hover:bg-gray-100 transition-all transform hover:scale-105 shadow-lg">
-                    Get API Keys
-                </a>
-                <a href="{{ route('developers.show', 'api-docs') }}" class="inline-flex items-center justify-center px-8 py-3 bg-green-700 text-white rounded-lg font-semibold hover:bg-green-800 transition-all border border-green-500">
-                    API Documentation
-                </a>
-            </div>
-        </div>
-    </section>
+    <x-site.cta title="Start building">
+        Use these examples as a starting point for your {{ config('brand.name', 'Zelta') }} integration.
+        <x-slot:actions>
+            <a href="{{ route('register') }}" class="btn-primary btn-lg">
+                Get API Keys
+            </a>
+            <a href="{{ route('developers.show', 'api-docs') }}" class="btn-outline-dark btn-lg">
+                API Documentation
+            </a>
+        </x-slot:actions>
+    </x-site.cta>
 
 @endsection
 
@@ -2550,7 +2539,7 @@ async function robustTransfer(fromAccount, toAccount, amount) {
         
         navigator.clipboard.writeText(text).then(() => {
             const originalContent = button.innerHTML;
-            button.innerHTML = '<svg class="w-5 h-5 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>';
+            button.innerHTML = '<svg class="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>';
             
             setTimeout(() => {
                 button.innerHTML = originalContent;

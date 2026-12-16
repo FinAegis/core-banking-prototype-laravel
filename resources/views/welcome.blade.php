@@ -86,10 +86,10 @@
                     </p>
 
                     <div class="mt-9 flex flex-col sm:flex-row gap-3">
-                        <a href="{{ route('register') }}" class="inline-flex items-center justify-center px-7 py-3.5 rounded-lg bg-blue-500 text-white font-semibold hover:bg-blue-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 focus-visible:ring-offset-2 focus-visible:ring-offset-fa-navy transition-colors">
+                        <a href="{{ route('register') }}" class="btn-primary btn-lg">
                             Try the Sandbox
                         </a>
-                        <a href="{{ config('brand.github_url') }}" target="_blank" rel="noopener" class="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-lg border border-white/20 text-white font-semibold hover:bg-white/[0.06] hover:border-white/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 transition-colors">
+                        <a href="{{ config('brand.github_url') }}" target="_blank" rel="noopener" class="btn-outline btn-lg">
                             <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.531 1.032 1.531 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" clip-rule="evenodd"/></svg>
                             View on GitHub
                         </a>
@@ -114,7 +114,7 @@
                         <ol class="divide-y divide-slate-100">
                             @foreach ($journal as $i => $row)
                                 <li class="ledger-row grid grid-cols-[3.5rem_1fr_auto] sm:grid-cols-[4.5rem_1fr_auto] items-start gap-x-3 sm:gap-x-4 px-5 sm:px-6 py-4" style="--i: {{ $i }}">
-                                    <span class="pt-0.5 text-sm text-slate-400 tabular-nums">{{ $row['time'] }}</span>
+                                    <span class="pt-0.5 text-sm text-slate-500 tabular-nums">{{ $row['time'] }}</span>
                                     <span>
                                         <span class="block text-[0.95rem] font-semibold text-slate-900">{{ $row['step'] }}</span>
                                         <span class="block mt-0.5 text-sm text-slate-500 leading-snug">{{ $row['text'] }}</span>
@@ -175,8 +175,8 @@
                         It is a platform to learn from and build on, not a bank. This site is a sandbox, and every transaction uses test data.
                     </p>
                     <div class="mt-8 flex flex-col sm:flex-row gap-3">
-                        <a href="{{ route('developers') }}" class="inline-flex items-center justify-center px-6 py-3 rounded-lg bg-slate-900 text-white font-semibold hover:bg-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 transition-colors">Developer Docs</a>
-                        <a href="{{ route('register') }}" class="inline-flex items-center justify-center px-6 py-3 rounded-lg border border-slate-300 text-slate-800 font-semibold hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors">Explore Demo</a>
+                        <a href="{{ route('developers') }}" class="btn-secondary">Developer Docs</a>
+                        <a href="{{ route('register') }}" class="btn-outline-dark">Explore Demo</a>
                     </div>
                 </div>
 
@@ -253,9 +253,9 @@
                     The connector works against a built-in simulator of CENTROlink and moves no real money. It has no live connection to the Bank of Lithuania. A company that uses it needs its own licence and its own connection.
                 </p>
                 <div class="flex flex-col sm:flex-row gap-3 flex-shrink-0">
-                    <a href="{{ route('features.show', 'payment-rails') }}#sepa" class="inline-flex items-center justify-center px-6 py-3 rounded-lg bg-slate-900 text-white font-semibold hover:bg-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 transition-colors">Read About the Connector</a>
+                    <a href="{{ route('features.show', 'payment-rails') }}#sepa" class="btn-secondary">Read About the Connector</a>
                     @if (config('sepa.enabled'))
-                        <a href="{{ route('wallet.sepa.index') }}" class="inline-flex items-center justify-center px-6 py-3 rounded-lg border border-slate-300 bg-white text-slate-800 font-semibold hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors">Try It in the Demo Wallet</a>
+                        <a href="{{ route('wallet.sepa.index') }}" class="btn-outline-dark">Try It in the Demo Wallet</a>
                     @endif
                 </div>
             </div>
@@ -272,7 +272,7 @@
                         One codebase holds modules for payments, lending, compliance tooling, digital assets, privacy, mobile wallets and AI agents. Fifteen of them are listed here, grouped by area.
                     </p>
                 </div>
-                <a href="{{ route('features') }}" class="inline-flex items-center justify-center self-start lg:self-auto px-6 py-3 rounded-lg border border-slate-300 text-slate-800 font-semibold hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors">See All {{ config('brand.domain_count') }} Domains</a>
+                <a href="{{ route('features') }}" class="btn-outline-dark self-start lg:self-auto">See All {{ config('brand.domain_count') }} Domains</a>
             </div>
 
             <div class="mt-14 border-t border-slate-900">
@@ -366,21 +366,12 @@
     </section>
 
     {{-- ═══ Call to action ═══ --}}
-    <section class="py-20 lg:py-24 bg-white">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-8">
-                <div class="max-w-2xl">
-                    <h2 class="font-display text-3xl lg:text-[2.75rem] lg:leading-[1.1] font-bold tracking-tight text-slate-900">Try the Platform</h2>
-                    <p class="mt-4 text-lg leading-relaxed text-slate-600">
-                        Create a free sandbox account to try the platform with test data. You can also read the API documentation or the source code on GitHub.
-                    </p>
-                </div>
-                <div class="flex flex-col sm:flex-row gap-3 flex-shrink-0">
-                    <a href="{{ route('register') }}" class="inline-flex items-center justify-center px-7 py-3.5 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 transition-colors">Try the Sandbox</a>
-                    <a href="{{ config('brand.github_url') }}" target="_blank" rel="noopener" class="inline-flex items-center justify-center px-7 py-3.5 rounded-lg border border-slate-300 text-slate-800 font-semibold hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors">View Source</a>
-                </div>
-            </div>
-        </div>
-    </section>
+    <x-site.cta title="Try the Platform">
+        Create a free sandbox account to try the platform with test data. You can also read the API documentation or the source code on GitHub.
+        <x-slot:actions>
+            <a href="{{ route('register') }}" class="btn-primary btn-lg">Try the Sandbox</a>
+            <a href="{{ config('brand.github_url') }}" target="_blank" rel="noopener" class="btn-outline-dark btn-lg">View Source</a>
+        </x-slot:actions>
+    </x-site.cta>
 
 @endsection

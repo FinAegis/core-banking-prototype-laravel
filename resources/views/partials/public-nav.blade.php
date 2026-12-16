@@ -25,50 +25,50 @@
                         <div class="absolute left-0 mt-1 w-56 rounded-lg bg-fa-navy-light/95 backdrop-blur-xl border border-white/[0.06] shadow-2xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 origin-top-left scale-95 group-hover:scale-100" role="menu">
                             <div class="p-1.5">
                                 <a href="{{ route('platform') }}" class="dropdown-link {{ request()->routeIs('platform*') ? 'dropdown-link-active' : '' }}">
-                                    <div class="w-8 h-8 rounded-md bg-blue-500/10 flex items-center justify-center flex-shrink-0">
-                                        <svg class="w-4 h-4 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
+                                    <div class="w-8 h-8 rounded-md bg-white/[0.06] ring-1 ring-inset ring-white/10 flex items-center justify-center flex-shrink-0">
+                                        <svg class="w-4 h-4 text-blue-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
                                     </div>
                                     <div>
                                         <div class="text-sm font-medium text-slate-200">Core Banking</div>
-                                        <div class="text-xs text-slate-500">Platform overview</div>
+                                        <div class="text-xs text-slate-400">Platform overview</div>
                                     </div>
                                 </a>
                                 <a href="{{ route('features') }}" class="dropdown-link {{ request()->routeIs('features*') ? 'dropdown-link-active' : '' }}">
-                                    <div class="w-8 h-8 rounded-md bg-teal-500/10 flex items-center justify-center flex-shrink-0">
-                                        <svg class="w-4 h-4 text-teal-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path></svg>
+                                    <div class="w-8 h-8 rounded-md bg-white/[0.06] ring-1 ring-inset ring-white/10 flex items-center justify-center flex-shrink-0">
+                                        <svg class="w-4 h-4 text-blue-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path></svg>
                                     </div>
                                     <div>
                                         <div class="text-sm font-medium text-slate-200">All Features</div>
-                                        <div class="text-xs text-slate-500">{{ config('brand.domain_count') }} domain modules</div>
+                                        <div class="text-xs text-slate-400">{{ config('brand.domain_count') }} domain modules</div>
                                     </div>
                                 </a>
                                 @if(config('brand.show_promo_pages'))
                                 <a href="{{ route('gcu') }}" class="dropdown-link {{ request()->routeIs('gcu*') ? 'dropdown-link-active' : '' }}">
-                                    <div class="w-8 h-8 rounded-md bg-amber-500/10 flex items-center justify-center flex-shrink-0">
-                                        <span class="text-sm font-bold text-amber-400">&#x01E4;</span>
+                                    <div class="w-8 h-8 rounded-md bg-white/[0.06] ring-1 ring-inset ring-white/10 flex items-center justify-center flex-shrink-0">
+                                        <span class="text-sm font-bold text-blue-300">&#x01E4;</span>
                                     </div>
                                     <div>
                                         <div class="text-sm font-medium text-slate-200">GCU demo</div>
-                                        <div class="text-xs text-slate-500">Software demo (simulated)</div>
+                                        <div class="text-xs text-slate-400">Software demo (simulated)</div>
                                     </div>
                                 </a>
                                 @endif
                                 <a href="{{ route('ai-framework') }}" class="dropdown-link {{ request()->routeIs('ai-framework*') ? 'dropdown-link-active' : '' }}">
-                                    <div class="w-8 h-8 rounded-md bg-purple-500/10 flex items-center justify-center flex-shrink-0">
-                                        <svg class="w-4 h-4 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
+                                    <div class="w-8 h-8 rounded-md bg-white/[0.06] ring-1 ring-inset ring-white/10 flex items-center justify-center flex-shrink-0">
+                                        <svg class="w-4 h-4 text-blue-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
                                     </div>
                                     <div>
                                         <div class="text-sm font-medium text-slate-200">AI Framework</div>
-                                        <div class="text-xs text-slate-500">Agent protocols and analytics</div>
+                                        <div class="text-xs text-slate-400">Agent protocols and analytics</div>
                                     </div>
                                 </a>
                                 <a href="{{ url('/features/mcp') }}" class="dropdown-link">
-                                    <div class="w-8 h-8 rounded-md bg-emerald-500/10 flex items-center justify-center flex-shrink-0">
-                                        <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+                                    <div class="w-8 h-8 rounded-md bg-white/[0.06] ring-1 ring-inset ring-white/10 flex items-center justify-center flex-shrink-0">
+                                        <svg class="w-4 h-4 text-blue-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
                                     </div>
                                     <div>
                                         <div class="text-sm font-medium text-slate-200">MCP <span class="ml-1 text-[9px] font-bold text-emerald-300 align-middle">NEW</span></div>
-                                        <div class="text-xs text-slate-500">Connect Claude, Cursor, any agent</div>
+                                        <div class="text-xs text-slate-400">Connect Claude, Cursor, any agent</div>
                                     </div>
                                 </a>
                             </div>
@@ -86,39 +86,39 @@
                         <div class="absolute left-0 mt-1 w-56 rounded-lg bg-fa-navy-light/95 backdrop-blur-xl border border-white/[0.06] shadow-2xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 origin-top-left scale-95 group-hover:scale-100" role="menu">
                             <div class="p-1.5">
                                 <a href="{{ route('developers') }}" class="dropdown-link {{ request()->routeIs('developers*') ? 'dropdown-link-active' : '' }}">
-                                    <div class="w-8 h-8 rounded-md bg-green-500/10 flex items-center justify-center flex-shrink-0">
-                                        <svg class="w-4 h-4 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"></path></svg>
+                                    <div class="w-8 h-8 rounded-md bg-white/[0.06] ring-1 ring-inset ring-white/10 flex items-center justify-center flex-shrink-0">
+                                        <svg class="w-4 h-4 text-blue-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"></path></svg>
                                     </div>
                                     <div>
                                         <div class="text-sm font-medium text-slate-200">Developers</div>
-                                        <div class="text-xs text-slate-500">Guides, SDKs and integration</div>
+                                        <div class="text-xs text-slate-400">Guides, SDKs and integration</div>
                                     </div>
                                 </a>
                                 <a href="/api/documentation" class="dropdown-link">
-                                    <div class="w-8 h-8 rounded-md bg-sky-500/10 flex items-center justify-center flex-shrink-0">
-                                        <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                                    <div class="w-8 h-8 rounded-md bg-white/[0.06] ring-1 ring-inset ring-white/10 flex items-center justify-center flex-shrink-0">
+                                        <svg class="w-4 h-4 text-blue-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
                                     </div>
                                     <div>
                                         <div class="text-sm font-medium text-slate-200">API Docs</div>
-                                        <div class="text-xs text-slate-500">OpenAPI reference</div>
+                                        <div class="text-xs text-slate-400">OpenAPI reference</div>
                                     </div>
                                 </a>
                                 <a href="{{ route('support') }}" class="dropdown-link {{ request()->routeIs('support*') ? 'dropdown-link-active' : '' }}">
-                                    <div class="w-8 h-8 rounded-md bg-orange-500/10 flex items-center justify-center flex-shrink-0">
-                                        <svg class="w-4 h-4 text-orange-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l-3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-5 0a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+                                    <div class="w-8 h-8 rounded-md bg-white/[0.06] ring-1 ring-inset ring-white/10 flex items-center justify-center flex-shrink-0">
+                                        <svg class="w-4 h-4 text-blue-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l-3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-5 0a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
                                     </div>
                                     <div>
                                         <div class="text-sm font-medium text-slate-200">Support</div>
-                                        <div class="text-xs text-slate-500">Help center and guides</div>
+                                        <div class="text-xs text-slate-400">Help center and guides</div>
                                     </div>
                                 </a>
                                 <a href="{{ route('about') }}" class="dropdown-link {{ request()->routeIs('about') ? 'dropdown-link-active' : '' }}">
-                                    <div class="w-8 h-8 rounded-md bg-slate-500/10 flex items-center justify-center flex-shrink-0">
-                                        <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                                    <div class="w-8 h-8 rounded-md bg-white/[0.06] ring-1 ring-inset ring-white/10 flex items-center justify-center flex-shrink-0">
+                                        <svg class="w-4 h-4 text-blue-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                                     </div>
                                     <div>
                                         <div class="text-sm font-medium text-slate-200">About</div>
-                                        <div class="text-xs text-slate-500">What the project is</div>
+                                        <div class="text-xs text-slate-400">What the project is</div>
                                     </div>
                                 </a>
                             </div>
@@ -167,7 +167,7 @@
 
             @if(config('brand.show_promo_pages'))
             <div class="border-t border-white/[0.04] pt-2 mt-2">
-                <div class="px-3 py-1.5 text-[10px] font-semibold text-slate-600 uppercase tracking-widest">Products</div>
+                <div class="px-3 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-widest">Products</div>
                 <a href="{{ route('platform') }}" class="mobile-nav-link">Core Banking</a>
                 <a href="{{ route('features') }}" class="mobile-nav-link">All Features</a>
                 @if(config('brand.show_promo_pages'))
@@ -177,7 +177,7 @@
             </div>
 
             <div class="border-t border-white/[0.04] pt-2 mt-2">
-                <div class="px-3 py-1.5 text-[10px] font-semibold text-slate-600 uppercase tracking-widest">Resources</div>
+                <div class="px-3 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-widest">Resources</div>
                 <a href="{{ route('developers') }}" class="mobile-nav-link">Developers</a>
                 <a href="/api/documentation" class="mobile-nav-link">API Docs</a>
                 <a href="{{ route('support') }}" class="mobile-nav-link">Support</a>
@@ -209,7 +209,7 @@
 </nav>
 
 <!-- Nav spacer (fixed nav needs content push) -->
-<div class="h-16"></div>
+<div class="h-16 bg-fa-navy"></div>
 
 <style>
     /* Nav links — inline color ensures visibility even before Tailwind loads */

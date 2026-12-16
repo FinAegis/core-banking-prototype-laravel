@@ -21,15 +21,15 @@
     }
 @endphp
 
-<div class="relative bg-gray-900 rounded-lg overflow-hidden group">
+<div class="relative bg-slate-900 rounded-xl overflow-hidden group">
     @if($title)
-        <div class="px-4 py-2 bg-gray-800 border-b border-gray-700">
-            <span class="text-sm text-gray-400">{{ $title }}</span>
+        <div class="px-4 py-2 bg-slate-800 border-b border-slate-700">
+            <span class="text-sm text-slate-400">{{ $title }}</span>
         </div>
     @endif
     
     <div class="relative">
-        <button class="absolute top-4 right-4 p-2 text-gray-400 hover:text-white transition opacity-0 group-hover:opacity-100 bg-gray-800 rounded" 
+        <button class="absolute top-4 right-4 p-2 text-slate-400 hover:text-white transition opacity-0 group-hover:opacity-100 focus-visible:opacity-100 bg-slate-800 rounded" 
                 onclick="copyCode(this)"
                 title="Copy code">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">

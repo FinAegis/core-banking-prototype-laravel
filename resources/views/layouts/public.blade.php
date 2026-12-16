@@ -33,7 +33,7 @@
 
     @include('partials.analytics-consent')
 </head>
-<body class="font-sans antialiased bg-white text-slate-900">
+<body class="site font-sans antialiased bg-white text-slate-900">
 
     <!-- Navigation -->
     @include('partials.public-nav')

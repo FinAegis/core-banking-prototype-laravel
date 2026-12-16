@@ -16,7 +16,6 @@
 <link href="https://fonts.bunny.net/css?family=fira-code:400,500&display=swap" rel="stylesheet" />
 <style>
     .code-font { font-family: 'Fira Code', monospace; }
-    .sandbox-gradient { background: linear-gradient(135deg, #0c1222 0%, #131b2e 50%, #1e293b 100%); }
     .method-badge-get    { background: #dcfce7; color: #166534; }
     .method-badge-post   { background: #dbeafe; color: #1e40af; }
     .method-badge-put    { background: #fef9c3; color: #854d0e; }
@@ -25,21 +24,12 @@
     .status-4xx { background: #fee2e2; color: #991b1b; }
     .status-5xx { background: #fef9c3; color: #854d0e; }
     .response-panel {
-        background: #0f1419;
+        background: #0f172a;
         border-radius: 0.75rem;
         font-family: 'Fira Code', monospace;
         font-size: 0.875rem;
         line-height: 1.6;
         min-height: 200px;
-    }
-    .example-card {
-        transition: all 0.2s ease;
-        border: 2px solid transparent;
-    }
-    .example-card:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
-        border-color: #e5e7eb;
     }
     select, textarea, input[type="text"] {
         font-family: 'Figtree', sans-serif;
@@ -58,28 +48,20 @@
 
 @section('content')
 
-<!-- Hero -->
-<section class="sandbox-gradient text-white relative overflow-hidden">
-    <div class="absolute inset-0" aria-hidden="true">
-        <div class="absolute top-20 left-10 w-72 h-72 bg-indigo-400 rounded-full mix-blend-multiply filter blur-xl opacity-20 animate-pulse"></div>
-        <div class="absolute top-40 right-10 w-72 h-72 bg-cyan-400 rounded-full mix-blend-multiply filter blur-xl opacity-20 animate-pulse" style="animation-delay: 1s;"></div>
-    </div>
-    <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-24">
-        <div class="text-center">
-            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-white/10 text-white/80 border border-white/20 mb-4">Interactive Tester</span>
-            <h1 class="text-4xl md:text-5xl font-extrabold tracking-tight mb-4">API Sandbox</h1>
-            <p class="text-xl text-white/80 max-w-2xl mx-auto">
-                The sandbox sends API requests from your browser. You can try an endpoint without Postman or cURL.
-            </p>
-        </div>
-    </div>
-</section>
+<x-site.hero title="API Sandbox" variant="compact">
+    <x-slot:before>
+        <p class="text-sm text-slate-400">Interactive Tester</p>
+    </x-slot:before>
+    <p>
+        The sandbox sends API requests from your browser. You can try an endpoint without Postman or cURL.
+    </p>
+</x-site.hero>
 
 <!-- Sandbox Tool -->
-<section class="bg-white py-16">
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h2 class="text-3xl font-bold mb-2">Request Builder</h2>
-        <p class="text-slate-500 mb-8">Build a request and send it to the API. The response appears next to the form.</p>
+<section class="site-section-dense bg-white">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <h2 class="site-h2">Request Builder</h2>
+        <p class="site-lead mt-4 mb-10 max-w-3xl">Build a request and send it to the API. The response appears next to the form.</p>
 
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
             <!-- Left: form -->
@@ -88,7 +70,7 @@
                 <div>
                     <label class="block text-sm font-semibold text-slate-700 mb-1">Method &amp; URL</label>
                     <div class="flex gap-2">
-                        <select id="sb-method" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        <select id="sb-method" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500">
                             <option value="GET">GET</option>
                             <option value="POST">POST</option>
                             <option value="PUT">PUT</option>
@@ -96,25 +78,25 @@
                         </select>
                         <input id="sb-url" type="text"
                             value="{{ rtrim((string) config('app.url'), '/') }}/api/v1/x402/status"
-                            class="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                            class="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
                     </div>
                 </div>
 
                 <!-- Headers -->
                 <div>
-                    <label for="sb-headers" class="block text-sm font-semibold text-slate-700 mb-1">Headers <span class="text-slate-400 font-normal">(one header per line, written as Key: Value)</span></label>
-                    <textarea id="sb-headers" rows="4" class="code-font w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-y">Accept: application/json
+                    <label for="sb-headers" class="block text-sm font-semibold text-slate-700 mb-1">Headers <span class="text-slate-500 font-normal">(one header per line, written as Key: Value)</span></label>
+                    <textarea id="sb-headers" rows="4" class="code-font w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-y">Accept: application/json
 Authorization: Bearer &lt;your-token&gt;</textarea>
                 </div>
 
                 <!-- Body -->
                 <div id="sb-body-wrapper">
-                    <label for="sb-body" class="block text-sm font-semibold text-slate-700 mb-1">Request Body <span class="text-slate-400 font-normal">(JSON)</span></label>
-                    <textarea id="sb-body" rows="6" class="code-font w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-y" placeholder='{ "key": "value" }'></textarea>
+                    <label for="sb-body" class="block text-sm font-semibold text-slate-700 mb-1">Request Body <span class="text-slate-500 font-normal">(JSON)</span></label>
+                    <textarea id="sb-body" rows="6" class="code-font w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-y" placeholder='{ "key": "value" }'></textarea>
                 </div>
 
                 <button id="sb-send"
-                    class="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-semibold py-3 px-6 transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2">
+                    class="btn-primary w-full disabled:opacity-60">
                     <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
                     <span id="sb-send-label">Send Request</span>
                 </button>
@@ -123,7 +105,7 @@ Authorization: Bearer &lt;your-token&gt;</textarea>
             <!-- Right: response -->
             <div class="space-y-4">
                 <div class="flex items-center gap-3">
-                    <h3 class="text-base font-semibold text-slate-700">Response</h3>
+                    <h3 class="font-display text-base font-semibold text-slate-700">Response</h3>
                     <span id="sb-status-badge" class="hidden text-xs font-bold px-2 py-0.5 rounded-full"></span>
                     <span id="sb-time-badge" class="hidden text-xs text-slate-400"></span>
                 </div>
@@ -136,22 +118,22 @@ Authorization: Bearer &lt;your-token&gt;</textarea>
 </section>
 
 <!-- Pre-built Examples -->
-<section class="bg-slate-50 py-16">
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h2 class="text-3xl font-bold mb-2">Quick Examples</h2>
-        <p class="text-slate-500 mb-8">Click "Try it" to load an example into the request builder. Then click Send Request.</p>
+<section class="site-section-dense bg-slate-50 border-y border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <h2 class="site-h2">Quick Examples</h2>
+        <p class="site-lead mt-4 mb-10 max-w-3xl">Click "Try it" to load an example into the request builder. Then click Send Request.</p>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
 
             <!-- x402 Status -->
-            <div class="example-card bg-white rounded-xl border border-slate-200 p-6 flex flex-col">
+            <div class="card-feature p-6 flex flex-col">
                 <div class="flex items-center gap-2 mb-3">
-                    <span class="method-badge-get text-xs font-bold px-2 py-0.5 rounded-full uppercase">GET</span>
+                    <span class="method-badge-get text-xs font-bold px-2 py-0.5 rounded-full">GET</span>
                     <span class="text-xs text-slate-500 code-font truncate">/api/v1/x402/status</span>
                 </div>
-                <h3 class="text-base font-bold text-slate-800 mb-1">x402 Status</h3>
+                <h3 class="font-display text-base font-bold text-slate-900 mb-1">x402 Status</h3>
                 <p class="text-sm text-slate-500 flex-1 mb-4">This endpoint returns the x402 payment protocol settings and the networks it supports.</p>
-                <button class="try-example-btn mt-auto w-full text-center text-sm font-semibold text-indigo-600 border border-indigo-200 rounded-lg py-2 hover:bg-indigo-50 transition-colors"
+                <button class="try-example-btn btn-outline-dark mt-auto w-full text-sm"
                     data-method="GET"
                     data-url="/api/v1/x402/status"
                     data-body="">
@@ -160,14 +142,14 @@ Authorization: Bearer &lt;your-token&gt;</textarea>
             </div>
 
             <!-- MPP Discovery -->
-            <div class="example-card bg-white rounded-xl border border-slate-200 p-6 flex flex-col">
+            <div class="card-feature p-6 flex flex-col">
                 <div class="flex items-center gap-2 mb-3">
-                    <span class="method-badge-get text-xs font-bold px-2 py-0.5 rounded-full uppercase">GET</span>
+                    <span class="method-badge-get text-xs font-bold px-2 py-0.5 rounded-full">GET</span>
                     <span class="text-xs text-slate-500 code-font truncate">/api/.well-known/mpp-configuration</span>
                 </div>
-                <h3 class="text-base font-bold text-slate-800 mb-1">Machine Payments Discovery</h3>
+                <h3 class="font-display text-base font-bold text-slate-900 mb-1">Machine Payments Discovery</h3>
                 <p class="text-sm text-slate-500 flex-1 mb-4">This is the discovery document of the Machine Payments Protocol. It lists the payment rails the server accepts.</p>
-                <button class="try-example-btn mt-auto w-full text-center text-sm font-semibold text-indigo-600 border border-indigo-200 rounded-lg py-2 hover:bg-indigo-50 transition-colors"
+                <button class="try-example-btn btn-outline-dark mt-auto w-full text-sm"
                     data-method="GET"
                     data-url="/api/.well-known/mpp-configuration"
                     data-body="">
@@ -176,14 +158,14 @@ Authorization: Bearer &lt;your-token&gt;</textarea>
             </div>
 
             <!-- A2A Agent Card -->
-            <div class="example-card bg-white rounded-xl border border-slate-200 p-6 flex flex-col">
+            <div class="card-feature p-6 flex flex-col">
                 <div class="flex items-center gap-2 mb-3">
-                    <span class="method-badge-get text-xs font-bold px-2 py-0.5 rounded-full uppercase">GET</span>
+                    <span class="method-badge-get text-xs font-bold px-2 py-0.5 rounded-full">GET</span>
                     <span class="text-xs text-slate-500 code-font truncate">/api/.well-known/agent.json</span>
                 </div>
-                <h3 class="text-base font-bold text-slate-800 mb-1">Agent Card</h3>
+                <h3 class="font-display text-base font-bold text-slate-900 mb-1">Agent Card</h3>
                 <p class="text-sm text-slate-500 flex-1 mb-4">This is the agent card for Google's Agent2Agent protocol. It tells other AI agents what this server can do.</p>
-                <button class="try-example-btn mt-auto w-full text-center text-sm font-semibold text-indigo-600 border border-indigo-200 rounded-lg py-2 hover:bg-indigo-50 transition-colors"
+                <button class="try-example-btn btn-outline-dark mt-auto w-full text-sm"
                     data-method="GET"
                     data-url="/api/.well-known/agent.json"
                     data-body="">
@@ -196,34 +178,34 @@ Authorization: Bearer &lt;your-token&gt;</textarea>
 </section>
 
 <!-- Tips Section -->
-<section class="bg-white py-12 border-t border-slate-100">
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h2 class="text-xl font-bold text-slate-800 mb-6">Tips</h2>
+<section class="site-section-dense bg-white">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <h2 class="site-h2 mb-10">Tips</h2>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-6 text-sm text-slate-600">
             <div class="flex gap-3">
-                <div class="w-8 h-8 rounded-full bg-indigo-100 flex items-center justify-center shrink-0">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/></svg>
+                <div class="icon-box">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/></svg>
                 </div>
                 <div>
-                    <p class="font-semibold text-slate-700 mb-1">Authentication</p>
+                    <p class="font-semibold text-slate-900 mb-1">Authentication</p>
                     Replace <code class="bg-slate-100 px-1 rounded">&lt;your-token&gt;</code> in the Authorization header with an API token from your dashboard.
                 </div>
             </div>
             <div class="flex gap-3">
-                <div class="w-8 h-8 rounded-full bg-indigo-100 flex items-center justify-center shrink-0">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                <div class="icon-box">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                 </div>
                 <div>
-                    <p class="font-semibold text-slate-700 mb-1">JSON Body</p>
+                    <p class="font-semibold text-slate-900 mb-1">JSON Body</p>
                     For POST and PUT requests, enter valid JSON in the body field. The sandbox adds the <code class="bg-slate-100 px-1 rounded">Content-Type: application/json</code> header for you.
                 </div>
             </div>
             <div class="flex gap-3">
-                <div class="w-8 h-8 rounded-full bg-indigo-100 flex items-center justify-center shrink-0">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                <div class="icon-box">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                 </div>
                 <div>
-                    <p class="font-semibold text-slate-700 mb-1">Cross-origin requests</p>
+                    <p class="font-semibold text-slate-900 mb-1">Cross-origin requests</p>
                     Your browser sends each request straight to the API. Make sure your token has the scopes the endpoint needs. The browser's cross-origin rules still apply.
                 </div>
             </div>
