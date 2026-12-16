@@ -33,8 +33,8 @@ final class SepaOperatorActions
     /** Cases that a decision answers. */
     private const array DECIDED_CASES = ['stuck_pending', 'unknown_overdue', 'answer_not_sent', 'statement_missing'];
 
-    /** The longest a resend may hold its case; the transport call runs inside it. */
-    private const int RESEND_LOCK_SECONDS = 60;
+    /** The shortest time a resend holds its case. */
+    private const int RESEND_LOCK_MIN_SECONDS = 180;
 
     public function __construct(
         private readonly SepaPaymentService $payments,
@@ -175,7 +175,7 @@ final class SepaOperatorActions
     {
         SepaExceptionQueue::assertAdmin($operator);
 
-        $lock = Cache::lock(self::resendLockKey($case), self::RESEND_LOCK_SECONDS);
+        $lock = Cache::lock(self::resendLockKey($case), self::resendLockSeconds());
         if (! $lock->get()) {
             throw new SepaOperatorRefused('This answer is being sent right now. Look at the case again in a moment.');
         }
@@ -185,6 +185,17 @@ final class SepaOperatorActions
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * How long a resend holds its case. The transport call runs inside the
+     * lock, so it must outlast the slowest send: a Finventi answer can take
+     * a token and a call, both again after a 401, and a read before the
+     * write, each up to the configured timeout. At least three minutes.
+     */
+    public static function resendLockSeconds(): int
+    {
+        return max(self::RESEND_LOCK_MIN_SECONDS, 8 * max(1, (int) config('sepa.finventi.timeout_seconds', 20)));
     }
 
     /**

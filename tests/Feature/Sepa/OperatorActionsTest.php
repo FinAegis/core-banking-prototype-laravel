@@ -319,3 +319,46 @@ it('sends an answer again only once when the operator clicks twice', function ()
     expect(fn () => app(SepaOperatorActions::class)->resendAnswer($case, $this->admin))->toThrow(SepaOperatorRefused::class);
     expect($sent())->toBe($before + 1);
 });
+
+it('keeps a resend locked for as long as a slow send to the payment system can take', function (): void {
+    // travel() moves the lock clock only in the array store.
+    config(['cache.default' => 'array']);
+    sepaOpAnswersFail(notSent: true);
+    $payment = sepaOpIncoming($this->account, SepaScheme::Sct);
+    $case = SepaException::query()->where('type', 'answer_not_sent')->where('sepa_payment_id', $payment->id)->sole();
+
+    $transport = new class () implements SepaTransport {
+        public ?Closure $during = null;
+
+        public int $sent = 0;
+
+        public function submit(string $xml, SepaScheme $scheme): void
+        {
+            $this->sent++;
+            $during = $this->during;
+            $this->during = null;
+            if ($during !== null) {
+                $during();
+            }
+        }
+    };
+    $transport->during = function () use ($case): void {
+        // The first send still waits for the payment system two and a half
+        // minutes later, and the operator clicks again.
+        $this->travel(150)->seconds();
+        expect(fn () => app(SepaOperatorActions::class)->resendAnswer($case, $this->admin))
+            ->toThrow(SepaOperatorRefused::class, 'This answer is being sent right now.');
+    };
+    app()->instance(SepaTransport::class, $transport);
+    app()->forgetInstance(SepaOperatorActions::class);
+
+    expect(app(SepaOperatorActions::class)->resendAnswer($case, $this->admin))->toBeTrue()
+        ->and($transport->sent)->toBe(1);
+});
+
+it('holds the resend lock at least three minutes, and longer when Finventi may take longer', function (): void {
+    expect(SepaOperatorActions::resendLockSeconds())->toBe(180);
+
+    config(['sepa.finventi.timeout_seconds' => 30]);
+    expect(SepaOperatorActions::resendLockSeconds())->toBe(240);
+});
