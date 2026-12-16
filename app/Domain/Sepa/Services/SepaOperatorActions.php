@@ -19,6 +19,8 @@ use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Screening\ScreeningClearances;
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
+use Throwable;
 
 /**
  * What an operator may do to a payment after checking it with the payment
@@ -30,6 +32,9 @@ final class SepaOperatorActions
 {
     /** Cases that a decision answers. */
     private const array DECIDED_CASES = ['stuck_pending', 'unknown_overdue', 'answer_not_sent', 'statement_missing'];
+
+    /** The longest a resend may hold its case; the transport call runs inside it. */
+    private const int RESEND_LOCK_SECONDS = 60;
 
     public function __construct(
         private readonly SepaPaymentService $payments,
@@ -161,11 +166,37 @@ final class SepaOperatorActions
     /**
      * Send the stored answer of an answer_not_sent case again. Returns false
      * when it could not be sent; the error is added to the case note.
+     *
+     * One send per case runs at a time, so a double click sends the answer
+     * once: the second is refused while the first runs, and after it the
+     * case is closed.
      */
     public function resendAnswer(SepaException $case, User $operator): bool
     {
         SepaExceptionQueue::assertAdmin($operator);
 
+        $lock = Cache::lock(self::resendLockKey($case), self::RESEND_LOCK_SECONDS);
+        if (! $lock->get()) {
+            throw new SepaOperatorRefused('This answer is being sent right now. Look at the case again in a moment.');
+        }
+
+        try {
+            return $this->resendLocked($case, $operator);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * The name of the lock held while a case's answer is sent again.
+     */
+    public static function resendLockKey(SepaException $case): string
+    {
+        return "sepa:resend-answer:{$case->uuid}";
+    }
+
+    private function resendLocked(SepaException $case, User $operator): bool
+    {
         $case->refresh();
         $payment = $case->payment;
         $xml = $case->details['xml'] ?? null;
@@ -180,13 +211,25 @@ final class SepaOperatorActions
         try {
             $this->transport->submit($xml, $payment->scheme);
         } catch (TransportException $e) {
-            $before = trim((string) $case->note);
-            $this->exceptions->note($case, ($before !== '' ? $before . "\n" : '') . 'Sending the answer again failed: ' . mb_substr($e->getMessage(), 0, 300));
+            $this->addNote($case, 'Sending the answer again failed: ' . mb_substr($e->getMessage(), 0, 300));
+
+            return false;
+        } catch (Throwable $e) {
+            // Not a known transport answer: the message may or may not have
+            // left, so the operator checks before sending it again.
+            report($e);
+            $this->addNote($case, 'Sending the answer again failed with an unexpected error. It is not known whether it was sent. Check with the payment system before sending it again.');
 
             return false;
         }
 
         return $this->exceptions->resolve($case, $operator, 'The answer was sent again.');
+    }
+
+    private function addNote(SepaException $case, string $line): void
+    {
+        $before = trim((string) $case->note);
+        $this->exceptions->note($case, ($before !== '' ? $before . "\n" : '') . $line);
     }
 
     private function decideHeld(SepaPayment $payment, string $outcome, User $operator, string $note): bool

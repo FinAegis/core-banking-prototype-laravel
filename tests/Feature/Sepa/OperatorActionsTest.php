@@ -23,6 +23,7 @@ use App\Domain\Sepa\Services\SepaOperatorActions;
 use App\Domain\Sepa\Transport\SimulatorTransport;
 use App\Domain\Sepa\ValueObjects\Iban;
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Tests\Support\LedgerBalances;
 
@@ -278,4 +279,43 @@ it('closes every case of a decided payment, even when another operator closed on
     expect($closed)->toBeTrue()
         ->and($second->refresh()->status)->toBe(SepaException::RESOLVED)
         ->and($second->note)->toBe('The system never received it.');
+});
+
+it('keeps the case open with a clear note when sending the answer again fails unexpectedly', function (): void {
+    sepaOpAnswersFail(notSent: true);
+    $payment = sepaOpIncoming($this->account, SepaScheme::Sct);
+    $case = SepaException::query()->where('type', 'answer_not_sent')->where('sepa_payment_id', $payment->id)->sole();
+    app()->instance(SepaTransport::class, new class () implements SepaTransport {
+        public function submit(string $xml, SepaScheme $scheme): void
+        {
+            throw new RuntimeException('disk full');
+        }
+    });
+    app()->forgetInstance(SepaOperatorActions::class);
+
+    expect(app(SepaOperatorActions::class)->resendAnswer($case, $this->admin))->toBeFalse();
+
+    expect($case->refresh()->status)->toBe('open')
+        ->and($case->note)->toContain('Sending the answer again failed with an unexpected error. It is not known whether it was sent.');
+});
+
+it('sends an answer again only once when the operator clicks twice', function (): void {
+    sepaOpAnswersFail(notSent: true);
+    $payment = sepaOpIncoming($this->account, SepaScheme::Sct);
+    sepaOpRestoreTransport();
+    $case = SepaException::query()->where('type', 'answer_not_sent')->where('sepa_payment_id', $payment->id)->sole();
+    $sent = fn (): int => SimulatorMessage::query()->where('direction', SimulatorMessage::TO_SYSTEM)->where('message_type', 'pacs.002')->count();
+    $before = $sent();
+
+    // The first click is still sending.
+    $lock = Cache::lock(SepaOperatorActions::resendLockKey($case), 60);
+    expect($lock->get())->toBeTrue();
+    expect(fn () => app(SepaOperatorActions::class)->resendAnswer($case, $this->admin))
+        ->toThrow(SepaOperatorRefused::class, 'This answer is being sent right now. Look at the case again in a moment.');
+    expect($sent())->toBe($before);
+    $lock->release();
+
+    expect(app(SepaOperatorActions::class)->resendAnswer($case, $this->admin))->toBeTrue();
+    expect(fn () => app(SepaOperatorActions::class)->resendAnswer($case, $this->admin))->toThrow(SepaOperatorRefused::class);
+    expect($sent())->toBe($before + 1);
 });
