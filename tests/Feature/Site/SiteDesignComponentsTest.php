@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Blade;
+
 /*
  * The public pages of the demo site share one design. Each page opens with the
  * shared hero component, has exactly one h1, and shows its content without
@@ -34,7 +36,7 @@ it('ends the feature pages with the shared call to action', function (string $pa
 
     // The navigation has a btn-primary link of its own, so look inside the closing band only.
     expect(preg_match('/<section[^>]*class="[^"]*\bsite-cta\b[^"]*"[^>]*>(.*?)<\/section>/s', $html, $cta))->toBe(1)
-        ->and($cta[1])->toMatch('/<a [^>]*class="btn-primary\b/');
+        ->and($cta[1] ?? '')->toMatch('/<a [^>]*class="btn-primary\b/');
 })->with([
     'the home page'  => ['/'],
     'a feature page' => ['/features/x402-protocol'],
@@ -48,22 +50,20 @@ it('marks every public page so the shared focus outline applies', function (): v
 });
 
 it('renders an ampersand in the hero title once, escaped', function (): void {
-    $view = $this->blade('<x-site.hero title="Banks & Fintechs"><p>A short lead.</p></x-site.hero>');
+    $html = Blade::render('<x-site.hero title="Banks & Fintechs"><p>A short lead.</p></x-site.hero>');
 
-    $view->assertSee('<h1 class="site-h1">Banks &amp; Fintechs</h1>', false)
-        ->assertDontSee('&amp;amp;', false)
-        ->assertSee('<div class="site-hero-lead mt-6 max-w-2xl"><p>A short lead.</p></div>', false);
+    expect($html)->toContain('<h1 class="site-h1">Banks &amp; Fintechs</h1>')
+        ->and($html)->not->toContain('&amp;amp;')
+        ->and($html)->toContain('<div class="site-hero-lead mt-6 max-w-2xl"><p>A short lead.</p></div>');
 });
 
 it('renders the compact hero with a side column', function (): void {
-    $view = $this->blade(
+    $html = Blade::render(
         '<x-site.hero title="API Reference" variant="compact">'
         . '<p>Every endpoint with a sample request.</p>'
         . '<x-slot:aside><pre>curl /api/v1/status</pre></x-slot:aside>'
         . '</x-site.hero>'
     );
-
-    $html = (string) $view;
 
     expect($html)->toMatch('/<section class="site-hero site-hero-compact">/')
         ->and($html)->toContain('<h1 class="site-h1-compact">API Reference</h1>')
