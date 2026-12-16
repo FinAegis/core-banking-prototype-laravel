@@ -22,9 +22,16 @@ use Illuminate\Support\Facades\Log;
  * Each run compares our SEPA IBANs and their holders' names with what we
  * last sent: a new IBAN is added, a changed name is sent again, and the IBAN
  * of a holder who is gone or deleted their account is taken off. A holder
- * without a name of their own (the sign-up placeholder) is not listed. Adding, updating and taking off are
- * each safe to repeat, so an unclear answer is simply tried again by the next
- * run. Only a keyed hash of each name is stored here, never the name.
+ * without a name of their own (the sign-up placeholder) is not listed.
+ * Adding, updating and taking off are each safe to repeat, so an unclear
+ * answer, an outage of the service or of its auth server is simply tried
+ * again by the next run. A batch that Finventi refuses as a whole is split
+ * until only the entry it refuses is left. Only a keyed hash of each name
+ * is stored here, never the name.
+ *
+ * The rows are kept per Finventi tenant. After a change of tenant the old
+ * tenant's list still holds our IBANs; each run warns about them, and they
+ * are taken off with that tenant's settings and removeAll().
  *
  * Off unless SEPA is on and SEPA_FINVENTI_VOP_DIRECTORY is true.
  */
@@ -59,6 +66,66 @@ final class FinventiVopDirectory
         $work = $this->work($this->maxPerRun());
 
         return ['add' => count($work['add']), 'update' => count($work['update']), 'remove' => count($work['remove'])];
+    }
+
+    /**
+     * The IBANs still on the list of another Finventi tenant than the one
+     * configured now, by tenant key. They were listed before the tenant
+     * changed, and only a run with that tenant's settings can take them off.
+     *
+     * @return array<string, int>
+     */
+    public function otherTenants(): array
+    {
+        $counts = [];
+        SepaFinventiVopEntry::query()->withoutGlobalScopes()
+            ->where('tenant_key', '!=', FinventiTenant::key())
+            ->where('status', '!=', SepaFinventiVopEntry::REMOVED)
+            ->selectRaw('tenant_key, count(*) as entries')
+            ->groupBy('tenant_key')
+            ->orderBy('tenant_key')
+            ->get()
+            ->each(function (SepaFinventiVopEntry $row) use (&$counts): void {
+                $counts[$row->tenant_key] = (int) $row->getAttribute('entries');
+            });
+
+        return $counts;
+    }
+
+    /**
+     * Take every IBAN we listed off the list of the configured tenant, for
+     * example before leaving that tenant. Stops early like a normal run;
+     * a later call goes on with what is left.
+     *
+     * @return array{listed: int, removed: int, failed: int, stopped: string|null, refused: bool}
+     */
+    public function removeAll(): array
+    {
+        $result = ['listed' => 0, 'removed' => 0, 'failed' => 0, 'stopped' => null, 'refused' => false];
+
+        try {
+            SepaFinventiVopEntry::query()
+                ->where('status', '!=', SepaFinventiVopEntry::REMOVED)
+                ->orderBy('id')
+                ->chunkById($this->batchSize(), function (Collection $entries) use (&$result): void {
+                    /** @var Collection<int, SepaFinventiVopEntry> $entries */
+                    $batch = $entries->map(fn (SepaFinventiVopEntry $entry): array => [
+                        // The IBAN as it was sent to Finventi, even when its
+                        // row is gone since.
+                        'row'  => (new SepaAccountIban())->forceFill(['id' => $entry->sepa_account_iban_id, 'iban' => $entry->iban]),
+                        'name' => null,
+                        'hash' => null,
+                    ])->values()->all();
+                    $this->remove($batch, $result);
+                });
+        } catch (FinventiVopStopped $stop) {
+            $result['stopped'] = $stop->getMessage();
+            $result['refused'] = $stop->refused;
+            $log = $stop->refused ? 'error' : 'warning';
+            Log::{$log}('SEPA: taking our IBANs off the Finventi payee check list stopped; run it again to go on.', ['reason' => $stop->getMessage()]);
+        }
+
+        return $result;
     }
 
     /**
@@ -126,6 +193,16 @@ final class FinventiVopDirectory
         ], $batch))));
 
         if ($response->status() === 400) {
+            if (count($batch) > 1) {
+                // One bad entry refuses the whole batch. Each half is sent
+                // apart, so that only the bad entry stays refused.
+                $half = intdiv(count($batch), 2);
+                $this->add(array_slice($batch, 0, $half), $result);
+                $this->add(array_slice($batch, $half), $result);
+
+                return;
+            }
+
             foreach ($batch as $item) {
                 $this->mark($item, SepaFinventiVopEntry::FAILED, $item['hash'], $this->problem($response));
                 $result['failed']++;
@@ -187,14 +264,24 @@ final class FinventiVopDirectory
             return;
         }
 
-        if ($response->status() === 404 && $addWhenUnknown) {
-            // Finventi no longer has the IBAN, so it is added again.
-            $this->add([$item], $result);
+        if ($response->status() === 404) {
+            if ($addWhenUnknown) {
+                // Finventi no longer has the IBAN, so it is added again.
+                $this->add([$item], $result);
+
+                return;
+            }
+
+            $this->mark($item, SepaFinventiVopEntry::FAILED, $item['hash'], $this->problem($response));
+            $result['failed']++;
 
             return;
         }
 
-        $this->mark($item, SepaFinventiVopEntry::FAILED, $item['hash'], $this->problem($response));
+        // Refused: Finventi keeps the IBAN under the old name and answers
+        // other banks with it. No name is kept as sent, so the next run
+        // sends the current name again.
+        $this->mark($item, SepaFinventiVopEntry::FAILED, null, 'Finventi refused the new name and still answers with the old name. ' . $this->problem($response));
         $result['failed']++;
     }
 
@@ -248,8 +335,9 @@ final class FinventiVopDirectory
     }
 
     /**
-     * Make one call. An unreachable service, a server error or a refusal of
-     * our credentials stops the run; any other answer is returned.
+     * Make one call. An unreachable service or auth server, a server error
+     * or a refusal of our credentials stops the run; any other answer is
+     * returned.
      *
      * @param callable(): Response $call
      *
@@ -262,7 +350,9 @@ final class FinventiVopDirectory
         } catch (ConnectionException $e) {
             throw new FinventiVopStopped('Finventi could not be reached: ' . mb_substr($e->getMessage(), 0, 150), false);
         } catch (FinventiAuthFailed $e) {
-            throw new FinventiVopStopped($e->getMessage(), true);
+            // An auth server that cannot give a token now is an outage like
+            // any other; missing or refused credentials need an operator.
+            throw new FinventiVopStopped($e->getMessage(), ! $e->temporary);
         }
 
         if ($response->status() === 401 || $response->status() === 403) {

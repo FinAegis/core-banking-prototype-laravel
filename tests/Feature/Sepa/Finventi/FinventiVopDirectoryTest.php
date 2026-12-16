@@ -438,3 +438,126 @@ it('stops with a failure when the add answer is not one it knows', function (int
     'wrong method'   => [405, []],
     'an empty reply' => [200, ['status' => 'ok']],
 ]);
+
+it('tries a refused name update again, because Finventi still answers with the old name', function (): void {
+    Http::fake([
+        FinventiTestKit::TOKEN_URL            => FinventiTestKit::token(),
+        FinventiTestKit::VOP . '/v1/accounts' => Http::sequence()
+            ->push(vopImportAnswer([$this->iban]))
+            ->push(vopImportAnswer([], [$this->iban => 'Account already exists'])),
+        FinventiTestKit::VOP . '/v1/accounts/iban/' . $this->iban => Http::sequence()
+            ->push(['title' => 'Invalid holder name'], 400)
+            ->push(['iban' => $this->iban, 'account_holder_names' => ['Ona Petraitiene'], 'aliases' => []]),
+    ]);
+    $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
+
+    $this->user->update(['name' => 'Ona Petraitiene']);
+    $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
+
+    $entry = vopEntry($this->iban);
+    expect($entry?->status)->toBe(SepaFinventiVopEntry::FAILED)
+        ->and($entry?->name_hash)->toBeNull()
+        ->and($entry?->last_error)->toContain('still answers with the old name')
+        ->and($entry?->last_error)->toContain('HTTP 400: Invalid holder name');
+
+    $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
+
+    expect(vopDirectoryCalls('PUT'))->toHaveCount(2)
+        ->and(vopDirectoryCalls('PUT')[1]->data())->toBe(['account_holder_names' => ['Ona Petraitiene']])
+        ->and(vopEntry($this->iban)?->status)->toBe(SepaFinventiVopEntry::LISTED);
+});
+
+it('refuses only the IBAN that made Finventi refuse a whole batch', function (): void {
+    $ibans = [$this->iban];
+    foreach (['Jonas Jonaitis', 'Petras Petraitis', 'Rasa Rasaite'] as $name) {
+        $account = Account::factory()->create(['user_uuid' => User::factory()->create(['name' => $name])->uuid]);
+        $ibans[] = app(IbanAllocator::class)->forAccount($account)->value();
+    }
+    $bad = $ibans[2];
+    Http::fake([
+        FinventiTestKit::TOKEN_URL            => FinventiTestKit::token(),
+        FinventiTestKit::VOP . '/v1/accounts' => function (Request $request) use ($bad) {
+            $sent = array_column($request->data()['accounts'], 'iban');
+
+            return in_array($bad, $sent, true)
+                ? Http::response(['title' => 'Bad Request', 'detail' => 'Invalid account holder name'], 400)
+                : Http::response(vopImportAnswer($sent));
+        },
+    ]);
+
+    $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
+
+    expect(vopEntry($bad)?->status)->toBe(SepaFinventiVopEntry::FAILED)
+        ->and(vopEntry($bad)?->last_error)->toBe('HTTP 400: Invalid account holder name')
+        ->and(SepaFinventiVopEntry::query()->where('status', SepaFinventiVopEntry::LISTED)->pluck('iban')->sort()->values()->all())
+        ->toBe(collect($ibans)->reject(fn (string $iban): bool => $iban === $bad)->sort()->values()->all());
+});
+
+it('treats an outage of the auth server as temporary, not as a refusal', function (Closure $tokenAnswer): void {
+    Http::fake([
+        FinventiTestKit::TOKEN_URL            => $tokenAnswer,
+        FinventiTestKit::VOP . '/v1/accounts' => Http::response(vopImportAnswer([$this->iban])),
+    ]);
+
+    $this->artisan('sepa:finventi-vop-directory')
+        ->expectsOutputToContain('The run stopped early')
+        ->assertSuccessful();
+
+    expect(SepaFinventiVopEntry::query()->where('status', SepaFinventiVopEntry::FAILED)->count())->toBe(0)
+        ->and(vopDirectoryCalls())->toBe([]);
+})->with([
+    'no answer'    => [fn () => throw new ConnectionException('timed out')],
+    'server error' => [fn () => Http::response(['error' => 'unavailable'], 503)],
+    'too busy'     => [fn () => Http::response([], 429)],
+]);
+
+it('still stops with a failure when the auth server refuses our credentials', function (): void {
+    Http::fake([
+        FinventiTestKit::TOKEN_URL => Http::response(['error' => 'invalid_client'], 401),
+    ]);
+
+    $this->artisan('sepa:finventi-vop-directory')->assertFailed();
+
+    expect(vopDirectoryCalls())->toBe([]);
+});
+
+it('warns about IBANs still listed under a tenant that is no longer configured', function (): void {
+    Http::fake([
+        FinventiTestKit::AUTH . '/realms/*'   => FinventiTestKit::token(),
+        FinventiTestKit::VOP . '/v1/accounts' => Http::response(vopImportAnswer([$this->iban])),
+    ]);
+    $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
+
+    config(['sepa.finventi.tenant_id' => 'tenant2']);
+
+    $this->artisan('sepa:finventi-vop-directory')
+        ->expectsOutputToContain('1 IBAN is still on the payee check list of the Finventi tenant sandbox:tenant1')
+        ->assertSuccessful();
+});
+
+it('takes every IBAN off the list of the configured tenant when leaving it', function (): void {
+    Http::fake([
+        FinventiTestKit::AUTH . '/realms/*'         => FinventiTestKit::token(),
+        FinventiTestKit::VOP . '/v1/accounts'       => Http::response(vopImportAnswer([$this->iban])),
+        FinventiTestKit::VOP . '/v1/accounts/ibans' => Http::response(['total_count' => 1, 'deleted_count' => 1, 'deleted_ibans' => [$this->iban], 'failed_count' => 0, 'failed_entries' => []]),
+    ]);
+    $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
+
+    // While the list is on, the next run would add them all again.
+    $this->artisan('sepa:finventi-vop-directory', ['--remove-all' => true])->assertFailed();
+    expect(vopDirectoryCalls('DELETE'))->toBe([]);
+
+    config(['sepa.finventi.vop.directory' => false]);
+    $this->artisan('sepa:finventi-vop-directory', ['--remove-all' => true])
+        ->expectsOutputToContain('Taken off 1')
+        ->assertSuccessful();
+
+    expect(vopDirectoryCalls('DELETE'))->toHaveCount(1)
+        ->and(vopDirectoryCalls('DELETE')[0]->data())->toBe(['ibans' => [$this->iban]])
+        ->and(vopEntry($this->iban)?->status)->toBe(SepaFinventiVopEntry::REMOVED);
+
+    config(['sepa.finventi.vop.directory' => true, 'sepa.finventi.tenant_id' => 'tenant2']);
+    $this->artisan('sepa:finventi-vop-directory')
+        ->doesntExpectOutputToContain('still on the payee check list')
+        ->assertSuccessful();
+});

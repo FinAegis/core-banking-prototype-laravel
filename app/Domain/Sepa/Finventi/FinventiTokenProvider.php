@@ -19,19 +19,25 @@ final class FinventiTokenProvider
     private const int EXPIRY_MARGIN_SECONDS = 60;
 
     /**
-     * The token of the payment client.
+     * The token of the payment client. $timeout is the time the call that
+     * needs the token may take; a new token is never awaited longer.
      */
-    public function token(): string
+    public function token(int|float|null $timeout = null): string
     {
-        return $this->tokenFor((string) config('sepa.finventi.client_id', 'api-sepa-gateway-client'), (string) config('sepa.finventi.client_secret', ''));
+        return $this->tokenFor((string) config('sepa.finventi.client_id', 'api-sepa-gateway-client'), (string) config('sepa.finventi.client_secret', ''), $timeout);
     }
 
     /**
      * The token of the given API client of our tenant. Each client's token
      * is cached apart, so the signing client never uses the payment
      * client's token or the other way round.
+     *
+     * A new token is awaited no longer than the call it is for may take
+     * ($timeout), and never longer than the ordinary Finventi timeout. An
+     * auth server that cannot be reached, fails or is too busy gives a
+     * temporary FinventiAuthFailed; missing or refused credentials do not.
      */
-    public function tokenFor(string $clientId, string $secret): string
+    public function tokenFor(string $clientId, string $secret, int|float|null $timeout = null): string
     {
         $cached = Cache::get($this->cacheKey($clientId));
         if (is_string($cached) && $cached !== '') {
@@ -43,18 +49,25 @@ final class FinventiTokenProvider
             throw new FinventiAuthFailed('The Finventi tenant id, client id or client secret is not configured.');
         }
 
+        $general = (float) max(1, (int) config('sepa.finventi.timeout_seconds', 20));
+        $timeout = $timeout === null ? $general : max(0.5, min($general, (float) $timeout));
+
         try {
             $response = Http::asForm()
                 ->acceptJson()
-                ->connectTimeout(max(1, (int) config('sepa.finventi.connect_timeout_seconds', 5)))
-                ->timeout(max(1, (int) config('sepa.finventi.timeout_seconds', 20)))
+                ->connectTimeout(min($timeout, (float) max(1, (int) config('sepa.finventi.connect_timeout_seconds', 5))))
+                ->timeout($timeout)
                 ->post($this->tokenUrl($tenant), [
                     'grant_type'    => 'client_credentials',
                     'client_id'     => $clientId,
                     'client_secret' => $secret,
                 ]);
         } catch (ConnectionException $e) {
-            throw new FinventiAuthFailed('The Finventi auth server could not be reached.', 0, $e);
+            throw FinventiAuthFailed::temporary('The Finventi auth server could not be reached.', $e);
+        }
+
+        if ($response->serverError() || $response->status() === 429) {
+            throw FinventiAuthFailed::temporary("The Finventi auth server could not give a token now (HTTP {$response->status()}).");
         }
 
         if (! $response->successful()) {

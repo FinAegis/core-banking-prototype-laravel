@@ -120,3 +120,20 @@ it('reports the check as not possible on an answer it cannot read', function ():
     expect(app(PayeeCheckGate::class)->check(Iban::fromString('DE89370400440532013000'), 'Hans Muster')->result)
         ->toBe(PayeeMatch::NotPossible);
 });
+
+it('waits for its token no longer than for the name check itself', function (): void {
+    $timeouts = [];
+    Http::fake([
+        FinventiTestKit::TOKEN_URL => function (Request $request, array $options) use (&$timeouts) {
+            $timeouts[] = $options['timeout'] ?? null;
+
+            return FinventiTestKit::token();
+        },
+        FinventiTestKit::VOP . '/v1/accounts/payee-verification' => Http::response(['match_result' => 'MATCH', 'reference_id' => 'r', 'timestamp' => 't']),
+    ]);
+
+    app(PayeeCheckGate::class)->check(Iban::fromString('DE89370400440532013000'), 'Hans Muster');
+
+    expect($timeouts)->toHaveCount(1)
+        ->and((float) $timeouts[0])->toBe(5.0);
+});
