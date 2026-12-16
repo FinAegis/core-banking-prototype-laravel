@@ -3,13 +3,13 @@
 declare(strict_types=1);
 
 use App\Domain\Shared\Models\Plugin;
+use App\Infrastructure\Plugins\PluginHookManager;
 use App\Infrastructure\Plugins\PluginManager;
 use Database\Seeders\PluginCatalogSeeder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\ServiceProvider;
 use Plugins\Zelta\ComplianceNotifier\ServiceProvider as ComplianceNotifierProvider;
-use Plugins\Zelta\PaymentAnalytics\PaymentCompletedListener;
 use Plugins\Zelta\PaymentAnalytics\ServiceProvider as PaymentAnalyticsProvider;
 
 /*
@@ -73,15 +73,17 @@ it('scaffolds a plugin in the namespace the loader looks in', function (): void 
 });
 
 it('counts the payment volume of the analytics example in minor units without float rounding', function (): void {
-    // The listener is declared in the provider's file, so load that file first.
-    expect(class_exists(PaymentAnalyticsProvider::class))->toBeTrue();
-    $listener = new PaymentCompletedListener();
-    $listener->handle(['amount' => '0.29', 'currency' => 'EUR']);
-    $listener->handle(['amount' => '1000.10', 'currency' => 'EUR']);
-    $listener->handle(['amount' => 5, 'currency' => 'EUR']);
+    // Booting the plugin registers its listeners on the shared hook manager.
+    app()->register(PaymentAnalyticsProvider::class);
+    $hooks = app(PluginHookManager::class);
+    expect($hooks->hasListeners('payment.completed'))->toBeTrue();
+
+    $hooks->dispatch('payment.completed', ['amount' => '0.29', 'currency' => 'EUR']);
+    $hooks->dispatch('payment.completed', ['amount' => '1000.10', 'currency' => 'EUR']);
+    $hooks->dispatch('payment.completed', ['amount' => 5, 'currency' => 'EUR']);
     // A float or a non-number is counted as a payment with no volume.
-    $listener->handle(['amount' => 1.5, 'currency' => 'EUR']);
-    $listener->handle(['amount' => 'not a number', 'currency' => 'EUR']);
+    $hooks->dispatch('payment.completed', ['amount' => 1.5, 'currency' => 'EUR']);
+    $hooks->dispatch('payment.completed', ['amount' => 'not a number', 'currency' => 'EUR']);
 
     $day = now()->format('Y-m-d');
     expect((int) Cache::get("plugin:payment_analytics:completed:{$day}"))->toBe(5)
