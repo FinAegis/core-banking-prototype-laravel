@@ -109,9 +109,7 @@ class SepaExceptionResource extends Resource
                     ->icon('heroicon-o-document-text')
                     ->modalSubmitAction(false)
                     ->modalCancelActionLabel('Close')
-                    ->modalContent(fn (SepaException $record): HtmlString => new HtmlString(
-                        '<pre class="text-xs whitespace-pre-wrap break-all">' . e(self::detailsJson($record)) . '</pre>'
-                    )),
+                    ->modalContent(fn (SepaException $record): HtmlString => self::detailsHtml($record)),
                 Action::make('resolve')
                     ->label('Resolve')
                     ->icon('heroicon-o-check')
@@ -170,11 +168,26 @@ class SepaExceptionResource extends Resource
             ]);
     }
 
-    private static function detailsJson(SepaException $case): string
+    /**
+     * The case details as escaped JSON. A stored message (details.xml) is
+     * left out of the JSON, where it would be one long line, and shown
+     * escaped in its own folded block instead.
+     */
+    private static function detailsHtml(SepaException $case): HtmlString
     {
-        $json = json_encode($case->details ?? [], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $details = $case->details ?? [];
+        $xml = is_string($details['xml'] ?? null) ? $details['xml'] : null;
+        unset($details['xml']);
 
-        return $json === false ? '{}' : $json;
+        $json = json_encode($details, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $html = '<pre class="text-xs whitespace-pre-wrap break-all">' . e($json === false ? '{}' : $json) . '</pre>';
+
+        if ($xml !== null) {
+            $html .= '<details class="mt-4"><summary class="cursor-pointer text-sm font-medium">The stored message (XML)</summary>'
+                . '<pre class="mt-2 max-h-96 overflow-auto text-xs whitespace-pre-wrap break-all">' . e($xml) . '</pre></details>';
+        }
+
+        return new HtmlString($html);
     }
 
     public static function getPages(): array

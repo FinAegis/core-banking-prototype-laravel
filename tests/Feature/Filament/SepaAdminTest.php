@@ -192,3 +192,19 @@ it('sends a non-admin away from the admin panel', function (): void {
 
     $this->get('/admin/sepa-payments')->assertRedirect('/dashboard');
 });
+
+it('shows the stored message of a case escaped in its own folded block', function (): void {
+    $payment = sepaAdminSettled($this->customer, $this->account);
+    $case = app(SepaExceptionQueue::class)->open('answer_not_sent', $payment, [
+        'xml'  => '<Document><Nm>A & B <script>alert(1)</script></Nm></Document>',
+        'note' => 'The answer was not sent.',
+    ]);
+
+    Livewire::test(ListSepaExceptions::class)
+        ->mountTableAction('details', $case)
+        ->assertSeeHtml('<details')
+        ->assertSeeHtml('&lt;Document&gt;&lt;Nm&gt;A &amp; B &lt;script&gt;alert(1)&lt;/script&gt;&lt;/Nm&gt;&lt;/Document&gt;')
+        ->assertSeeHtml('&quot;note&quot;: &quot;The answer was not sent.&quot;')
+        ->assertDontSeeHtml('&quot;xml&quot;')
+        ->assertDontSeeHtml('<script>alert(1)</script>');
+});
