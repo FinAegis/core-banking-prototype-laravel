@@ -37,8 +37,12 @@ it('starts, runs and confirms a withdrawal across the two connections', function
     Cache::lock(LepoTopUpPipeline::CONVERSION_SLOT_KEY)->forceRelease();
     Bus::fake([AdvanceLepoWithdrawals::class]);
     Http::preventStrayRequests();
-    Http::fake(function (Request $r) {
+    $exchanged = false;
+    Http::fake(function (Request $r) use (&$exchanged) {
         $path = (string) parse_url($r->url(), PHP_URL_PATH);
+        if (str_ends_with($path, '/quantum-usd-to-crypto-exchange')) {
+            $exchanged = true;
+        }
 
         return match (true) {
             str_ends_with($path, '/cards/quantum-topup/estimate')         => Http::response(['usdToUsdc' => ['baseCurrency' => 'USD', 'rate' => '0.998', 'fee' => '0.25', 'feeCurrency' => 'USD']]),
@@ -47,8 +51,9 @@ it('starts, runs and confirms a withdrawal across the two connections', function
             str_ends_with($path, '/quantum-usd-to-crypto-exchange')       => Http::response(['success' => true, 'sourceAmount' => 50.0, 'cryptoAmountReceived' => 49.6505, 'fee' => 0.25, 'tradeId' => 'tr-1']),
             str_ends_with($path, '/transfers/withdrawals/crypto')         => Http::response(['success' => true, 'verificationToken' => 'tok-1', 'otpRequired' => true, 'transactionId' => 'wd-1'], 201),
             str_ends_with($path, '/transfers/withdrawals/crypto/confirm') => Http::response(['success' => true, 'transactionId' => 'wd-1', 'status' => 'PROCESSING', 'actualAmount' => 48.65]),
-            // The exchanged USDC has settled, so the withdrawal request may go.
-            str_ends_with($path, '/users/12345/assets') => Http::response(['assets' => [['assetType' => 'crypto', 'currency' => 'USDC', 'availableBalance' => '49.650500']]]),
+            // No USDC before the exchange; after it the exchanged USDC has
+            // settled, so the withdrawal request may go.
+            str_ends_with($path, '/users/12345/assets') => Http::response(['assets' => [['assetType' => 'crypto', 'currency' => 'USDC', 'availableBalance' => $exchanged ? '49.650500' : '0']]]),
             str_ends_with($path, '/users/12345')        => Http::response(['email' => 'ada@example.com']),
             default                                     => Http::response(['id' => 777, 'status' => 'ACTIVE', 'balance' => ['available' => '62.10', 'pending' => '0', 'frozen' => '0']]),
         };

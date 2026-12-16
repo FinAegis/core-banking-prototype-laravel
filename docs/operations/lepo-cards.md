@@ -89,7 +89,9 @@ php artisan cards:resolve-withdrawal <withdrawal-id> resume --note="Unload done 
 
 - Use `completed` when the USDC reached the wallet. Pass `--received-amount` and `--tx-hash`.
 - Use `failed` to end the withdrawal. `--money-location` says where the money is now: `card`, `usd`, `usdc` or `returned`. Use it when you follow up with the user.
-- Use `resume` when the step that stopped clearly happened at Lepo. The job then continues from the next step. After an unclear unload, pass `--unloaded-cents`. After an unclear exchange, pass `--usdc-amount`. A withdrawal request that stopped without an answer is repeated once, with the same idempotency key.
+- Use `resume` when the step that stopped clearly happened at Lepo. The job then continues from the next step. After an unclear unload, pass `--unloaded-cents`. After an unclear exchange, pass `--usdc-amount`. A withdrawal request that stopped without an answer is repeated once, with the same idempotency key. A request that Lepo clearly refused (`WITHDRAWAL_REFUSED`) moved no money. It is sent again with a new key, and the new key is noted in the audit trail. Fix the cause of the refusal at Lepo first.
+
+Three reasons concern the exchanged USDC before the withdrawal request. `USDC_NOT_SETTLED` means that Lepo did not show the USDC as available within an hour of the exchange. `USDC_UNREADABLE` means that Lepo's balance could not be read for that hour. A resume gives the job a fresh hour of waiting. `USDC_SPENT_BY_EARLIER_REQUEST` means that a repeated request found less USDC than needed, so the earlier unclear request may have sent it. Check Lepo's withdrawals for that request before you close or resume it. The audit line of each of these stops shows the available and the needed USDC.
 
 Some reasons need Lepo's answer before a resume is allowed. These are `CODE_LOCKED`, `REQUEST_EXPIRED` and `SEND_FAILED`.
 

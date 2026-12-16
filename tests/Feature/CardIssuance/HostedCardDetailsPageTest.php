@@ -123,7 +123,7 @@ it('asks to try again when Lepo gives no token', function (): void {
     $this->get(detailsLink(detailsCard()))->assertStatus(502)->assertSee('could not be shown right now')->assertSee('"unavailable"', false);
 });
 
-it('opens the card details twice within 14 seconds with one widget request to Lepo', function (): void {
+it('opens the card details twice within 16 seconds with one widget request to Lepo', function (): void {
     config(['cardissuance.issuers.lepo.widget_page_hosts' => 'card-page.partner.test']);
     Http::fake(['lepo.test/api/v2/cards/777/widget*' => Http::sequence()
         ->push(['success' => true, 'widgetToken' => 'widget-token-1', 'expiresIn' => 300, 'widgetUrl' => 'https://card-page.partner.test/secure-widget?token=widget-token-1'])
@@ -131,7 +131,8 @@ it('opens the card details twice within 14 seconds with one widget request to Le
     $card = detailsCard();
 
     $this->get(detailsLink($card))->assertOk()->assertSee('secure-widget?token=widget-token-1', false);
-    $this->travel(13)->seconds();
+    // Lepo would still answer 429 at 15 seconds: the kept answer covers it.
+    $this->travel(15)->seconds();
     $this->get(detailsLink($card))->assertOk()->assertSee('secure-widget?token=widget-token-1', false);
     Http::assertSentCount(1);
 
@@ -146,6 +147,19 @@ it('does not share a card\'s widget answer with another card', function (): void
 
     $this->get(detailsLink(detailsCard()))->assertOk();
     $this->get(detailsLink(detailsCard(token: '778')))->assertOk();
+
+    Http::assertSentCount(2);
+});
+
+it('does not give a card\'s kept widget answer to another owner of the same card', function (): void {
+    Http::fake(['lepo.test/api/v2/cards/777/widget*' => Http::sequence()
+        ->push(['success' => true, 'widgetToken' => 'widget-token-1', 'expiresIn' => 300])
+        ->push(['success' => true, 'widgetToken' => 'widget-token-2', 'expiresIn' => 300])]);
+    $card = detailsCard();
+
+    $this->get(detailsLink($card))->assertOk()->assertSee('"widget-token-1"', false);
+    $card->forceFill(['user_id' => User::factory()->create()->id])->save();
+    $this->get(detailsLink($card))->assertOk()->assertSee('"widget-token-2"', false)->assertDontSee('"widget-token-1"', false);
 
     Http::assertSentCount(2);
 });

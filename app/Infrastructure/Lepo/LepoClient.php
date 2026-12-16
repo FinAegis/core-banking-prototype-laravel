@@ -6,7 +6,6 @@ namespace App\Infrastructure\Lepo;
 
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
-use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Throwable;
@@ -422,13 +421,14 @@ final class LepoClient
      * Short-lived URL of Lepo's secure card-details view (iframe). The card
      * number and CVV never pass through this platform. Lepo allows one
      * request per card every 15 seconds and answers 429 to the next one, so
-     * a 429 is not retried here.
+     * only a connection failure is tried again. After any answer from Lepo
+     * a repeat would only meet that 429.
      *
      * @return array<string, mixed>
      */
     public function getCardWidget(string $cardId, string $userId): array
     {
-        $request = $this->http()->retry(2, 200, fn (Throwable $e): bool => ! ($e instanceof RequestException && $e->response->status() === 429), throw: false);
+        $request = $this->http()->retry(2, 200, fn (Throwable $e): bool => $e instanceof ConnectionException, throw: false);
 
         return $this->send($request, 'GET', '/cards/{id}/widget', ['id' => $cardId], [], ['userId' => $userId]);
     }

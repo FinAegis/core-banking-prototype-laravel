@@ -62,10 +62,11 @@ final class LepoCardLifecycle
     private const OWNER_CHANGE_SECONDS = 300;
 
     /**
-     * Lepo allows one widget request per card every 15 seconds; its answer
-     * is reused for less than that.
+     * Lepo allows one widget request per card every 15 seconds. Its answer
+     * is reused a little longer than that, so the next request after the
+     * reuse is allowed again. The token itself lives about five minutes.
      */
-    public const WIDGET_REUSE_SECONDS = 14;
+    public const WIDGET_REUSE_SECONDS = 16;
 
     /**
      * The local card row, before Lepo opens the card, of the chosen product

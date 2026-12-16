@@ -407,9 +407,12 @@ final class LepoWithdrawals
         return $withdrawal;
     }
 
-    public function stop(CardWithdrawal $withdrawal, string $reason, string $actor = WithdrawalJournal::ACTOR_JOB): CardWithdrawal
+    /**
+     * @param  string|null  $note  a short audit note in place of the bare reason; never a token, code or provider payload
+     */
+    public function stop(CardWithdrawal $withdrawal, string $reason, string $actor = WithdrawalJournal::ACTOR_JOB, ?string $note = null): CardWithdrawal
     {
-        return $this->transition($withdrawal, CardWithdrawal::STATUS_NEEDS_ATTENTION, $reason, $actor);
+        return $this->transition($withdrawal, CardWithdrawal::STATUS_NEEDS_ATTENTION, $reason, $actor, [], $note);
     }
 
     /**
