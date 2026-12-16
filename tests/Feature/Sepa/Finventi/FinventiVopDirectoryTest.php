@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 use App\Domain\Account\Models\Account;
 use App\Domain\Auth\Services\PrivyAccountLinker;
+use App\Domain\Sepa\Finventi\FinventiVopDirectory;
+use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaFinventiVopEntry;
 use App\Domain\Sepa\Services\IbanAllocator;
 use App\Models\User;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Tests\Support\FinventiTestKit;
 
@@ -460,6 +463,8 @@ it('tries a refused name update again, because Finventi still answers with the o
         ->and($entry?->last_error)->toContain('still answers with the old name')
         ->and($entry?->last_error)->toContain('HTTP 400: Invalid holder name');
 
+    // Sent again after a pause.
+    $this->travel(15)->minutes();
     $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
 
     expect(vopDirectoryCalls('PUT'))->toHaveCount(2)
@@ -560,4 +565,108 @@ it('takes every IBAN off the list of the configured tenant when leaving it', fun
     $this->artisan('sepa:finventi-vop-directory')
         ->doesntExpectOutputToContain('still on the payee check list')
         ->assertSuccessful();
+});
+
+it('only counts what --remove-all would take off in a dry run', function (): void {
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                  => FinventiTestKit::token(),
+        FinventiTestKit::VOP . '/v1/accounts'       => Http::response(vopImportAnswer([$this->iban])),
+        FinventiTestKit::VOP . '/v1/accounts/ibans' => Http::response(['deleted_ibans' => [$this->iban], 'failed_entries' => []]),
+    ]);
+    $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
+    config(['sepa.finventi.vop.directory' => false]);
+
+    $this->artisan('sepa:finventi-vop-directory', ['--remove-all' => true, '--dry-run' => true])
+        ->expectsOutputToContain('A dry run: 1 to take off.')
+        ->assertSuccessful();
+
+    expect(vopDirectoryCalls('DELETE'))->toBe([])
+        ->and(vopEntry($this->iban)?->status)->toBe(SepaFinventiVopEntry::LISTED);
+});
+
+it('fails --remove-all when it cannot take every IBAN off', function (Closure $situation, string $output): void {
+    config(['cache.default' => 'array']);
+    Http::fake([
+        FinventiTestKit::TOKEN_URL            => FinventiTestKit::token(),
+        FinventiTestKit::VOP . '/v1/accounts' => Http::response(vopImportAnswer([$this->iban])),
+    ]);
+    $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
+    config(['sepa.finventi.vop.directory' => false]);
+    $situation($this->iban);
+
+    $this->artisan('sepa:finventi-vop-directory', ['--remove-all' => true])
+        ->expectsOutputToContain($output)
+        ->assertFailed();
+
+    expect(vopEntry($this->iban)?->status)->not->toBe(SepaFinventiVopEntry::REMOVED);
+})->with([
+    'SEPA is off'          => [fn () => config(['sepa.enabled' => false]), 'SEPA is off'],
+    'another run works'    => [fn () => Cache::lock('sepa:finventi:vop-directory', 900)->get(), 'Another run is still working on the list.'],
+    'Finventi refuses one' => [fn (string $iban) => Http::fake([
+        FinventiTestKit::VOP . '/v1/accounts/ibans' => Http::response(['deleted_ibans' => [], 'failed_entries' => [['iban' => $iban, 'reason' => 'Locked']]]),
+    ]), 'Taken off 0, refused 1.'],
+    'Finventi is down' => [fn () => Http::fake([
+        FinventiTestKit::VOP . '/v1/accounts/ibans' => fn () => throw new ConnectionException('timed out'),
+    ]), 'The run stopped early'],
+]);
+
+it('tries a refused name update again with growing pauses, then opens one operator case and stops', function (): void {
+    Http::fake([
+        FinventiTestKit::TOKEN_URL            => FinventiTestKit::token(),
+        FinventiTestKit::VOP . '/v1/accounts' => Http::sequence()
+            ->push(vopImportAnswer([$this->iban]))
+            ->whenEmpty(Http::response(vopImportAnswer([], [$this->iban => 'Account already exists']))),
+        FinventiTestKit::VOP . '/v1/accounts/iban/' . $this->iban => Http::response(['title' => 'Invalid holder name'], 400),
+    ]);
+    $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
+    $this->user->update(['name' => 'Ona Petraitiene']);
+    $puts = fn (): int => count(vopDirectoryCalls('PUT'));
+
+    $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
+    expect($puts())->toBe(1);
+
+    // Each refusal doubles the pause: 15, 30, 60 and 120 minutes.
+    foreach ([15, 30, 60, 120] as $attempt => $minutes) {
+        $this->travel($minutes - 1)->minutes();
+        $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
+        expect($puts())->toBe($attempt + 1);
+
+        $this->travel(1)->minutes();
+        $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
+        expect($puts())->toBe($attempt + 2);
+    }
+
+    // After the fifth refusal an operator looks, and nothing more is sent.
+    $this->travel(2)->days();
+    $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
+    $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
+
+    $cases = SepaException::query()->where('type', 'finventi_vop_name_refused')->get();
+    expect($puts())->toBe(5)
+        ->and($cases)->toHaveCount(1)
+        ->and($cases->first()?->details)->toMatchArray(['iban' => $this->iban, 'attempts' => 5])
+        ->and(vopEntry($this->iban)?->status)->toBe(SepaFinventiVopEntry::FAILED);
+
+    // A new name is sent at once.
+    $this->user->update(['name' => 'Ona Jonaitiene']);
+    $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
+    expect($puts())->toBe(6);
+});
+
+it('stops splitting refused batches after a limited number of calls in one run', function (): void {
+    for ($i = 0; $i < 40; $i++) {
+        $account = Account::factory()->create(['user_uuid' => User::factory()->create(['name' => "Holder {$i}"])->uuid]);
+        app(IbanAllocator::class)->forAccount($account);
+    }
+    Http::fake([
+        FinventiTestKit::TOKEN_URL            => FinventiTestKit::token(),
+        FinventiTestKit::VOP . '/v1/accounts' => Http::response(['title' => 'Bad Request', 'detail' => 'Unknown field'], 400),
+    ]);
+
+    $this->artisan('sepa:finventi-vop-directory')
+        ->expectsOutputToContain('The run stopped early')
+        ->assertFailed();
+
+    // Splitting all 41 entries one by one would take 81 calls.
+    expect(count(vopDirectoryCalls('POST')))->toBe(1 + FinventiVopDirectory::SPLIT_CALLS_PER_RUN);
 });

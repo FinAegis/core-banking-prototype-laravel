@@ -8,6 +8,7 @@ use App\Domain\Account\Models\Account;
 use App\Domain\Auth\Services\PrivyAccountLinker;
 use App\Domain\Sepa\Models\SepaAccountIban;
 use App\Domain\Sepa\Models\SepaFinventiVopEntry;
+use App\Domain\Sepa\Services\SepaExceptionQueue;
 use App\Models\User;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
@@ -26,8 +27,12 @@ use Illuminate\Support\Facades\Log;
  * Adding, updating and taking off are each safe to repeat, so an unclear
  * answer, an outage of the service or of its auth server is simply tried
  * again by the next run. A batch that Finventi refuses as a whole is split
- * until only the entry it refuses is left. Only a keyed hash of each name
- * is stored here, never the name.
+ * until only the entry it refuses is left, with at most
+ * SPLIT_CALLS_PER_RUN calls a run, so that a refusal of every entry cannot
+ * make thousands of calls. A new name that Finventi refuses is tried again
+ * after 15, 30, 60 and 120 minutes; after the fifth refusal an operator
+ * gets one case and the name is not sent again until it changes. Only a
+ * keyed hash of each name is stored here, never the name.
  *
  * The rows are kept per Finventi tenant. After a change of tenant the old
  * tenant's list still holds our IBANs; each run warns about them, and they
@@ -40,14 +45,27 @@ final class FinventiVopDirectory
     /** Finventi takes holder names of at most this many characters. */
     public const int NAME_LENGTH = 70;
 
+    /** Calls one run may make to find the entries of refused batches. */
+    public const int SPLIT_CALLS_PER_RUN = 50;
+
+    /** Refusals of one new name before an operator gets a case. */
+    public const int NAME_UPDATE_ATTEMPTS = 5;
+
+    /** The pause after the first refusal of a new name; it doubles after each. */
+    private const int NAME_RETRY_MINUTES = 15;
+
+    private int $splitCalls = 0;
+
     /**
      * A customer who deleted their account keeps a row with a made-up name
      * and this address (GdprService::anonymizeUser). Their IBAN is taken off.
      */
     private const string ERASED_EMAIL_SUFFIX = '@anonymized.local';
 
-    public function __construct(private readonly FinventiVopClient $client)
-    {
+    public function __construct(
+        private readonly FinventiVopClient $client,
+        private readonly SepaExceptionQueue $exceptions,
+    ) {
     }
 
     public static function isEnabled(): bool
@@ -93,6 +111,14 @@ final class FinventiVopDirectory
     }
 
     /**
+     * How many IBANs removeAll() would take off, without calling Finventi.
+     */
+    public function removeAllCount(): int
+    {
+        return SepaFinventiVopEntry::query()->where('status', '!=', SepaFinventiVopEntry::REMOVED)->count();
+    }
+
+    /**
      * Take every IBAN we listed off the list of the configured tenant, for
      * example before leaving that tenant. Stops early like a normal run;
      * a later call goes on with what is left.
@@ -134,7 +160,12 @@ final class FinventiVopDirectory
      */
     public function retryFailed(): int
     {
-        return SepaFinventiVopEntry::query()->where('status', SepaFinventiVopEntry::FAILED)->update(['name_hash' => null]);
+        return SepaFinventiVopEntry::query()->where('status', SepaFinventiVopEntry::FAILED)->update([
+            'name_hash'         => null,
+            'update_attempts'   => 0,
+            'refused_name_hash' => null,
+            'retry_at'          => null,
+        ]);
     }
 
     /**
@@ -147,6 +178,7 @@ final class FinventiVopDirectory
     {
         $result = ['listed' => 0, 'removed' => 0, 'failed' => 0, 'stopped' => null, 'refused' => false];
         $work = $this->work($this->maxPerRun());
+        $this->splitCalls = 0;
 
         try {
             foreach (array_chunk($work['add'], $this->batchSize()) as $batch) {
@@ -172,10 +204,18 @@ final class FinventiVopDirectory
      * @param list<array{row: SepaAccountIban, name: string|null, hash: string|null}> $batch
      * @param array{listed: int, removed: int, failed: int, stopped: string|null, refused: bool} $result
      *
+     * @param bool $split whether this call is half of a refused batch
+     *
      * @throws FinventiVopStopped
      */
-    private function add(array $batch, array &$result): void
+    private function add(array $batch, array &$result, bool $split = false): void
     {
+        if ($split && ++$this->splitCalls > self::SPLIT_CALLS_PER_RUN) {
+            // A refusal of every entry, for example after a change of the
+            // import format, would otherwise take a call per entry.
+            throw new FinventiVopStopped('Finventi refused the account import for more entries than one run looks into. Check what Finventi refuses before the next run.', true);
+        }
+
         $byIban = [];
         foreach ($batch as $item) {
             $byIban[(string) $item['row']->iban] = $item;
@@ -198,8 +238,8 @@ final class FinventiVopDirectory
                 // One bad entry refuses the whole batch. Each half is sent
                 // apart, so that only the bad entry stays refused.
                 $half = intdiv(count($batch), 2);
-                $this->add(array_slice($batch, 0, $half), $result);
-                $this->add(array_slice($batch, $half), $result);
+                $this->add(array_slice($batch, 0, $half), $result, true);
+                $this->add(array_slice($batch, $half), $result, true);
 
                 return;
             }
@@ -280,10 +320,33 @@ final class FinventiVopDirectory
         }
 
         // Refused: Finventi keeps the IBAN under the old name and answers
-        // other banks with it. No name is kept as sent, so the next run
-        // sends the current name again.
-        $this->mark($item, SepaFinventiVopEntry::FAILED, null, 'Finventi refused the new name and still answers with the old name. ' . $this->problem($response));
+        // other banks with it. No name is kept as sent, and the new name is
+        // sent again after a pause that doubles each time. After the last
+        // attempt an operator gets a case, and the name is not sent again
+        // until it changes.
+        $entry = SepaFinventiVopEntry::query()->where('sepa_account_iban_id', $item['row']->id)->first();
+        $attempts = $entry instanceof SepaFinventiVopEntry && $entry->refused_name_hash !== null && $entry->refused_name_hash === $item['hash']
+            ? $entry->update_attempts + 1
+            : 1;
+        $lastAttempt = $attempts >= self::NAME_UPDATE_ATTEMPTS;
+        $problem = 'Finventi refused the new name and still answers with the old name. ' . $this->problem($response);
+
+        $this->mark($item, SepaFinventiVopEntry::FAILED, null, $problem, [
+            'update_attempts'   => $attempts,
+            'refused_name_hash' => $item['hash'],
+            'retry_at'          => $lastAttempt ? null : now()->addMinutes(self::NAME_RETRY_MINUTES * 2 ** ($attempts - 1)),
+        ]);
         $result['failed']++;
+
+        if ($lastAttempt) {
+            $this->exceptions->openOnceFor('finventi_vop_name_refused', 'vop_refusal', FinventiTenant::key() . ':' . $item['row']->id . ':' . substr((string) $item['hash'], 0, 16), [
+                'iban'                 => (string) $item['row']->iban,
+                'sepa_account_iban_id' => $item['row']->id,
+                'attempts'             => $attempts,
+                'error'                => mb_substr($problem, 0, 300),
+                'note'                 => 'Finventi refused the new holder name of this IBAN ' . $attempts . ' times and still answers other banks with the old name. It is not sent again until the name changes or an operator runs sepa:finventi-vop-directory --retry-failed. Check the name, or ask Finventi why it refuses it.',
+            ]);
+        }
     }
 
     /**
@@ -427,6 +490,12 @@ final class FinventiVopDirectory
             return 'add';
         }
 
+        if ($entry->status === SepaFinventiVopEntry::FAILED && $entry->refused_name_hash !== null && $entry->refused_name_hash === $hash) {
+            // A new name Finventi refused: sent again once its pause is
+            // over, and not after the last attempt until the name changes.
+            return $entry->retry_at !== null && $entry->retry_at->lessThanOrEqualTo(now()) ? 'add' : null;
+        }
+
         if ($entry->name_hash === $hash) {
             return null;
         }
@@ -454,19 +523,25 @@ final class FinventiVopDirectory
     }
 
     /**
+     * Record an entry. A pending entry keeps its refusal count; any other
+     * status ends it, unless $retry gives the new count.
+     *
      * @param array{row: SepaAccountIban, name: string|null, hash: string|null} $item
+     * @param array{update_attempts: int, refused_name_hash: string|null, retry_at: \Illuminate\Support\Carbon|null}|null $retry
      */
-    private function mark(array $item, string $status, ?string $hash, ?string $error = null): void
+    private function mark(array $item, string $status, ?string $hash, ?string $error = null, ?array $retry = null): void
     {
-        SepaFinventiVopEntry::query()->updateOrCreate(
-            ['sepa_account_iban_id' => $item['row']->id],
-            [
-                'iban'       => (string) $item['row']->iban,
-                'status'     => $status,
-                'name_hash'  => $hash,
-                'last_error' => $error === null ? null : mb_substr($error, 0, 300),
-            ],
-        );
+        $values = [
+            'iban'       => (string) $item['row']->iban,
+            'status'     => $status,
+            'name_hash'  => $hash,
+            'last_error' => $error === null ? null : mb_substr($error, 0, 300),
+        ];
+        if ($status !== SepaFinventiVopEntry::PENDING) {
+            $values += $retry ?? ['update_attempts' => 0, 'refused_name_hash' => null, 'retry_at' => null];
+        }
+
+        SepaFinventiVopEntry::query()->updateOrCreate(['sepa_account_iban_id' => $item['row']->id], $values);
 
         if ($status === SepaFinventiVopEntry::FAILED) {
             Log::warning('SEPA: Finventi refused an IBAN on the payee check list.', ['iban_id' => $item['row']->id, 'error' => mb_substr((string) $error, 0, 200)]);

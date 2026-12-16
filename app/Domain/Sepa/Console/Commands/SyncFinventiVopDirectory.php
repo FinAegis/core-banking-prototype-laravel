@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\Log;
 final class SyncFinventiVopDirectory extends Command
 {
     protected $signature = 'sepa:finventi-vop-directory
-                            {--dry-run : Only count what would be sent}
+                            {--dry-run : Only count what would be sent, or with --remove-all what would be taken off}
                             {--retry-failed : Try the IBANs Finventi refused again}
                             {--remove-all : Take every IBAN we listed off the list of the configured tenant}';
 
@@ -75,6 +75,12 @@ final class SyncFinventiVopDirectory extends Command
 
     private function removeAll(FinventiVopDirectory $directory): int
     {
+        if ((bool) $this->option('dry-run')) {
+            $this->line('A dry run: ' . $directory->removeAllCount() . ' to take off.');
+
+            return self::SUCCESS;
+        }
+
         if (! (bool) config('sepa.enabled', false)) {
             $this->error('SEPA is off, so the Finventi payee check list cannot be reached.');
 
