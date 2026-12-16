@@ -6,7 +6,9 @@
     Nothing from Google loads until the visitor allows analytics. The Google
     Consent Mode v2 defaults below are all "denied". Only after "Allow
     analytics" does the script add gtag.js and update analytics_storage to
-    "granted". Advertising storage stays denied in every case.
+    "granted". Advertising storage stays denied in every case. A refusal after
+    an "allow" on the same page also sets window['ga-disable-<id>'], so the
+    already loaded gtag.js sends nothing more.
 
     The choice is kept in the first-party cookie "cookie_consent" (granted or
     denied) for 180 days. Any element with data-cookie-settings opens the
@@ -15,9 +17,12 @@
     or set the choice (the cookie policy pages use it).
 
     Without a configured brand.ga_id (GOOGLE_ANALYTICS_ID) this partial
-    renders nothing, because no analytics cookie is ever set.
+    renders nothing, because no analytics cookie is ever set. It also renders
+    nothing on the OAuth pages (oauth/*): their own Content Security Policy
+    (SecurityHeaders) blocks Google, and a sign-in approval screen does not
+    need analytics.
 --}}
-@if(config('brand.ga_id'))
+@if(config('brand.ga_id') && ! request()->is('oauth/*'))
 <script>
     window.dataLayer = window.dataLayer || [];
     function gtag(){dataLayer.push(arguments);}
@@ -32,6 +37,7 @@
         var cookieName = 'cookie_consent';
         var maxAge = 60 * 60 * 24 * 180;
         var loaded = false;
+        var returnFocusTo = null;
 
         function read() {
             var match = document.cookie.match(/(?:^|;\s*)cookie_consent=(granted|denied)(?:;|$)/);
@@ -44,6 +50,7 @@
         }
 
         function loadAnalytics() {
+            window['ga-disable-' + gaId] = false;
             gtag('consent', 'update', { analytics_storage: 'granted' });
             if (loaded) {
                 return;
@@ -74,12 +81,19 @@
 
         function hideBanner() {
             var banner = document.getElementById('cookie-consent');
-            if (banner) {
-                banner.remove();
+            if (!banner) {
+                return;
             }
+            var hadFocus = banner.contains(document.activeElement);
+            banner.remove();
+            // Give focus back to the link or button that opened the banner.
+            if (hadFocus && returnFocusTo && document.contains(returnFocusTo)) {
+                returnFocusTo.focus();
+            }
+            returnFocusTo = null;
         }
 
-        function showBanner() {
+        function showBanner(trigger) {
             if (document.getElementById('cookie-consent')) {
                 return;
             }
@@ -92,6 +106,11 @@
             var banner = document.getElementById('cookie-consent');
             banner.querySelector('[data-cookie-choice="granted"]').addEventListener('click', function () { choose(true); });
             banner.querySelector('[data-cookie-choice="denied"]').addEventListener('click', function () { choose(false); });
+            // Opened on purpose: move focus into the banner. Shown on page load: leave focus alone.
+            if (trigger) {
+                returnFocusTo = trigger;
+                banner.focus({ preventScroll: true });
+            }
         }
 
         function choose(allowAnalytics) {
@@ -100,6 +119,7 @@
                 loadAnalytics();
             } else {
                 gtag('consent', 'update', { analytics_storage: 'denied' });
+                window['ga-disable-' + gaId] = true;
                 removeAnalyticsCookies();
             }
             hideBanner();
@@ -109,7 +129,7 @@
         window.cookieConsent = {
             analyticsAllowed: function () { return read() === 'granted'; },
             choose: choose,
-            open: showBanner
+            open: function () { showBanner(document.activeElement); }
         };
 
         if (read() === 'granted') {
@@ -118,7 +138,7 @@
 
         document.addEventListener('DOMContentLoaded', function () {
             if (read() === null) {
-                showBanner();
+                showBanner(null);
             }
         });
 
@@ -126,22 +146,24 @@
             var trigger = event.target.closest ? event.target.closest('[data-cookie-settings]') : null;
             if (trigger) {
                 event.preventDefault();
-                showBanner();
+                showBanner(trigger);
             }
         });
     })();
 </script>
+{{-- One style element for the banner, so reopening it never adds another. --}}
+<style>
+    #cookie-consent { position: fixed; z-index: 2147483000; left: 1rem; right: 1rem; bottom: 1rem; max-width: 34rem; margin-left: auto; padding: 1.25rem; border-radius: 0.75rem; background: #ffffff; color: #0f172a; border: 1px solid #e2e8f0; box-shadow: 0 10px 30px rgba(15, 23, 42, 0.18); font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 0.875rem; line-height: 1.5; }
+    #cookie-consent:focus { outline: 2px solid #1d4ed8; outline-offset: 2px; }
+    #cookie-consent h2 { margin: 0 0 0.5rem; font-size: 1rem; font-weight: 600; color: #0f172a; }
+    #cookie-consent p { margin: 0 0 0.5rem; color: #334155; }
+    #cookie-consent a { color: #1d4ed8; text-decoration: underline; }
+    #cookie-consent .cookie-consent-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
+    #cookie-consent button { flex: 1 1 10rem; padding: 0.625rem 1rem; border-radius: 0.5rem; border: 1px solid #0f172a; background: #ffffff; color: #0f172a; font: inherit; font-weight: 600; cursor: pointer; }
+    #cookie-consent button:hover, #cookie-consent button:focus-visible { background: #0f172a; color: #ffffff; outline: none; }
+</style>
 <template id="cookie-consent-template">
-    <style>
-        #cookie-consent { position: fixed; z-index: 2147483000; left: 1rem; right: 1rem; bottom: 1rem; max-width: 34rem; margin-left: auto; padding: 1.25rem; border-radius: 0.75rem; background: #ffffff; color: #0f172a; border: 1px solid #e2e8f0; box-shadow: 0 10px 30px rgba(15, 23, 42, 0.18); font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 0.875rem; line-height: 1.5; }
-        #cookie-consent h2 { margin: 0 0 0.5rem; font-size: 1rem; font-weight: 600; color: #0f172a; }
-        #cookie-consent p { margin: 0 0 0.5rem; color: #334155; }
-        #cookie-consent a { color: #1d4ed8; text-decoration: underline; }
-        #cookie-consent .cookie-consent-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
-        #cookie-consent button { flex: 1 1 10rem; padding: 0.625rem 1rem; border-radius: 0.5rem; border: 1px solid #0f172a; background: #ffffff; color: #0f172a; font: inherit; font-weight: 600; cursor: pointer; }
-        #cookie-consent button:hover, #cookie-consent button:focus-visible { background: #0f172a; color: #ffffff; outline: none; }
-    </style>
-    <section id="cookie-consent" aria-labelledby="cookie-consent-title">
+    <section id="cookie-consent" tabindex="-1" aria-labelledby="cookie-consent-title">
         <h2 id="cookie-consent-title">Cookies on this website</h2>
         <p>We would like to use Google Analytics to count visits and see which pages people read. It sets its cookies only if you allow it.</p>
         <p>The cookies that keep you signed in and protect forms are always on, because the website does not work without them.</p>

@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /*
  * Google Analytics waits for consent (partials/analytics-consent). The pages
@@ -28,6 +30,9 @@ function expectConsentFirst(string $html): void
         ->and($html)->toContain("ad_personalization: 'denied'")
         ->and($default)->toBeLessThan((int) strpos($html, "gtag('config', gaId)"))
         ->and($default)->toBeLessThan((int) strpos($html, "gtag('js', new Date())"));
+
+    // A refusal after an earlier "allow" on the same page also stops the loaded gtag.js.
+    expect($html)->toContain("window['ga-disable-' + gaId] = true;");
 
     // The GA id is still the configured one, and the banner can be opened again.
     expect($html)->toContain('var gaId = "' . CONSENT_TEST_GA_ID . '";')
@@ -77,6 +82,48 @@ describe('with a Google Analytics id', function (): void {
 
         $response->assertOk();
         expectConsentFirst((string) $response->getContent());
+    });
+
+    it('leaves the OAuth consent screen without analytics, because its own policy blocks Google', function (): void {
+        // Passport needs a key pair to reach the consent screen (see MCP/ConsentRoutingTest).
+        $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+        assert($key !== false);
+        openssl_pkey_export($key, $privateKey);
+        $details = openssl_pkey_get_details($key);
+        assert(is_array($details));
+        config(['passport.private_key' => $privateKey, 'passport.public_key' => $details['key']]);
+
+        $clientId = (string) Str::uuid();
+        DB::table('oauth_clients')->insert([
+            'id'                  => $clientId,
+            'owner_type'          => null,
+            'owner_id'            => null,
+            'name'                => 'Consent Test Client',
+            'secret'              => bcrypt('test-secret'),
+            'provider'            => null,
+            'redirect_uris'       => (string) json_encode(['http://localhost:9999/callback']),
+            'grant_types'         => (string) json_encode(['authorization_code']),
+            'revoked'             => false,
+            'client_logo_url'     => null,
+            'registration_method' => 'dcr',
+            'created_at'          => now(),
+            'updated_at'          => now(),
+        ]);
+
+        $response = $this->actingAs(User::factory()->create(), 'web')->get('/oauth/authorize?' . http_build_query([
+            'client_id'     => $clientId,
+            'response_type' => 'code',
+            'redirect_uri'  => 'http://localhost:9999/callback',
+            'scope'         => 'accounts:read',
+            'state'         => 'consent-test',
+        ]));
+
+        $response->assertOk();
+        $response->assertSee('Consent Test Client');
+        $html = (string) $response->getContent();
+        expect($html)->not->toContain('googletagmanager.com')
+            ->and($html)->not->toContain('gtag(')
+            ->and($html)->not->toContain('cookie-consent-template');
     });
 
     it('leaves the consent cookie unencrypted, because the browser writes it', function (): void {

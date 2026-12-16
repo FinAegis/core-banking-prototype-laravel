@@ -324,8 +324,8 @@ Route::middleware('throttle:5,1')->group(function () {
 });
 
 // The FinAegis demo (APP_ENV=demo or SHOW_PROMO_PAGES=true) has its own
-// terms, privacy and cookie pages under legal/demo. The zelta.app views stay
-// as they are: their text is in force for real customers.
+// terms, privacy, cookie and account deletion pages under legal/demo. The
+// zelta.app views stay as they are: their text is in force for real customers.
 Route::get('/legal/terms', function () {
     return view((app()->environment('demo') || config('brand.show_promo_pages')) ? 'legal.demo.terms' : 'legal.terms');
 })->name('legal.terms');
@@ -350,7 +350,7 @@ Route::get('/legal/cookies', function () {
 })->name('legal.cookies');
 
 Route::get('/legal/delete-account', function () {
-    return view('legal.delete-account');
+    return view((app()->environment('demo') || config('brand.show_promo_pages')) ? 'legal.demo.delete-account' : 'legal.delete-account');
 })->name('legal.delete-account');
 
 // Apple App Site Association — enables passkey AutoFill + Universal Links on iOS 16+

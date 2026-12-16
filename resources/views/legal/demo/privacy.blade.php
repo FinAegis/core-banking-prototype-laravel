@@ -12,8 +12,14 @@
     App\Http\Controllers\FinancialInstitutionApplicationController (log only).
     Document uploads in the demo screens: App\Domain\Compliance\Services\KycService
     (private disk). Deletion: App\Actions\Jetstream\DeleteUser (anonymises
-    the user, deletes uploaded identity documents). Application log: 14 days
-    (LOG_DAILY_DAYS). Cookies: legal/demo/cookies.blade.php.
+    the user, deletes uploaded identity documents; blocks in
+    GdprService::canDeleteUserData). Application log: 14 days
+    (LOG_DAILY_DAYS). Audit records (AuditLog, with IP address and browser)
+    and Telescope entries are never pruned, and neither are contact
+    messages, their attachments or newsletter subscribers: if a pruning job
+    is added, update section 5. Emails depend on the mailer ($emailService).
+    Cookies: legal/demo/cookies.blade.php. Deletion steps:
+    legal/demo/delete-account.blade.php.
 --}}
 @php
     $brand = config('brand.name');
@@ -26,6 +32,9 @@
     $sessionsInDatabase = config('session.driver') === 'database';
     // The "log" and "array" mailers only write mail to the log; no delivery service gets it.
     $emailService = ! in_array(config('mail.default'), ['log', 'array'], true);
+    // Telescope keeps failed requests and errors outside local (TelescopeServiceProvider), never pruned.
+    $errorRecords = (bool) config('telescope.enabled');
+    $privacyEmail = (string) config('brand.privacy_email');
     $operatorPlace = config('brand.legal_address') . ' ' . config('brand.legal_jurisdiction');
     $inLithuania = str_contains($operatorPlace, 'Lithuania');
     $usProviders = array_values(array_filter([
@@ -68,27 +77,43 @@
 
                 <h3>2.2 Messages you send us</h3>
                 <p>When you use the contact form, we store your name, your email address, the subject, your message, the priority you chose and any file you attach. We also store your IP address, which is the internet address of your connection, and the type of your browser.</p>
-                <p>We send a copy of the message to our support mailbox. We use the message only to answer you. The legal basis is our legitimate interest in answering questions about the software.</p>
+                @if($emailService)
+                <p>We send a copy of the message to our support mailbox.</p>
+                @endif
+                <p>We use the message only to answer you. The legal basis is our legitimate interest in answering questions about the software.</p>
 
                 <h3>2.3 News by email</h3>
                 <p>When you ask for news by email, we store your email address, the page where you signed up, your IP address and the type of your browser.</p>
+                @if($emailService)
                 <p>We first send you an email with a link to confirm. We send news only after you confirm. Every news email has a link to unsubscribe.</p>
+                @else
+                <p>This website does not send email at the moment. Your address therefore stays unconfirmed, and we send you no news.</p>
+                @endif
                 <p>The legal basis is your consent. You can withdraw it at any time.</p>
+                <p>When you unsubscribe, we stop sending news. We keep your email address with the note that you unsubscribed. An address that is never confirmed also stays in our list as unconfirmed. Nothing deletes these addresses automatically. If you want your address deleted, write to us at {{ $privacyEmail }}.</p>
 
                 @if($investorPage)
                 <h3>2.4 Investor enquiries</h3>
                 <p>When you send the investor form, we store your name, your email address, your LinkedIn profile link, your answers to the form questions and any question you write. We also store the type of your browser. We keep a coded form of your IP address instead of the address itself.</p>
-                <p>We send the enquiry to our team by email. We use it only to reply to you. The legal basis is the steps you asked us to take before a possible agreement.</p>
+                @if($emailService)
+                <p>We send the enquiry to our team by email.</p>
+                @endif
+                <p>We use the enquiry only to reply to you. The legal basis is the steps you asked us to take before a possible agreement.</p>
                 @endif
 
                 <h3>{{ $investorPage ? '2.5' : '2.4' }} Integration interest form</h3>
                 <p>When you send the form for financial institutions, we do not store it in our database. We write the institution name, the country, your name and your email address to our application log, so that we can see the interest and reply.</p>
 
-                <h3>{{ $investorPage ? '2.6' : '2.5' }} Technical logs</h3>
+                <h3>{{ $investorPage ? '2.6' : '2.5' }} Technical logs and records</h3>
                 <p>Our server records each request with the IP address, the time, the page and the type of browser. We use these records to keep the website running and to stop abuse. The legal basis is our legitimate interest in a safe and working website.</p>
-                <p>Our application log keeps its entries for {{ $logDays }} days and then deletes them.</p>
                 @if($sessionsInDatabase)
                 <p>While you are signed in, our server keeps a record of your session. The record holds your IP address and the type of your browser. Your profile page shows these sessions, so that you can end the ones you do not recognise.</p>
+                @endif
+                <p>Our application log keeps its entries for {{ $logDays }} days and then deletes them. The records below stay longer.</p>
+                <p>Some actions also leave an audit record with your IP address and the type of your browser. These actions include uploading a document, linking your account to a sign-in from our sign-in provider Privy, and deleting your account.</p>
+                <p>We keep audit records after you delete your account. They show what happened to the account. Nothing deletes them automatically.</p>
+                @if($errorRecords)
+                <p>Our error monitoring tool keeps a record of failed requests and errors. Such a record can hold the IP address, the page, the type of browser and the account that was signed in. Nothing deletes these records automatically.</p>
                 @endif
 
                 <h3>{{ $investorPage ? '2.7' : '2.6' }} Cookies and analytics</h3>
@@ -128,18 +153,19 @@
                 <h2>5. How long we keep data</h2>
                 <ul>
                     <li>We keep your demo account until you delete it or until we reset the demonstration.</li>
-                    <li>We keep contact messages only as long as we need them to answer you.</li>
+                    <li>We keep contact messages and their attached files. Nothing deletes them automatically. If you want us to delete your message, write to us.</li>
                     @if($investorPage)
                     <li>We delete investor enquiries automatically 24 months after you send them.</li>
                     @endif
-                    <li>We keep your news subscription until you unsubscribe.</li>
+                    <li>We keep email addresses for news, also unsubscribed and unconfirmed ones, until you ask us to delete them.</li>
                     <li>We delete application log entries after {{ $logDays }} days.</li>
+                    <li>We keep audit records{{ $errorRecords ? ' and error records' : '' }} without a fixed end date. Nothing deletes them automatically.</li>
                 </ul>
 
                 <h2 id="delete-account">6. How to delete your demo account</h2>
-                <p>You can delete your demo account yourself. Sign in, open your profile page and use <strong>Delete Account</strong> at the bottom of the page.</p>
+                <p>You can delete your demo account yourself. Sign in, open your profile page and use <strong>Delete Account</strong> at the bottom of the page. Our <a href="{{ route('legal.delete-account') }}">account deletion page</a> shows the steps one by one.</p>
                 <p>The deletion replaces your name and email address with anonymous values and ends all your sign-ins. The test records you created stay in the database as anonymous entries.</p>
-                <p>The profile page cannot delete an account while one of its test accounts still shows a balance. In that case, write to us and we will delete it for you.</p>
+                <p>The profile page cannot delete an account while one of its test accounts still shows a balance. It also cannot delete an account while an identity check is in review or while money from a card is on its way to the wallet. In these cases, write to us and we will delete the account for you.</p>
                 <p>If you cannot sign in, write to us at {{ config('brand.privacy_email') }} from the email address of your account. We will delete the account for you.</p>
 
                 <h2>7. Your rights</h2>

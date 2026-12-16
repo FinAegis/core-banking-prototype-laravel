@@ -6,8 +6,8 @@ declare(strict_types=1);
  * The account deletion page is linked from the Google Play listing. On
  * zelta.app it names the operating company as the developer, describes the
  * steps the app really has (Zelta users have no password) and says what
- * account deletion deletes and keeps. The FinAegis demo site keeps FinAegis
- * as the developer and shows no card text.
+ * account deletion deletes and keeps. The FinAegis demo site has its own
+ * page about demo accounts (legal/demo/delete-account).
  */
 
 describe('Zelta account deletion page', function (): void {
@@ -61,10 +61,12 @@ describe('FinAegis demo account deletion page', function (): void {
         ]);
     });
 
-    it('keeps FinAegis as the developer and shows no card text', function (): void {
+    it('explains how to delete a demo account and shows no Zelta app text', function (): void {
         $response = $this->get('/legal/delete-account');
         $response->assertOk();
-        $response->assertSee('Its developer is <strong>FinAegis</strong>.', false);
+        $response->assertSee('This page explains how to delete your account on the FinAegis demo website.');
+        $response->assertSee('The website is run by <strong>FinAegis</strong>.', false);
+        $response->assertDontSee('Zelta app');
         $response->assertDontSee('applied for a card');
     });
 });
