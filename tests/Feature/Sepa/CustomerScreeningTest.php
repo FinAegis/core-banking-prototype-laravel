@@ -278,7 +278,7 @@ it('checks the customer again at once when a clearance is revoked after a rename
     $screening->decide($user, 'cleared', $this->admin, 'Another person: other birth date.');
 
     // The same name for the list check, written another way.
-    $user->update(['name' => $rename === 'case and spaces' ? '  sanctioned   PERSON ' . str_repeat('LONGNAME  ', 25) : $user->name]);
+    $user->update(['name' => $rename === 'case and spaces' ? '  sanctioned   PERSON ' . str_repeat('LONGNAME ', 25) : $user->name]);
     $screening->screen($user);
     expect($screening->status($user))->toBe(CustomerScreening::CLEAR);
 
