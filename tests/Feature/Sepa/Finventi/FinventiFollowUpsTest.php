@@ -95,6 +95,29 @@ it('opens one operator case for a payment return that matches none of our paymen
         ->and($cases->first()?->details)->toMatchArray(['finventi_id' => 961, 'parent_finventi_id' => 99999, 'amount_cents' => 700]);
 });
 
+it('opens one operator case for an outgoing payment that we did not send', function (): void {
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v3/payments/963' => Http::response(FinventiTestKit::payment([
+            'id'               => 963,
+            'direction'        => 'OUTBOUND',
+            'status'           => 'COMPLETED',
+            'endToEndId'       => 'E2E-NOT-OURS',
+            'instructedAmount' => 1200,
+        ])),
+    ]);
+    $payload = FinventiTestKit::notification(['trx_id' => 963, 'end_to_end_id' => 'E2E-NOT-OURS', 'direction' => 'OUTBOUND', 'status' => 'Completed', 'amount' => 1200]);
+
+    FinventiTestKit::webhook($this, $payload)->assertOk();
+    FinventiTestKit::webhook($this, $payload)->assertOk();
+
+    $cases = SepaException::query()->where('type', 'finventi_outgoing_unmatched')->get();
+    expect($cases)->toHaveCount(1)
+        ->and($cases->first()?->sepa_payment_id)->toBeNull()
+        ->and($cases->first()?->details)->toMatchArray(['finventi_id' => 963, 'end_to_end_id' => 'E2E-NOT-OURS', 'amount_cents' => 1200, 'status' => 'COMPLETED'])
+        ->and(followUpBalance($this->account))->toBe(10000);
+});
+
 it('credits a received instant payment only when Finventi reports it completed', function (): void {
     Http::fake([
         FinventiTestKit::TOKEN_URL                => FinventiTestKit::token(),

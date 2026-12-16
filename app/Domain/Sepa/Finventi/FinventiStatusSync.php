@@ -159,7 +159,16 @@ final class FinventiStatusSync
     {
         $payment = $this->outgoingPayment($notice, $transaction);
         if (! $payment instanceof SepaPayment) {
-            Log::info('SEPA: Finventi reported an outgoing payment that we did not send.', ['finventi_id' => $notice->id]);
+            // Not made through us, for example in the Finventi dashboard:
+            // nothing is booked, and the operator checks it once.
+            Log::warning('SEPA: Finventi reported an outgoing payment that we did not send.', ['finventi_id' => $notice->id]);
+            $this->openForFinventi('finventi_outgoing_unmatched', $notice->id, [
+                'end_to_end_id' => mb_substr($notice->endToEndId, 0, 100),
+                'amount_cents'  => $notice->amountCents,
+                'currency'      => $notice->currency,
+                'status'        => $notice->status,
+                'note'          => 'Finventi reports an outgoing payment from our tenant that we did not send. Nothing was booked. Find out in the Finventi dashboard who made it and whose account it was paid from.',
+            ]);
 
             return;
         }
