@@ -24,23 +24,19 @@
         <!-- Styles -->
         @livewireStyles
 
-        @if(config('brand.ga_id'))
-        <!-- Google tag (gtag.js) -->
-        <script async src="https://www.googletagmanager.com/gtag/js?id={{ config('brand.ga_id') }}"></script>
-        <script>
-          window.dataLayer = window.dataLayer || [];
-          function gtag(){dataLayer.push(arguments);}
-          gtag('js', new Date());
-
-          gtag('config', '{{ config('brand.ga_id') }}');
-        </script>
-        @endif
+        @include('partials.analytics-consent')
     </head>
     <body class="font-sans text-gray-900 antialiased">
         
         <div class="min-h-screen">
             {{ $slot }}
         </div>
+
+        @if(config('brand.ga_id'))
+        <footer class="py-6 text-center text-sm text-gray-500">
+            <a href="{{ route('legal.cookies') }}#cookie-settings" data-cookie-settings class="underline hover:text-gray-700">Cookie settings</a>
+        </footer>
+        @endif
 
         @livewireScripts
         @stack('scripts')

@@ -323,8 +323,11 @@ Route::middleware('throttle:5,1')->group(function () {
     Route::post('/invitation/accept', [App\Http\Controllers\InvitationController::class, 'accept'])->name('invitation.accept');
 });
 
+// The FinAegis demo (APP_ENV=demo or SHOW_PROMO_PAGES=true) has its own
+// terms, privacy and cookie pages under legal/demo. The zelta.app views stay
+// as they are: their text is in force for real customers.
 Route::get('/legal/terms', function () {
-    return view('legal.terms');
+    return view((app()->environment('demo') || config('brand.show_promo_pages')) ? 'legal.demo.terms' : 'legal.terms');
 })->name('legal.terms');
 
 // The Zelta price page goes live on the notice day (PRICING_NOTICE_AT); the
@@ -339,11 +342,11 @@ Route::get('/prices', function (App\Domain\Pricing\Services\PricePage $pricePage
 })->name('prices');
 
 Route::get('/legal/privacy', function () {
-    return view('legal.privacy');
+    return view((app()->environment('demo') || config('brand.show_promo_pages')) ? 'legal.demo.privacy' : 'legal.privacy');
 })->name('legal.privacy');
 
 Route::get('/legal/cookies', function () {
-    return view('legal.cookies');
+    return view((app()->environment('demo') || config('brand.show_promo_pages')) ? 'legal.demo.cookies' : 'legal.cookies');
 })->name('legal.cookies');
 
 Route::get('/legal/delete-account', function () {

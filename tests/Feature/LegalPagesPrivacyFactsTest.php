@@ -5,7 +5,7 @@ declare(strict_types=1);
 /*
  * The Zelta privacy policy lists only the data Zelta keeps. Identity
  * documents are collected by the partners, never by Zelta. The FinAegis
- * demo site keeps its general text.
+ * demo site has its own policy (legal/demo/privacy.blade.php).
  */
 
 describe('Zelta privacy policy', function (): void {
@@ -38,10 +38,11 @@ describe('FinAegis demo privacy policy', function (): void {
         config(['brand.name' => 'FinAegis', 'brand.show_promo_pages' => true]);
     });
 
-    it('keeps the general text', function (): void {
+    it('has its own demo text instead of the Zelta text', function (): void {
         $response = $this->get('/legal/privacy');
         $response->assertOk();
-        $response->assertSee('government-issued ID');
+        $response->assertSee('Please use test data only');
+        $response->assertDontSee('government-issued ID');
         $response->assertDontSee('We do not collect copies of identity documents.');
     });
 });

@@ -106,6 +106,7 @@
                     @if(Route::has('legal.terms'))<a href="{{ route('legal.terms') }}" class="text-xs text-slate-600 hover:text-slate-400 transition-colors">Terms</a>@endif
                     @if(Route::has('legal.privacy'))<a href="{{ route('legal.privacy') }}" class="text-xs text-slate-600 hover:text-slate-400 transition-colors">Privacy</a>@endif
                     @if(Route::has('legal.cookies'))<a href="{{ route('legal.cookies') }}" class="text-xs text-slate-600 hover:text-slate-400 transition-colors">Cookies</a>@endif
+                    @if(config('brand.ga_id') && Route::has('legal.cookies'))<a href="{{ route('legal.cookies') }}#cookie-settings" data-cookie-settings class="text-xs text-slate-600 hover:text-slate-400 transition-colors">Cookie settings</a>@endif
                 </div>
             </div>
         </div>

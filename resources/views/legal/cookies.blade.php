@@ -144,7 +144,7 @@
                     <li><strong>Edge:</strong> Settings > Site permissions > Cookies and site data</li>
                 </ul>
 
-                <h3>5.2 Our Cookie Preferences</h3>
+                <h3 id="cookie-settings">5.2 Our Cookie Preferences</h3>
                 <p>You can manage your cookie preferences directly on our platform:</p>
                 <div class="bg-blue-50 border border-blue-200 rounded-lg p-6 mt-6">
                     <h4 class="font-semibold text-blue-900 mb-3">Cookie Preference Center</h4>
@@ -215,38 +215,61 @@
     </div>
 
     <script>
-        // Cookie preference management
+        // Cookie preference management. The "Analytics Cookies" box is the
+        // real analytics consent (window.cookieConsent from
+        // partials/analytics-consent): it shows the stored choice and saving
+        // it allows or refuses Google Analytics. The other boxes keep their
+        // old behaviour.
         document.addEventListener('DOMContentLoaded', function() {
+            const saveButton = document.querySelector('.prose button');
+            const centre = saveButton ? saveButton.parentNode : null;
+            const boxes = centre ? centre.querySelectorAll('input[type="checkbox"]:not([disabled])') : [];
+            const typeOf = checkbox => checkbox.nextElementSibling.textContent.toLowerCase().replace(' cookies', '');
+            const consent = window.cookieConsent || null;
+
+            const showConsent = function() {
+                boxes.forEach(checkbox => {
+                    if (consent && typeOf(checkbox) === 'analytics') {
+                        checkbox.checked = consent.analyticsAllowed();
+                    }
+                });
+            };
+
             // Load saved preferences
             const savedPrefs = localStorage.getItem('cookiePreferences');
             if (savedPrefs) {
                 const prefs = JSON.parse(savedPrefs);
-                document.querySelectorAll('input[type="checkbox"]:not([disabled])').forEach(checkbox => {
-                    const type = checkbox.nextElementSibling.textContent.toLowerCase().replace(' cookies', '');
+                boxes.forEach(checkbox => {
+                    const type = typeOf(checkbox);
                     if (prefs[type] !== undefined) {
                         checkbox.checked = prefs[type];
                     }
                 });
             }
+            showConsent();
+            document.addEventListener('cookie-consent:changed', showConsent);
 
             // Save preferences
-            const saveButton = document.querySelector('button');
             if (saveButton) {
                 saveButton.addEventListener('click', function() {
                     const preferences = {};
-                    document.querySelectorAll('input[type="checkbox"]:not([disabled])').forEach(checkbox => {
-                        const type = checkbox.nextElementSibling.textContent.toLowerCase().replace(' cookies', '');
+                    boxes.forEach(checkbox => {
+                        const type = typeOf(checkbox);
+                        if (consent && type === 'analytics') {
+                            consent.choose(checkbox.checked);
+                            return;
+                        }
                         preferences[type] = checkbox.checked;
                     });
-                    
+
                     localStorage.setItem('cookiePreferences', JSON.stringify(preferences));
-                    
+
                     // Show success message
                     const successMsg = document.createElement('div');
                     successMsg.className = 'mt-2 text-green-600 text-sm';
                     successMsg.textContent = 'Preferences saved successfully!';
                     saveButton.parentNode.appendChild(successMsg);
-                    
+
                     setTimeout(() => successMsg.remove(), 3000);
                 });
             }
