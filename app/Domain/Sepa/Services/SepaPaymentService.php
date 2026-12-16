@@ -27,6 +27,7 @@ use App\Domain\Sepa\Screening\ScreeningClearances;
 use App\Domain\Sepa\Screening\ScreeningGate;
 use App\Domain\Sepa\Screening\ScreeningResult;
 use App\Domain\Sepa\Screening\ScreeningSubject;
+use App\Domain\Sepa\Support\InstantPaymentCap;
 use App\Domain\Sepa\ValueObjects\Iban;
 use App\Models\User;
 use DateTimeImmutable;
@@ -508,26 +509,11 @@ final class SepaPaymentService
     }
 
     /**
-     * Our own cap for one instant payment, in cents. The scheme has no
-     * maximum since the 2025 rulebook; an empty setting means no cap. A
-     * setting that is not an amount refuses every instant payment, so a typo
-     * never lifts the cap.
+     * Our own cap for one instant payment, in cents (InstantPaymentCap).
      */
     private function instantCapCents(): int
     {
-        $cap = trim((string) config('sepa.instant.max_amount', ''));
-
-        if ($cap === '') {
-            return PHP_INT_MAX;
-        }
-
-        if (preg_match('/^\d{1,9}(\.\d{1,2})?$/', $cap) !== 1 || ! is_numeric($cap)) {
-            Log::warning('SEPA: SEPA_INSTANT_MAX_AMOUNT is not an amount, so instant payments are refused.');
-
-            return 0;
-        }
-
-        return (int) bcmul($cap, '100', 0);
+        return InstantPaymentCap::cents() ?? PHP_INT_MAX;
     }
 
     /**
