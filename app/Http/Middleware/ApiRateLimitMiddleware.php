@@ -32,6 +32,13 @@ class ApiRateLimitMiddleware
             'window'         => 60,    // per minute
             'block_duration' => 60,
         ],
+        // Writes that change something (cards, SEPA payments, PINs,
+        // certificates): fewer than reads, as many as transactions.
+        'mutation' => [
+            'limit'          => 30,     // 30 requests
+            'window'         => 60,    // per minute
+            'block_duration' => 60,
+        ],
         'query' => [
             'limit'          => 100,    // 100 requests
             'window'         => 60,    // per minute

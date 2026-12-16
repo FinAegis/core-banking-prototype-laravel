@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\GraphQL\Mutations\PaymentRails;
 
 use App\Domain\PaymentRails\Services\PaymentRailRouter;
+use App\Domain\Sepa\Exceptions\PayeeCheckLimitReached;
 use App\Domain\Sepa\Exceptions\SepaPaymentRefused;
 use App\Models\User;
 use GraphQL\Error\Error;
@@ -49,6 +50,8 @@ final class SendPaymentMutation
         } catch (SepaPaymentRefused $refused) {
             // A plain message the client may show; the code is in extensions.
             throw new Error($refused->getMessage(), extensions: ['code' => $refused->errorCode] + $refused->context);
+        } catch (PayeeCheckLimitReached $limit) {
+            throw new Error("Too many payee name checks. Try again in {$limit->retryAfter} seconds.", extensions: ['code' => 'RATE_LIMITED', 'retry_after' => $limit->retryAfter]);
         }
     }
 }

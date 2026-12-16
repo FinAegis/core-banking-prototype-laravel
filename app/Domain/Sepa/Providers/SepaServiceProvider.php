@@ -25,21 +25,15 @@ use RuntimeException;
 
 final class SepaServiceProvider extends ServiceProvider
 {
-    /** Name checks per user and minute, on the API and the wallet page together. */
-    public const int PAYEE_CHECKS_PER_MINUTE = 30;
-
     /** Payments sent from the wallet page per user and minute. */
     public const int WALLET_SENDS_PER_MINUTE = 20;
 
     public function boot(): void
     {
-        // Each limit has its own name, so it is counted per user apart from
-        // every other limit. A plain throttle:30,1 counts all plain
-        // throttles of a user under one key, so other pages used up the
-        // name checks and the name checks used up the sends. The limit on
-        // name checks keeps anyone from reading the names behind IBANs in
-        // bulk.
-        RateLimiter::for('sepa-payee-check', fn (Request $request): Limit => Limit::perMinute(self::PAYEE_CHECKS_PER_MINUTE)->by(self::limitKey($request)));
+        // The wallet send limit has its own name, so it is counted per user
+        // apart from every other limit: a plain throttle:20,1 counts all
+        // plain throttles of a user under one key. The payee name checks
+        // are limited in PayeeCheckGate, on every path together.
         RateLimiter::for('sepa-wallet-send', fn (Request $request): Limit => Limit::perMinute(self::WALLET_SENDS_PER_MINUTE)->by(self::limitKey($request)));
     }
 

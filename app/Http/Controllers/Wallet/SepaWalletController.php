@@ -124,7 +124,8 @@ final class SepaWalletController extends Controller
 
     public function checkPayee(Request $request): RedirectResponse
     {
-        $this->account($this->user($request));
+        $user = $this->user($request);
+        $this->account($user);
         $input = $this->validateSend($request);
 
         try {
@@ -134,7 +135,7 @@ final class SepaWalletController extends Controller
                 ->with('sepa_error', (string) config('error_codes.ERR_SEPA_001.description'));
         }
 
-        $check = $this->payeeChecks->check($iban, trim((string) $input['creditor_name']));
+        $check = $this->payeeChecks->check($user, $iban, trim((string) $input['creditor_name']));
         $request->session()->put(self::CHECKED_PAYEE, $this->payeeKey($iban->value(), (string) $input['creditor_name']));
 
         return redirect()->route('wallet.sepa.create')->withInput()

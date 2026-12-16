@@ -18,11 +18,12 @@ Route::prefix('v1/sepa')->name('api.sepa.')
         Route::post('/payments', [SepaPaymentController::class, 'store'])
             ->middleware(['idempotency.required', 'api.rate_limit:mutation'])
             ->name('payments.store');
-        // Verification of Payee. The limit (per user, shared with the
-        // wallet page) keeps anyone from reading the names behind IBANs in
-        // bulk.
+        // Verification of Payee. PayeeCheckGate counts every name check
+        // against one limit per user on every path (this one, payments,
+        // the wallet page, payment rails, GraphQL), so that nobody can read
+        // the names behind IBANs in bulk.
         Route::post('/payee-checks', [PayeeCheckController::class, 'store'])
-            ->middleware(['scope:write', 'throttle:sepa-payee-check'])
+            ->middleware(['scope:write'])
             ->name('payee-checks.store');
     });
 

@@ -111,6 +111,18 @@ describe('API Rate Limiting System', function () {
         expect($response->getStatusCode())->toBe(200);
         expect($response->headers->get('X-RateLimit-Remaining'))->toBe('4');
     });
+
+    test('mutation routes have their own limit instead of the query limit', function () {
+        // Writes such as SEPA payments and card changes use api.rate_limit:mutation.
+        $middleware = app(ApiRateLimitMiddleware::class);
+        $request = Request::create('/api/v1/sepa/payments', 'POST');
+        $request->setUserResolver(fn () => $this->user);
+        app()->bind('env', fn () => 'production');
+
+        $response = $middleware->handle($request, fn () => response()->json(['success' => true]), 'mutation');
+
+        expect($response->headers->get('X-RateLimit-Limit'))->toBe('30');
+    });
 });
 
 describe('Transaction Rate Limiting', function () {
@@ -258,8 +270,8 @@ describe('Dynamic Rate Limiting Service', function () {
     test('rate limit configuration returns valid types', function () {
         $types = ApiRateLimitMiddleware::getAvailableTypes();
 
-        expect($types)->toContain('auth', 'transaction', 'query', 'admin', 'public', 'webhook');
-        expect(count($types))->toBe(6);
+        expect($types)->toContain('auth', 'transaction', 'mutation', 'query', 'admin', 'public', 'webhook');
+        expect(count($types))->toBe(7);
     });
 });
 
