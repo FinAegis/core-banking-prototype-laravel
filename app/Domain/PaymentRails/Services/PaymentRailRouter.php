@@ -64,11 +64,14 @@ final class PaymentRailRouter
         // A plain decimal above zero, so that bcmath downstream can read it:
         // no sign, no exponent, no spaces.
         $amount = trim($amount);
-        if (preg_match('/^\d{1,15}(\.\d{1,8})?$/', $amount) !== 1 || bccomp($amount, '0', 8) <= 0) {
-            throw ValidationException::withMessages(['amount' => 'The amount must be a number above zero, such as 25.00.']);
+        if (preg_match('/^\d{1,15}(\.\d{1,8})?$/', $amount) !== 1) {
+            throw self::invalidAmount();
         }
         /** @var numeric-string $amount */
         $normalizedAmount = $amount;
+        if (bccomp($normalizedAmount, '0', 8) <= 0) {
+            throw self::invalidAmount();
+        }
         $decision = $this->routing->selectOptimalRail($normalizedAmount, $currency, $country, $urgency);
 
         $recommendedRail = $decision['recommended_rail'];
@@ -420,6 +423,11 @@ final class PaymentRailRouter
             'transaction_id' => (string) $result['transaction_id'],
             'status'         => $result['status'],
         ];
+    }
+
+    private static function invalidAmount(): ValidationException
+    {
+        return ValidationException::withMessages(['amount' => 'The amount must be a number above zero, such as 25.00.']);
     }
 
     /**

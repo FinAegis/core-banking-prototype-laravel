@@ -109,6 +109,7 @@ final class FinventiVopDirectory
                 ->orderBy('id')
                 ->chunkById($this->batchSize(), function (Collection $entries) use (&$result): void {
                     /** @var Collection<int, SepaFinventiVopEntry> $entries */
+                    /** @var list<array{row: SepaAccountIban, name: string|null, hash: string|null}> $batch */
                     $batch = $entries->map(fn (SepaFinventiVopEntry $entry): array => [
                         // The IBAN as it was sent to Finventi, even when its
                         // row is gone since.

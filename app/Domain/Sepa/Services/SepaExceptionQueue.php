@@ -196,7 +196,7 @@ final class SepaExceptionQueue
         $existing = SepaException::query()
             ->where('type', $type)
             ->whereNull('sepa_payment_id')
-            ->where("details->{$idField}", $id)
+            ->whereNested(fn (QueryBuilder $query) => $query->where("details->{$idField}", $id))
             ->first();
 
         return $existing instanceof SepaException

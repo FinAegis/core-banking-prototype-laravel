@@ -34,8 +34,10 @@ final class InstantPaymentCap
 
             return 0;
         }
+        /** @var numeric-string $plainCap */
+        $plainCap = $cap;
 
-        return (int) bcmul($cap, '100', 0);
+        return (int) bcmul($plainCap, '100', 0);
     }
 
     /**
@@ -53,8 +55,10 @@ final class InstantPaymentCap
         if (preg_match('/^\d{1,15}(\.\d+)?$/', $amount) !== 1) {
             return false;
         }
+        /** @var numeric-string $plainAmount */
+        $plainAmount = $amount;
 
-        return bccomp(bcmul($amount, '100', 2), (string) $cap, 2) <= 0;
+        return bccomp(bcmul($plainAmount, '100', 2), (string) $cap, 2) <= 0;
     }
 
     private static function isAmount(string $value): bool

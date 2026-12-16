@@ -32,10 +32,12 @@ final class RtpService
         if (preg_match('/^\d+(\.\d+)?$/', $amount) !== 1) {
             throw new InvalidArgumentException("RTP amount {$amount} is not a plain decimal.");
         }
+        /** @var numeric-string $plainAmount */
+        $plainAmount = $amount;
 
         // Compared in cents with bcmath: a float can round an amount above
         // the maximum down to it.
-        if (bccomp(bcmul($amount, '100', 8), (string) $maxAmount, 8) > 0) {
+        if (bccomp(bcmul($plainAmount, '100', 8), (string) $maxAmount, 8) > 0) {
             throw new InvalidArgumentException(
                 "RTP amount {$amount} exceeds maximum allowed {$maxAmount} cents."
             );
