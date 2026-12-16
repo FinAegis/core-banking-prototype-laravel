@@ -3,10 +3,10 @@
     "name": "payment-analytics",
     "version": "1.0.0",
     "display_name": "Payment Analytics",
-    "description": "Real-time payment analytics dashboard. Tracks payment volumes, success rates, and average transaction values via hook listeners.",
-    "author": "Zelta Team",
+    "description": "This example plugin counts completed and failed payments and the payment volume for each day. It keeps the counts in the cache and shows how a plugin listens to payment hooks.",
+    "author": "FinAegis contributors",
     "license": "MIT",
-    "homepage": "https://zelta.app/marketplace/zelta/payment-analytics",
+    "homepage": "https://github.com/FinAegis/core-banking-prototype-laravel/tree/main/plugins/zelta/payment-analytics",
     "entry_point": "ServiceProvider",
     "permissions": [
         "database:read",

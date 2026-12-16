@@ -56,6 +56,10 @@ class PopulateDemoDataCommand extends Command
         Artisan::call('db:seed', ['--class' => 'SmsDemoSeeder'], $this->output);
         Artisan::call('db:seed', ['--class' => 'MobileRewardsDemoSeeder'], $this->output);
 
+        // List the example plugins from plugins/ in the plugin marketplace
+        $this->info('Listing the example plugins in the plugin marketplace...');
+        Artisan::call('db:seed', ['--class' => 'PluginCatalogSeeder'], $this->output);
+
         // Create admin user if requested
         if ($this->option('with-admin')) {
             $this->createAdminUser();

@@ -11,6 +11,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- The API reference at `/developers/api-docs` has a SEPA section. It describes the five SEPA endpoints with sample requests. It also says that the connector runs on a CENTROlink simulator by default and that the routes answer 404 while SEPA is off. The SEPA card on the developer portal now opens this section.
+- `PluginCatalogSeeder` lists the plugins that ship in `plugins/` in the plugin marketplace. They are installed as inactive. Running it again keeps each plugin's status and refreshes only its details, and a plugin an operator removed stays removed. `demo:populate` runs it too. Run it once on an existing demo with `php artisan db:seed --class=PluginCatalogSeeder --force`.
+
+### Fixed
+- The plugin marketplace on the demo showed no plugins, because nothing filled the plugins table. It now lists the two example plugins. An empty marketplace explains how to build a plugin and how to share it.
+- The x402 examples in the API reference used `/api/v2/x402` paths that answer 404. They now use `/api/v1/x402`, and the request to price an endpoint has the fields the API really takes. The transactions example and the GraphQL address in the same page are corrected as well.
+- The Postman collection is generated again from the current API. It now has the SEPA endpoints and no longer has 108 requests whose routes were removed. Its base address no longer adds `/api/v2` in front of every path, and the environment file uses the same variable names as the collection.
+- The OpenAPI file gave `/api/v2` as the server address, while most paths already start with `/api`. Requests from the interactive explorer therefore went to the wrong address. The server is now the site itself, and the paths that were relative to `/api/v2` are written in full.
+- Switching on a plugin never loaded its code. The loader looked for the service provider in a namespace built from the raw folder names, such as `Plugins\zelta\payment-analytics`, which PHP does not allow. It now uses the namespace that the plugin guide documents, such as `Plugins\Zelta\PaymentAnalytics`. `plugin:create` writes the same namespace and prints the autoload entry that `composer.json` needs. The two example plugins also imported the hook interface from a namespace that does not exist, and the code sample in the plugin guide had the same mistake. Both are corrected.
+- The payment analytics example counted money with floating-point numbers. It now uses bcmath and minor units, and it creates each cache counter before it increments it.
+- Small icons on the SDK and Postman pages no longer shrink to nothing on a phone.
+
 ## [7.20.7] - 2026-12-15
 
 ### Added

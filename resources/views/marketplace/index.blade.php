@@ -7,7 +7,7 @@
 @section('seo')
     @include('partials.seo', [
         'title' => 'Plugin Marketplace - ' . $brand,
-        'description' => 'The plugin marketplace lists plugins for the ' . $brand . ' platform. You can search them by name, vendor and status. Plugins add features for banking, compliance, decentralised finance and more.',
+        'description' => 'The plugin marketplace lists the plugins for the ' . $brand . ' platform. Each plugin adds a feature without changing the core code.',
         'keywords' => $brand . ', plugin marketplace, extensions, banking plugins, DeFi plugins, compliance plugins',
     ])
 @endsection
@@ -35,7 +35,7 @@
         <div class="text-center">
             <h1 class="text-4xl md:text-5xl font-extrabold tracking-tight mb-4">Plugin Marketplace</h1>
             <p class="text-xl text-white/80 max-w-2xl mx-auto mb-8">
-                Plugins add features to {{ $brand }}. They cover banking, compliance, decentralised finance, AI and more.
+                Plugins add features to {{ $brand }} without changing its core code. The plugins listed here are examples that ship with the source code.
             </p>
 
             <!-- Stats -->
@@ -104,15 +104,30 @@
 <section class="bg-slate-50 py-12">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
 
-        @if($plugins->isEmpty())
+        @if($plugins->isEmpty() && request()->hasAny(['search', 'vendor', 'status']))
         <div class="text-center py-20">
-            <svg class="mx-auto w-16 h-16 text-slate-300 mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg class="mx-auto w-16 h-16 text-slate-400 mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/>
             </svg>
             <h3 class="text-lg font-semibold text-slate-600 mb-1">No plugins found</h3>
             <p class="text-sm text-slate-500">Try a different search or filter.</p>
         </div>
+        @elseif($plugins->isEmpty())
+        <div class="text-center py-20 max-w-xl mx-auto" data-testid="marketplace-empty">
+            <svg class="mx-auto w-16 h-16 text-slate-400 mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/>
+            </svg>
+            <h3 class="text-lg font-semibold text-slate-700 mb-2">No plugins are listed yet</h3>
+            <p class="text-sm text-slate-600 mb-2">This server has no plugins in its catalog.</p>
+            <p class="text-sm text-slate-600 mb-2">A plugin lives in the <code class="bg-white px-1 rounded border border-slate-200">plugins</code> folder of the source code. You can start one with <code class="bg-white px-1 rounded border border-slate-200">php artisan plugin:create my-vendor my-plugin</code>.</p>
+            <p class="text-sm text-slate-600 mb-6">To share a plugin with others, open a pull request on GitHub.</p>
+            <div class="flex flex-col sm:flex-row justify-center gap-3">
+                <a href="{{ route('developers.show', 'plugins') }}" class="px-5 py-2.5 bg-purple-600 text-white rounded-lg text-sm font-medium hover:bg-purple-700 transition-colors">Plugin Development Guide</a>
+                <a href="https://github.com/FinAegis/core-banking-prototype-laravel" target="_blank" rel="noopener noreferrer" class="px-5 py-2.5 border border-slate-300 text-slate-700 rounded-lg text-sm font-medium hover:bg-white transition-colors">Open the repository on GitHub</a>
+            </div>
+        </div>
         @else
+        <p class="text-sm text-slate-600 mb-6">An inactive plugin is installed but switched off. An administrator can switch it on in the admin panel or with <code class="bg-white px-1 rounded border border-slate-200">php artisan plugin:enable</code>.</p>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             @foreach($plugins as $plugin)
             <a href="{{ route('marketplace.show', ['vendor' => $plugin->vendor, 'name' => $plugin->name]) }}"

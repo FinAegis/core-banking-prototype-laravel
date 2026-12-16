@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace Plugins\Zelta\ComplianceNotifier;
 
-use App\Infrastructure\Plugins\PluginHookInterface;
+use App\Infrastructure\Plugins\Contracts\PluginHookInterface;
 use App\Infrastructure\Plugins\PluginHookManager;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\ServiceProvider as BaseServiceProvider;
+use Throwable;
 
 /**
  * Compliance Notifier Plugin — Example demonstrating api:external permission.
@@ -55,7 +56,7 @@ class ComplianceAlertListener implements PluginHookInterface
 
         try {
             Http::timeout(5)->post($webhookUrl, [
-                'text' => "[{$severity}] Compliance alert: {$alertType}",
+                'text'   => "[{$severity}] Compliance alert: {$alertType}",
                 'blocks' => [
                     [
                         'type' => 'section',
@@ -64,12 +65,12 @@ class ComplianceAlertListener implements PluginHookInterface
                             'text' => "*Compliance Alert*\n"
                                 . "Type: `{$alertType}`\n"
                                 . "Severity: `{$severity}`\n"
-                                . "Time: " . now()->toIso8601String(),
+                                . 'Time: ' . now()->toIso8601String(),
                         ],
                     ],
                 ],
             ]);
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             Log::warning('ComplianceNotifier: webhook failed', [
                 'error' => $e->getMessage(),
             ]);
@@ -106,7 +107,7 @@ class KycStatusListener implements PluginHookInterface
             Http::timeout(5)->post($webhookUrl, [
                 'text' => "KYC status changed: user {$userId} → {$status}",
             ]);
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             Log::warning('ComplianceNotifier: KYC webhook failed', [
                 'error' => $e->getMessage(),
             ]);

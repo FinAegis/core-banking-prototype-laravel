@@ -7,6 +7,7 @@ namespace App\Infrastructure\Plugins;
 use App\Domain\Shared\Models\Plugin;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Throwable;
 
 class PluginLoader
@@ -102,6 +103,11 @@ class PluginLoader
             return $plugin->entry_point;
         }
 
-        return "Plugins\\{$plugin->vendor}\\{$plugin->name}\\{$plugin->entry_point}";
+        // A short entry point lives in the plugin's own namespace, as
+        // plugin:create writes it: plugins/acme/payment-tools becomes
+        // Plugins\Acme\PaymentTools. Hyphens are not allowed in a namespace.
+        return 'Plugins\\' . Str::studly($plugin->vendor)
+            . '\\' . Str::studly($plugin->name)
+            . '\\' . $plugin->entry_point;
     }
 }

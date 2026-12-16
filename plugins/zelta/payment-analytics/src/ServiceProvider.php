@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Plugins\Zelta\PaymentAnalytics;
 
-use App\Infrastructure\Plugins\PluginHookInterface;
+use App\Infrastructure\Plugins\Contracts\PluginHookInterface;
 use App\Infrastructure\Plugins\PluginHookManager;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -45,13 +45,26 @@ class PaymentCompletedListener implements PluginHookInterface
 
     public function handle(array $payload): void
     {
-        $amount = (float) ($payload['amount'] ?? 0);
+        // The amount comes as a decimal string or a whole number. A float or
+        // anything else counts as zero, so money is never rounded.
+        $rawAmount = $payload['amount'] ?? '0';
+        $candidate = is_int($rawAmount) ? (string) $rawAmount : $rawAmount;
+        $amount = is_string($candidate) && is_numeric($candidate) && preg_match('/^\d+(\.\d+)?$/', $candidate) === 1
+            ? $candidate
+            : '0';
         $currency = $payload['currency'] ?? 'USD';
 
-        // Increment daily counters
+        // Daily counters. Cache::add creates each key first, so concurrent
+        // increments never race on a missing key.
         $dateKey = now()->format('Y-m-d');
+        $ttl = now()->addDays(2);
+        Cache::add("plugin:payment_analytics:completed:{$dateKey}", 0, $ttl);
         Cache::increment("plugin:payment_analytics:completed:{$dateKey}");
-        Cache::increment("plugin:payment_analytics:volume:{$dateKey}", (int) ($amount * 100));
+
+        // The volume is kept in minor units and computed with bcmath, never
+        // with a float.
+        Cache::add("plugin:payment_analytics:volume:{$dateKey}", 0, $ttl);
+        Cache::increment("plugin:payment_analytics:volume:{$dateKey}", (int) bcmul($amount, '100', 0));
 
         Log::debug('PaymentAnalytics: payment tracked', [
             'amount'   => $amount,
@@ -78,6 +91,7 @@ class PaymentFailedListener implements PluginHookInterface
     public function handle(array $payload): void
     {
         $dateKey = now()->format('Y-m-d');
+        Cache::add("plugin:payment_analytics:failed:{$dateKey}", 0, now()->addDays(2));
         Cache::increment("plugin:payment_analytics:failed:{$dateKey}");
 
         Log::debug('PaymentAnalytics: failed payment tracked', [
