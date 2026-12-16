@@ -7,6 +7,7 @@ namespace App\Domain\PaymentRails\Services;
 use App\Domain\PaymentRails\Models\AchBatch;
 use App\Domain\PaymentRails\Models\AchEntry;
 use Illuminate\Support\Carbon;
+use InvalidArgumentException;
 
 /**
  * Generates NACHA-compliant ACH batch files.
@@ -279,9 +280,11 @@ final class NachaFileGenerator
     }
 
     /**
-     * Convert a decimal dollar string to integer cents.
+     * Convert a decimal dollar amount to integer cents with bcmath, rounding
+     * a half cent up. A float would round 1.005 down to 100 cents. An amount
+     * that is not a plain decimal is refused, never written as zero.
      *
-     * @param string|int|float|null $amount
+     * @param string|int|null $amount
      */
     private function toCents(mixed $amount): int
     {
@@ -289,7 +292,16 @@ final class NachaFileGenerator
             return 0;
         }
 
-        return (int) round((float) $amount * 100);
+        $value = trim((string) $amount);
+        if (preg_match('/^\d+(\.\d+)?$/', $value) !== 1) {
+            throw new InvalidArgumentException("ACH amount {$value} is not a plain decimal.");
+        }
+        /** @var numeric-string $plainAmount */
+        $plainAmount = $value;
+
+        // Scale 0 cuts the decimals off, so adding half a cent first rounds
+        // half up.
+        return (int) bcadd(bcmul($plainAmount, '100', 8), '0.5', 0);
     }
 
     /**

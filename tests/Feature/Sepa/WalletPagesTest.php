@@ -9,6 +9,7 @@ use App\Domain\Sepa\Enums\SepaScheme;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Services\IbanAllocator;
 use App\Models\User;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Tests\Support\LedgerBalances;
 
@@ -366,4 +367,16 @@ it('refuses to reuse a used form for a different payment', function (): void {
 
 it('keeps the send form out of the browser cache', function (): void {
     expect((string) $this->get('/wallet/sepa/send')->headers->get('Cache-Control'))->toContain('no-store');
+});
+
+it('keeps the send and name check limits of the wallet page apart from each other and from other limits', function (): void {
+    LedgerBalances::seed($this->account->uuid, 'EUR', 10000);
+    app(IbanAllocator::class)->forAccount($this->account);
+    // A plain throttle elsewhere in the app counts each user under one key.
+    for ($i = 0; $i < 30; $i++) {
+        RateLimiter::hit(sha1((string) $this->user->getAuthIdentifier()), 60);
+    }
+
+    expect($this->post('/wallet/sepa/check', walletSendForm())->status())->not->toBe(429)
+        ->and($this->post('/wallet/sepa/send', walletSendForm(['payee_check_accepted' => '1']))->status())->not->toBe(429);
 });

@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Api\Sepa;
 use App\Domain\Sepa\Payee\PayeeCheckGate;
 use App\Domain\Sepa\ValueObjects\Iban;
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use App\Support\ErrorResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -39,6 +40,11 @@ final class PayeeCheckController extends Controller
     #[OA\Response(response: 429, description: 'More than 30 checks in a minute')]
     public function store(Request $request): JsonResponse
     {
+        $user = $request->user();
+        if (! $user instanceof User) {
+            return response()->json(['message' => 'Unauthenticated.'], 401);
+        }
+
         $input = $request->validate([
             'iban' => ['required', 'string', 'max:50'],
             'name' => ['required', 'string', 'max:140'],
@@ -50,7 +56,7 @@ final class PayeeCheckController extends Controller
             return ErrorResponse::make('ERR_SEPA_001');
         }
 
-        $check = $this->checks->check($iban, trim((string) $input['name']));
+        $check = $this->checks->check($user, $iban, trim((string) $input['name']));
 
         return response()->json(['success' => true, 'data' => $check->toArray()]);
     }

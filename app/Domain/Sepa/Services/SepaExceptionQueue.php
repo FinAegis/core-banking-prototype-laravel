@@ -87,6 +87,25 @@ final class SepaExceptionQueue
     }
 
     /**
+     * Close each of these cases with the same note. A case that another
+     * operator closed meanwhile is skipped, and the others are still
+     * closed. Returns how many were closed here.
+     *
+     * @param iterable<SepaException> $cases
+     */
+    public function resolveAll(iterable $cases, User $operator, string $note): int
+    {
+        $resolved = 0;
+        foreach ($cases as $case) {
+            if ($this->resolve($case, $operator, $note)) {
+                $resolved++;
+            }
+        }
+
+        return $resolved;
+    }
+
+    /**
      * Close a recall case once its answer was sent. Only the recall service
      * calls this.
      */
@@ -162,6 +181,27 @@ final class SepaExceptionQueue
         $log->metadata = $metadata + ['operator_id' => $operator->getKey()];
         $log->tags = 'sepa';
         $log->save();
+    }
+
+    /**
+     * Open a case that has no SEPA payment of ours, once per case type and
+     * value of one detail (for example the id of the message it is about).
+     * A resolved case still counts, so a repeated message does not open it
+     * again.
+     *
+     * @param array<string, mixed> $details
+     */
+    public function openOnceFor(string $type, string $idField, string $id, array $details): SepaException
+    {
+        $existing = SepaException::query()
+            ->where('type', $type)
+            ->whereNull('sepa_payment_id')
+            ->whereNested(fn (QueryBuilder $query) => $query->where("details->{$idField}", $id))
+            ->first();
+
+        return $existing instanceof SepaException
+            ? $existing
+            : $this->open($type, null, [$idField => $id] + $details);
     }
 
     /**

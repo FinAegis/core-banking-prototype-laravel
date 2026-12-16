@@ -18,7 +18,6 @@ use App\Domain\Sepa\Exceptions\SepaPaymentRefused;
 use App\Domain\Sepa\Finventi\FinventiAuthFailed;
 use App\Domain\Sepa\Finventi\FinventiIds;
 use App\Domain\Sepa\Finventi\FinventiNotice;
-use App\Domain\Sepa\Finventi\FinventiSigning;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Screening\ScreeningClearances;
@@ -338,12 +337,15 @@ final class FinventiDirectDebitCollections
      */
     private function resolveCases(SepaPayment $payment, array $types, User $operator, string $note): void
     {
-        SepaException::query()
-            ->where('sepa_payment_id', $payment->id)
-            ->whereIn('type', $types)
-            ->where('status', SepaException::OPEN)
-            ->get()
-            ->each(fn (SepaException $case): bool => $this->exceptions->resolve($case, $operator, $note));
+        $this->exceptions->resolveAll(
+            SepaException::query()
+                ->where('sepa_payment_id', $payment->id)
+                ->whereIn('type', $types)
+                ->where('status', SepaException::OPEN)
+                ->get(),
+            $operator,
+            $note,
+        );
     }
 
     /**
@@ -501,14 +503,8 @@ final class FinventiDirectDebitCollections
      */
     private function applyStatus(SepaPayment $payment, FinventiNotice $notice, array $details): void
     {
-        // Held for a second signature: not sent yet, and never shown as sent.
-        if ($notice->status === 'TO_SIGN') {
-            $this->markSubmitted($payment);
-            FinventiSigning::hold($this->exceptions, $payment->refresh(), $notice->id);
-
-            return;
-        }
-
+        // Finventi never holds a direct debit for a second signature, so
+        // TO_SIGN does not occur here.
         if ($notice->status === 'COMPLETED') {
             $this->markSubmitted($payment);
             $this->credit($payment);
@@ -731,12 +727,15 @@ final class FinventiDirectDebitCollections
         SepaExceptionQueue::audit($operator, 'sepa.finventi_collection_released', $payment, ['note' => $note]);
         $this->credit($payment->refresh());
 
-        SepaException::query()
-            ->where('sepa_payment_id', $payment->id)
-            ->where('type', 'screening_hit')
-            ->where('status', SepaException::OPEN)
-            ->get()
-            ->each(fn (SepaException $case): bool => $this->exceptions->resolve($case, $operator, $note));
+        $this->exceptions->resolveAll(
+            SepaException::query()
+                ->where('sepa_payment_id', $payment->id)
+                ->where('type', 'screening_hit')
+                ->where('status', SepaException::OPEN)
+                ->get(),
+            $operator,
+            $note,
+        );
     }
 
     private function takeBack(SepaPayment $payment): void

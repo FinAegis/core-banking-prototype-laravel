@@ -89,12 +89,12 @@ final class FinventiVopClient
         // key Finventi already knows would replay its first answer.
         $key = (string) Str::uuid();
 
-        $response = $this->request($this->tokens->tokenFor($clientId, $secret), $method, $path, $data, $key, $timeout);
+        $response = $this->request($this->tokens->tokenFor($clientId, $secret, $timeout), $method, $path, $data, $key, $timeout);
         if ($response->status() === 401) {
             // A 401 means the call was not processed, so it is safe to make
             // it again with a new token.
             $this->tokens->forget($clientId);
-            $response = $this->request($this->tokens->tokenFor($clientId, $secret), $method, $path, $data, $key, $timeout);
+            $response = $this->request($this->tokens->tokenFor($clientId, $secret, $timeout), $method, $path, $data, $key, $timeout);
         }
 
         return $response;

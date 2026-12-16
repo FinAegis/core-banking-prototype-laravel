@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Banking\Services;
 
+use App\Domain\Sepa\Support\InstantPaymentCap;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -44,7 +45,7 @@ class IntelligentRoutingService
             'instant'    => true,
             'currencies' => ['EUR'],
             'min'        => 0.01,
-            // The 2025 scheme has no maximum; maxAmount() applies
+            // The 2025 scheme has no maximum; InstantPaymentCap applies
             // sepa.instant.max_amount when it is set.
             'max'      => 999999999.0,
             'baseCost' => 0.20,
@@ -95,21 +96,19 @@ class IntelligentRoutingService
     private const MAX_COST = 30.0;
 
     /**
-     * The highest amount a rail takes. SEPA Instant takes our own cap
-     * (sepa.instant.max_amount) when one is set; the scheme itself has none.
+     * Whether the rail takes this amount. SEPA Instant also takes our own
+     * cap (sepa.instant.max_amount), read and compared exactly as when the
+     * payment is sent, so routing never picks an instant payment that
+     * sending would refuse.
      */
-    private function maxAmount(string $rail): float
+    private function takesAmount(string $rail, float $amountFloat, string $amount): bool
     {
-        if ($rail === 'SEPA_INSTANT') {
-            $cap = (string) config('sepa.instant.max_amount', '');
-            if (is_numeric($cap) && bccomp($cap, '0', 2) > 0) {
-                return (float) $cap;
-            }
-
-            return self::RAIL_CONFIG['SEPA']['max'];
+        $config = self::RAIL_CONFIG[$rail];
+        if ($amountFloat < $config['min'] || $amountFloat > $config['max']) {
+            return false;
         }
 
-        return self::RAIL_CONFIG[$rail]['max'];
+        return $rail !== 'SEPA_INSTANT' || InstantPaymentCap::allows($amount);
     }
 
     /**
@@ -135,7 +134,7 @@ class IntelligentRoutingService
             }
 
             // Skip rails outside amount limits
-            if ($amountFloat < $config['min'] || $amountFloat > $this->maxAmount($rail)) {
+            if (! $this->takesAmount($rail, $amountFloat, $amount)) {
                 continue;
             }
 

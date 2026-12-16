@@ -111,7 +111,7 @@ final class SepaInboundHandler implements InboundMessageSink
 
         if ($message instanceof Pacs004) {
             $cents = $message->returnedCurrency === 'EUR' ? $this->cents($message->returnedAmount) : null;
-            $this->payments->applyReturn($message->originalMessageId, $message->originalEndToEndId, $cents ?? 0, $message->returnReasonCode);
+            $this->payments->applyReturn($message->originalMessageId, $message->originalEndToEndId, $cents ?? 0, $message->returnReasonCode, $message->messageId);
 
             return;
         }

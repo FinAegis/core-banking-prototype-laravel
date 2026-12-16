@@ -17,12 +17,14 @@ use App\Domain\Sepa\Models\SimulatorMessage;
 use App\Domain\Sepa\Services\IbanAllocator;
 use App\Domain\Sepa\Services\SepaExceptionQueue;
 use App\Domain\Sepa\Services\SepaPaymentService;
+use App\Domain\Sepa\Services\SepaRecallService;
 use App\Domain\Sepa\Transport\SimulatorTransport;
 use App\Domain\Sepa\ValueObjects\Iban;
 use App\Filament\Admin\Resources\SepaExceptionResource\Pages\ListSepaExceptions;
 use App\Filament\Admin\Resources\SepaPaymentResource\Pages\ListSepaPayments;
 use App\Models\User;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Select;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Tests\Support\LedgerBalances;
@@ -191,4 +193,48 @@ it('sends a non-admin away from the admin panel', function (): void {
     $this->actingAs($this->customer);
 
     $this->get('/admin/sepa-payments')->assertRedirect('/dashboard');
+});
+
+it('shows the stored message of a case escaped in its own folded block', function (): void {
+    $payment = sepaAdminSettled($this->customer, $this->account);
+    $case = app(SepaExceptionQueue::class)->open('answer_not_sent', $payment, [
+        'xml'  => '<Document><Nm>A & B <script>alert(1)</script></Nm></Document>',
+        'note' => 'The answer was not sent.',
+    ]);
+
+    Livewire::test(ListSepaExceptions::class)
+        ->mountTableAction('details', $case)
+        ->assertSeeHtml('<details')
+        ->assertSeeHtml('&lt;Document&gt;&lt;Nm&gt;A &amp; B &lt;script&gt;alert(1)&lt;/script&gt;&lt;/Nm&gt;&lt;/Document&gt;')
+        ->assertSeeHtml('&quot;note&quot;: &quot;The answer was not sent.&quot;')
+        ->assertDontSeeHtml('&quot;xml&quot;')
+        ->assertDontSeeHtml('<script>alert(1)</script>');
+});
+
+it('offers the same recall refusal reasons as the command and the service, NOOR included', function (): void {
+    $endToEndId = app(SimulatorTransport::class)->deliverIncoming(
+        'Petras Petraitis',
+        Iban::fromString('DE89370400440532013000'),
+        app(IbanAllocator::class)->forAccount($this->account),
+        '40.00',
+        'Rent',
+    );
+    app(SimulatorTransport::class)->runCycle();
+    $incoming = SepaPayment::query()->where('end_to_end_id', $endToEndId)->firstOrFail();
+    app(SimulatorTransport::class)->recallIncoming($incoming);
+    app(SimulatorTransport::class)->runCycle();
+    $case = SepaException::query()->where('type', 'recall_received')->firstOrFail();
+
+    Livewire::test(ListSepaExceptions::class)
+        ->mountTableAction('answerRecall', $case)
+        ->assertFormFieldExists('reason', 'mountedTableActionForm', fn (Select $field): bool => array_keys($field->getOptions()) === SepaRecallService::refusalReasonCodes());
+
+    Livewire::test(ListSepaExceptions::class)
+        ->callTableAction('answerRecall', $case, data: ['decision' => 'refuse', 'reason' => 'NOOR'])
+        ->assertHasNoTableActionErrors();
+
+    expect($case->refresh()->status)->toBe('resolved')
+        // Refused: the money stays with the customer.
+        ->and($incoming->refresh()->status)->toBe(SepaPaymentStatus::Credited)
+        ->and(sepaAdminBalance($this->account))->toBe(14000);
 });

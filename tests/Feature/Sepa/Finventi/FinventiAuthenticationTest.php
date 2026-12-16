@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Domain\Sepa\Finventi\FinventiAuthFailed;
 use App\Domain\Sepa\Finventi\FinventiClient;
+use App\Domain\Sepa\Finventi\FinventiTokenProvider;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Tests\Support\FinventiTestKit;
@@ -89,4 +90,27 @@ it('stops before calling the API when the tenant or the secret is missing', func
     expect(fn () => app(FinventiClient::class)->getPayment(555))->toThrow(FinventiAuthFailed::class);
 
     Http::assertNothingSent();
+});
+
+it('waits for a token no longer than the call it is for', function (): void {
+    $timeouts = [];
+    Http::fake([
+        FinventiTestKit::TOKEN_URL => function (Request $request, array $options) use (&$timeouts) {
+            $timeouts[] = $options['timeout'] ?? null;
+
+            return FinventiTestKit::token();
+        },
+        FinventiTestKit::API . '/v1/transactions/555/response' => Http::response(null, 200),
+        FinventiTestKit::API . '/v3/payments/555'              => Http::response(FinventiTestKit::payment()),
+    ]);
+
+    app(FinventiClient::class)->answerInstantPayment(555, true, null);
+    expect($timeouts)->toHaveCount(1)
+        ->and((float) $timeouts[0])->toBe(3.0);
+
+    // An ordinary call keeps the ordinary timeout.
+    app(FinventiTokenProvider::class)->forget();
+    app(FinventiClient::class)->getPayment(555);
+    expect($timeouts)->toHaveCount(2)
+        ->and((float) $timeouts[1])->toBe(20.0);
 });

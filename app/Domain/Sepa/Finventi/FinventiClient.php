@@ -101,13 +101,13 @@ final class FinventiClient
      */
     private function send(string $method, string $path, array $data = [], ?string $idempotencyKey = null, int|float|null $timeout = null): Response
     {
-        $response = $this->request($this->tokens->token(), $method, $path, $data, $idempotencyKey, $timeout);
+        $response = $this->request($this->tokens->token($timeout), $method, $path, $data, $idempotencyKey, $timeout);
 
         if ($response->status() === 401) {
             // A 401 means the API did not process the call, so it is safe to
             // make it again with a new token.
             $this->tokens->forget();
-            $response = $this->request($this->tokens->token(), $method, $path, $data, $idempotencyKey, $timeout);
+            $response = $this->request($this->tokens->token($timeout), $method, $path, $data, $idempotencyKey, $timeout);
         }
 
         return $response;

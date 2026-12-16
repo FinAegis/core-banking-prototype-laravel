@@ -7,6 +7,7 @@ use App\Domain\Sepa\Finventi\FinventiPayeeVerifier;
 use App\Domain\Sepa\Payee\PayeeCheckGate;
 use App\Domain\Sepa\Payee\PayeeMatch;
 use App\Domain\Sepa\ValueObjects\Iban;
+use App\Models\User;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -23,6 +24,7 @@ beforeEach(function (): void {
     FinventiTestKit::enable();
     config(['sepa.vop.provider' => 'finventi']);
     Http::preventStrayRequests();
+    $this->user = User::factory()->create();
 });
 
 it('is the name check when SEPA_VOP_PROVIDER is finventi', function (): void {
@@ -40,7 +42,7 @@ it('asks the Finventi payee check service whether the name belongs to the IBAN',
         ]),
     ]);
 
-    $check = app(PayeeCheckGate::class)->check(Iban::fromString('DE89370400440532013000'), 'Hans Mustr');
+    $check = app(PayeeCheckGate::class)->check($this->user, Iban::fromString('DE89370400440532013000'), 'Hans Mustr');
 
     expect($check->result)->toBe($expected)
         ->and($check->suggestedName)->toBe($suggested);
@@ -62,7 +64,7 @@ it('signs in with the payee check client, not the payment client', function (): 
         FinventiTestKit::VOP . '/v1/accounts/payee-verification' => Http::response(['match_result' => 'MATCH', 'reference_id' => 'r', 'timestamp' => 't']),
     ]);
 
-    app(PayeeCheckGate::class)->check(Iban::fromString('DE89370400440532013000'), 'Hans Muster');
+    app(PayeeCheckGate::class)->check($this->user, Iban::fromString('DE89370400440532013000'), 'Hans Muster');
 
     Http::assertSent(fn (Request $request): bool => $request->url() === FinventiTestKit::TOKEN_URL
         && $request['client_id'] === 'api-vop-client'
@@ -76,7 +78,7 @@ it('works while the money goes through another transport', function (): void {
         FinventiTestKit::VOP . '/v1/accounts/payee-verification' => Http::response(['match_result' => 'MATCH', 'reference_id' => 'r', 'timestamp' => 't']),
     ]);
 
-    expect(app(PayeeCheckGate::class)->check(Iban::fromString('DE89370400440532013000'), 'Hans Muster')->result)
+    expect(app(PayeeCheckGate::class)->check($this->user, Iban::fromString('DE89370400440532013000'), 'Hans Muster')->result)
         ->toBe(PayeeMatch::Match);
 });
 
@@ -86,7 +88,7 @@ it('gets a new token once when the service refuses the cached one', function ():
         FinventiTestKit::VOP . '/v1/accounts/payee-verification' => Http::sequence()->push([], 401)->push(['match_result' => 'MATCH', 'reference_id' => 'r', 'timestamp' => 't']),
     ]);
 
-    expect(app(PayeeCheckGate::class)->check(Iban::fromString('DE89370400440532013000'), 'Hans Muster')->result)
+    expect(app(PayeeCheckGate::class)->check($this->user, Iban::fromString('DE89370400440532013000'), 'Hans Muster')->result)
         ->toBe(PayeeMatch::Match);
     Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/payee-verification') && $request->header('Authorization')[0] === 'Bearer new');
 });
@@ -97,7 +99,7 @@ it('reports the check as not possible when Finventi does not answer', function (
         FinventiTestKit::VOP . '/v1/accounts/payee-verification' => fn () => throw new ConnectionException('timed out'),
     ]);
 
-    expect(app(PayeeCheckGate::class)->check(Iban::fromString('DE89370400440532013000'), 'Hans Muster')->result)
+    expect(app(PayeeCheckGate::class)->check($this->user, Iban::fromString('DE89370400440532013000'), 'Hans Muster')->result)
         ->toBe(PayeeMatch::NotPossible);
 });
 
@@ -107,7 +109,7 @@ it('reports the check as not possible when Finventi refuses it', function (int $
         FinventiTestKit::VOP . '/v1/accounts/payee-verification' => Http::response(['title' => 'Forbidden'], $status),
     ]);
 
-    expect(app(PayeeCheckGate::class)->check(Iban::fromString('DE89370400440532013000'), 'Hans Muster')->result)
+    expect(app(PayeeCheckGate::class)->check($this->user, Iban::fromString('DE89370400440532013000'), 'Hans Muster')->result)
         ->toBe(PayeeMatch::NotPossible);
 })->with(['bad request' => [400], 'forbidden' => [403], 'server error' => [500]]);
 
@@ -117,6 +119,23 @@ it('reports the check as not possible on an answer it cannot read', function ():
         FinventiTestKit::VOP . '/v1/accounts/payee-verification' => Http::response(['match_result' => 'SOMETHING_NEW']),
     ]);
 
-    expect(app(PayeeCheckGate::class)->check(Iban::fromString('DE89370400440532013000'), 'Hans Muster')->result)
+    expect(app(PayeeCheckGate::class)->check($this->user, Iban::fromString('DE89370400440532013000'), 'Hans Muster')->result)
         ->toBe(PayeeMatch::NotPossible);
+});
+
+it('waits for its token no longer than for the name check itself', function (): void {
+    $timeouts = [];
+    Http::fake([
+        FinventiTestKit::TOKEN_URL => function (Request $request, array $options) use (&$timeouts) {
+            $timeouts[] = $options['timeout'] ?? null;
+
+            return FinventiTestKit::token();
+        },
+        FinventiTestKit::VOP . '/v1/accounts/payee-verification' => Http::response(['match_result' => 'MATCH', 'reference_id' => 'r', 'timestamp' => 't']),
+    ]);
+
+    app(PayeeCheckGate::class)->check($this->user, Iban::fromString('DE89370400440532013000'), 'Hans Muster');
+
+    expect($timeouts)->toHaveCount(1)
+        ->and((float) $timeouts[0])->toBe(5.0);
 });

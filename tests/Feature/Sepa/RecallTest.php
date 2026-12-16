@@ -224,3 +224,21 @@ it('runs a recall and an answer from the command line', function (): void {
     $this->artisan('sepa:answer-recall', ['exception' => $case->uuid, 'decision' => 'refuse', '--reason' => 'LEGL', '--operator-email' => $this->admin->email])->assertSuccessful();
     expect($case->refresh()->status)->toBe('resolved');
 });
+
+it('lists the allowed refusal reasons in the help and refuses any other reason', function (): void {
+    expect(SepaRecallService::refusalReasonList())->toBe('CUST, NOAS, NOOR, AC04, ARDT or LEGL');
+    $this->artisan('help', ['command_name' => 'sepa:answer-recall'])
+        ->expectsOutputToContain('CUST, NOAS, NOOR, AC04, ARDT or LEGL')
+        ->assertSuccessful();
+
+    $incoming = sepaRecallIncoming($this->account);
+    app(SimulatorTransport::class)->recallIncoming($incoming);
+    app(SimulatorTransport::class)->runCycle();
+    $case = SepaException::query()->where('type', 'recall_received')->firstOrFail();
+
+    $this->artisan('sepa:answer-recall', ['exception' => $case->uuid, 'decision' => 'refuse', '--reason' => 'XYZ1', '--operator-email' => $this->admin->email])
+        ->expectsOutputToContain('A refusal reason must be one of CUST, NOAS, NOOR, AC04, ARDT or LEGL.')
+        ->assertFailed();
+    expect(sepaSentToSystem('camt.029'))->toHaveCount(0)
+        ->and($case->refresh()->status)->toBe('open');
+});

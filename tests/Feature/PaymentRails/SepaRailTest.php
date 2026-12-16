@@ -131,3 +131,27 @@ it('limits how often the send route can be called', function (): void {
 
     expect($middleware)->toContain('api.rate_limit:mutation');
 });
+
+it('never routes to SEPA Instant while the own cap is not an amount, as the payment service refuses it then', function (string $cap): void {
+    config(['sepa.instant.max_amount' => $cap]);
+
+    expect(app(IntelligentRoutingService::class)->selectOptimalRail('25.00', 'EUR', 'DE', 'instant')['recommended_rail'])->toBe('SEPA');
+})->with(['an exponent' => '1e5', 'a space' => '15 000', 'a negative amount' => '-5', 'three decimals' => '100.001', 'zero' => '0.00']);
+
+it('routes to SEPA Instant up to the own cap and no further', function (): void {
+    config(['sepa.instant.max_amount' => '100.00']);
+    $routing = app(IntelligentRoutingService::class);
+
+    expect($routing->selectOptimalRail('100.00', 'EUR', 'DE', 'instant')['recommended_rail'])->toBe('SEPA_INSTANT')
+        ->and($routing->selectOptimalRail('100.01', 'EUR', 'DE', 'instant')['recommended_rail'])->toBe('SEPA');
+});
+
+it('refuses an instant payment through the rail router while the own cap is not an amount', function (): void {
+    config(['sepa.instant.max_amount' => '1e5']);
+
+    $this->postJson('/api/v1/payment-rails/send', sepaRailBody($this->account->uuid, ['urgency' => 'instant']), ['Idempotency-Key' => 'rail-key-000000031'])
+        ->assertCreated()
+        ->assertJsonPath('data.rail', 'SEPA');
+
+    expect(SepaPayment::query()->sole()->scheme)->toBe(SepaScheme::Sct);
+});

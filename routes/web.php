@@ -827,10 +827,11 @@ Route::middleware([
         Route::prefix('sepa')->name('sepa.')->middleware('sepa.enabled')->group(function () {
             Route::get('/', [App\Http\Controllers\Wallet\SepaWalletController::class, 'index'])->name('index');
             Route::get('/send', [App\Http\Controllers\Wallet\SepaWalletController::class, 'create'])->name('create');
+            // PayeeCheckGate counts the name checks of every path together.
             Route::post('/check', [App\Http\Controllers\Wallet\SepaWalletController::class, 'checkPayee'])
-                ->middleware('throttle:30,1')->name('check');
+                ->name('check');
             Route::post('/send', [App\Http\Controllers\Wallet\SepaWalletController::class, 'store'])
-                ->middleware('throttle:20,1')->name('store');
+                ->middleware('throttle:sepa-wallet-send')->name('store');
             Route::get('/payments/{uuid}', [App\Http\Controllers\Wallet\SepaWalletController::class, 'show'])
                 ->whereUuid('uuid')->name('show');
             Route::get('/other-bank', [App\Http\Controllers\Wallet\SepaWalletController::class, 'otherBank'])->name('other-bank');

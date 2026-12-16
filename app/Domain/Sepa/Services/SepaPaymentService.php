@@ -27,6 +27,7 @@ use App\Domain\Sepa\Screening\ScreeningClearances;
 use App\Domain\Sepa\Screening\ScreeningGate;
 use App\Domain\Sepa\Screening\ScreeningResult;
 use App\Domain\Sepa\Screening\ScreeningSubject;
+use App\Domain\Sepa\Support\InstantPaymentCap;
 use App\Domain\Sepa\ValueObjects\Iban;
 use App\Models\User;
 use DateTimeImmutable;
@@ -110,7 +111,7 @@ final class SepaPaymentService
         $hit = $this->screenCreditor($request, $creditorIban, $cents);
 
         // Verification of Payee: the payer decides after seeing the result.
-        $payeeCheck = $this->payeeChecks->check($creditorIban, trim($request->creditorName));
+        $payeeCheck = $this->payeeChecks->check($user, $creditorIban, trim($request->creditorName));
         if ($payeeCheck->result !== PayeeMatch::Match && ! $request->payeeCheckAccepted) {
             throw new SepaPaymentRefused('ERR_SEPA_009', ['payee_check' => $payeeCheck->toArray()]);
         }
@@ -339,8 +340,10 @@ final class SepaPaymentService
      * money comes back with the payment's single refund reference, so a
      * repeated return, or a return after a rejection, books nothing more. A
      * return of another amount books nothing and goes to the operator queue.
+     * A return of a payment we do not know books nothing and opens a case,
+     * once per return message.
      */
-    public function applyReturn(string $originalMessageId, string $originalEndToEndId, int $returnedCents, string $reasonCode): void
+    public function applyReturn(string $originalMessageId, string $originalEndToEndId, int $returnedCents, string $reasonCode, ?string $returnMessageId = null): void
     {
         $payment = SepaPayment::query()
             ->where('direction', SepaDirection::Outgoing->value)
@@ -350,6 +353,18 @@ final class SepaPaymentService
 
         if (! $payment instanceof SepaPayment) {
             Log::warning('SEPA: a return names a payment we do not know.', ['original_message_id' => $originalMessageId]);
+            $details = [
+                'original_message_id'    => mb_substr($originalMessageId, 0, 100),
+                'original_end_to_end_id' => mb_substr($originalEndToEndId, 0, 100),
+                'returned_cents'         => $returnedCents,
+                'reason_code'            => mb_substr($reasonCode, 0, 20),
+                'note'                   => 'Money came back for a payment we cannot match to one we sent. Find the original payment with the payment system before booking anything.',
+            ];
+            if ($returnMessageId !== null && $returnMessageId !== '') {
+                $this->exceptions->openOnceFor('return_unmatched', 'return_message_id', mb_substr($returnMessageId, 0, 100), $details);
+            } else {
+                $this->exceptions->open('return_unmatched', null, $details);
+            }
 
             return;
         }
@@ -508,26 +523,11 @@ final class SepaPaymentService
     }
 
     /**
-     * Our own cap for one instant payment, in cents. The scheme has no
-     * maximum since the 2025 rulebook; an empty setting means no cap. A
-     * setting that is not an amount refuses every instant payment, so a typo
-     * never lifts the cap.
+     * Our own cap for one instant payment, in cents (InstantPaymentCap).
      */
     private function instantCapCents(): int
     {
-        $cap = trim((string) config('sepa.instant.max_amount', ''));
-
-        if ($cap === '') {
-            return PHP_INT_MAX;
-        }
-
-        if (preg_match('/^\d{1,9}(\.\d{1,2})?$/', $cap) !== 1 || ! is_numeric($cap)) {
-            Log::warning('SEPA: SEPA_INSTANT_MAX_AMOUNT is not an amount, so instant payments are refused.');
-
-            return 0;
-        }
-
-        return (int) bcmul($cap, '100', 0);
+        return InstantPaymentCap::cents() ?? PHP_INT_MAX;
     }
 
     /**

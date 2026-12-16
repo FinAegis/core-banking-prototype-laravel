@@ -1691,7 +1691,7 @@ curl -H "Authorization: Bearer your_access_token" \
                                         <span class="ml-2 font-mono text-sm">/api/v1/sepa/payee-checks</span>
                                     </div>
                                 </div>
-                                <p class="text-gray-600 mb-4">This endpoint checks that a name belongs to an IBAN before you pay. The result is <code>match</code>, <code>close_match</code>, <code>no_match</code> or <code>not_possible</code>. A close match also returns the name the account is held in, so the payer can correct it. Each user can make 30 checks a minute.</p>
+                                <p class="text-gray-600 mb-4">This endpoint checks that a name belongs to an IBAN before you pay. The result is <code>match</code>, <code>close_match</code>, <code>no_match</code> or <code>not_possible</code>. A close match also returns the name the account is held in, so the payer can correct it. Each user can make 30 name checks a minute. The checks made when a payment is sent count toward the same limit. Past it, the answer is 429 with a <code>Retry-After</code> header.</p>
                                 <x-code-block language="bash">
 curl -X POST \
   -H "Authorization: Bearer your_access_token" \
@@ -2098,6 +2098,7 @@ if (response.status === 402) {
                                 <tbody class="divide-y divide-gray-200">
                                     <tr><td class="px-4 py-3 text-gray-700">Read requests</td><td class="px-4 py-3"><code class="bg-gray-100 px-2 py-0.5 rounded">100 requests/minute</code></td></tr>
                                     <tr><td class="px-4 py-3 text-gray-700">Transactions</td><td class="px-4 py-3"><code class="bg-gray-100 px-2 py-0.5 rounded">30 requests/minute</code></td></tr>
+                                    <tr><td class="px-4 py-3 text-gray-700">Other requests that change data</td><td class="px-4 py-3"><code class="bg-gray-100 px-2 py-0.5 rounded">100 requests/minute</code></td></tr>
                                     <tr><td class="px-4 py-3 text-gray-700">Sign-in</td><td class="px-4 py-3"><code class="bg-gray-100 px-2 py-0.5 rounded">3 requests/minute</code></td></tr>
                                     <tr><td class="px-4 py-3 text-gray-700">Public endpoints</td><td class="px-4 py-3"><code class="bg-gray-100 px-2 py-0.5 rounded">60 requests/minute</code></td></tr>
                                     <tr><td class="px-4 py-3 text-gray-700">Administration</td><td class="px-4 py-3"><code class="bg-gray-100 px-2 py-0.5 rounded">200 requests/minute</code></td></tr>

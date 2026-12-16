@@ -9,7 +9,6 @@ use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Enums\SepaScheme;
 use App\Domain\Sepa\Exceptions\SepaPaymentRefused;
 use App\Domain\Sepa\Finventi\FinventiNotice;
-use App\Domain\Sepa\Finventi\FinventiSigning;
 use App\Domain\Sepa\Finventi\FinventiStatusSync;
 use App\Domain\Sepa\Finventi\Rails\DirectDebitCollection;
 use App\Domain\Sepa\Finventi\Rails\FinventiDirectDebitCollections;
@@ -388,26 +387,19 @@ it('gives the money back once when an operator closes a reversal with an unclear
         ->and(SepaException::query()->where('type', 'finventi_reversal_unclear')->where('status', SepaException::OPEN)->count())->toBe(0);
 });
 
-it('holds a collection that waits for a second signature for the operator, who signs it with the signing client', function (): void {
-    config(['sepa.finventi.signing_client_id' => 'api-signing-client', 'sepa.finventi.signing_client_secret' => 'sign-secret']);
-    $admin = User::factory()->create();
-    $admin->assignRole('admin');
+it('never holds a collection for a second signature, because Finventi does not sign direct debits', function (): void {
     Http::fake([
-        FinventiTestKit::TOKEN_URL                           => FinventiTestKit::token(),
-        FinventiTestKit::API . '/v1/createSepaDDPayment'     => Http::response(sddCreated()),
-        FinventiTestKit::API . '/v3/payments/7001'           => Http::response(sddDetails(['status' => 'TO_SIGN'])),
-        FinventiTestKit::API . '/v1/transactions/signatures' => Http::response(['count' => 1, 'failedToSignTransactionIds' => []]),
+        FinventiTestKit::TOKEN_URL                       => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v1/createSepaDDPayment' => Http::response(sddCreated()),
+        FinventiTestKit::API . '/v3/payments/7001'       => Http::response(sddDetails(['status' => 'TO_SIGN'])),
     ]);
     $payment = sddCollect($this->user, $this->account);
+    $before = $payment->refresh()->status;
 
     app(FinventiStatusSync::class)->apply(FinventiNotice::fromWebhook(FinventiTestKit::notification(['trx_id' => 7001, 'direction' => 'INBOUND', 'method' => 'SDD', 'status' => 'TO_SIGN', 'amount' => 4999])));
 
-    expect($payment->refresh()->metadata['awaiting_signature'] ?? null)->toBeTrue()
-        ->and(SepaException::query()->where('type', 'finventi_awaiting_signature')->where('sepa_payment_id', $payment->id)->count())->toBe(1)
+    expect($payment->refresh()->metadata['awaiting_signature'] ?? null)->toBeNull()
+        ->and($payment->status)->toBe($before)
+        ->and(SepaException::query()->where('type', 'finventi_awaiting_signature')->count())->toBe(0)
         ->and(sddBalance($this->account))->toBe(1000);
-
-    app(FinventiSigning::class)->sign($payment, $admin);
-
-    expect($payment->refresh()->metadata['awaiting_signature'] ?? null)->toBeNull();
-    Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/v1/transactions/signatures'));
 });

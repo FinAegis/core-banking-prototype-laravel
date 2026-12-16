@@ -17,11 +17,33 @@ use App\Domain\Sepa\Screening\SimulatedSepaScreening;
 use App\Domain\Sepa\Services\SepaInboundHandler;
 use App\Domain\Sepa\Transport\CentrolinkTransport;
 use App\Domain\Sepa\Transport\SimulatorTransport;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use RuntimeException;
 
 final class SepaServiceProvider extends ServiceProvider
 {
+    /** Payments sent from the wallet page per user and minute. */
+    public const int WALLET_SENDS_PER_MINUTE = 20;
+
+    public function boot(): void
+    {
+        // The wallet send limit has its own name, so it is counted per user
+        // apart from every other limit: a plain throttle:20,1 counts all
+        // plain throttles of a user under one key. The payee name checks
+        // are limited in PayeeCheckGate, on every path together.
+        RateLimiter::for('sepa-wallet-send', fn (Request $request): Limit => Limit::perMinute(self::WALLET_SENDS_PER_MINUTE)->by(self::limitKey($request)));
+    }
+
+    private static function limitKey(Request $request): string
+    {
+        $user = $request->user();
+
+        return $user !== null ? 'user:' . $user->getAuthIdentifier() : 'ip:' . $request->ip();
+    }
+
     public function register(): void
     {
         // The simulator is never built in production, even when SEPA is off:

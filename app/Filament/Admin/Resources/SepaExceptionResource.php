@@ -36,14 +36,6 @@ class SepaExceptionResource extends Resource
     }
 
     /** Reasons for refusing a recall from another bank (camt.029). */
-    private const array REFUSAL_REASONS = [
-        'CUST' => 'CUST: the customer does not agree',
-        'NOAS' => 'NOAS: the customer did not answer',
-        'LEGL' => 'LEGL: a legal decision',
-        'AC04' => 'AC04: the account is closed',
-        'ARDT' => 'ARDT: already returned',
-    ];
-
     protected static ?string $model = SepaException::class;
 
     protected static ?string $navigationIcon = 'heroicon-o-exclamation-triangle';
@@ -109,9 +101,7 @@ class SepaExceptionResource extends Resource
                     ->icon('heroicon-o-document-text')
                     ->modalSubmitAction(false)
                     ->modalCancelActionLabel('Close')
-                    ->modalContent(fn (SepaException $record): HtmlString => new HtmlString(
-                        '<pre class="text-xs whitespace-pre-wrap break-all">' . e(self::detailsJson($record)) . '</pre>'
-                    )),
+                    ->modalContent(fn (SepaException $record): HtmlString => self::detailsHtml($record)),
                 Action::make('resolve')
                     ->label('Resolve')
                     ->icon('heroicon-o-check')
@@ -141,7 +131,7 @@ class SepaExceptionResource extends Resource
                             ->live(),
                         Select::make('reason')
                             ->label('Reason for refusing')
-                            ->options(self::REFUSAL_REASONS)
+                            ->options(self::refusalReasonOptions())
                             ->visible(fn (Get $get): bool => $get('decision') === 'refuse')
                             ->required(fn (Get $get): bool => $get('decision') === 'refuse'),
                     ])
@@ -170,11 +160,42 @@ class SepaExceptionResource extends Resource
             ]);
     }
 
-    private static function detailsJson(SepaException $case): string
+    /**
+     * The recall refusal reasons of SepaRecallService, the one list that the
+     * command and the service use too, as "CODE: what it means".
+     *
+     * @return array<string, string>
+     */
+    private static function refusalReasonOptions(): array
     {
-        $json = json_encode($case->details ?? [], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $options = [];
+        foreach (SepaRecallService::REFUSAL_REASONS as $code => $meaning) {
+            $options[$code] = "{$code}: {$meaning}";
+        }
 
-        return $json === false ? '{}' : $json;
+        return $options;
+    }
+
+    /**
+     * The case details as escaped JSON. A stored message (details.xml) is
+     * left out of the JSON, where it would be one long line, and shown
+     * escaped in its own folded block instead.
+     */
+    private static function detailsHtml(SepaException $case): HtmlString
+    {
+        $details = $case->details ?? [];
+        $xml = is_string($details['xml'] ?? null) ? $details['xml'] : null;
+        unset($details['xml']);
+
+        $json = json_encode($details, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $html = '<pre class="text-xs whitespace-pre-wrap break-all">' . e($json === false ? '{}' : $json) . '</pre>';
+
+        if ($xml !== null) {
+            $html .= '<details class="mt-4"><summary class="cursor-pointer text-sm font-medium">The stored message (XML)</summary>'
+                . '<pre class="mt-2 max-h-96 overflow-auto text-xs whitespace-pre-wrap break-all">' . e($xml) . '</pre></details>';
+        }
+
+        return new HtmlString($html);
     }
 
     public static function getPages(): array

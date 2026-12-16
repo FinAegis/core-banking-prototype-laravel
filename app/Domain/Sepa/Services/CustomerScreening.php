@@ -10,6 +10,8 @@ use App\Domain\Sepa\Models\SepaAccountIban;
 use App\Domain\Sepa\Models\SepaCustomerScreening;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaSanctionsList;
+use App\Domain\Sepa\Models\SepaScreeningClearance;
+use App\Domain\Sepa\Screening\SanctionsNameNormaliser;
 use App\Domain\Sepa\Screening\ScreeningClearances;
 use App\Domain\Sepa\Screening\ScreeningGate;
 use App\Domain\Sepa\Screening\ScreeningResult;
@@ -17,6 +19,8 @@ use App\Domain\Sepa\Screening\ScreeningSubject;
 use App\Domain\User\Models\UserProfile;
 use App\Models\User;
 use DateTimeInterface;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -92,21 +96,38 @@ final class CustomerScreening
         ));
 
         $row = SepaCustomerScreening::query()->firstOrNew(['user_id' => $user->id]);
-        $wasHit = $row->exists && $row->status === SepaCustomerScreening::HIT;
 
-        if ($result->outcome === ScreeningResult::HIT) {
-            if (! $wasHit || $row->entity_key !== $result->entityKey) {
-                $case = $this->exceptions->open(self::CASE_TYPE, null, [
-                    'user_id'      => $user->id,
-                    'user_uuid'    => $user->uuid,
-                    'name'         => (string) $user->name,
-                    'birth_date'   => $birthDate,
-                    'list'         => $result->listName,
-                    'matched_name' => $result->matchedName,
-                    'entity_key'   => $result->entityKey,
-                ]);
-                $row->case_uuid = $case->uuid;
-            }
+        try {
+            return $this->store($row, $user, $result, $birthDate);
+        } catch (UniqueConstraintViolationException) {
+            // Another check stored this customer's first result meanwhile;
+            // this result is applied to that row.
+            $row = SepaCustomerScreening::query()->where('user_id', $user->id)->firstOrFail();
+
+            return $this->store($row, $user, $result, $birthDate);
+        }
+    }
+
+    /**
+     * Store one result. The row is saved before a case is opened, so a
+     * first save that loses a race opens no case of its own.
+     */
+    private function store(SepaCustomerScreening $row, User $user, ScreeningResult $result, ?string $birthDate): SepaCustomerScreening
+    {
+        $wasHit = $row->exists && $row->status === SepaCustomerScreening::HIT;
+        $confirmed = $row->exists && $row->confirmed_at !== null;
+        $openCase = false;
+
+        if ($confirmed) {
+            // A confirmed customer keeps the hit that was confirmed, with its
+            // details, whatever later checks say. A hit of another list
+            // entry gets a case of its own, once.
+            $row->status = SepaCustomerScreening::HIT;
+            $openCase = $result->outcome === ScreeningResult::HIT
+                && $result->entityKey !== $row->entity_key
+                && ! $this->hadCaseFor($user, $result->entityKey);
+        } elseif ($result->outcome === ScreeningResult::HIT) {
+            $openCase = ! $wasHit || $row->entity_key !== $result->entityKey || $row->case_uuid === null;
             $row->status = SepaCustomerScreening::HIT;
             $row->entity_key = $result->entityKey;
             $row->matched_name = $result->matchedName !== null ? mb_substr($result->matchedName, 0, 600) : null;
@@ -127,7 +148,52 @@ final class CustomerScreening
         $row->checked_at = now();
         $row->save();
 
+        if ($openCase) {
+            // Two checks of a first result can both find a new hit. The one
+            // that comes second takes the case the other one opened.
+            $case = $confirmed ? null : $this->openCaseFor($user, $result->entityKey);
+            $case ??= $this->exceptions->open(self::CASE_TYPE, null, [
+                'user_id'      => $user->id,
+                'user_uuid'    => $user->uuid,
+                'name'         => (string) $user->name,
+                'birth_date'   => $birthDate,
+                'list'         => $result->listName,
+                'matched_name' => $result->matchedName,
+                'entity_key'   => $result->entityKey,
+            ]);
+            if (! $confirmed) {
+                $row->case_uuid = $case->uuid;
+                $row->save();
+            }
+        }
+
         return $row;
+    }
+
+    /**
+     * The open case of this customer for this list entry, if there is one.
+     */
+    private function openCaseFor(User $user, ?string $entityKey): ?SepaException
+    {
+        return SepaException::query()
+            ->where('type', self::CASE_TYPE)
+            ->whereNull('sepa_payment_id')
+            ->where('status', SepaException::OPEN)
+            ->whereNested(fn (QueryBuilder $query) => $query->where('details->user_id', $user->id)->where('details->entity_key', $entityKey))
+            ->orderBy('id')
+            ->first();
+    }
+
+    /**
+     * Whether this customer ever had a case for this list entry.
+     */
+    private function hadCaseFor(User $user, ?string $entityKey): bool
+    {
+        return SepaException::query()
+            ->where('type', self::CASE_TYPE)
+            ->whereNull('sepa_payment_id')
+            ->whereNested(fn (QueryBuilder $query) => $query->where('details->user_id', $user->id)->where('details->entity_key', $entityKey))
+            ->exists();
     }
 
     /**
@@ -220,6 +286,76 @@ final class CustomerScreening
         $this->screen($customer);
 
         return $this->status($customer);
+    }
+
+    /**
+     * Revoke an allow-list entry, for example when the check behind it was
+     * wrong. Only an admin may, with a note, and an audit row is written.
+     * A customer the entry covered is checked again at once, so it stops
+     * counting now and not only at the next daily check.
+     */
+    public function revokeClearance(SepaScreeningClearance $clearance, User $operator, string $note): void
+    {
+        SepaExceptionQueue::assertAdmin($operator);
+
+        $note = trim($note);
+        if ($note === '' || mb_strlen($note) > 2000) {
+            throw new SepaOperatorRefused('A note of up to 2000 characters must say why the entry is revoked.');
+        }
+
+        if (! $this->clearances->revoke($clearance)) {
+            throw new SepaOperatorRefused('This allow-list entry was already revoked.');
+        }
+
+        SepaExceptionQueue::audit($operator, 'sepa.screening_clearance_revoked', null, [
+            'clearance_id' => $clearance->id,
+            'kind'         => $clearance->kind,
+            'entity_key'   => $clearance->entity_key,
+            'note'         => $note,
+        ]);
+
+        if ($clearance->kind === ScreeningClearances::CUSTOMER) {
+            $customer = $this->customerOf($clearance);
+            if ($customer instanceof User) {
+                $this->screen($customer);
+            }
+        }
+    }
+
+    /**
+     * The customer an allow-list entry was made for, while their name and
+     * birth date are still the ones it covers. The entry covers a name as
+     * the list check compares it (case, spaces and accents do not count),
+     * and it keeps only the first 200 characters of the name, so screened
+     * customers are compared the same way and the key decides.
+     */
+    private function customerOf(SepaScreeningClearance $clearance): ?User
+    {
+        $wanted = SanctionsNameNormaliser::normalise($clearance->subject_name);
+        $cut = mb_strlen($clearance->subject_name) >= ScreeningClearances::SUBJECT_NAME_LENGTH;
+        if ($cut) {
+            // The last word may be cut, so only the words before it count.
+            $wanted = trim((string) preg_replace('/\s*\S*$/', '', $wanted));
+        }
+
+        $found = null;
+        User::query()->whereIn('id', SepaCustomerScreening::query()->select('user_id'))->orderBy('id')
+            ->chunkById(500, function ($users) use ($clearance, $wanted, $cut, &$found): bool {
+                foreach ($users as $user) {
+                    /** @var User $user */
+                    $name = SanctionsNameNormaliser::normalise((string) $user->name);
+                    $candidate = $cut ? str_starts_with($name . ' ', $wanted . ' ') || $wanted === '' : $name === $wanted;
+                    if ($candidate && hash_equals($clearance->subject_key, ScreeningClearances::customerKey($user, self::birthDate($user)))) {
+                        $found = $user;
+
+                        return false;
+                    }
+                }
+
+                return true;
+            });
+
+        return $found;
     }
 
     /**

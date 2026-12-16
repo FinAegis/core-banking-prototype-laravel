@@ -23,6 +23,7 @@ use App\Domain\Sepa\Services\SepaOperatorActions;
 use App\Domain\Sepa\Transport\SimulatorTransport;
 use App\Domain\Sepa\ValueObjects\Iban;
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Tests\Support\LedgerBalances;
 
@@ -257,4 +258,107 @@ it('refuses to reject an incoming payment that was already credited', function (
         ->toThrow(SepaOperatorRefused::class, 'This payment was already credited. Credit it instead.');
     expect($payment->refresh()->status)->toBe(SepaPaymentStatus::Received)
         ->and(sepaOpBalance($this->account))->toBe(14000);
+});
+
+it('closes every case of a decided payment, even when another operator closed one of them meanwhile', function (): void {
+    $payment = sepaOpPayment($this->account, SepaPaymentStatus::Pending);
+    $first = app(SepaExceptionQueue::class)->open('stuck_pending', $payment, []);
+    $second = app(SepaExceptionQueue::class)->open('statement_missing', $payment, []);
+
+    // Another operator closes the first case right after it was read.
+    $closed = false;
+    SepaException::retrieved(function (SepaException $case) use ($first, &$closed): void {
+        if (! $closed && $case->id === $first->id) {
+            $closed = true;
+            SepaException::query()->whereKey($first->id)->update(['status' => SepaException::RESOLVED, 'open_marker' => null]);
+        }
+    });
+
+    expect(app(SepaOperatorActions::class)->decide($payment, 'rejected', $this->admin, 'The system never received it.'))->toBeTrue();
+
+    expect($closed)->toBeTrue()
+        ->and($second->refresh()->status)->toBe(SepaException::RESOLVED)
+        ->and($second->note)->toBe('The system never received it.');
+});
+
+it('keeps the case open with a clear note when sending the answer again fails unexpectedly', function (): void {
+    sepaOpAnswersFail(notSent: true);
+    $payment = sepaOpIncoming($this->account, SepaScheme::Sct);
+    $case = SepaException::query()->where('type', 'answer_not_sent')->where('sepa_payment_id', $payment->id)->sole();
+    app()->instance(SepaTransport::class, new class () implements SepaTransport {
+        public function submit(string $xml, SepaScheme $scheme): void
+        {
+            throw new RuntimeException('disk full');
+        }
+    });
+    app()->forgetInstance(SepaOperatorActions::class);
+
+    expect(app(SepaOperatorActions::class)->resendAnswer($case, $this->admin))->toBeFalse();
+
+    expect($case->refresh()->status)->toBe('open')
+        ->and($case->note)->toContain('Sending the answer again failed with an unexpected error. It is not known whether it was sent.');
+});
+
+it('sends an answer again only once when the operator clicks twice', function (): void {
+    sepaOpAnswersFail(notSent: true);
+    $payment = sepaOpIncoming($this->account, SepaScheme::Sct);
+    sepaOpRestoreTransport();
+    $case = SepaException::query()->where('type', 'answer_not_sent')->where('sepa_payment_id', $payment->id)->sole();
+    $sent = fn (): int => SimulatorMessage::query()->where('direction', SimulatorMessage::TO_SYSTEM)->where('message_type', 'pacs.002')->count();
+    $before = $sent();
+
+    // The first click is still sending.
+    $lock = Cache::lock(SepaOperatorActions::resendLockKey($case), 60);
+    expect($lock->get())->toBeTrue();
+    expect(fn () => app(SepaOperatorActions::class)->resendAnswer($case, $this->admin))
+        ->toThrow(SepaOperatorRefused::class, 'This answer is being sent right now. Look at the case again in a moment.');
+    expect($sent())->toBe($before);
+    $lock->release();
+
+    expect(app(SepaOperatorActions::class)->resendAnswer($case, $this->admin))->toBeTrue();
+    expect(fn () => app(SepaOperatorActions::class)->resendAnswer($case, $this->admin))->toThrow(SepaOperatorRefused::class);
+    expect($sent())->toBe($before + 1);
+});
+
+it('keeps a resend locked for as long as a slow send to the payment system can take', function (): void {
+    // travel() moves the lock clock only in the array store.
+    config(['cache.default' => 'array']);
+    sepaOpAnswersFail(notSent: true);
+    $payment = sepaOpIncoming($this->account, SepaScheme::Sct);
+    $case = SepaException::query()->where('type', 'answer_not_sent')->where('sepa_payment_id', $payment->id)->sole();
+
+    $transport = new class () implements SepaTransport {
+        public ?Closure $during = null;
+
+        public int $sent = 0;
+
+        public function submit(string $xml, SepaScheme $scheme): void
+        {
+            $this->sent++;
+            $during = $this->during;
+            $this->during = null;
+            if ($during !== null) {
+                $during();
+            }
+        }
+    };
+    $transport->during = function () use ($case): void {
+        // The first send still waits for the payment system two and a half
+        // minutes later, and the operator clicks again.
+        $this->travel(150)->seconds();
+        expect(fn () => app(SepaOperatorActions::class)->resendAnswer($case, $this->admin))
+            ->toThrow(SepaOperatorRefused::class, 'This answer is being sent right now.');
+    };
+    app()->instance(SepaTransport::class, $transport);
+    app()->forgetInstance(SepaOperatorActions::class);
+
+    expect(app(SepaOperatorActions::class)->resendAnswer($case, $this->admin))->toBeTrue()
+        ->and($transport->sent)->toBe(1);
+});
+
+it('holds the resend lock at least three minutes, and longer when Finventi may take longer', function (): void {
+    expect(SepaOperatorActions::resendLockSeconds())->toBe(180);
+
+    config(['sepa.finventi.timeout_seconds' => 30]);
+    expect(SepaOperatorActions::resendLockSeconds())->toBe(240);
 });

@@ -9,6 +9,8 @@ use App\Domain\Sepa\Payee\PayeeCheck;
 use App\Domain\Sepa\Services\IbanAllocator;
 use App\Domain\Sepa\ValueObjects\Iban;
 use App\Models\User;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Tests\Support\LedgerBalances;
 
@@ -152,4 +154,108 @@ it('answers 409 when the confirmed payment reuses the key of the refusal', funct
 
     expect(SepaPayment::query()->count())->toBe(0)
         ->and(sepaPayeeBalance($this->account))->toBe(10000);
+});
+
+it('keeps the name check limit apart from the other limits of the same user', function (): void {
+    // A plain throttle elsewhere in the app counts each user under one key.
+    for ($i = 0; $i < 30; $i++) {
+        RateLimiter::hit(sha1((string) $this->user->getAuthIdentifier()), 60);
+    }
+
+    $this->postJson('/api/v1/sepa/payee-checks', ['iban' => 'DE89370400440532013000', 'name' => 'Hans Muster'])->assertOk();
+});
+
+it('counts the name checks of each user apart, and the API and the wallet page together', function (): void {
+    for ($i = 0; $i < 30; $i++) {
+        $this->postJson('/api/v1/sepa/payee-checks', ['iban' => 'DE89370400440532013000', 'name' => 'Hans Muster'])->assertOk();
+    }
+
+    $this->actingAs($this->user)->post('/wallet/sepa/check', [
+        'creditor_name' => 'Hans Muster', 'creditor_iban' => 'DE89370400440532013000', 'creditor_bic' => '', 'amount' => '12.50', 'remittance_info' => '', 'scheme' => 'sct', 'idempotency_key' => (string) Str::uuid(),
+    ])->assertStatus(429);
+
+    Sanctum::actingAs($this->holder, ['read', 'write', 'delete']);
+    $this->postJson('/api/v1/sepa/payee-checks', ['iban' => 'DE89370400440532013000', 'name' => 'Hans Muster'])->assertOk();
+});
+
+/**
+ * Counts the name checks that reach the provider, and answers like the
+ * built-in check.
+ */
+function payeeCountingVerifier(): object
+{
+    $counter = new class (app(PayeeVerifier::class)) implements PayeeVerifier {
+        public int $calls = 0;
+
+        public function __construct(private readonly PayeeVerifier $inner)
+        {
+        }
+
+        public function verify(Iban $iban, string $name): PayeeCheck
+        {
+            $this->calls++;
+
+            return $this->inner->verify($iban, $name);
+        }
+    };
+    app()->instance(PayeeVerifier::class, $counter);
+
+    return $counter;
+}
+
+it('stops reading payee names through refused payments once the name check limit is reached', function (): void {
+    $verifier = payeeCountingVerifier();
+
+    // A refused payment tells the name the account is held in.
+    for ($i = 0; $i < 30; $i++) {
+        $this->postJson('/api/v1/sepa/payments', sepaPayeeBody($this->account->uuid, ['creditor_name' => 'VOP CLOSE MATCH']), ['Idempotency-Key' => sprintf('sepa-payee-limit-%04d', $i)])
+            ->assertStatus(422)
+            ->assertJsonPath('error.payee_check.suggested_name', 'Hans Muster');
+    }
+
+    $this->postJson('/api/v1/sepa/payments', sepaPayeeBody($this->account->uuid, ['creditor_name' => 'VOP CLOSE MATCH']), ['Idempotency-Key' => 'sepa-payee-limit-0030'])
+        ->assertStatus(429)
+        ->assertJsonMissingPath('error.payee_check')
+        ->assertHeader('Retry-After');
+
+    expect($verifier->calls)->toBe(30)
+        ->and(SepaPayment::query()->count())->toBe(0);
+
+    Sanctum::actingAs($this->holder, ['read', 'write', 'delete']);
+    $this->postJson('/api/v1/sepa/payee-checks', ['iban' => 'DE89370400440532013000', 'name' => 'Hans Muster'])->assertOk();
+});
+
+it('counts the name checks of the API, the wallet page, payment rails and GraphQL against one limit', function (): void {
+    $verifier = payeeCountingVerifier();
+
+    for ($i = 0; $i < 10; $i++) {
+        $this->postJson('/api/v1/sepa/payee-checks', ['iban' => 'DE89370400440532013000', 'name' => 'Hans Muster'])->assertOk();
+        $this->postJson('/api/v1/payment-rails/send', [
+            'amount'      => '12.50', 'currency' => 'EUR', 'country' => 'DE', 'account_uuid' => $this->account->uuid,
+            'beneficiary' => ['name' => 'VOP NO MATCH', 'iban' => 'DE89370400440532013000'],
+        ], ['Idempotency-Key' => sprintf('rail-payee-limit-%04d', $i)])->assertStatus(422);
+    }
+    for ($i = 0; $i < 10; $i++) {
+        $this->actingAs($this->user)->post('/wallet/sepa/check', [
+            'creditor_name' => 'Hans Muster', 'creditor_iban' => 'DE89370400440532013000', 'creditor_bic' => '', 'amount' => '12.50', 'remittance_info' => '', 'scheme' => 'sct', 'idempotency_key' => (string) Str::uuid(),
+        ])->assertRedirect()->assertSessionHasNoErrors();
+    }
+    expect($verifier->calls)->toBe(30);
+
+    $this->postJson('/api/v1/sepa/payee-checks', ['iban' => 'DE89370400440532013000', 'name' => 'Hans Muster'])->assertStatus(429);
+    $this->postJson('/api/v1/payment-rails/send', [
+        'amount'      => '12.50', 'currency' => 'EUR', 'country' => 'DE', 'account_uuid' => $this->account->uuid,
+        'beneficiary' => ['name' => 'VOP NO MATCH', 'iban' => 'DE89370400440532013000'],
+    ], ['Idempotency-Key' => 'rail-payee-limit-9999'])->assertStatus(429);
+    $graphql = $this->postJson('/graphql', [
+        'query'     => 'mutation($account: ID, $key: String) { paymentRailsSend(amount: "12.50", currency: "EUR", country: "DE", accountUuid: $account, idempotencyKey: $key, beneficiary: {name: "VOP NO MATCH", iban: "DE89370400440532013000"}) { transaction_id } }',
+        'variables' => ['account' => $this->account->uuid, 'key' => 'gql-payee-limit-0001'],
+    ]);
+    expect($graphql->json('errors.0.extensions.code'))->toBe('RATE_LIMITED');
+    $this->actingAs($this->user)->post('/wallet/sepa/send', [
+        'creditor_name' => 'Hans Muster', 'creditor_iban' => 'DE89370400440532013000', 'creditor_bic' => '', 'amount' => '12.50', 'remittance_info' => '', 'scheme' => 'sct', 'idempotency_key' => (string) Str::uuid(),
+    ])->assertStatus(429);
+
+    expect($verifier->calls)->toBe(30)
+        ->and(SepaPayment::query()->count())->toBe(0);
 });

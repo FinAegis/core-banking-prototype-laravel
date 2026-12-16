@@ -45,6 +45,21 @@ final class SepaRecallService
 
     public const array REASONS = ['DUPL', 'TECH', 'FRAD', 'AC03', 'AM09', 'CUST'];
 
+    /**
+     * The reasons an operator may give when refusing a recall another bank
+     * sent us, with what each means. This is the one list: the admin panel,
+     * sepa:answer-recall and this service all read it. Every transport takes
+     * these codes, and Finventi sends its own text with each one.
+     */
+    public const array REFUSAL_REASONS = [
+        'CUST' => 'the customer does not agree',
+        'NOAS' => 'the customer did not answer',
+        'NOOR' => 'the original payment never reached us',
+        'AC04' => 'the account is closed',
+        'ARDT' => 'already returned',
+        'LEGL' => 'a legal decision',
+    ];
+
     public function __construct(
         private readonly SepaTransport $transport,
         private readonly LedgerPostingService $ledger,
@@ -207,6 +222,10 @@ final class SepaRecallService
     {
         SepaExceptionQueue::assertAdmin($operator);
 
+        if (! $accept && $reasonCode !== null && ! array_key_exists($reasonCode, self::REFUSAL_REASONS)) {
+            throw new SepaRecallRefused('A refusal reason must be one of ' . self::refusalReasonList() . '.');
+        }
+
         $lock = Cache::lock(self::answerLockKey($case), self::ANSWER_LOCK_SECONDS);
         if (! $lock->get()) {
             throw new SepaRecallRefused('Another operator is answering this recall right now. Look at the case again in a moment.');
@@ -219,6 +238,27 @@ final class SepaRecallService
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * The codes of the allowed refusal reasons.
+     *
+     * @return list<string>
+     */
+    public static function refusalReasonCodes(): array
+    {
+        return array_keys(self::REFUSAL_REASONS);
+    }
+
+    /**
+     * The allowed refusal reasons as one line, for help and error texts.
+     */
+    public static function refusalReasonList(): string
+    {
+        $reasons = self::refusalReasonCodes();
+        $last = array_pop($reasons);
+
+        return implode(', ', $reasons) . ' or ' . $last;
     }
 
     /**

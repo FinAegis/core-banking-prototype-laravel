@@ -64,8 +64,7 @@ final class FinventiSigning
      * payment is marked, so that it is shown as not sent yet, and goes to
      * the operator, who signs it in our admin when a signing client is
      * configured, or cancels it otherwise. Used for credit transfers and
-     * for the SWIFT transfers and direct debit collections of the other
-     * rails alike.
+     * for SWIFT transfers alike. Finventi never holds a direct debit.
      */
     public static function hold(SepaExceptionQueue $exceptions, SepaPayment $payment, int $finventiId): void
     {
@@ -245,8 +244,8 @@ final class FinventiSigning
 
     private function heldTransaction(SepaPayment $payment): SepaFinventiTransaction
     {
-        // No direction filter: Finventi lists a direct debit collection of ours
-        // as INBOUND, because the money comes to us.
+        // The payment's own first PAYMENT record at Finventi: a credit
+        // transfer or a SWIFT transfer we sent.
         $transaction = SepaFinventiTransaction::query()->where('sepa_payment_uuid', $payment->uuid)->where('type', 'PAYMENT')->orderBy('id')->first();
         if (! $transaction instanceof SepaFinventiTransaction || $transaction->status !== 'TO_SIGN') {
             throw new SepaOperatorRefused('Finventi does not show this payment as waiting for a signature.');
