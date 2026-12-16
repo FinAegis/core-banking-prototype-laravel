@@ -47,10 +47,18 @@ final class SepaRecallService
 
     /**
      * The reasons an operator may give when refusing a recall another bank
-     * sent us. Every transport takes them, and Finventi sends its own text
-     * with each one. Keep the help of sepa:answer-recall in step.
+     * sent us, with what each means. This is the one list: the admin panel,
+     * sepa:answer-recall and this service all read it. Every transport takes
+     * these codes, and Finventi sends its own text with each one.
      */
-    public const array REFUSAL_REASONS = ['CUST', 'NOAS', 'NOOR', 'AC04', 'ARDT', 'LEGL'];
+    public const array REFUSAL_REASONS = [
+        'CUST' => 'the customer does not agree',
+        'NOAS' => 'the customer did not answer',
+        'NOOR' => 'the original payment never reached us',
+        'AC04' => 'the account is closed',
+        'ARDT' => 'already returned',
+        'LEGL' => 'a legal decision',
+    ];
 
     public function __construct(
         private readonly SepaTransport $transport,
@@ -214,7 +222,7 @@ final class SepaRecallService
     {
         SepaExceptionQueue::assertAdmin($operator);
 
-        if (! $accept && $reasonCode !== null && ! in_array($reasonCode, self::REFUSAL_REASONS, true)) {
+        if (! $accept && $reasonCode !== null && ! array_key_exists($reasonCode, self::REFUSAL_REASONS)) {
             throw new SepaRecallRefused('A refusal reason must be one of ' . self::refusalReasonList() . '.');
         }
 
@@ -233,11 +241,21 @@ final class SepaRecallService
     }
 
     /**
+     * The codes of the allowed refusal reasons.
+     *
+     * @return list<string>
+     */
+    public static function refusalReasonCodes(): array
+    {
+        return array_keys(self::REFUSAL_REASONS);
+    }
+
+    /**
      * The allowed refusal reasons as one line, for help and error texts.
      */
     public static function refusalReasonList(): string
     {
-        $reasons = self::REFUSAL_REASONS;
+        $reasons = self::refusalReasonCodes();
         $last = array_pop($reasons);
 
         return implode(', ', $reasons) . ' or ' . $last;

@@ -36,14 +36,6 @@ class SepaExceptionResource extends Resource
     }
 
     /** Reasons for refusing a recall from another bank (camt.029). */
-    private const array REFUSAL_REASONS = [
-        'CUST' => 'CUST: the customer does not agree',
-        'NOAS' => 'NOAS: the customer did not answer',
-        'LEGL' => 'LEGL: a legal decision',
-        'AC04' => 'AC04: the account is closed',
-        'ARDT' => 'ARDT: already returned',
-    ];
-
     protected static ?string $model = SepaException::class;
 
     protected static ?string $navigationIcon = 'heroicon-o-exclamation-triangle';
@@ -139,7 +131,7 @@ class SepaExceptionResource extends Resource
                             ->live(),
                         Select::make('reason')
                             ->label('Reason for refusing')
-                            ->options(self::REFUSAL_REASONS)
+                            ->options(self::refusalReasonOptions())
                             ->visible(fn (Get $get): bool => $get('decision') === 'refuse')
                             ->required(fn (Get $get): bool => $get('decision') === 'refuse'),
                     ])
@@ -166,6 +158,22 @@ class SepaExceptionResource extends Resource
                             : Notification::make()->title('The answer could not be sent. The case note has the error.')->danger()->send();
                     })),
             ]);
+    }
+
+    /**
+     * The recall refusal reasons of SepaRecallService, the one list that the
+     * command and the service use too, as "CODE: what it means".
+     *
+     * @return array<string, string>
+     */
+    private static function refusalReasonOptions(): array
+    {
+        $options = [];
+        foreach (SepaRecallService::REFUSAL_REASONS as $code => $meaning) {
+            $options[$code] = "{$code}: {$meaning}";
+        }
+
+        return $options;
     }
 
     /**

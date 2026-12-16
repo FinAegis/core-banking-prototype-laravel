@@ -17,13 +17,19 @@ use Illuminate\Console\Command;
  */
 final class AnswerRecall extends Command
 {
-    protected $signature = 'sepa:answer-recall
+    protected $description = 'Accept or refuse a SEPA recall that another bank sent us';
+
+    public function __construct()
+    {
+        // The refusal reasons come from the one list in SepaRecallService.
+        $this->signature = 'sepa:answer-recall
                             {exception : The case id (uuid) from sepa:exceptions}
                             {decision : accept or refuse}
-                            {--reason= : For a refusal, one of CUST, NOAS, NOOR, AC04, ARDT or LEGL (default CUST)}
+                            {--reason= : For a refusal, one of ' . SepaRecallService::refusalReasonList() . ' (default CUST)}
                             {--operator-email= : The admin who records the decision}';
 
-    protected $description = 'Accept or refuse a SEPA recall that another bank sent us';
+        parent::__construct();
+    }
 
     public function handle(SepaRecallService $recalls): int
     {
