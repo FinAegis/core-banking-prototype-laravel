@@ -21,10 +21,6 @@
     <!-- DNS Prefetch & Preconnect -->
     <link rel="preconnect" href="https://fonts.bunny.net">
     <link rel="dns-prefetch" href="https://fonts.bunny.net">
-    @if(config('brand.ga_id'))
-    <link rel="preconnect" href="https://www.googletagmanager.com">
-    <link rel="dns-prefetch" href="https://www.googletagmanager.com">
-    @endif
 
     <!-- Fonts -->
     <link href="https://fonts.bunny.net/css?family=figtree:400,500,600,700,800|plus-jakarta-sans:500,600,700,800&display=swap" rel="stylesheet" />
@@ -35,17 +31,7 @@
     <!-- Custom Styles -->
     @stack('styles')
 
-    @if(config('brand.ga_id'))
-    <!-- Google tag (gtag.js) -->
-    <script async src="https://www.googletagmanager.com/gtag/js?id={{ config('brand.ga_id') }}"></script>
-    <script>
-      window.dataLayer = window.dataLayer || [];
-      function gtag(){dataLayer.push(arguments);}
-      gtag('js', new Date());
-
-      gtag('config', '{{ config('brand.ga_id') }}');
-    </script>
-    @endif
+    @include('partials.analytics-consent')
 </head>
 <body class="font-sans antialiased bg-white text-slate-900">
 

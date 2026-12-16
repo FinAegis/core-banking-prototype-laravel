@@ -12,6 +12,7 @@ class EncryptCookies extends Middleware
      * @var array<int, string>
      */
     protected $except = [
-        //
+        // Set and read in the browser by partials/analytics-consent.blade.php.
+        'cookie_consent',
     ];
 }

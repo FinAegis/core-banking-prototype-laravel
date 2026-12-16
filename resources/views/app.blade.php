@@ -70,15 +70,7 @@
     {{-- Rebuild: npx tailwindcss -c tailwind.landing.config.js -i resources/css/landing.css -o public/css/app-landing.css --minify --}}
     <link rel="stylesheet" href="/css/app-landing.css">
 
-    @if(config('brand.ga_id'))
-    <script async src="https://www.googletagmanager.com/gtag/js?id={{ config('brand.ga_id') }}"></script>
-    <script>
-      window.dataLayer = window.dataLayer || [];
-      function gtag(){dataLayer.push(arguments);}
-      gtag('js', new Date());
-      gtag('config', '{{ config('brand.ga_id') }}');
-    </script>
-    @endif
+    @include('partials.analytics-consent')
 
     <style>
         /* ── Base ── */
@@ -854,6 +846,9 @@
                 <a href="{{ config('brand.docs_url') }}" class="text-sm opacity-40 hover:opacity-100 transition-opacity" rel="noopener">Developers</a>
                 <a href="{{ route('legal.privacy') }}" class="text-sm opacity-40 hover:opacity-100 transition-opacity">Privacy</a>
                 <a href="{{ route('legal.terms') }}" class="text-sm opacity-40 hover:opacity-100 transition-opacity">Terms</a>
+                @if(config('brand.ga_id'))
+                <a href="{{ route('legal.cookies') }}#cookie-settings" data-cookie-settings class="text-sm opacity-40 hover:opacity-100 transition-opacity">Cookie settings</a>
+                @endif
                 @if(app(\App\Domain\Pricing\Services\PricePage::class)->isPublished())
                 <a href="{{ route('prices') }}" class="text-sm opacity-40 hover:opacity-100 transition-opacity">Prices</a>
                 @endif
