@@ -9,6 +9,7 @@ use App\Domain\Sepa\Payee\PayeeCheck;
 use App\Domain\Sepa\Services\IbanAllocator;
 use App\Domain\Sepa\ValueObjects\Iban;
 use App\Models\User;
+use Illuminate\Support\Facades\RateLimiter;
 use Laravel\Sanctum\Sanctum;
 use Tests\Support\LedgerBalances;
 
@@ -152,4 +153,26 @@ it('answers 409 when the confirmed payment reuses the key of the refusal', funct
 
     expect(SepaPayment::query()->count())->toBe(0)
         ->and(sepaPayeeBalance($this->account))->toBe(10000);
+});
+
+it('keeps the name check limit apart from the other limits of the same user', function (): void {
+    // A plain throttle elsewhere in the app counts each user under one key.
+    for ($i = 0; $i < 30; $i++) {
+        RateLimiter::hit(sha1((string) $this->user->getAuthIdentifier()), 60);
+    }
+
+    $this->postJson('/api/v1/sepa/payee-checks', ['iban' => 'DE89370400440532013000', 'name' => 'Hans Muster'])->assertOk();
+});
+
+it('counts the name checks of each user apart, and the API and the wallet page together', function (): void {
+    for ($i = 0; $i < 30; $i++) {
+        $this->postJson('/api/v1/sepa/payee-checks', ['iban' => 'DE89370400440532013000', 'name' => 'Hans Muster'])->assertOk();
+    }
+
+    $this->actingAs($this->user)->post('/wallet/sepa/check', [
+        'creditor_name' => 'Hans Muster', 'creditor_iban' => 'DE89370400440532013000', 'creditor_bic' => '', 'amount' => '12.50', 'remittance_info' => '', 'scheme' => 'sct', 'idempotency_key' => 'k',
+    ])->assertStatus(429);
+
+    Sanctum::actingAs($this->holder, ['read', 'write', 'delete']);
+    $this->postJson('/api/v1/sepa/payee-checks', ['iban' => 'DE89370400440532013000', 'name' => 'Hans Muster'])->assertOk();
 });
