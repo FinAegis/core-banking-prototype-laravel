@@ -233,12 +233,15 @@ final class FinventiSwiftPayments
             $this->refund($payment->refresh());
         }
 
-        SepaException::query()
-            ->where('sepa_payment_id', $payment->id)
-            ->where('type', 'screening_hit')
-            ->where('status', SepaException::OPEN)
-            ->get()
-            ->each(fn (SepaException $case): bool => $this->exceptions->resolve($case, $operator, $note));
+        $this->exceptions->resolveAll(
+            SepaException::query()
+                ->where('sepa_payment_id', $payment->id)
+                ->where('type', 'screening_hit')
+                ->where('status', SepaException::OPEN)
+                ->get(),
+            $operator,
+            $note,
+        );
     }
 
     /**
@@ -270,12 +273,15 @@ final class FinventiSwiftPayments
         SepaExceptionQueue::audit($operator, 'sepa.finventi_swift_rejected', $payment, ['note' => $note]);
         $this->refund($payment->refresh());
 
-        SepaException::query()
-            ->where('sepa_payment_id', $payment->id)
-            ->where('type', 'finventi_unresolved')
-            ->where('status', SepaException::OPEN)
-            ->get()
-            ->each(fn (SepaException $case): bool => $this->exceptions->resolve($case, $operator, $note));
+        $this->exceptions->resolveAll(
+            SepaException::query()
+                ->where('sepa_payment_id', $payment->id)
+                ->where('type', 'finventi_unresolved')
+                ->where('status', SepaException::OPEN)
+                ->get(),
+            $operator,
+            $note,
+        );
     }
 
     /**

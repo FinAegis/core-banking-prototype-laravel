@@ -87,6 +87,25 @@ final class SepaExceptionQueue
     }
 
     /**
+     * Close each of these cases with the same note. A case that another
+     * operator closed meanwhile is skipped, and the others are still
+     * closed. Returns how many were closed here.
+     *
+     * @param iterable<SepaException> $cases
+     */
+    public function resolveAll(iterable $cases, User $operator, string $note): int
+    {
+        $resolved = 0;
+        foreach ($cases as $case) {
+            if ($this->resolve($case, $operator, $note)) {
+                $resolved++;
+            }
+        }
+
+        return $resolved;
+    }
+
+    /**
      * Close a recall case once its answer was sent. Only the recall service
      * calls this.
      */

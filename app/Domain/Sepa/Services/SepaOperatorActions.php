@@ -145,12 +145,15 @@ final class SepaOperatorActions
             'status'  => $payment->refresh()->status->value,
         ]);
 
-        SepaException::query()
-            ->where('sepa_payment_id', $payment->id)
-            ->whereIn('type', $released ? [...self::DECIDED_CASES, 'screening_hit'] : self::DECIDED_CASES)
-            ->where('status', SepaException::OPEN)
-            ->get()
-            ->each(fn (SepaException $case): bool => $this->exceptions->resolve($case, $operator, $note));
+        $this->exceptions->resolveAll(
+            SepaException::query()
+                ->where('sepa_payment_id', $payment->id)
+                ->whereIn('type', $released ? [...self::DECIDED_CASES, 'screening_hit'] : self::DECIDED_CASES)
+                ->where('status', SepaException::OPEN)
+                ->get(),
+            $operator,
+            $note,
+        );
 
         return true;
     }

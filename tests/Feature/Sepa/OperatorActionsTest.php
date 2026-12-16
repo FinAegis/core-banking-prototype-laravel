@@ -258,3 +258,24 @@ it('refuses to reject an incoming payment that was already credited', function (
     expect($payment->refresh()->status)->toBe(SepaPaymentStatus::Received)
         ->and(sepaOpBalance($this->account))->toBe(14000);
 });
+
+it('closes every case of a decided payment, even when another operator closed one of them meanwhile', function (): void {
+    $payment = sepaOpPayment($this->account, SepaPaymentStatus::Pending);
+    $first = app(SepaExceptionQueue::class)->open('stuck_pending', $payment, []);
+    $second = app(SepaExceptionQueue::class)->open('statement_missing', $payment, []);
+
+    // Another operator closes the first case right after it was read.
+    $closed = false;
+    SepaException::retrieved(function (SepaException $case) use ($first, &$closed): void {
+        if (! $closed && $case->id === $first->id) {
+            $closed = true;
+            SepaException::query()->whereKey($first->id)->update(['status' => SepaException::RESOLVED, 'open_marker' => null]);
+        }
+    });
+
+    expect(app(SepaOperatorActions::class)->decide($payment, 'rejected', $this->admin, 'The system never received it.'))->toBeTrue();
+
+    expect($closed)->toBeTrue()
+        ->and($second->refresh()->status)->toBe(SepaException::RESOLVED)
+        ->and($second->note)->toBe('The system never received it.');
+});

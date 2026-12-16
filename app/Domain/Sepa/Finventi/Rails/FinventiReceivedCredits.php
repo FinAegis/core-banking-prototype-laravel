@@ -192,12 +192,15 @@ final class FinventiReceivedCredits
         $payment->moveTo(SepaPaymentStatus::Credited, ['settled_at' => now()]);
         SepaExceptionQueue::audit($operator, 'sepa.finventi_received_released', $payment, ['note' => $note]);
 
-        SepaException::query()
-            ->where('sepa_payment_id', $payment->id)
-            ->where('type', 'screening_hit')
-            ->where('status', SepaException::OPEN)
-            ->get()
-            ->each(fn (SepaException $case): bool => $this->exceptions->resolve($case, $operator, $note));
+        $this->exceptions->resolveAll(
+            SepaException::query()
+                ->where('sepa_payment_id', $payment->id)
+                ->where('type', 'screening_hit')
+                ->where('status', SepaException::OPEN)
+                ->get(),
+            $operator,
+            $note,
+        );
     }
 
     public static function isReceived(SepaPayment $payment): bool

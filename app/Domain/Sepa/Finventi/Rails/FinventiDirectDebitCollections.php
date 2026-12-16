@@ -337,12 +337,15 @@ final class FinventiDirectDebitCollections
      */
     private function resolveCases(SepaPayment $payment, array $types, User $operator, string $note): void
     {
-        SepaException::query()
-            ->where('sepa_payment_id', $payment->id)
-            ->whereIn('type', $types)
-            ->where('status', SepaException::OPEN)
-            ->get()
-            ->each(fn (SepaException $case): bool => $this->exceptions->resolve($case, $operator, $note));
+        $this->exceptions->resolveAll(
+            SepaException::query()
+                ->where('sepa_payment_id', $payment->id)
+                ->whereIn('type', $types)
+                ->where('status', SepaException::OPEN)
+                ->get(),
+            $operator,
+            $note,
+        );
     }
 
     /**
@@ -724,12 +727,15 @@ final class FinventiDirectDebitCollections
         SepaExceptionQueue::audit($operator, 'sepa.finventi_collection_released', $payment, ['note' => $note]);
         $this->credit($payment->refresh());
 
-        SepaException::query()
-            ->where('sepa_payment_id', $payment->id)
-            ->where('type', 'screening_hit')
-            ->where('status', SepaException::OPEN)
-            ->get()
-            ->each(fn (SepaException $case): bool => $this->exceptions->resolve($case, $operator, $note));
+        $this->exceptions->resolveAll(
+            SepaException::query()
+                ->where('sepa_payment_id', $payment->id)
+                ->where('type', 'screening_hit')
+                ->where('status', SepaException::OPEN)
+                ->get(),
+            $operator,
+            $note,
+        );
     }
 
     private function takeBack(SepaPayment $payment): void
