@@ -60,9 +60,12 @@ it('creates a lepo user and a local cardholder', function (): void {
         ->and($cardholder->kyc_status)->toBe('pending')
         ->and($cardholder->verification_data['questionnaire']['occupation'] ?? null)->toBe('engineer');
     // Lepo needs only the email, the names and our user id; the issuer takes
-    // the other details from the identity check (Lepo, 2026-12-16).
+    // the other details from the identity check (Lepo, 2026-12-16). The phone
+    // is still sent: every Lepo user so far had one on the user record, and a
+    // card open that reads it there and is refused still costs the issue fee.
     Http::assertSent(fn (Request $request): bool => $request['externalUserId'] === $user->uuid
-        && array_keys($request->data()) === ['email', 'firstName', 'lastName', 'externalUserId', 'country']
+        && array_keys($request->data()) === ['email', 'firstName', 'lastName', 'externalUserId', 'phone', 'country']
+        && $request['phone'] === '+37060000000'
         && $request['country'] === 'LT');
     expect($cardholder->phone)->toBe('+37060000000')->and($cardholder->shipping_address_line1)->toBeNull()
         ->and($cardholder->verification_data)->not->toHaveKey('date_of_birth');

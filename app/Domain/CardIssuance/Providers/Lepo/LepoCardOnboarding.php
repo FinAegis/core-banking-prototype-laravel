@@ -566,11 +566,16 @@ final class LepoCardOnboarding implements CardOnboardingProvider
         // If a person changes their email with us later, Lepo keeps the old
         // one, and the withdrawal codes still go to the old address.
         try {
+            // Every Lepo user so far had a phone on the user record, so the
+            // phone is still sent. A card open that looks for it there and is
+            // refused still costs the issue fee, and Lepo gets the same number
+            // at card open anyway.
             $created = $this->client->createUser([
                 'email'          => $this->accountEmail($user, $profile),
                 'firstName'      => $profile->firstName,
                 'lastName'       => $profile->lastName,
                 'externalUserId' => (string) $user->uuid,
+                'phone'          => $profile->phone,
                 'country'        => strtoupper($profile->country),
             ]);
         } catch (LepoApiException $e) {

@@ -216,7 +216,7 @@ it('creates a lepo cardholder for a pilot user', function (): void {
         ->and($cardholder->verification_data)->not->toHaveKey('date_of_birth');
 });
 
-it('sends Lepo only the email, the names, our user id and the country when it creates the user', function (): void {
+it('sends Lepo only the email, the names, our user id, the phone and the country when it creates the user', function (): void {
     $user = pilotUser();
     Http::fake(['lepo.test/api/v2/users' => Http::response(['id' => 12345], 201)]);
 
@@ -226,8 +226,8 @@ it('sends Lepo only the email, the names, our user id and the country when it cr
         ->assertCreated();
 
     Http::assertSent(fn (Illuminate\Http\Client\Request $r): bool => str_ends_with($r->url(), '/users') && $r->method() === 'POST'
-        && array_keys($r->data()) === ['email', 'firstName', 'lastName', 'externalUserId', 'country']
-        && $r['externalUserId'] === $user->uuid && $r['country'] === 'LT');
+        && array_keys($r->data()) === ['email', 'firstName', 'lastName', 'externalUserId', 'phone', 'country']
+        && $r['externalUserId'] === $user->uuid && $r['phone'] === '+37060000000' && $r['country'] === 'LT');
     expect(Cardholder::query()->where('user_id', $user->id)->firstOrFail()->shipping_address_line1)->toBeNull();
 });
 
