@@ -23,6 +23,23 @@ beforeEach(function (): void {
     $this->travelTo(now()->setDate(2026, 12, 16)->setTime(15, 0));
 });
 
+/**
+ * Make the router pick this rail, because it scores the rails itself.
+ */
+function forceRail(string $rail): void
+{
+    /** @var IntelligentRoutingService&MockInterface $routing */
+    $routing = Mockery::mock(IntelligentRoutingService::class);
+    $routing->shouldReceive('selectOptimalRail')->andReturn([
+        'recommended_rail' => $rail,
+        'score'            => 1.0,
+        'alternatives'     => [],
+        'decision_factors' => [],
+    ]);
+    $routing->shouldNotReceive('logDecision');
+    app()->instance(IntelligentRoutingService::class, $routing);
+}
+
 it('refuses an ACH payment to an IBAN alone with a validation error', function (): void {
     // Above the FedNow and RTP limits, so the payment goes by ACH.
     $response = $this->postJson('/api/v1/payment-rails/send', [
@@ -49,16 +66,7 @@ it('refuses an amount that is not a plain positive decimal with a validation err
 })->with(['an exponent' => '1e5', 'text' => 'ten', 'a negative amount' => '-5.00', 'zero' => '0.00']);
 
 it('says what each US rail needs when the payee lacks it', function (string $rail, array $payee, string $message): void {
-    // The rail is forced, because the router scores the rails itself.
-    $this->mock(IntelligentRoutingService::class, function (MockInterface $mock) use ($rail): void {
-        $mock->shouldReceive('selectOptimalRail')->andReturn([
-            'recommended_rail' => $rail,
-            'score'            => 1.0,
-            'alternatives'     => [],
-            'decision_factors' => [],
-        ]);
-        $mock->shouldNotReceive('logDecision');
-    });
+    forceRail($rail);
 
     $response = $this->postJson('/api/v1/payment-rails/send', [
         'amount'      => '100.00',
@@ -78,15 +86,7 @@ it('says what each US rail needs when the payee lacks it', function (string $rai
 it('says that FedNow needs an IBAN and BIC, or an account number and routing number', function (): void {
     // The send request already asks for a routing number next to an account
     // number, so the router is called directly, as other callers do.
-    $this->mock(IntelligentRoutingService::class, function (MockInterface $mock): void {
-        $mock->shouldReceive('selectOptimalRail')->andReturn([
-            'recommended_rail' => 'FEDNOW',
-            'score'            => 1.0,
-            'alternatives'     => [],
-            'decision_factors' => [],
-        ]);
-        $mock->shouldNotReceive('logDecision');
-    });
+    forceRail('FEDNOW');
 
     try {
         app(PaymentRailRouter::class)->route($this->user->id, '100.00', 'USD', 'US', 'instant', ['name' => 'Jane Doe', 'account_number' => '123456789']);
