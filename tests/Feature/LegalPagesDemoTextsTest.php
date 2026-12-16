@@ -83,12 +83,14 @@ describe('finaegis.org legal pages', function (): void {
         $response = $this->get('/legal/privacy');
 
         $response->assertOk();
-        foreach ([
+        foreach (
+            [
             'We send a copy of the message to our support mailbox.',
             'We first send you an email with a link to confirm.',
             'We send the enquiry to our team by email.',
             'An email delivery service sends our emails',
-        ] as $sentence) {
+            ] as $sentence
+        ) {
             $sendsEmail ? $response->assertSee($sentence) : $response->assertDontSee($sentence);
         }
     })->with([
