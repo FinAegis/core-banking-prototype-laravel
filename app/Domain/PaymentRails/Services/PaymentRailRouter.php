@@ -14,7 +14,7 @@ use App\Domain\Sepa\Exceptions\SepaPaymentRefused;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Services\SepaPaymentService;
 use App\Models\User;
-use InvalidArgumentException;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Thin router that delegates to IntelligentRoutingService to select the
@@ -61,9 +61,11 @@ final class PaymentRailRouter
         ?string $idempotencyKey = null,
         bool $payeeCheckAccepted = false,
     ): array {
-        // Normalize to numeric-string for bcmath operations downstream
-        if (! is_numeric($amount)) {
-            throw new InvalidArgumentException('Amount must be numeric');
+        // A plain decimal above zero, so that bcmath downstream can read it:
+        // no sign, no exponent, no spaces.
+        $amount = trim($amount);
+        if (preg_match('/^\d{1,15}(\.\d{1,8})?$/', $amount) !== 1 || bccomp($amount, '0', 8) <= 0) {
+            throw ValidationException::withMessages(['amount' => 'The amount must be a number above zero, such as 25.00.']);
         }
         /** @var numeric-string $amount */
         $normalizedAmount = $amount;
@@ -306,7 +308,7 @@ final class PaymentRailRouter
         $routingNumber = $beneficiary['routing_number'] ?? '';
 
         if ($accountNumber === '' || $routingNumber === '') {
-            throw new InvalidArgumentException('ACH requires account_number and routing_number.');
+            throw self::missingAccount('ACH');
         }
 
         /** @var numeric-string $achAmount */
@@ -335,7 +337,7 @@ final class PaymentRailRouter
         $routingNumber = $beneficiary['routing_number'] ?? '';
 
         if ($accountNumber === '' || $routingNumber === '') {
-            throw new InvalidArgumentException('Fedwire requires account_number and routing_number.');
+            throw self::missingAccount('Fedwire');
         }
 
         $result = $this->fedwire->sendTransfer(
@@ -363,7 +365,7 @@ final class PaymentRailRouter
         $routingNumber = $beneficiary['routing_number'] ?? '';
 
         if ($accountNumber === '' || $routingNumber === '') {
-            throw new InvalidArgumentException('RTP requires account_number and routing_number.');
+            throw self::missingAccount('RTP');
         }
 
         $result = $this->rtp->sendPayment(
@@ -396,7 +398,9 @@ final class PaymentRailRouter
             $routingNumber = $beneficiary['routing_number'] ?? '';
 
             if ($accountNumber === '' || $routingNumber === '') {
-                throw new InvalidArgumentException('FedNow requires either iban/bic or account_number/routing_number.');
+                throw ValidationException::withMessages([
+                    'beneficiary.account_number' => 'This payment goes by FedNow, which needs the payee\'s IBAN and BIC, or their account number and routing number.',
+                ]);
             }
 
             $iban = 'US' . $routingNumber . $accountNumber;
@@ -416,6 +420,17 @@ final class PaymentRailRouter
             'transaction_id' => (string) $result['transaction_id'],
             'status'         => $result['status'],
         ];
+    }
+
+    /**
+     * The router picks the rail, so a payee the rail cannot be paid to is
+     * the caller's mistake: a validation error that says what is missing.
+     */
+    private static function missingAccount(string $rail): ValidationException
+    {
+        return ValidationException::withMessages([
+            'beneficiary.account_number' => "This payment goes by {$rail}, which needs the payee's account number and routing number.",
+        ]);
     }
 
     /**

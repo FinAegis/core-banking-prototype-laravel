@@ -15,7 +15,7 @@ final class RtpService
     /**
      * Send a Real-Time Payment via The Clearing House RTP network.
      *
-     * @throws InvalidArgumentException when amount exceeds the configured maximum
+     * @throws InvalidArgumentException when the amount is not a plain decimal or exceeds the configured maximum
      * @return array{transaction_id: string, external_id: string, status: string, rail: string, amount: string, currency: string}
      */
     public function sendPayment(
@@ -29,7 +29,13 @@ final class RtpService
     ): array {
         $maxAmount = (int) config('payment_rails.rtp.max_amount', 100000000);
 
-        if ((int) round((float) $amount * 100) > $maxAmount) {
+        if (preg_match('/^\d+(\.\d+)?$/', $amount) !== 1) {
+            throw new InvalidArgumentException("RTP amount {$amount} is not a plain decimal.");
+        }
+
+        // Compared in cents with bcmath: a float can round an amount above
+        // the maximum down to it.
+        if (bccomp(bcmul($amount, '100', 8), (string) $maxAmount, 8) > 0) {
             throw new InvalidArgumentException(
                 "RTP amount {$amount} exceeds maximum allowed {$maxAmount} cents."
             );
