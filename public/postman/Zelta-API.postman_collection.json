@@ -136422,7 +136422,7 @@
         "name": "Core banking API",
         "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
         "description": {
-            "content": "This collection holds the routed endpoints of the open-source core banking software. It is generated from the OpenAPI file. Set baseUrl to your deployment and bearerToken to your API key.",
+            "content": "This collection holds the routed endpoints of the open-source core banking software. It is generated from the OpenAPI file. Set baseUrl to your deployment and bearerToken to a personal access token.",
             "type": "text/plain"
         }
     }

@@ -102,7 +102,7 @@ You can import the Postman collection to test the API quickly:
 
 1. Open Postman.
 2. Import `public/postman/Zelta-API.postman_collection.json`.
-3. Import `public/postman/Zelta-Environment.postman_environment.json`, or set the variables `baseUrl` (your deployment, without a path) and `bearerToken` (your API key) yourself.
+3. Import `public/postman/Zelta-Environment.postman_environment.json`, or set the variables `baseUrl` (your deployment, without a path) and `bearerToken` (a personal access token) yourself. The requests under `api/v2` also accept an API key that starts with `fak_`. All other requests, including SEPA and x402, accept only a personal access token. The `POST api/auth/login` request returns one in `data.access_token`.
 4. Send requests.
 
 The collection is **generated** from the OpenAPI spec, so do not edit it by hand.
@@ -111,11 +111,14 @@ To regenerate it after API changes, run:
 
 ```bash
 APP_URL=http://localhost php artisan l5-swagger:generate
-php artisan route:list --json > /tmp/routes.json
+APP_ENV=testing php artisan route:list --json > /tmp/routes.json
 php scripts/postman-spec.php /tmp/routes.json storage/api-docs/api-docs.json > /tmp/postman-spec.json
 npx openapi-to-postmanv2 -s /tmp/postman-spec.json \
   -o public/postman/Zelta-API.postman_collection.json -p
 ```
+
+List the routes with `APP_ENV=testing`, because `tests/Feature/Site/PostmanCollectionTest.php` checks every request against the routes of the testing environment. A route that exists only in another environment would make that test fail.
+The converter picks enum examples at random, so a regenerated file differs in example values even when no route changed.
 
 ### Test Environment
 

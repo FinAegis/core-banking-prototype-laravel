@@ -28,3 +28,5 @@ To modify the favicon design, edit the SVG content in `generate-favicons-simple.
 ## Postman Collection
 
 `postman-spec.php` prepares the OpenAPI file for the public Postman collection. It keeps only the operations that the application routes, so the collection has no request that answers 404. The steps are in [docs/09-DEVELOPER/README.md](../docs/09-DEVELOPER/README.md#postman-collection).
+
+Regenerate the collection with the routes of the testing environment (`APP_ENV=testing php artisan route:list --json`). `tests/Feature/Site/PostmanCollectionTest.php` checks every request in the collection against those routes, by method and path, and fails when a request has no route.

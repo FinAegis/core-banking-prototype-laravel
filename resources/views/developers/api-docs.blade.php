@@ -140,6 +140,19 @@ curl -H "Authorization: Bearer fak_your_api_key_here" \
                                 <li><strong>Storage:</strong> Never commit an API key to version control.</li>
                             </ul>
                             
+                            <h3>Personal Access Tokens</h3>
+                            <p>An API key that starts with <code>fak_</code> works only on the routes under <code>/api/v2</code>. Every other route refuses it with 401, for example the SEPA routes and the signed-in x402 routes. Those routes need a personal access token instead.</p>
+                            <p>You get a personal access token by signing in through the API with your email and password. The answer holds the token in <code>data.access_token</code>. The token can read and write.</p>
+
+                            <x-code-block language="bash">
+curl -X POST \
+     -H "Content-Type: application/json" \
+     -d '{"email": "you@example.com", "password": "your_password", "device_name": "my-script"}' \
+     {{ config('app.url') }}/api/auth/login
+                            </x-code-block>
+
+                            <p>The API tokens page of your account also creates personal access tokens. A token from that page cannot send a <code>POST</code> or <code>PUT</code> request, because the page offers no write permission. For those requests, use the token from the sign-in request above.</p>
+
                             <h3>Demo and Self-Hosted Servers</h3>
                             <div class="mb-2">
                                 <span class="font-semibold text-slate-700">Base URL:</span>
@@ -1650,7 +1663,7 @@ curl -X POST \
                         <div class="prose prose-lg max-w-none mb-8">
                             <p>The SEPA API sends and receives euro payments for a customer's account. It covers ordinary credit transfers and instant credit transfers. Each customer account gets its own Lithuanian international bank account number, called an IBAN.</p>
                             <p>The connector runs on a built-in simulator of CENTROlink by default. CENTROlink is the payment system of the Bank of Lithuania. The simulator moves no real money. A licensed participant switches to its own connection with the <code>SEPA_TRANSPORT</code> setting.</p>
-                            <p>The routes start with <code>/api/v1/sepa</code> and need an API key. They exist only while SEPA is switched on with <code>SEPA_ENABLED</code>. When it is off, they answer 404.</p>
+                            <p>The routes start with <code>/api/v1/sepa</code>. They need a personal access token, and an API key that starts with <code>fak_</code> is refused. The <a href="#authentication" class="text-blue-700 hover:text-blue-900">Authentication</a> section explains how to get a token. The routes exist only while SEPA is switched on with <code>SEPA_ENABLED</code>. When it is off, they answer 404.</p>
                             <p class="text-sm text-gray-500">5 endpoints &middot; <a href="{{ route('features.show', 'payment-rails') }}#sepa" class="text-blue-700 hover:text-blue-900">How the connector works</a> &middot; <a href="/api/documentation#/SEPA" target="_blank" class="text-blue-700 hover:text-blue-900">View in Swagger UI</a></p>
                         </div>
 
@@ -1665,7 +1678,7 @@ curl -X POST \
                                 </div>
                                 <p class="text-gray-600 mb-4">This endpoint returns the IBAN of one of your accounts and the bank identifier code, called a BIC. Other banks send euro to this IBAN. The IBAN is given out on the first call and never changes.</p>
                                 <x-code-block language="bash">
-curl -H "Authorization: Bearer your_api_key" \
+curl -H "Authorization: Bearer your_access_token" \
      "{{ config('app.url') }}/api/v1/sepa/account?account_uuid={account_uuid}"
                                 </x-code-block>
                             </div>
@@ -1681,7 +1694,7 @@ curl -H "Authorization: Bearer your_api_key" \
                                 <p class="text-gray-600 mb-4">This endpoint checks that a name belongs to an IBAN before you pay. The result is <code>match</code>, <code>close_match</code>, <code>no_match</code> or <code>not_possible</code>. A close match also returns the name the account is held in, so the payer can correct it. Each user can make 30 checks a minute.</p>
                                 <x-code-block language="bash">
 curl -X POST \
-  -H "Authorization: Bearer your_api_key" \
+  -H "Authorization: Bearer your_access_token" \
   -H "Content-Type: application/json" \
   -d '{"iban": "DE89370400440532013000", "name": "Hans Muster"}' \
   {{ config('app.url') }}/api/v1/sepa/payee-checks
@@ -1698,10 +1711,10 @@ curl -X POST \
                                 </div>
                                 <p class="text-gray-600 mb-4">This endpoint sends euro from one of your accounts to an IBAN in a SEPA country. The request needs an Idempotency-Key header, and the same key always returns the same payment. The money leaves the account at once. It comes back if the payment is rejected or returned.</p>
                                 <p class="text-gray-600 mb-4">Set <code>scheme</code> to <code>sct_inst</code> for an instant payment. An instant payment usually gets its answer in the same response. When the answer is late, the status stays <code>unknown</code> until the payment system decides. The payment is never shown as failed while it may still settle.</p>
-                                <p class="text-gray-600 mb-4">When the payee check did not give a match, the payment is refused with <code>ERR_SEPA_009</code>. Send it again with <code>payee_check_accepted</code> set to true if the payer confirms the name.</p>
+                                <p class="text-gray-600 mb-4">When the payee check did not give a match, the payment is refused with <code>ERR_SEPA_009</code>. If the payer confirms the name, send the payment again with <code>payee_check_accepted</code> set to true. Use a new Idempotency-Key for it. The first key already holds the refusal, so a request with the same key and a changed body gets 409 <code>ERR_IDEMPOTENCY_409</code>.</p>
                                 <x-code-block language="bash">
 curl -X POST \
-  -H "Authorization: Bearer your_api_key" \
+  -H "Authorization: Bearer your_access_token" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: 3b9d0a7e-5c41-4f2e-8d6a-1e7c9f0b2a64" \
   -d '{
@@ -1928,6 +1941,7 @@ curl -X POST \
                         <div class="prose prose-lg max-w-none mb-8">
                             <p>The x402 protocol lets an API charge small payments in USDC over plain HTTP. A paid endpoint answers an unpaid request with HTTP 402 and the payment terms. AI agents can pay on their own within spending limits, and payments can settle on several networks.</p>
                             <p>All x402 routes start with <code>/api/v1/x402</code>. The discovery document is at <code>/api/.well-known/x402-configuration</code>.</p>
+                            <p>The status, the supported networks and the discovery document are public. The other x402 routes need a personal access token, and an API key that starts with <code>fak_</code> is refused. The <a href="#authentication" class="text-emerald-600 hover:text-emerald-800">Authentication</a> section explains how to get a token.</p>
                             <p class="text-sm text-gray-500">15 endpoints &middot; <a href="/api/documentation#/X402" target="_blank" class="text-emerald-600 hover:text-emerald-800">View in Swagger UI</a></p>
                         </div>
 
@@ -1969,9 +1983,10 @@ curl {{ config('app.url') }}/api/v1/x402/supported
                                     </div>
                                 </div>
                                 <p class="text-gray-600 mb-4">This endpoint registers an API endpoint as paid and sets its price in US dollars. Only administrators can set prices, because a price applies to the whole platform. An Idempotency-Key header is optional. A repeated request with the same key returns the first answer. A <code>GET</code> on the same address lists the paid endpoints.</p>
+                                <p class="text-gray-600 mb-4">The payment gate compares the saved <code>path</code> exactly with the path of each request. On the <code>x402.</code> and <code>mpp.</code> subdomains the request paths have no <code>/api</code> prefix, so a price for those hosts must be saved without it, for example <code>/v1/paid/data</code>.</p>
                                 <x-code-block language="bash">
 curl -X POST \
-  -H "Authorization: Bearer your_api_key" \
+  -H "Authorization: Bearer your_access_token" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: 6f1c2a52-0d0e-4a8e-9a43-2f1d3c9b7e10" \
   -d '{
@@ -1995,7 +2010,7 @@ curl -X POST \
                                 </div>
                                 <p class="text-gray-600 mb-4">This endpoint returns the x402 payment history and the settlement status of each payment.</p>
                                 <x-code-block language="bash">
-curl -H "Authorization: Bearer your_api_key" \
+curl -H "Authorization: Bearer your_access_token" \
      "{{ config('app.url') }}/api/v1/x402/payments?page=1&per_page=20"
                                 </x-code-block>
                             </div>
@@ -2010,7 +2025,7 @@ curl -H "Authorization: Bearer your_api_key" \
                                 </div>
                                 <p class="text-gray-600 mb-4">This endpoint shows and manages the spending limits for automatic x402 payments, including AI agent budgets.</p>
                                 <x-code-block language="bash">
-curl -H "Authorization: Bearer your_api_key" \
+curl -H "Authorization: Bearer your_access_token" \
      {{ config('app.url') }}/api/v1/x402/spending-limits
                                 </x-code-block>
                             </div>

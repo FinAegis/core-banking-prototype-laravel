@@ -15,12 +15,8 @@
     },
     "servers": [
         {
-            "url": "http://localhost",
-            "description": "API Server"
-        },
-        {
-            "url": "http://localhost",
-            "description": "API Server"
+            "url": "/",
+            "description": "This site"
         }
     ],
     "paths": {

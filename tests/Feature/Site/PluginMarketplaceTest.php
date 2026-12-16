@@ -38,6 +38,10 @@ it('shows a plugin detail page with its source code link', function (): void {
     $this->get('/marketplace/zelta/payment-analytics')
         ->assertOk()
         ->assertSee('Payment Analytics')
+        // The header names the author; the vendor stays an identifier.
+        ->assertSee('by <span class="font-medium text-slate-700">FinAegis contributors</span>', false)
+        ->assertDontSee('by <span class="font-medium text-slate-700">zelta</span>', false)
+        ->assertSee('The hook does not carry an amount yet')
         ->assertSee('https://github.com/FinAegis/core-banking-prototype-laravel/tree/main/plugins/zelta/payment-analytics', false);
 });
 
@@ -101,7 +105,7 @@ it('can run again without duplicating plugins or changing their status', functio
     $plugin->refresh();
     expect(Plugin::query()->count())->toBe(2)
         ->and($plugin->status)->toBe('active')
-        ->and($plugin->description)->toStartWith('This example plugin counts completed and failed payments');
+        ->and($plugin->description)->toStartWith('This example plugin shows how a plugin listens to the payment.completed');
 });
 
 it('does not bring back a plugin an operator removed', function (): void {
@@ -149,4 +153,32 @@ it('keeps the search message when a filter finds nothing', function (): void {
         ->assertOk()
         ->assertSee('No plugins found')
         ->assertDontSee('No plugins are listed yet');
+});
+
+it('lists the example plugins on migrate only in the demo environment', function (string $environment, int $listed): void {
+    $migration = require database_path('migrations/2026_12_16_120000_list_example_plugins_on_demo.php');
+    $this->app['env'] = $environment;
+
+    // The deploy may run it again; nothing must change the second time.
+    $migration->up();
+    $migration->up();
+
+    expect(Plugin::query()->count())->toBe($listed)
+        ->and(Plugin::query()->where('status', '!=', 'inactive')->count())->toBe(0);
+})->with([
+    'demo'       => ['demo', 2],
+    'production' => ['production', 0],
+    'staging'    => ['staging', 0],
+]);
+
+it('keeps the status an operator set when the demo migration runs again', function (): void {
+    $migration = require database_path('migrations/2026_12_16_120000_list_example_plugins_on_demo.php');
+    $this->app['env'] = 'demo';
+
+    $migration->up();
+    Plugin::query()->where('name', 'payment-analytics')->update(['status' => 'active']);
+    Plugin::query()->where('name', 'compliance-notifier')->firstOrFail()->delete();
+    $migration->up();
+
+    expect(Plugin::query()->pluck('status', 'name')->all())->toBe(['payment-analytics' => 'active']);
 });

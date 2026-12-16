@@ -14,7 +14,8 @@ use OpenApi\Attributes as OA;
     contact: new OA\Contact(email: 'support@finaegis.org', name: 'Zelta Support'),
     license: new OA\License(name: 'Apache 2.0', url: 'https://www.apache.org/licenses/LICENSE-2.0.html'),
 )]
-#[OA\Server(url: L5_SWAGGER_CONST_HOST, description: 'API Server')] // @phpstan-ignore constant.notFound
+// One server for the whole file. It is relative, so it points to the site that serves the docs.
+#[OA\Server(url: L5_SWAGGER_CONST_HOST, description: 'This site')] // @phpstan-ignore constant.notFound
 #[OA\SecurityScheme(
     securityScheme: 'sanctum',
     type: 'http',

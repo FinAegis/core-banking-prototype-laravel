@@ -120,9 +120,9 @@
                                 <div class="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center mr-3">
                                     <span class="text-blue-600 font-bold">3</span>
                                 </div>
-                                <h3 class="text-xl font-semibold">Configure API Key</h3>
+                                <h3 class="text-xl font-semibold">Add Your Token</h3>
                             </div>
-                            <p class="text-gray-600 mb-4">Put your API key in the environment variables.</p>
+                            <p class="text-gray-600 mb-4">Put a personal access token in the environment variables.</p>
                             <div class="bg-gray-50 border border-gray-200 rounded-lg p-4">
                                 <div class="flex items-start space-x-3">
                                     <div class="flex-shrink-0">
@@ -131,8 +131,9 @@
                                         </svg>
                                     </div>
                                     <div class="flex-1">
-                                        <p class="text-sm font-medium text-gray-900">Configure API Key</p>
-                                        <p class="text-sm text-gray-600 mt-1">Replace the value of the <code class="bg-white px-2 py-1 rounded text-xs border border-gray-200">bearerToken</code> variable with your own API key. Every request that needs a sign-in sends it as a bearer token.</p>
+                                        <p class="text-sm font-medium text-gray-900">Which credential each request takes</p>
+                                        <p class="text-sm text-gray-600 mt-1">Every request that needs a sign-in sends the <code class="bg-white px-2 py-1 rounded text-xs border border-gray-200">bearerToken</code> variable as a bearer token. The requests under <code class="bg-white px-1 rounded border border-gray-200">api/v2</code> accept an API key that starts with <code class="bg-white px-1 rounded border border-gray-200">fak_</code> or a personal access token. All other requests need a personal access token, including those under <code class="bg-white px-1 rounded border border-gray-200">api/v1/sepa</code> and <code class="bg-white px-1 rounded border border-gray-200">api/v1/x402</code>. An API key there gets 401.</p>
+                                        <p class="text-sm text-gray-600 mt-2">A personal access token works for every request, so put one in <code class="bg-white px-2 py-1 rounded text-xs border border-gray-200">bearerToken</code>. Send the <code class="bg-white px-1 rounded border border-gray-200">POST api/auth/login</code> request from the collection with your email and password, and copy <code class="bg-white px-1 rounded border border-gray-200">data.access_token</code> from the answer. The <a href="{{ route('developers.show', 'api-docs') }}#authentication" class="text-blue-600 hover:text-blue-800">API reference</a> explains the two kinds of credential.</p>
                                     </div>
                                 </div>
                             </div>
@@ -161,7 +162,7 @@
                                         </svg>
                                         <code class="text-sm font-medium text-orange-600">bearerToken</code>
                                     </div>
-                                    <span class="text-sm text-gray-500 italic">your_api_key_here</span>
+                                    <span class="text-sm text-gray-500 italic">your_access_token_here</span>
                                 </div>
                             </div>
                         </div>

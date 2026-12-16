@@ -3,7 +3,7 @@
     "name": "compliance-notifier",
     "version": "1.0.0",
     "display_name": "Compliance Notifier",
-    "description": "This example plugin posts a message to a Slack or Discord webhook when a compliance alert fires or a customer's identity check changes status. It shows how a plugin asks for outbound web requests and listens to two hooks.",
+    "description": "This example plugin shows how a plugin listens to two hooks and asks for permission to make outbound web requests. The platform does not fire the compliance.alert and compliance.kyc hooks yet, and the webhook address setting it reads is not defined. The plugin therefore sends nothing on its own.",
     "author": "FinAegis contributors",
     "license": "MIT",
     "homepage": "https://github.com/FinAegis/core-banking-prototype-laravel/tree/main/plugins/zelta/compliance-notifier",

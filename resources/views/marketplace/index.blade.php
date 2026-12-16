@@ -141,7 +141,7 @@
                         </div>
                         <div>
                             <h3 class="font-semibold text-slate-900">{{ $plugin->display_name ?? $plugin->name }}</h3>
-                            <p class="text-xs text-slate-500">{{ $plugin->vendor }}</p>
+                            <p class="text-xs text-slate-500 font-mono">{{ $plugin->getFullName() }}</p>
                         </div>
                     </div>
                     <span class="text-xs px-2 py-0.5 rounded-full font-medium status-{{ $plugin->status }}">

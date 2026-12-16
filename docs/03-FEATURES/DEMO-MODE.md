@@ -64,7 +64,11 @@ They are selected through each domain's own configuration.
 ## Demo data
 
 `php artisan migrate --seed` creates the reference data but no demo users.
-`php artisan demo:populate` runs the standard seeders, then `DemoDataSeeder`, `SmsDemoSeeder` and `MobileRewardsDemoSeeder`.
+`php artisan demo:populate` runs the standard seeders, then `DemoDataSeeder`, `SmsDemoSeeder`, `MobileRewardsDemoSeeder` and `PluginCatalogSeeder`.
+`PluginCatalogSeeder` lists the example plugins from `plugins/` in the public plugin marketplace.
+The data migration `2026_12_16_120000_list_example_plugins_on_demo` runs the same seeder during `php artisan migrate`, but only when `APP_ENV=demo`.
+A demo deploy therefore lists the plugins without a seed step, and the migration does nothing in production or any other environment.
+The seeder is safe to run again. It keeps the status of a listed plugin and never brings back a plugin an operator removed.
 
 ```bash
 # Seed reference data and create the demo users

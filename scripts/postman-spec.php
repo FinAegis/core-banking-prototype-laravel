@@ -73,8 +73,13 @@ foreach ($spec['paths'] as $path => $item) {
 
 $spec['info']['title'] = 'Core banking API';
 $spec['info']['description'] = 'This collection holds the routed endpoints of the open-source core banking software. '
-    . 'It is generated from the OpenAPI file. Set baseUrl to your deployment and bearerToken to your API key.';
+    . 'It is generated from the OpenAPI file. '
+    . 'Set baseUrl to your deployment and bearerToken to a personal access token.';
 unset($spec['info']['contact']);
+
+// The OpenAPI server is the relative '/', which Postman cannot use as a base
+// address. The collection gets a placeholder that the environment replaces.
+$spec['servers'] = [['url' => 'http://localhost', 'description' => 'Replaced by baseUrl']];
 
 fwrite(STDERR, sprintf("Kept %d operations, dropped %d without a route.\n", $kept, count($dropped)));
 foreach ($dropped as $line) {

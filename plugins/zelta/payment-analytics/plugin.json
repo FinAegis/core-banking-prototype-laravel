@@ -3,7 +3,7 @@
     "name": "payment-analytics",
     "version": "1.0.0",
     "display_name": "Payment Analytics",
-    "description": "This example plugin counts completed and failed payments and the payment volume for each day. It keeps the counts in the cache and shows how a plugin listens to payment hooks.",
+    "description": "This example plugin shows how a plugin listens to the payment.completed and payment.failed hooks and keeps daily counts in the cache. The platform fires these hooks for completed and failed deposits. The hook does not carry an amount yet, so the payment volume it counts stays at zero.",
     "author": "FinAegis contributors",
     "license": "MIT",
     "homepage": "https://github.com/FinAegis/core-banking-prototype-laravel/tree/main/plugins/zelta/payment-analytics",
