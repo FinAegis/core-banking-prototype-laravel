@@ -22,10 +22,11 @@ use Throwable;
 
 /**
  * The money steps of a withdrawal after the start: unload the card to the
- * user's USD balance at Lepo, exchange exactly those dollars to USDC, ask
- * Lepo to send exactly that USDC to the pinned address (Lepo e-mails the
- * user a code; the code is confirmed in the user's request), then watch for
- * the transfer to arrive.
+ * user's USD balance at Lepo, exchange exactly those dollars to USDC, wait
+ * until Lepo shows that USDC as available on top of what was there before
+ * (the exchange settles after its answer), ask Lepo to send exactly that
+ * USDC to the pinned address (Lepo e-mails the user a code; the code is
+ * confirmed in the user's request), then watch for the transfer to arrive.
  *
  * Our rules for every money call: the status, step_started_at and a new
  * idempotency key are saved, and an audit line written, before the call.
@@ -441,10 +442,33 @@ final class LepoWithdrawalPipeline
             return;
         }
 
+        // Lepo settles the exchange after it answers: a withdrawal sent before
+        // the USDC is available is refused. Nothing is sent until the
+        // available USDC covers the USDC that was there before the exchange
+        // plus this amount; the next run reads it again.
+        $before = $withdrawal->usdc_balance_before === null ? null : Amounts::parse((string) $withdrawal->usdc_balance_before, 6);
+        $needed = $before === null ? $usdc : bcadd($before, $usdc, 6);
+        $available = $this->usdcAvailable($userId, noRowIsZero: true);
+        if ($available === null || bccomp($available, $needed, 6) === -1) {
+            $amounts = 'USDC available ' . ($available ?? 'unreadable') . ", needed {$needed}";
+            if ($available !== null && $withdrawal->withdrawal_attempts >= 1) {
+                // A repeat after a request without a clear answer: that
+                // request may have taken the USDC, so this is not waited out.
+                $this->withdrawals->stop($withdrawal, 'USDC_SPENT_BY_EARLIER_REQUEST', note: "USDC_SPENT_BY_EARLIER_REQUEST: {$amounts}");
+            } elseif ($this->olderThan($this->requestWaitSince($withdrawal), self::READ_RETRY_MINUTES)) {
+                $reason = $available === null ? 'USDC_UNREADABLE' : 'USDC_NOT_SETTLED';
+                $this->withdrawals->stop($withdrawal, $reason, note: "{$reason}: {$amounts}");
+            } else {
+                $this->setReason($withdrawal, $available === null ? 'USDC_UNREADABLE' : 'USDC_SETTLING');
+            }
+
+            return;
+        }
+
         try {
             $fee = $this->withdrawals->withdrawalFee($userId, $withdrawal->network, $address, $usdc);
         } catch (WithdrawalRefused) {
-            $this->olderThan($withdrawal->exchanged_at, self::READ_RETRY_MINUTES)
+            $this->olderThan($this->requestWaitSince($withdrawal), self::READ_RETRY_MINUTES)
                 ? $this->withdrawals->stop($withdrawal, 'FEE_UNREADABLE')
                 : $this->setReason($withdrawal, 'FEE_UNREADABLE');
 
@@ -736,6 +760,21 @@ final class LepoWithdrawalPipeline
         $this->setReason($withdrawal, $waiting);
     }
 
+    /**
+     * The reads before the withdrawal request (the settled USDC, the fee)
+     * are retried from the exchange on, or from an operator's resume when
+     * that came later.
+     */
+    private function requestWaitSince(CardWithdrawal $withdrawal): ?Carbon
+    {
+        $since = $withdrawal->exchanged_at;
+        if ($withdrawal->resumed_at !== null && ($since === null || $withdrawal->resumed_at->gt($since))) {
+            return $withdrawal->resumed_at;
+        }
+
+        return $since;
+    }
+
     private function setReason(CardWithdrawal $withdrawal, string $reason): void
     {
         if ($withdrawal->last_error !== $reason) {
@@ -784,11 +823,12 @@ final class LepoWithdrawalPipeline
 
     /**
      * The available USDC on the user's crypto balance at Lepo (6 decimals),
-     * or null when unreadable.
+     * or null when unreadable. With $noRowIsZero a readable list without a
+     * USDC row means no USDC; without it such a list counts as unreadable.
      *
      * @return numeric-string|null
      */
-    private function usdcAvailable(string $userId): ?string
+    private function usdcAvailable(string $userId, bool $noRowIsZero = false): ?string
     {
         try {
             $assets = $this->client->getAssets($userId)['assets'] ?? null;
@@ -812,7 +852,7 @@ final class LepoWithdrawalPipeline
             $total = bcadd($total ?? '0', $value, 6);
         }
 
-        return $total;
+        return $total ?? ($noRowIsZero ? '0.000000' : null);
     }
 
     private function maskedEmail(string $userId): ?string

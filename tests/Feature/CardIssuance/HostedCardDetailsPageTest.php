@@ -5,12 +5,16 @@ declare(strict_types=1);
 use App\Domain\CardIssuance\Models\Card;
 use App\Domain\CardIssuance\Models\Cardholder;
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\URL;
 use Laravel\Sanctum\Sanctum;
 
 beforeEach(function (): void {
     config([
+        // The widget answer is kept for seconds; travel() needs the array store.
+        'cache.default'                               => 'array',
         'cardissuance.issuers.lepo.base_url'          => 'https://lepo.test/api/v2',
         'cardissuance.issuers.lepo.api_key'           => 'test-key',
         'cardissuance.issuers.lepo.widget_script_url' => 'https://static.univisioncard.com/api/sdk/card/1.0.0/index.min.js',
@@ -117,6 +121,75 @@ it('asks to try again when Lepo gives no token', function (): void {
     Http::fake(['lepo.test/api/v2/cards/777/widget*' => Http::response(['success' => false, 'errorCode' => 'X'])]);
 
     $this->get(detailsLink(detailsCard()))->assertStatus(502)->assertSee('could not be shown right now')->assertSee('"unavailable"', false);
+});
+
+it('opens the card details twice within 16 seconds with one widget request to Lepo', function (): void {
+    config(['cardissuance.issuers.lepo.widget_page_hosts' => 'card-page.partner.test']);
+    Http::fake(['lepo.test/api/v2/cards/777/widget*' => Http::sequence()
+        ->push(['success' => true, 'widgetToken' => 'widget-token-1', 'expiresIn' => 300, 'widgetUrl' => 'https://card-page.partner.test/secure-widget?token=widget-token-1'])
+        ->push(['success' => true, 'widgetToken' => 'widget-token-2', 'expiresIn' => 300, 'widgetUrl' => 'https://card-page.partner.test/secure-widget?token=widget-token-2'])]);
+    $card = detailsCard();
+
+    $this->get(detailsLink($card))->assertOk()->assertSee('secure-widget?token=widget-token-1', false);
+    // Lepo would still answer 429 at 15 seconds: the kept answer covers it.
+    $this->travel(15)->seconds();
+    $this->get(detailsLink($card))->assertOk()->assertSee('secure-widget?token=widget-token-1', false);
+    Http::assertSentCount(1);
+
+    // Past the window the next opening asks Lepo again.
+    $this->travel(2)->seconds();
+    $this->get(detailsLink($card))->assertOk()->assertSee('secure-widget?token=widget-token-2', false);
+    Http::assertSentCount(2);
+});
+
+it('does not share a card\'s widget answer with another card', function (): void {
+    Http::fake(['lepo.test/api/v2/cards/*/widget*' => Http::response(['success' => true, 'widgetToken' => 'widget-token-1', 'expiresIn' => 300])]);
+
+    $this->get(detailsLink(detailsCard()))->assertOk();
+    $this->get(detailsLink(detailsCard(token: '778')))->assertOk();
+
+    Http::assertSentCount(2);
+});
+
+it('does not give a card\'s kept widget answer to another owner of the same card', function (): void {
+    Http::fake(['lepo.test/api/v2/cards/777/widget*' => Http::sequence()
+        ->push(['success' => true, 'widgetToken' => 'widget-token-1', 'expiresIn' => 300])
+        ->push(['success' => true, 'widgetToken' => 'widget-token-2', 'expiresIn' => 300])]);
+    $card = detailsCard();
+
+    $this->get(detailsLink($card))->assertOk()->assertSee('"widget-token-1"', false);
+    $card->forceFill(['user_id' => User::factory()->create()->id])->save();
+    $this->get(detailsLink($card))->assertOk()->assertSee('"widget-token-2"', false)->assertDontSee('"widget-token-1"', false);
+
+    Http::assertSentCount(2);
+});
+
+it('asks the owner to wait a few seconds when Lepo answers 429, and asks Lepo only once', function (): void {
+    Http::fake(['lepo.test/api/v2/cards/777/widget*' => Http::response(['success' => false, 'errorCode' => 'TOO_MANY_REQUESTS'], 429)]);
+    $card = detailsCard();
+
+    $this->get(detailsLink($card))
+        ->assertStatus(429)
+        ->assertSee('Please wait a few seconds and try again.')
+        ->assertSee('"busy"', false)
+        ->assertDontSee('widget.bootstrap', false);
+
+    Http::assertSentCount(1);
+    expect(Cache::get(App\Domain\CardIssuance\Providers\Lepo\LepoCardLifecycle::widgetCacheKey($card)))->toBeNull();
+});
+
+it('keeps the widget answer in the cache only encrypted', function (): void {
+    config(['cardissuance.issuers.lepo.widget_page_hosts' => 'card-page.partner.test']);
+    Http::fake(['lepo.test/api/v2/cards/777/widget*' => Http::response([
+        'success' => true, 'widgetToken' => 'widget-token-secret', 'expiresIn' => 300, 'widgetUrl' => 'https://card-page.partner.test/secure-widget?token=widget-token-secret',
+    ])]);
+    $card = detailsCard();
+
+    $this->get(detailsLink($card))->assertOk();
+
+    $stored = Cache::get(App\Domain\CardIssuance\Providers\Lepo\LepoCardLifecycle::widgetCacheKey($card));
+    expect($stored)->toBeString()->not->toContain('widget-token-secret')->not->toContain('card-page.partner.test')
+        ->and(Crypt::decryptString((string) $stored))->toContain('widget-token-secret');
 });
 
 it('hands out a card-details link for an active card', function (): void {

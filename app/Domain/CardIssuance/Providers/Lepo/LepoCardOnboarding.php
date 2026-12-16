@@ -568,6 +568,9 @@ final class LepoCardOnboarding implements CardOnboardingProvider
 
     private function createOrAdoptUser(User $user, CardholderProfile $profile): string
     {
+        // Lepo cannot change the email after POST /users (Lepo, 2026-12-16).
+        // If a person changes their email with us later, Lepo keeps the old
+        // one, and the withdrawal codes still go to the old address.
         try {
             $created = $this->client->createUser([
                 'email'          => $this->accountEmail($user, $profile),

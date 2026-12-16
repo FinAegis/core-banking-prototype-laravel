@@ -12,6 +12,7 @@ use App\Domain\CardIssuance\Providers\Lepo\Withdrawals\Amounts;
 use App\Domain\CardIssuance\Providers\Lepo\Withdrawals\WithdrawalJournal;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 
 /**
  * Closes or continues a needs_attention withdrawal after an operator checked
@@ -22,7 +23,9 @@ use Illuminate\Support\Facades\Cache;
  *   now (card, usd, usdc or returned) for the follow-up with the user.
  * - resume: the step that stopped clearly happened; the job continues from
  *   the next step. A withdrawal request that stopped without an answer is
- *   repeated once, with the same idempotency key.
+ *   repeated once, with the same idempotency key. A request the provider
+ *   clearly refused moved nothing: it is sent again with a new key and a
+ *   fresh attempt, because the same key could only bring back the refusal.
  *
  * Takes the user's money lock and writes an audit line with the operator.
  */
@@ -163,6 +166,9 @@ final class CardsResolveWithdrawalCommand extends Command
         }
 
         $this->journal($withdrawal, $actor, "resume: {$note}");
+        if (isset($extra['withdrawal_key'])) {
+            WithdrawalJournal::record($withdrawal, $actor, 'key_renewed', ['note' => 'new withdrawal request key, because the provider refused the earlier request']);
+        }
         $withdrawals->transition($withdrawal, $status, null, $actor, $extra, 'resumed by operator');
         $this->info("Withdrawal {$withdrawal->id} continues. {$message}");
 
@@ -174,12 +180,30 @@ final class CardsResolveWithdrawalCommand extends Command
      */
     private function resumeRequest(CardWithdrawal $withdrawal): array
     {
+        // Two attempts mean the first had no clear answer and was repeated:
+        // that first request may still be on its way at the provider.
         if ($withdrawal->withdrawal_attempts >= 2) {
             return [null, [], 'The withdrawal request was already repeated once. Close it with completed or failed.'];
         }
 
+        // The reads before the request (the settled USDC, the fee) get a
+        // fresh hour from now.
+        if ($withdrawal->withdrawal_attempts === 0) {
+            return [CardWithdrawal::STATUS_CONVERTING, ['withdrawal_requested_at' => null, 'resumed_at' => now()], 'The withdrawal request comes next.'];
+        }
+
+        // The only request was clearly refused, so nothing moved. The same
+        // key could bring back the same refusal and waste the one repeat.
+        if ($withdrawal->last_error === 'WITHDRAWAL_REFUSED') {
+            return [
+                CardWithdrawal::STATUS_CONVERTING,
+                ['withdrawal_requested_at' => null, 'withdrawal_key' => (string) Str::uuid(), 'withdrawal_attempts' => 0, 'resumed_at' => now()],
+                'The card provider refused the earlier request, so nothing moved. The request is sent again with a new key.',
+            ];
+        }
+
         // Repeated once, with the same idempotency key.
-        return [CardWithdrawal::STATUS_CONVERTING, ['withdrawal_requested_at' => null], 'The withdrawal request is sent once more with the same key.'];
+        return [CardWithdrawal::STATUS_CONVERTING, ['withdrawal_requested_at' => null, 'resumed_at' => now()], 'The earlier request had no clear answer, so it is sent once more with the same key.'];
     }
 
     /**

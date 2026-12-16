@@ -8,6 +8,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
+use Throwable;
 
 /**
  * Lepo Finance public API v2 (company API key in `x-api-key`).
@@ -418,13 +419,18 @@ final class LepoClient
 
     /**
      * Short-lived URL of Lepo's secure card-details view (iframe). The card
-     * number and CVV never pass through this platform.
+     * number and CVV never pass through this platform. Lepo allows one
+     * request per card every 15 seconds and answers 429 to the next one, so
+     * only a connection failure is tried again. After any answer from Lepo
+     * a repeat would only meet that 429.
      *
      * @return array<string, mixed>
      */
     public function getCardWidget(string $cardId, string $userId): array
     {
-        return $this->read('/cards/{id}/widget', ['id' => $cardId], ['userId' => $userId]);
+        $request = $this->http()->retry(2, 200, fn (Throwable $e): bool => $e instanceof ConnectionException, throw: false);
+
+        return $this->send($request, 'GET', '/cards/{id}/widget', ['id' => $cardId], [], ['userId' => $userId]);
     }
 
     /**

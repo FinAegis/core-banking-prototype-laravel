@@ -108,6 +108,33 @@ it('retries idempotent reads but not writes', function (): void {
     expect($writes)->toBe(1);
 });
 
+it('asks for the card widget again only after a connection failure, never after an answer', function (int $status): void {
+    // Lepo allows one widget request per card every 15 seconds: a repeat
+    // after any answer would only meet its 429.
+    $calls = 0;
+    Http::fake(function () use (&$calls, $status) {
+        $calls++;
+
+        return Http::response(['message' => 'x'], $status);
+    });
+
+    expect(fn () => LepoClient::fromConfig()->getCardWidget('c1', 'u1'))->toThrow(LepoApiException::class);
+    expect($calls)->toBe(1);
+})->with(['rate limited' => [429], 'bad request' => [400], 'server error' => [500], 'unavailable' => [503]]);
+
+it('asks for the card widget again after a connection failure', function (): void {
+    $calls = 0;
+    Http::fake(function () use (&$calls) {
+        if (++$calls === 1) {
+            throw new ConnectionException('reset');
+        }
+
+        return Http::response(['success' => true, 'widgetToken' => 'w-1', 'expiresIn' => 300]);
+    });
+
+    expect(LepoClient::fromConfig()->getCardWidget('c1', 'u1')['widgetToken'])->toBe('w-1')->and($calls)->toBe(2);
+});
+
 it('refuses to call out without an api key', function (): void {
     config(['cardissuance.issuers.lepo.api_key' => '']);
     Http::fake();

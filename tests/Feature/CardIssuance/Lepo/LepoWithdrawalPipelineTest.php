@@ -116,7 +116,10 @@ function pwLepo(array $over = []): void
             return $next('crypto') ?? Http::response(['transfers' => [], 'total' => 0]);
         }
         if (str_ends_with($path, '/users/12345/assets')) {
-            return $next('assets') ?? Http::response(['assets' => [['assetType' => 'crypto', 'balanceType' => 'Wallet', 'balanceId' => 'b-usdc', 'currency' => 'USDC', 'balance' => '0', 'availableBalance' => '0']]]);
+            // By default there is no USDC before the exchange, and the
+            // exchanged USDC has settled once it happened: the withdrawal
+            // request may go.
+            return $next('assets') ?? pwAssets(CardWithdrawal::query()->whereNotNull('exchanged_at')->exists() ? '49.650500' : '0');
         }
         if (str_ends_with($path, '/users/12345')) {
             return Http::response(['id' => 12345, 'email' => 'ada@example.com']);
@@ -130,6 +133,17 @@ function pwLepo(array $over = []): void
 
         return Http::response(['message' => 'unexpected ' . $path], 500);
     });
+}
+
+/**
+ * Lepo's assets answer with this USDC availableBalance.
+ */
+function pwAssets(string $usdcAvailable): GuzzleHttp\Promise\PromiseInterface
+{
+    return Http::response(['assets' => [
+        ['assetType' => 'fiat', 'currency' => 'USD', 'availableBalance' => '0'],
+        ['assetType' => 'crypto', 'balanceType' => 'Wallet', 'balanceId' => 'b-usdc', 'currency' => 'USDC', 'balance' => $usdcAvailable, 'availableBalance' => $usdcAvailable],
+    ]]);
 }
 
 function pwCalls(string $suffix, string $method = 'POST'): int
@@ -367,6 +381,113 @@ it('goes straight to sending when no code is required', function (): void {
     pwLepo(['request' => Http::response(['success' => true, 'verificationToken' => null, 'transactionId' => 'wd-2', 'status' => 'PROCESSING', 'otpRequired' => false], 201)]);
 
     expect(pwRun($w)->status)->toBe('sending')->and($w->confirmed_at)->not->toBeNull()->and($w->code_sent_at)->toBeNull();
+});
+
+it('waits for the exchanged USDC to settle before the withdrawal request, and sends it once when it has', function (): void {
+    $w = pwWithdrawal();
+    // Lepo settles the exchange after its 200: the USDC is not in the assets
+    // when the exchange answers, only on a later read.
+    pwLepo(['assets' => [pwAssets('0'), pwAssets('0'), pwAssets('49.650500')]]);
+
+    $w = pwRun($w);
+
+    expect($w->status)->toBe('converting')->and($w->exchanged_at)->not->toBeNull()->and($w->last_error)->toBe('USDC_SETTLING')
+        ->and($w->withdrawal_requested_at)->toBeNull()->and($w->withdrawal_attempts)->toBe(0);
+    expect(pwCalls('/transfers/withdrawals/crypto'))->toBe(0)->and(pwCalls('/transfers/withdrawals/fee-and-quota', 'GET'))->toBe(0);
+    // The app sees a withdrawal in progress, not a failed one.
+    expect(App\Domain\CardIssuance\Providers\Lepo\LepoWithdrawals::present($w))->toMatchArray(['status' => 'converting', 'failure_reason' => null]);
+
+    $w = pwRun($w);
+    expect($w->status)->toBe('awaiting_code')->and($w->last_error)->toBeNull();
+    pwRun($w);
+    expect(pwCalls('/transfers/withdrawals/crypto'))->toBe(1)->and(pwCalls('/quantum-usd-to-crypto-exchange'))->toBe(1);
+});
+
+it('sends the withdrawal request only when the available USDC covers the amount', function (string $available, string $status, int $requests): void {
+    $w = pwWithdrawal(['status' => 'converting', 'unloaded_cents' => 5000, 'unloaded_at' => now(), 'usdc_amount' => '49.650500', 'exchanged_at' => now()]);
+    pwLepo(['assets' => pwAssets($available)]);
+
+    expect(pwRun($w)->status)->toBe($status);
+    expect(pwCalls('/transfers/withdrawals/crypto'))->toBe($requests);
+})->with([
+    'exactly the amount'   => ['49.650500', 'awaiting_code', 1],
+    'one millionth short'  => ['49.650499', 'converting', 0],
+    'more than the amount' => ['60.000000', 'awaiting_code', 1],
+]);
+
+it('waits while the USDC balance cannot be read, and stops for an operator after an hour', function (): void {
+    $w = pwWithdrawal(['status' => 'converting', 'unloaded_cents' => 5000, 'unloaded_at' => now(), 'usdc_amount' => '49.650500', 'exchanged_at' => now()]);
+    pwLepo(['assets' => Http::response(['message' => 'unavailable'], 503)]);
+
+    expect(pwRun($w)->status)->toBe('converting')->and($w->last_error)->toBe('USDC_UNREADABLE');
+    $this->travel(59)->minutes();
+    expect(pwRun($w)->status)->toBe('converting')->and($w->last_error)->toBe('USDC_UNREADABLE');
+    $this->travel(2)->minutes();
+    expect(pwRun($w)->status)->toBe('needs_attention')->and($w->last_error)->toBe('USDC_UNREADABLE');
+    expect(pwCalls('/transfers/withdrawals/crypto'))->toBe(0)->and(pwCalls('/transfers/withdrawals/fee-and-quota', 'GET'))->toBe(0);
+});
+
+it('stops for an operator when the USDC has not settled an hour after the exchange', function (): void {
+    $w = pwWithdrawal(['status' => 'converting', 'unloaded_cents' => 5000, 'unloaded_at' => now(), 'usdc_amount' => '49.650500', 'exchanged_at' => now()]);
+    pwLepo(['assets' => pwAssets('9.840150')]);
+    $this->push->shouldReceive('sendToUser')->once()->withArgs(fn ($u, $t, $title, string $body): bool => str_contains($body, 'taking longer'))->andReturn([]);
+
+    $this->travel(59)->minutes();
+    expect(pwRun($w)->status)->toBe('converting')->and($w->last_error)->toBe('USDC_SETTLING');
+    $this->travel(2)->minutes();
+    expect(pwRun($w)->status)->toBe('needs_attention')->and($w->last_error)->toBe('USDC_NOT_SETTLED')
+        ->and(App\Domain\CardIssuance\Providers\Lepo\LepoWithdrawals::present($w)['failure_reason'])->toBe('checking');
+    pwRun($w);
+    expect(pwCalls('/transfers/withdrawals/crypto'))->toBe(0);
+});
+
+it('counts the USDC that was there before the exchange when it checks the settled amount', function (string $available, string $status, int $requests): void {
+    $w = pwWithdrawal(['status' => 'converting', 'unloaded_cents' => 5000, 'unloaded_at' => now(), 'usdc_balance_before' => '5.000000', 'usdc_amount' => '49.650500', 'exchanged_at' => now()]);
+    pwLepo(['assets' => pwAssets($available)]);
+
+    expect(pwRun($w)->status)->toBe($status);
+    expect(pwCalls('/transfers/withdrawals/crypto'))->toBe($requests);
+})->with([
+    // 49.65 available looks like the exchanged amount, but 5.00 of it was there before.
+    'only the amount'        => ['49.650500', 'converting', 0],
+    'one millionth short'    => ['54.650499', 'converting', 0],
+    'before plus the amount' => ['54.650500', 'awaiting_code', 1],
+]);
+
+it('treats a readable assets list without a USDC row as no USDC yet, and says what was missing when it stops', function (array $assets): void {
+    $w = pwWithdrawal(['status' => 'converting', 'unloaded_cents' => 5000, 'unloaded_at' => now(), 'usdc_amount' => '49.650500', 'exchanged_at' => now()]);
+    pwLepo(['assets' => Http::response(['assets' => $assets])]);
+
+    expect(pwRun($w)->status)->toBe('converting')->and($w->last_error)->toBe('USDC_SETTLING');
+    $this->travel(61)->minutes();
+    expect(pwRun($w)->status)->toBe('needs_attention')->and($w->last_error)->toBe('USDC_NOT_SETTLED');
+    expect(CardWithdrawalEvent::query()->where('withdrawal_id', $w->id)->where('to_status', 'needs_attention')->value('note'))
+        ->toContain('available 0.000000')->toContain('needed 49.650500');
+    expect(pwCalls('/transfers/withdrawals/crypto'))->toBe(0);
+})->with([
+    'only a fiat row' => [[['assetType' => 'fiat', 'currency' => 'USD', 'availableBalance' => '12.00']]],
+    'an empty list'   => [[]],
+]);
+
+it('stops at once when the USDC is short on a repeat after an unclear request, because that request may have spent it', function (): void {
+    $w = pwWithdrawal(['status' => 'converting', 'unloaded_cents' => 5000, 'unloaded_at' => now(), 'usdc_balance_before' => '0.000000', 'usdc_amount' => '49.650500',
+        'exchanged_at'          => now()->subHours(2), 'withdrawal_key' => (string) Str::uuid(), 'withdrawal_attempts' => 1, 'resumed_at' => now()]);
+    pwLepo(['assets' => pwAssets('0.400000')]);
+
+    expect(pwRun($w)->status)->toBe('needs_attention')->and($w->last_error)->toBe('USDC_SPENT_BY_EARLIER_REQUEST');
+    expect(CardWithdrawalEvent::query()->where('withdrawal_id', $w->id)->where('to_status', 'needs_attention')->value('note'))
+        ->toContain('available 0.400000')->toContain('needed 49.650500');
+    expect(pwCalls('/transfers/withdrawals/crypto'))->toBe(0)->and(pwCalls('/transfers/withdrawals/fee-and-quota', 'GET'))->toBe(0);
+});
+
+it('finishes a withdrawal that waits for the USDC while the switch is off', function (): void {
+    config(['cardissuance.providers.lepo_withdrawals_enabled' => false]);
+    $w = pwWithdrawal(['status' => 'converting', 'unloaded_cents' => 5000, 'unloaded_at' => now(), 'usdc_amount' => '49.650500', 'exchanged_at' => now()]);
+    pwLepo(['assets' => [pwAssets('0'), pwAssets('49.650500')]]);
+
+    expect(pwRun($w)->status)->toBe('converting')->and($w->last_error)->toBe('USDC_SETTLING');
+    expect(pwRun($w)->status)->toBe('awaiting_code')->and($w->last_error)->toBeNull();
+    expect(pwCalls('/transfers/withdrawals/crypto'))->toBe(1);
 });
 
 it('cancels a withdrawal that has not reached the unload when the switch is off, and frees the user for a top-up', function (): void {
