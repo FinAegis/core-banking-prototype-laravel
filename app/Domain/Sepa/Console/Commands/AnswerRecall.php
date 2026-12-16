@@ -20,7 +20,7 @@ final class AnswerRecall extends Command
     protected $signature = 'sepa:answer-recall
                             {exception : The case id (uuid) from sepa:exceptions}
                             {decision : accept or refuse}
-                            {--reason= : For a refusal: LEGL, CUST, AC04, NOOR or ARDT (default CUST)}
+                            {--reason= : For a refusal, one of CUST, NOAS, NOOR, AC04, ARDT or LEGL (default CUST)}
                             {--operator-email= : The admin who records the decision}';
 
     protected $description = 'Accept or refuse a SEPA recall that another bank sent us';

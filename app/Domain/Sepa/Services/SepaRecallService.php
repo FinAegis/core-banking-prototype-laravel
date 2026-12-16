@@ -45,6 +45,13 @@ final class SepaRecallService
 
     public const array REASONS = ['DUPL', 'TECH', 'FRAD', 'AC03', 'AM09', 'CUST'];
 
+    /**
+     * The reasons an operator may give when refusing a recall another bank
+     * sent us. Every transport takes them, and Finventi sends its own text
+     * with each one. Keep the help of sepa:answer-recall in step.
+     */
+    public const array REFUSAL_REASONS = ['CUST', 'NOAS', 'NOOR', 'AC04', 'ARDT', 'LEGL'];
+
     public function __construct(
         private readonly SepaTransport $transport,
         private readonly LedgerPostingService $ledger,
@@ -207,6 +214,10 @@ final class SepaRecallService
     {
         SepaExceptionQueue::assertAdmin($operator);
 
+        if (! $accept && $reasonCode !== null && ! in_array($reasonCode, self::REFUSAL_REASONS, true)) {
+            throw new SepaRecallRefused('A refusal reason must be one of ' . self::refusalReasonList() . '.');
+        }
+
         $lock = Cache::lock(self::answerLockKey($case), self::ANSWER_LOCK_SECONDS);
         if (! $lock->get()) {
             throw new SepaRecallRefused('Another operator is answering this recall right now. Look at the case again in a moment.');
@@ -219,6 +230,17 @@ final class SepaRecallService
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * The allowed refusal reasons as one line, for help and error texts.
+     */
+    public static function refusalReasonList(): string
+    {
+        $reasons = self::REFUSAL_REASONS;
+        $last = array_pop($reasons);
+
+        return implode(', ', $reasons) . ' or ' . $last;
     }
 
     /**
