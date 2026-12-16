@@ -47,9 +47,10 @@ it('starts, runs and confirms a withdrawal across the two connections', function
             str_ends_with($path, '/quantum-usd-to-crypto-exchange')       => Http::response(['success' => true, 'sourceAmount' => 50.0, 'cryptoAmountReceived' => 49.6505, 'fee' => 0.25, 'tradeId' => 'tr-1']),
             str_ends_with($path, '/transfers/withdrawals/crypto')         => Http::response(['success' => true, 'verificationToken' => 'tok-1', 'otpRequired' => true, 'transactionId' => 'wd-1'], 201),
             str_ends_with($path, '/transfers/withdrawals/crypto/confirm') => Http::response(['success' => true, 'transactionId' => 'wd-1', 'status' => 'PROCESSING', 'actualAmount' => 48.65]),
-            str_ends_with($path, '/users/12345/assets')                   => Http::response(['assets' => []]),
-            str_ends_with($path, '/users/12345')                          => Http::response(['email' => 'ada@example.com']),
-            default                                                       => Http::response(['id' => 777, 'status' => 'ACTIVE', 'balance' => ['available' => '62.10', 'pending' => '0', 'frozen' => '0']]),
+            // The exchanged USDC has settled, so the withdrawal request may go.
+            str_ends_with($path, '/users/12345/assets') => Http::response(['assets' => [['assetType' => 'crypto', 'currency' => 'USDC', 'availableBalance' => '49.650500']]]),
+            str_ends_with($path, '/users/12345')        => Http::response(['email' => 'ada@example.com']),
+            default                                     => Http::response(['id' => 777, 'status' => 'ACTIVE', 'balance' => ['available' => '62.10', 'pending' => '0', 'frozen' => '0']]),
         };
     });
 

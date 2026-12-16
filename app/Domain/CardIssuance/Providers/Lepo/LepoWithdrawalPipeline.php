@@ -22,8 +22,9 @@ use Throwable;
 
 /**
  * The money steps of a withdrawal after the start: unload the card to the
- * user's USD balance at Lepo, exchange exactly those dollars to USDC, ask
- * Lepo to send exactly that USDC to the pinned address (Lepo e-mails the
+ * user's USD balance at Lepo, exchange exactly those dollars to USDC, wait
+ * until Lepo shows that USDC as available (the exchange settles after its
+ * answer), ask Lepo to send exactly that USDC to the pinned address (Lepo e-mails the
  * user a code; the code is confirmed in the user's request), then watch for
  * the transfer to arrive.
  *
@@ -441,10 +442,23 @@ final class LepoWithdrawalPipeline
             return;
         }
 
+        // Lepo settles the exchange after it answers: a withdrawal sent before
+        // the USDC is available is refused. Nothing is sent until the
+        // available USDC covers this amount; the next run reads it again.
+        $available = $this->usdcAvailable($userId);
+        if ($available === null || bccomp($available, $usdc, 6) === -1) {
+            $waiting = $available === null ? 'USDC_UNREADABLE' : 'USDC_SETTLING';
+            $this->olderThan($this->requestWaitSince($withdrawal), self::READ_RETRY_MINUTES)
+                ? $this->withdrawals->stop($withdrawal, $available === null ? 'USDC_UNREADABLE' : 'USDC_NOT_SETTLED')
+                : $this->setReason($withdrawal, $waiting);
+
+            return;
+        }
+
         try {
             $fee = $this->withdrawals->withdrawalFee($userId, $withdrawal->network, $address, $usdc);
         } catch (WithdrawalRefused) {
-            $this->olderThan($withdrawal->exchanged_at, self::READ_RETRY_MINUTES)
+            $this->olderThan($this->requestWaitSince($withdrawal), self::READ_RETRY_MINUTES)
                 ? $this->withdrawals->stop($withdrawal, 'FEE_UNREADABLE')
                 : $this->setReason($withdrawal, 'FEE_UNREADABLE');
 
@@ -734,6 +748,21 @@ final class LepoWithdrawalPipeline
         }
 
         $this->setReason($withdrawal, $waiting);
+    }
+
+    /**
+     * The reads before the withdrawal request (the settled USDC, the fee)
+     * are retried from the exchange on, or from an operator's resume when
+     * that came later.
+     */
+    private function requestWaitSince(CardWithdrawal $withdrawal): ?Carbon
+    {
+        $since = $withdrawal->exchanged_at;
+        if ($withdrawal->resumed_at !== null && ($since === null || $withdrawal->resumed_at->gt($since))) {
+            return $withdrawal->resumed_at;
+        }
+
+        return $since;
     }
 
     private function setReason(CardWithdrawal $withdrawal, string $reason): void

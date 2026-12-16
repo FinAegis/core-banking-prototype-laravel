@@ -178,8 +178,14 @@ final class CardsResolveWithdrawalCommand extends Command
             return [null, [], 'The withdrawal request was already repeated once. Close it with completed or failed.'];
         }
 
+        // The reads before the request (the settled USDC, the fee) get a
+        // fresh hour from now.
+        if ($withdrawal->withdrawal_attempts === 0) {
+            return [CardWithdrawal::STATUS_CONVERTING, ['withdrawal_requested_at' => null, 'resumed_at' => now()], 'The withdrawal request comes next.'];
+        }
+
         // Repeated once, with the same idempotency key.
-        return [CardWithdrawal::STATUS_CONVERTING, ['withdrawal_requested_at' => null], 'The withdrawal request is sent once more with the same key.'];
+        return [CardWithdrawal::STATUS_CONVERTING, ['withdrawal_requested_at' => null, 'resumed_at' => now()], 'The withdrawal request is sent once more with the same key.'];
     }
 
     /**

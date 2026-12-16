@@ -136,6 +136,7 @@ it('resumes an unclear withdrawal request once, with the same key', function ():
     Bus::assertDispatched(AdvanceLepoWithdrawals::class);
 
     Http::fake([
+        'lepo.test/api/v2/users/12345/assets'                   => Http::response(['assets' => [['currency' => 'USDC', 'assetType' => 'crypto', 'availableBalance' => '49.650500']]]),
         'lepo.test/api/v2/transfers/withdrawals/fee-and-quota*' => Http::response(['data' => ['fees' => [['amount' => '1.00', 'currency' => 'USDC']]]]),
         'lepo.test/api/v2/transfers/withdrawals/crypto'         => Http::response(['message' => 'timeout'], 504),
     ]);
@@ -145,6 +146,35 @@ it('resumes an unclear withdrawal request once, with the same key', function ():
     expect($w->refresh()->status)->toBe('needs_attention')->and($w->withdrawal_attempts)->toBe(2);
 
     $this->artisan('cards:resolve-withdrawal', ['withdrawal' => $w->id, 'outcome' => 'resume', '--note' => 'again', '--operator-email' => 'ops@zelta.app'])->assertFailed();
+});
+
+it('resumes a withdrawal stopped while the USDC settled, with a fresh hour to wait, and sends the request once', function (): void {
+    $w = cwWithdrawal(['exchanged_at' => now()->subHours(2), 'withdrawal_key' => null, 'withdrawal_attempts' => 0, 'withdrawal_requested_at' => null,
+        'provider_verification_token' => null, 'last_error' => 'USDC_NOT_SETTLED']);
+    Bus::fake([AdvanceLepoWithdrawals::class]);
+
+    $this->artisan('cards:resolve-withdrawal', ['withdrawal' => $w->id, 'outcome' => 'resume', '--note' => 'USDC now available at Lepo', '--operator-email' => 'ops@zelta.app'])
+        ->expectsOutputToContain('The withdrawal request comes next.')
+        ->assertSuccessful();
+    expect($w->refresh()->status)->toBe('converting')->and($w->last_error)->toBeNull()->and($w->resumed_at)->not->toBeNull();
+
+    Http::fake([
+        'lepo.test/api/v2/users/12345/assets' => Http::sequence()
+            ->push(['assets' => [['currency' => 'USDC', 'assetType' => 'crypto', 'availableBalance' => '1.000000']]])
+            ->push(['assets' => [['currency' => 'USDC', 'assetType' => 'crypto', 'availableBalance' => '49.650500']]]),
+        'lepo.test/api/v2/users/12345'                          => Http::response(['id' => 12345, 'email' => 'ada@example.com']),
+        'lepo.test/api/v2/transfers/withdrawals/fee-and-quota*' => Http::response(['data' => ['fees' => [['amount' => '1.00', 'currency' => 'USDC']]]]),
+        'lepo.test/api/v2/transfers/withdrawals/crypto'         => Http::response(['success' => true, 'verificationToken' => 'tok-2', 'transactionId' => 'wd-2', 'otpRequired' => true], 201),
+    ]);
+
+    // Still short after the resume: it waits again instead of stopping at once.
+    app(LepoWithdrawalPipeline::class)->advance($w);
+    expect($w->refresh()->status)->toBe('converting')->and($w->last_error)->toBe('USDC_SETTLING');
+
+    app(LepoWithdrawalPipeline::class)->advance($w);
+    expect($w->refresh()->status)->toBe('awaiting_code')->and($w->withdrawal_attempts)->toBe(1);
+    Http::assertSentCount(5);
+    expect(collect(Http::recorded())->filter(fn (array $pair): bool => str_ends_with($pair[0]->url(), '/transfers/withdrawals/crypto'))->count())->toBe(1);
 });
 
 it('resumes after an unclear unload or exchange only with the amount that moved', function (): void {
