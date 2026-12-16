@@ -184,6 +184,27 @@ final class SepaExceptionQueue
     }
 
     /**
+     * Open a case that has no SEPA payment of ours, once per case type and
+     * value of one detail (for example the id of the message it is about).
+     * A resolved case still counts, so a repeated message does not open it
+     * again.
+     *
+     * @param array<string, mixed> $details
+     */
+    public function openOnceFor(string $type, string $idField, string $id, array $details): SepaException
+    {
+        $existing = SepaException::query()
+            ->where('type', $type)
+            ->whereNull('sepa_payment_id')
+            ->where("details->{$idField}", $id)
+            ->first();
+
+        return $existing instanceof SepaException
+            ? $existing
+            : $this->open($type, null, [$idField => $id] + $details);
+    }
+
+    /**
      * Open a case about a Finventi record that has no SEPA payment of ours,
      * once per record, case type and Finventi tenant. A case of the same
      * tenant that was resolved still counts, so a repeated notice does not

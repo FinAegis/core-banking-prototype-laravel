@@ -130,3 +130,32 @@ it('treats a return as proof of settlement when the acceptance was lost', functi
     expect($payment->fresh()?->status)->toBe(SepaPaymentStatus::Returned)
         ->and(sepaReturnBalance($this->account))->toBe(10000);
 });
+
+it('opens one operator case for a return that names a payment we did not send', function (): void {
+    $deliver = fn () => app(InboundMessageSink::class)->handle((new Pacs004(
+        messageId: 'RTR-UNKNOWN-1',
+        creationDateTime: new DateTimeImmutable(),
+        originalMessageId: 'MSG-NOT-OURS',
+        originalMessageType: 'pacs.008.001.08',
+        originalEndToEndId: 'E2E-NOT-OURS',
+        returnedAmount: '12.34',
+        returnedCurrency: 'EUR',
+        returnReasonCode: 'AC04',
+        returnReasonInfo: 'Account closed',
+    ))->toXml());
+
+    $deliver();
+    $deliver();
+
+    $case = SepaException::query()->where('type', 'return_unmatched')->sole();
+    expect($case->status)->toBe(SepaException::OPEN)
+        ->and($case->sepa_payment_id)->toBeNull()
+        ->and($case->details)->toMatchArray([
+            'return_message_id'      => 'RTR-UNKNOWN-1',
+            'original_message_id'    => 'MSG-NOT-OURS',
+            'original_end_to_end_id' => 'E2E-NOT-OURS',
+            'returned_cents'         => 1234,
+            'reason_code'            => 'AC04',
+        ])
+        ->and(LedgerPosting::query()->where('reference', 'like', 'sepa:%')->count())->toBe(0);
+});
