@@ -165,3 +165,23 @@ it('NachaFileGenerator class has a generate method', function (): void {
     expect($reflection->hasMethod('generateBatchControl'))->toBeTrue();
     expect($reflection->hasMethod('generateFileControl'))->toBeTrue();
 });
+
+it('turns an amount into cents exactly with bcmath, rounding half up', function (string $amount, int $cents): void {
+    $method = (new ReflectionClass(NachaFileGenerator::class))->getMethod('toCents');
+
+    expect($method->invoke($this->generator, $amount))->toBe($cents);
+})->with([
+    // As floats, 1.005 * 100 and 0.285 * 100 fall just below the half cent.
+    'a half cent of 1.005' => ['1.005', 101],
+    'a half cent of 0.285' => ['0.285', 29],
+    'two decimals'         => ['150.75', 15075],
+    'below the half cent'  => ['2.0049', 200],
+    'a large batch total'  => ['99999999999.99', 9999999999999],
+    'whole dollars'        => ['7', 700],
+]);
+
+it('refuses an amount that is not a plain decimal instead of writing zero', function (string $amount): void {
+    $method = (new ReflectionClass(NachaFileGenerator::class))->getMethod('toCents');
+
+    expect(fn () => $method->invoke($this->generator, $amount))->toThrow(InvalidArgumentException::class, 'plain decimal');
+})->with(['text' => ['ten'], 'an exponent' => ['1e5']]);
