@@ -55,6 +55,20 @@ final class ScreeningClearances
         return $keys;
     }
 
+    /**
+     * Revoke an entry. Returns false when it was already revoked.
+     */
+    public function revoke(SepaScreeningClearance $clearance): bool
+    {
+        $revoked = SepaScreeningClearance::query()
+            ->whereKey($clearance->id)
+            ->whereNull('revoked_at')
+            ->update(['revoked_at' => now(), 'updated_at' => now()]) === 1;
+        $clearance->refresh();
+
+        return $revoked;
+    }
+
     public function add(string $kind, string $subjectKey, string $subjectName, string $entityKey, string $matchedName, string $reason, User $operator): SepaScreeningClearance
     {
         $existing = SepaScreeningClearance::query()
