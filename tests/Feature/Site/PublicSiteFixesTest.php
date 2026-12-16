@@ -54,7 +54,10 @@ describe('/app wallet landing page', function (): void {
 });
 
 describe('guest layout titles', function (): void {
-    it('gives each legal page its own title, description and canonical', function (string $path, string $title): void {
+    it('gives each legal page its own title, description and canonical', function (string $path, string $title, bool $demo): void {
+        // finaegis.org (promo pages on) serves the legal/demo views.
+        config(['brand.show_promo_pages' => $demo]);
+
         $response = $this->get($path);
 
         $response->assertOk();
@@ -62,10 +65,14 @@ describe('guest layout titles', function (): void {
         $response->assertSee('<meta name="description" content="', false);
         $response->assertSee('<link rel="canonical" href="' . url($path) . '">', false);
     })->with([
-        'terms'          => ['/legal/terms', 'Terms of Service'],
-        'privacy'        => ['/legal/privacy', 'Privacy Policy'],
-        'cookies'        => ['/legal/cookies', 'Cookie Policy'],
-        'delete account' => ['/legal/delete-account', 'Delete Your Zelta Account'],
+        'zelta.app terms'          => ['/legal/terms', 'Terms of Service', false],
+        'zelta.app privacy'        => ['/legal/privacy', 'Privacy Policy', false],
+        'zelta.app cookies'        => ['/legal/cookies', 'Cookie Policy', false],
+        'zelta.app delete account' => ['/legal/delete-account', 'Delete Your Zelta Account', false],
+        'demo terms'               => ['/legal/terms', 'Terms of Service', true],
+        'demo privacy'             => ['/legal/privacy', 'Privacy Policy', true],
+        'demo cookies'             => ['/legal/cookies', 'Cookie Policy', true],
+        'demo delete account'      => ['/legal/delete-account', 'Delete Your Account', true],
     ]);
 
     it('falls back to the brand name when a guest page passes no title', function (): void {
