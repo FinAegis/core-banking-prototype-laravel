@@ -131,9 +131,10 @@ These runbooks are for operators of the hosted Zelta deployment.
 
 ## Platform status
 
-FinAegis is an open-source reference platform. The current release is v7.20.9, from 17 December 2026.
+FinAegis is an open-source reference platform. The current release is v7.20.10, from 17 December 2026.
 
 ### Recent releases
+- **v7.20.10** deletes the date of birth and the address that card applicants gave before the shorter card form, together with the Telescope records of those applications. The zelta.app footer names the company as Aegis Brightsmark Capital, and the legal texts keep the registered name.
 - **v7.20.9** corrects the legal texts. The zelta.app cookie policy lists only the cookies that the site really sets, and its privacy notice lists the card application details that the shorter form asks for. Both privacy texts say that the web server deletes its request records after at most 15 days.
 - **v7.20.8** asks for consent before Google Analytics loads, and the legal pages of the demo now describe the demo truthfully. The public pages share one design, the API reference covers SEPA, and the plugin marketplace lists the example plugins. A card withdrawal waits until the exchanged USDC is available, and the card sign-up form is shorter.
 - **v7.20.7** finishes SEPA on Finventi. It adds recalls, nightly reconciliation, a second signature and account registration, and it can also handle SEPA Direct Debit, SWIFT and received T2 payments. The payee name check now uses Finventi's separate service. All of it is off by default.

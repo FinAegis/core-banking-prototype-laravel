@@ -5,7 +5,7 @@
 @section('seo')
     @include('partials.seo', [
         'title' => 'Changelog | ' . config('brand.name', 'Zelta'),
-        'description' => 'Release history for the ' . config('brand.name') . ' open-source core banking platform. Each entry lists what was added, changed and fixed from v7.0 to v7.20.9.',
+        'description' => 'Release history for the ' . config('brand.name') . ' open-source core banking platform. Each entry lists what was added, changed and fixed from v7.0 to v7.20.10.',
         'keywords' => 'changelog, release notes, updates, ' . config('brand.name', 'Zelta') . ', version history, core banking',
     ])
 
@@ -33,6 +33,19 @@
 
             @php
                 $releases = [
+                    [
+                        'version' => 'v7.20.10',
+                        'date' => 'December 17, 2026',
+                        'label' => 'Privacy',
+                        'label_color' => 'slate',
+                        'badge_color' => 'bg-slate-100 text-slate-700 border-slate-200',
+                        'dot_color' => 'bg-slate-500',
+                        'items' => [
+                            'The date of birth and the address that card applicants gave before the shorter card form are deleted.',
+                            'Telescope no longer records card applications, and its earlier records of them are deleted.',
+                            'The zelta.app footer names the company as Aegis Brightsmark Capital. The legal texts keep the registered name.',
+                        ],
+                    ],
                     [
                         'version' => 'v7.20.9',
                         'date' => 'December 17, 2026',

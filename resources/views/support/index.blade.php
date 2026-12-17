@@ -155,7 +155,7 @@
                         <h3 class="font-display text-xl font-bold text-slate-900">Active Development</h3>
                     </div>
                     <p class="text-base">
-                        {{ config('brand.name', 'Zelta') }} is under active development, and features change between releases. The current version is v7.20.9. Your feedback tells us what to fix and build next.
+                        {{ config('brand.name', 'Zelta') }} is under active development, and features change between releases. The current version is v7.20.10. Your feedback tells us what to fix and build next.
                     </p>
                 </div>
             </div>
