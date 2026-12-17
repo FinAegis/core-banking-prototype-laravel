@@ -36,7 +36,12 @@ return [
     'privacy_email' => env('BRAND_PRIVACY_EMAIL', 'privacy@zelta.app'),
 
     // The operator's legal name as in the register (Zelta: see .env.zelta.example).
+    // Legal texts use it: terms, privacy, cookies and other legal statements.
     'legal_entity' => env('BRAND_LEGAL_ENTITY', 'Zelta'),
+
+    // The operator's name in ordinary text, such as the copyright line. Empty
+    // means the legal name is used there too.
+    'company_name' => env('BRAND_COMPANY_NAME', ''),
 
     'legal_jurisdiction' => env('BRAND_LEGAL_JURISDICTION', 'Vilnius, Lithuania'),
 
