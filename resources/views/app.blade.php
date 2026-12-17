@@ -839,8 +839,8 @@
 
         <div class="relative z-10 mx-auto max-w-6xl mt-6 pt-6 flex flex-col sm:flex-row items-center justify-between gap-4"
              style="border-top: 2px solid #e5e5e5;">
-            {{-- zelta.app names the operator from BRAND_LEGAL_ENTITY (see docs/REGULATORY-CLAIMS.md). --}}
-            <p class="text-sm opacity-40">&copy; {{ date('Y') }} {{ $isFinAegisSite ? $brand : config('brand.legal_entity', $brand) }}. All rights reserved.</p>
+            {{-- zelta.app names the operator from BRAND_COMPANY_NAME, else BRAND_LEGAL_ENTITY (see docs/REGULATORY-CLAIMS.md). --}}
+            <p class="text-sm opacity-40">&copy; {{ date('Y') }} {{ $isFinAegisSite ? $brand : (config('brand.company_name') ?: config('brand.legal_entity', $brand)) }}. All rights reserved.</p>
             <div class="flex flex-wrap justify-center gap-6">
                 <a href="mailto:{{ config('brand.support_email', 'info@zelta.app') }}" class="text-sm opacity-40 hover:opacity-100 transition-opacity">Contact</a>
                 <a href="{{ config('brand.docs_url') }}" class="text-sm opacity-40 hover:opacity-100 transition-opacity" rel="noopener">Developers</a>

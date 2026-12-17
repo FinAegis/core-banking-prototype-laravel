@@ -101,7 +101,7 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5">
             <div class="flex flex-col sm:flex-row justify-between items-center gap-4">
                 {{-- finaegis.org credits the open-source contributors; zelta.app names the operator from BRAND_LEGAL_ENTITY (see docs/REGULATORY-CLAIMS.md). --}}
-                <p class="text-xs text-slate-400">&copy; {{ date('Y') }} {{ (app()->environment('demo') || config('brand.show_promo_pages')) ? config('brand.name') . ' contributors' : config('brand.legal_entity', config('brand.name')) }}. All rights reserved.</p>
+                <p class="text-xs text-slate-400">&copy; {{ date('Y') }} {{ (app()->environment('demo') || config('brand.show_promo_pages')) ? config('brand.name') . ' contributors' : (config('brand.company_name') ?: config('brand.legal_entity', config('brand.name'))) }}. All rights reserved.</p>
                 <div class="flex items-center gap-6">
                     @if(Route::has('legal.terms'))<a href="{{ route('legal.terms') }}" class="text-xs text-slate-400 hover:text-white transition-colors">Terms</a>@endif
                     @if(Route::has('legal.privacy'))<a href="{{ route('legal.privacy') }}" class="text-xs text-slate-400 hover:text-white transition-colors">Privacy</a>@endif

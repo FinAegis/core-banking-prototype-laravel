@@ -107,6 +107,46 @@ describe('site-wide header and footer', function (): void {
         expect($html)->toContain('Zelta Ltd. All rights reserved.');
     });
 
+    it('names the company, not the legal form, in the zelta.app footer when a company name is set', function (): void {
+        config([
+            'brand.show_promo_pages' => false,
+            'brand.name'             => 'Zelta',
+            'brand.legal_entity'     => 'Aegis brightsmark capital, MB',
+            'brand.company_name'     => 'Aegis Brightsmark Capital',
+        ]);
+
+        $html = view('partials.footer')->render();
+
+        expect($html)->toContain('Aegis Brightsmark Capital. All rights reserved.');
+        expect(str_contains($html, 'capital, MB. All rights reserved.'))->toBeFalse();
+    });
+
+    it('names the company in the copyright line of the zelta.app landing page', function (): void {
+        config([
+            'brand.show_promo_pages' => false,
+            'brand.name'             => 'Zelta',
+            'brand.legal_entity'     => 'Aegis brightsmark capital, MB',
+            'brand.company_name'     => 'Aegis Brightsmark Capital',
+        ]);
+
+        $this->get('/')
+            ->assertOk()
+            ->assertSee('&copy; ' . date('Y') . ' Aegis Brightsmark Capital. All rights reserved.', false)
+            ->assertDontSee('capital, MB. All rights reserved.', false);
+    });
+
+    it('uses the company name on the investor page and the legal name only in its legal sentences', function (): void {
+        config(['investor.page_enabled' => true]);
+
+        $this->get('/invest')
+            ->assertOk()
+            ->assertSee('INVESTOR PAGE &middot; AEGIS BRIGHTSMARK CAPITAL', false)
+            ->assertDontSee('AEGIS BRIGHTSMARK CAPITAL, MB', false)
+            ->assertSee('© ' . date('Y') . ' Aegis Brightsmark Capital. All rights reserved.', false)
+            ->assertSee('Aegis brightsmark capital, MB is the legal entity behind FinAegis', false)
+            ->assertSee('I consent to Aegis brightsmark capital, MB (operator of FinAegis)', false);
+    });
+
     it('links the contact form to the privacy policy', function (): void {
         $this->get('/support/contact')
             ->assertOk()
