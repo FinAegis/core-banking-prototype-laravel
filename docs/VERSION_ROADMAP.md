@@ -3254,6 +3254,15 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.20.11 — Solana Batches with Tiny Amounts (December 2026)
+
+**Theme**: One odd transfer no longer hides the others that arrive with it.
+
+### Fixed
+- Helius sends a tiny token amount as a number like 1.0E-6, and bcmath refused it. The whole webhook batch then failed, and the other transfers in it never reached the activity feed or the phone. The amount reader now expands such numbers and keeps plain decimal strings and integers exact (#1458).
+
+---
+
 ## Version 7.20.10 — Less Card Data and the Company Name (December 2026)
 
 **Theme**: We keep only the card application details that we use, and ordinary text names the company the way the owner prefers.
