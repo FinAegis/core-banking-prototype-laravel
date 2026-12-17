@@ -139,6 +139,12 @@ describe('finaegis.org legal pages', function (): void {
         $response->assertDontSee('_ga');
         $response->assertDontSee('Google Analytics');
     });
+    it('says how long the web server keeps its request records', function (): void {
+        $response = $this->get('/legal/privacy');
+
+        $response->assertOk();
+        $response->assertSee('The server deletes each of these records after at most 15 days.');
+    });
 });
 
 describe('zelta.app legal pages', function (): void {
@@ -159,4 +165,46 @@ describe('zelta.app legal pages', function (): void {
         'cookies'        => ['/legal/cookies', 'Cookie Preference Center'],
         'delete account' => ['/legal/delete-account', 'Open the Zelta app and sign in.'],
     ]);
+
+    it('lists only the cookies that zelta.app really sets', function (): void {
+        config(['brand.ga_id' => 'G-TEST123']);
+
+        $response = $this->get('/legal/cookies');
+
+        $response->assertOk();
+        $response->assertSee((string) config('session.cookie'));
+        $response->assertSee('XSRF-TOKEN');
+        $response->assertSee('remember_web_');
+        $response->assertSee('cookie_consent');
+        $response->assertSee('_ga_TEST123');
+        $response->assertSee('Last updated: December 17, 2026');
+        foreach (['language_pref', 'currency_pref', 'theme_mode', 'analytics_id', 'device_trust', 'csrf_token', 'reCAPTCHA'] as $neverSet) {
+            $response->assertDontSee($neverSet);
+        }
+        $response->assertDontSee('Functional Cookies');
+        $response->assertDontSee('Security Cookies');
+    });
+
+    it('leaves the analytics cookies out of the Zelta cookie policy when analytics is off', function (): void {
+        config(['brand.ga_id' => '']);
+
+        $response = $this->get('/legal/cookies');
+
+        $response->assertOk();
+        $response->assertSee('XSRF-TOKEN');
+        $response->assertDontSee('cookie_consent');
+        $response->assertDontSee('_ga');
+        $response->assertDontSee('2.2 Analytics Cookies');
+        $response->assertDontSee('<span class="text-blue-800">Analytics Cookies</span>', false);
+    });
+
+    it('lists the card application details that the card form asks for', function (): void {
+        $response = $this->get('/legal/privacy');
+
+        $response->assertOk();
+        $response->assertSee('your name, email, phone number, country of residence, nationality, occupation', false);
+        $response->assertSee('If you applied before December 17, 2026, we also keep the date of birth and the address', false);
+        $response->assertDontSee('your name, date of birth, nationality, address', false);
+        $response->assertSee('Last updated: December 17, 2026');
+    });
 });

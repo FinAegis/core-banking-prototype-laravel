@@ -6,7 +6,7 @@
         <div class="bg-gray-50 border-b">
             <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
                 <h1 class="text-4xl font-bold text-gray-900">Privacy Policy</h1>
-                <p class="mt-4 text-lg text-gray-600">Last updated: December 4, 2026</p>
+                <p class="mt-4 text-lg text-gray-600">Last updated: December 17, 2026</p>
             </div>
         </div>
 
@@ -34,7 +34,7 @@
                     <li><strong>Account:</strong> Your email address, which you use to sign in, and the name on your account.</li>
                     <li><strong>Wallet:</strong> The public addresses of your wallets and the transactions on them. Your wallet keys stay on your device, and we never see them.</li>
                     <li><strong>Notifications:</strong> Your device model and the token we use to send notifications to your device.</li>
-                    <li><strong>Card application details:</strong> When you apply for a virtual card, your name, date of birth, nationality, address, email, phone number, occupation, yearly income, main use of the card, expected monthly spending and identity document issue date</li>
+                    <li><strong>Card application details:</strong> When you apply for a virtual card, your name, email, phone number, country of residence, nationality, occupation, yearly income, main use of the card, expected monthly spending and identity document issue date. If you applied before December 17, 2026, we also keep the date of birth and the address that the form asked for then.</li>
                 </ul>
                 <p>We do not collect copies of identity documents. When a partner needs to check your identity for a card or a bank transfer, the partner collects the documents and keeps them under its own privacy notice.</p>
                 @endif

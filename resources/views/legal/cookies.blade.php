@@ -1,3 +1,18 @@
+{{--
+    Cookie policy of zelta.app. The demo site uses legal/demo/cookies instead.
+    The list must match what the site really sets: the session cookie
+    (config session.cookie), XSRF-TOKEN (Laravel's CSRF middleware), the
+    "remember me" cookie (the web sign-in always asks for it), and, when
+    brand.ga_id is set, cookie_consent and the Google Analytics cookies
+    (partials/analytics-consent.blade.php).
+--}}
+@php
+    $gaId = (string) config('brand.ga_id');
+    $sessionMinutes = (int) config('session.lifetime', 120);
+    $sessionLasts = $sessionMinutes % 60 === 0
+        ? ($sessionMinutes === 60 ? '1 hour' : ($sessionMinutes / 60) . ' hours')
+        : $sessionMinutes . ' minutes';
+@endphp
 <x-guest-layout
     :title="'Cookie Policy - ' . config('brand.name')"
     :description="'This cookie policy explains which cookies the ' . config('brand.name') . ' website uses. It also explains how you can control them.'">
@@ -6,19 +21,19 @@
         <div class="bg-gray-50 border-b">
             <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
                 <h1 class="text-4xl font-bold text-gray-900">Cookie Policy</h1>
-                <p class="mt-4 text-lg text-gray-600">Last updated: December 23, 2025</p>
+                <p class="mt-4 text-lg text-gray-600">Last updated: December 17, 2026</p>
             </div>
         </div>
 
         <!-- Content -->
         <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
             <div class="prose prose-lg max-w-none">
-                
+
                 <h2>1. What Are Cookies</h2>
                 <p>Cookies are small text files that are stored on your device when you visit our website. They help us provide you with a better experience by remembering your preferences and enabling essential functionality.</p>
 
                 <h2>2. How We Use Cookies</h2>
-                <p>{{ config('brand.name') }} uses cookies for several purposes:</p>
+                <p>The table in section 3 lists every cookie that {{ config('brand.name') }} sets. Section 4 lists the cookies that other services can set.</p>
 
                 <h3>2.1 Essential Cookies</h3>
                 <p>These cookies are necessary for the website to function properly:</p>
@@ -26,38 +41,16 @@
                     <li><strong>Authentication:</strong> Keep you logged in during your session</li>
                     <li><strong>Security:</strong> Protect against cross-site request forgery (CSRF)</li>
                     <li><strong>Session Management:</strong> Maintain your session state across pages</li>
-                    <li><strong>Load Balancing:</strong> Ensure you're directed to the correct server</li>
                 </ul>
 
-                <h3>2.2 Functional Cookies</h3>
-                <p>These cookies enhance your experience:</p>
-                <ul>
-                    <li><strong>Language Preferences:</strong> Remember your chosen language</li>
-                    <li><strong>Currency Display:</strong> Remember your preferred currency format</li>
-                    <li><strong>Theme Preferences:</strong> Remember dark/light mode selection</li>
-                    <li><strong>Form Data:</strong> Save partially completed forms</li>
-                </ul>
-
-                <h3>2.3 Analytics Cookies</h3>
-                <p>These cookies help us understand how you use our website:</p>
-                <ul>
-                    <li><strong>Usage Statistics:</strong> Track page views and user interactions</li>
-                    <li><strong>Performance Monitoring:</strong> Identify slow-loading pages</li>
-                    <li><strong>Error Tracking:</strong> Detect and fix technical issues</li>
-                    <li><strong>Feature Usage:</strong> Understand which features are most popular</li>
-                </ul>
-
-                <h3>2.4 Security Cookies</h3>
-                <p>These cookies help protect your account:</p>
-                <ul>
-                    <li><strong>Fraud Detection:</strong> Identify suspicious login patterns</li>
-                    <li><strong>Device Recognition:</strong> Remember trusted devices</li>
-                    <li><strong>Rate Limiting:</strong> Prevent automated attacks</li>
-                    <li><strong>Multi-Factor Authentication:</strong> Support 2FA functionality</li>
-                </ul>
+                @if($gaId !== '')
+                <h3>2.2 Analytics Cookies</h3>
+                <p>We use Google Analytics to count visits and to see which pages people read. It helps us improve the website.</p>
+                <p>Google Analytics loads only after you choose &ldquo;Allow analytics&rdquo; in the cookie banner. Until then, the website does not load any script from Google and no analytics cookie is set.</p>
+                @endif
 
                 <h2>3. Types of Cookies We Use</h2>
-                
+
                 <div class="bg-gray-50 rounded-lg p-6 my-6">
                     <table class="w-full text-sm">
                         <thead>
@@ -72,45 +65,41 @@
                             <tr>
                                 <td class="py-2 font-mono">{{ config('session.cookie', 'laravel_session') }}</td>
                                 <td class="py-2">User authentication and session management</td>
-                                <td class="py-2">Session</td>
+                                <td class="py-2">{{ $sessionLasts }} after your last page view</td>
                                 <td class="py-2">Essential</td>
                             </tr>
                             <tr>
-                                <td class="py-2 font-mono">csrf_token</td>
+                                <td class="py-2 font-mono">XSRF-TOKEN</td>
                                 <td class="py-2">Cross-site request forgery protection</td>
-                                <td class="py-2">Session</td>
+                                <td class="py-2">{{ $sessionLasts }} after your last page view</td>
                                 <td class="py-2">Essential</td>
                             </tr>
                             <tr>
-                                <td class="py-2 font-mono">language_pref</td>
-                                <td class="py-2">Remember selected language</td>
-                                <td class="py-2">1 year</td>
-                                <td class="py-2">Functional</td>
+                                <td class="py-2 font-mono">remember_web_&hellip;</td>
+                                <td class="py-2">Keeps you signed in after you close the browser</td>
+                                <td class="py-2">400 days, or until you sign out</td>
+                                <td class="py-2">Essential</td>
+                            </tr>
+                            @if($gaId !== '')
+                            <tr>
+                                <td class="py-2 font-mono">cookie_consent</td>
+                                <td class="py-2">Remembers whether you allowed analytics, so that the banner does not ask you again on every page</td>
+                                <td class="py-2">180 days</td>
+                                <td class="py-2">Essential</td>
                             </tr>
                             <tr>
-                                <td class="py-2 font-mono">currency_pref</td>
-                                <td class="py-2">Remember preferred currency display</td>
-                                <td class="py-2">1 year</td>
-                                <td class="py-2">Functional</td>
-                            </tr>
-                            <tr>
-                                <td class="py-2 font-mono">theme_mode</td>
-                                <td class="py-2">Remember dark/light theme preference</td>
-                                <td class="py-2">1 year</td>
-                                <td class="py-2">Functional</td>
-                            </tr>
-                            <tr>
-                                <td class="py-2 font-mono">analytics_id</td>
-                                <td class="py-2">Anonymous usage analytics</td>
+                                <td class="py-2 font-mono">_ga</td>
+                                <td class="py-2">Google Analytics uses it to tell one visitor from another</td>
                                 <td class="py-2">2 years</td>
                                 <td class="py-2">Analytics</td>
                             </tr>
                             <tr>
-                                <td class="py-2 font-mono">device_trust</td>
-                                <td class="py-2">Remember trusted devices for security</td>
-                                <td class="py-2">90 days</td>
-                                <td class="py-2">Security</td>
+                                <td class="py-2 font-mono">_ga_{{ str_starts_with($gaId, 'G-') ? substr($gaId, 2) : $gaId }}</td>
+                                <td class="py-2">Google Analytics uses it to group your page views into visits</td>
+                                <td class="py-2">2 years</td>
+                                <td class="py-2">Analytics</td>
                             </tr>
+                            @endif
                         </tbody>
                     </table>
                 </div>
@@ -120,18 +109,15 @@
 
                 <h3>4.1 Security Services</h3>
                 <ul>
-                    <li><strong>Cloudflare:</strong> DDoS protection and content delivery</li>
-                    <li><strong>reCAPTCHA:</strong> Bot detection and spam prevention</li>
+                    <li><strong>Cloudflare:</strong> DDoS protection and content delivery. When Cloudflare suspects automated traffic, it can set its own security cookie, such as __cf_bm or cf_clearance.</li>
                 </ul>
 
+                @if($gaId !== '')
                 <h3>4.2 Analytics Services</h3>
                 <ul>
-                    {{-- Previously claimed "self-hosted analytics"; the site actually loads Google Analytics when brand.ga_id is set. --}}
-                    @if(config('brand.ga_id'))
-                    <li><strong>Google Analytics (Google LLC):</strong> Usage analytics</li>
-                    @endif
-                    <li><strong>Error Monitoring:</strong> Technical error tracking for service improvement</li>
+                    <li><strong>Google Analytics (Google LLC):</strong> Usage analytics, only after you allow it</li>
                 </ul>
+                @endif
 
                 <h2>5. Managing Your Cookie Preferences</h2>
                 
@@ -153,18 +139,12 @@
                             <input type="checkbox" checked disabled class="mr-3">
                             <span class="text-blue-800">Essential Cookies (Required)</span>
                         </label>
+                        @if($gaId !== '')
                         <label class="flex items-center">
-                            <input type="checkbox" checked class="mr-3">
-                            <span class="text-blue-800">Functional Cookies</span>
-                        </label>
-                        <label class="flex items-center">
-                            <input type="checkbox" checked class="mr-3">
+                            <input type="checkbox" class="mr-3">
                             <span class="text-blue-800">Analytics Cookies</span>
                         </label>
-                        <label class="flex items-center">
-                            <input type="checkbox" checked class="mr-3">
-                            <span class="text-blue-800">Security Cookies</span>
-                        </label>
+                        @endif
                     </div>
                     <button class="mt-4 bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 transition duration-200">
                         Save Preferences
@@ -175,9 +155,9 @@
                 <p>If you disable certain cookies, some features may not work properly:</p>
                 <ul>
                     <li><strong>Essential Cookies:</strong> You won't be able to log in or use secure features</li>
-                    <li><strong>Functional Cookies:</strong> Your preferences won't be remembered</li>
+                    @if($gaId !== '')
                     <li><strong>Analytics Cookies:</strong> We can't improve our service based on usage data</li>
-                    <li><strong>Security Cookies:</strong> Enhanced security features may be disabled</li>
+                    @endif
                 </ul>
 
                 <h2>7. Data Protection</h2>
@@ -218,8 +198,8 @@
         // Cookie preference management. The "Analytics Cookies" box is the
         // real analytics consent (window.cookieConsent from
         // partials/analytics-consent): it shows the stored choice and saving
-        // it allows or refuses Google Analytics. The other boxes keep their
-        // old behaviour.
+        // it allows or refuses Google Analytics. It is the only box that can
+        // change.
         document.addEventListener('DOMContentLoaded', function() {
             const saveButton = document.querySelector('.prose button');
             const centre = saveButton ? saveButton.parentNode : null;
