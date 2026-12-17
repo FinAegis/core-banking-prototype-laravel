@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [7.20.8] - 2026-12-17
+
 ### Added
 - The API reference at `/developers/api-docs` has a SEPA section. It describes the five SEPA endpoints with sample requests. It also says that the connector runs on a CENTROlink simulator by default and that the routes answer 404 while SEPA is off. The SEPA card on the developer portal now opens this section.
 - The API reference explains the two kinds of credential. An API key that starts with `fak_` works only on the routes under `/api/v2`. The SEPA routes, the signed-in x402 routes and the other routes need a personal access token, which `POST /api/auth/login` returns. The Postman page says which requests take which credential.

@@ -3254,6 +3254,28 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.20.8 — Cookie Consent, One Site Design and Card Fixes (December 2026)
+
+**Theme**: The demo site asks before it loads analytics, says truthfully what it is and looks the same on every page. Card withdrawals and the card sign-up form follow what the card provider told us, and SEPA on Finventi gets the fixes from its review.
+
+### Added
+- A cookie banner with Google Consent Mode version 2. Google Analytics loads only after "Allow analytics", and a "Cookie settings" link opens the choice again (#1446).
+- A SEPA section in the API reference, a regenerated Postman collection and a test that checks every Postman request against the routes (#1447).
+- The example plugins are listed in the demo plugin marketplace through `PluginCatalogSeeder` and a demo-only data migration (#1447).
+- `sepa:revoke-clearance`, and operator cases for a return we cannot match and for a Finventi payment we did not send (#1449).
+
+### Changed
+- One design across the public pages of finaegis.org, built from shared Blade components in `resources/views/components/site/` (#1451).
+- The card sign-up form no longer asks for the date of birth or the address, and our own age check went away with the date of birth (#1450).
+
+### Fixed
+- The terms, privacy policy, cookie policy and account deletion page of the demo describe the demo truthfully (#1446).
+- The x402 examples use `/api/v1/x402`, the OpenAPI server address is relative, and a switched-on plugin loads its code (#1447).
+- A card withdrawal asks the card provider to send the USDC only after the exchanged USDC is available. The card details page keeps to the provider's limit of one request per card every 15 seconds (#1448).
+- One payee check limit of 30 a minute per customer on every path, a back-off for names Finventi refuses on its payee check list, and bcmath for the instant payment limit and the US payment rails (#1449).
+
+---
+
 ## Version 7.20.7 — SEPA on Finventi, Finished (December 2026)
 
 **Theme**: The Finventi connector covers the whole life of a SEPA payment and the other rails Finventi offers. Every new part is off by default.

@@ -5,7 +5,7 @@
 @section('seo')
     @include('partials.seo', [
         'title' => 'Changelog | ' . config('brand.name', 'Zelta'),
-        'description' => 'Release history for the ' . config('brand.name') . ' open-source core banking platform. Each entry lists what was added, changed and fixed from v7.0 to v7.20.7.',
+        'description' => 'Release history for the ' . config('brand.name') . ' open-source core banking platform. Each entry lists what was added, changed and fixed from v7.0 to v7.20.8.',
         'keywords' => 'changelog, release notes, updates, ' . config('brand.name', 'Zelta') . ', version history, core banking',
     ])
 
@@ -33,6 +33,21 @@
 
             @php
                 $releases = [
+                    [
+                        'version' => 'v7.20.8',
+                        'date' => 'December 17, 2026',
+                        'label' => 'Website',
+                        'label_color' => 'slate',
+                        'badge_color' => 'bg-slate-100 text-slate-700 border-slate-200',
+                        'dot_color' => 'bg-slate-500',
+                        'items' => [
+                            'Google Analytics now loads only after the visitor allows it in the cookie banner.',
+                            'The legal pages of the demo now describe what the demo really does.',
+                            'The public pages share one design, and the plugin marketplace lists the example plugins.',
+                            'The API reference has a SEPA section, and its x402 examples use the right paths.',
+                            'A card withdrawal waits until the exchanged USDC is available, and the card sign-up form is shorter.',
+                        ],
+                    ],
                     [
                         'version' => 'v7.20.7',
                         'date' => 'December 15, 2026',
