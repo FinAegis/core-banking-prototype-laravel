@@ -128,6 +128,15 @@ return [
         'api/v1/cards/issued/*/withdrawals/*/confirm',
         // The card PIN passes through this request only.
         'api/v1/cards/issued/*/pin',
+        // The card application carries the applicant's personal details.
+        'api/v1/cards/cardholder',
+        // On the api. host the same routes have no /api prefix.
+        'v1/webhooks/lepo',
+        'v1/sepa/finventi/webhooks',
+        'v1/cards/issued/*/3ds/code',
+        'v1/cards/issued/*/withdrawals/*/confirm',
+        'v1/cards/issued/*/pin',
+        'v1/cards/cardholder',
         'cards/kyc/*',
         'cards/details/*',
     ],
