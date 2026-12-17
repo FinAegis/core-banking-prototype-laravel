@@ -4,7 +4,7 @@
 >
 > Some documents in this repository describe concepts, plans or demo features; none of them describe a licensed service.
 
-This is the documentation for FinAegis, an open-source reference platform for core banking software. It covers the 62 domain modules, the APIs and how to run the platform. The current release is v7.20.7.
+This is the documentation for FinAegis, an open-source reference platform for core banking software. It covers the 62 domain modules, the APIs and how to run the platform. The current release is v7.20.8.
 
 ## Start here
 
@@ -131,9 +131,10 @@ These runbooks are for operators of the hosted Zelta deployment.
 
 ## Platform status
 
-FinAegis is an open-source reference platform. The current release is v7.20.7, from 15 December 2026.
+FinAegis is an open-source reference platform. The current release is v7.20.8, from 17 December 2026.
 
 ### Recent releases
+- **v7.20.8** asks for consent before Google Analytics loads, and the legal pages of the demo now describe the demo truthfully. The public pages share one design, the API reference covers SEPA, and the plugin marketplace lists the example plugins. A card withdrawal waits until the exchanged USDC is available, and the card sign-up form is shorter.
 - **v7.20.7** finishes SEPA on Finventi. It adds recalls, nightly reconciliation, a second signature and account registration, and it can also handle SEPA Direct Debit, SWIFT and received T2 payments. The payee name check now uses Finventi's separate service. All of it is off by default.
 - **v7.20.6** adds a second way to reach SEPA, through the Finventi payment platform. It is off by default. The status page now checks the app interface correctly, and the FinAegis home page has a new design.
 - **v7.20.5** checks SEPA customers against the sanctions list every day and holds an ordinary payment to a listed name for an operator. Instant payments are no longer checked one by one, as the SEPA Regulation requires.
