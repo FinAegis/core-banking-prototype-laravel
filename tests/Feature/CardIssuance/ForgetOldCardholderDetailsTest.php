@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Domain\CardIssuance\Models\Cardholder;
 use App\Models\User;
 use Illuminate\Database\Migrations\Migration;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -44,7 +45,8 @@ function forgetOldDetailsHolder(string $provider): Cardholder
         'nationality'   => 'LT',
         'questionnaire' => ['occupation' => 'engineer'],
     ];
-    $holder->save();
+    // saveQuietly: a row written before the shorter form, as it is stored today.
+    $holder->saveQuietly();
 
     return $holder;
 }
@@ -114,6 +116,25 @@ it('can run twice', function (): void {
     expect(Cardholder::query()->findOrFail($lepo->id)->shipping_city)->toBeNull();
 });
 
+it('works on the database that holds the table, whatever the tenant connection points to', function (): void {
+    $lepo = forgetOldDetailsHolder('lepo');
+    config([
+        'database.connections.tenant'          => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => ''],
+        'database.force_real_tenant_connection' => true,
+    ]);
+    DB::purge('tenant');
+
+    try {
+        forgetOldDetailsMigration();
+    } finally {
+        config(['database.force_real_tenant_connection' => false]);
+    }
+
+    $row = DB::table('cardholders')->where('id', $lepo->id)->first();
+    expect($row)->not->toBeNull()
+        ->and(data_get($row, 'shipping_city'))->toBeNull();
+});
+
 it('deletes Telescope records of cardholder requests on both API hosts', function (): void {
     $onMainHost = forgetOldDetailsTelescopeEntry('b1', 'request', ['method' => 'POST', 'uri' => '/api/v1/cards/cardholder', 'payload' => ['birthday' => '1990-01-02']]);
     $sameRequestError = forgetOldDetailsTelescopeEntry('b1', 'exception', ['class' => 'RuntimeException', 'message' => 'failed']);
@@ -135,7 +156,32 @@ it('keeps Telescope records of other requests', function (): void {
 });
 
 it('keeps the cardholder request out of Telescope on both API hosts', function (): void {
-    expect(config('telescope.ignore_paths'))
-        ->toContain('api/v1/cards/cardholder')
-        ->toContain('v1/cards/cardholder');
+    $ignored = (array) config('telescope.ignore_paths');
+
+    expect(Request::create('https://zelta.example/api/v1/cards/cardholder', 'POST')->is(...$ignored))->toBeTrue()
+        ->and(Request::create('https://api.zelta.example/v1/cards/cardholder', 'POST')->is(...$ignored))->toBeTrue()
+        ->and(Request::create('https://zelta.example/api/v1/cards/onboarding', 'GET')->is(...$ignored))->toBeFalse();
+});
+
+it('drops a stale date of birth when a Lepo cardholder is saved again', function (): void {
+    $lepo = forgetOldDetailsHolder('lepo');
+    $stale = Cardholder::query()->findOrFail($lepo->id);
+
+    forgetOldDetailsMigration();
+
+    $data = $stale->verification_data ?? [];
+    $data['lepo_kyc_status'] = 'APPROVED';
+    $stale->forceFill(['verification_data' => $data])->save();
+
+    $fresh = Cardholder::query()->findOrFail($lepo->id);
+    expect($fresh->verification_data)->not->toHaveKey('date_of_birth')
+        ->and($fresh->verification_data['lepo_kyc_status'] ?? null)->toBe('APPROVED');
+});
+
+it('keeps the date of birth of other card providers when they save', function (): void {
+    $finCard = forgetOldDetailsHolder('fincard');
+
+    $finCard->forceFill(['kyc_status' => 'verified'])->save();
+
+    expect(Cardholder::query()->findOrFail($finCard->id)->verification_data['date_of_birth'] ?? null)->toBe('1990-01-02');
 });

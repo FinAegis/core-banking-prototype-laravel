@@ -75,6 +75,23 @@ class Cardholder extends Model
         ];
     }
 
+    /**
+     * Lepo cardholders keep no date of birth (owner decision 2026-12-17; the
+     * card issuer takes it from the identity check). A model that was loaded
+     * before the 2026_12_17 data migration and saved afterwards would write
+     * the old value back, so every save drops it.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (Cardholder $cardholder): void {
+            $data = $cardholder->verification_data;
+            if ($cardholder->provider === 'lepo' && is_array($data) && array_key_exists('date_of_birth', $data)) {
+                unset($data['date_of_birth']);
+                $cardholder->verification_data = $data;
+            }
+        });
+    }
+
     public function isVerified(): bool
     {
         return $this->kyc_status === 'verified' && $this->verified_at !== null;

@@ -2,8 +2,9 @@
 
 declare(strict_types=1);
 
-use App\Domain\CardIssuance\Models\Cardholder;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
@@ -48,26 +49,50 @@ return new class () extends Migration {
         // The deleted values cannot be restored.
     }
 
+    /**
+     * Works on the migration's own connection, where the cardholders table
+     * was created, not through the model's tenant connection.
+     * verification_data is stored the way the model's encrypted:array cast
+     * stores it: the JSON text, encrypted with the application key.
+     */
     private function forgetCardholderDetails(): int
     {
+        if (! Schema::hasTable('cardholders')) {
+            return 0;
+        }
+
         $changed = 0;
 
-        Cardholder::query()->where('provider', 'lepo')->chunkById(100, function ($holders) use (&$changed): void {
-            foreach ($holders as $holder) {
-                /** @var Cardholder $holder */
-                $data = $holder->verification_data ?? [];
-                $hasAddress = collect(self::ADDRESS_FIELDS)->contains(fn (string $field): bool => $holder->getAttribute($field) !== null);
+        DB::table('cardholders')->where('provider', 'lepo')->chunkById(100, function ($rows) use (&$changed): void {
+            foreach ($rows as $row) {
+                $update = [];
+                foreach (self::ADDRESS_FIELDS as $field) {
+                    if ($row->{$field} !== null) {
+                        $update[$field] = null;
+                    }
+                }
 
-                if (! $hasAddress && ! array_key_exists('date_of_birth', $data)) {
+                $stored = $row->verification_data;
+                if (is_string($stored) && $stored !== '') {
+                    try {
+                        $data = json_decode(Crypt::decryptString($stored), true);
+                    } catch (DecryptException) {
+                        $data = null;
+                        Log::warning('Old Lepo cardholder details could not be read; the date of birth was not deleted', [
+                            'cardholder_id' => $row->id,
+                        ]);
+                    }
+                    if (is_array($data) && array_key_exists('date_of_birth', $data)) {
+                        unset($data['date_of_birth']);
+                        $update['verification_data'] = Crypt::encryptString((string) json_encode($data));
+                    }
+                }
+
+                if ($update === []) {
                     continue;
                 }
 
-                foreach (self::ADDRESS_FIELDS as $field) {
-                    $holder->setAttribute($field, null);
-                }
-                unset($data['date_of_birth']);
-                $holder->verification_data = $data;
-                $holder->saveQuietly();
+                DB::table('cardholders')->where('id', $row->id)->update($update);
                 $changed++;
             }
         });
