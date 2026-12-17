@@ -50,7 +50,7 @@
         <div class="bg-gray-50 border-b">
             <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
                 <h1 class="text-4xl font-bold text-gray-900">Privacy Policy</h1>
-                <p class="mt-4 text-lg text-gray-600">Last updated: December 16, 2026</p>
+                <p class="mt-4 text-lg text-gray-600">Last updated: December 17, 2026</p>
             </div>
         </div>
 
@@ -105,7 +105,7 @@
                 <p>When you send the form for financial institutions, we do not store it in our database. We write the institution name, the country, your name and your email address to our application log, so that we can see the interest and reply.</p>
 
                 <h3>{{ $investorPage ? '2.6' : '2.5' }} Technical logs and records</h3>
-                <p>Our server records each request with the IP address, the time, the page and the type of browser. We use these records to keep the website running and to stop abuse. The legal basis is our legitimate interest in a safe and working website.</p>
+                <p>Our server records each request with the IP address, the time, the page and the type of browser. We use these records to keep the website running and to stop abuse. The legal basis is our legitimate interest in a safe and working website. The server deletes each of these records after at most 15 days.</p>
                 @if($sessionsInDatabase)
                 <p>While you are signed in, our server keeps a record of your session. The record holds your IP address and the type of your browser. Your profile page shows these sessions, so that you can end the ones you do not recognise.</p>
                 @endif

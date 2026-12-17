@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- The cookie policy of zelta.app lists only the cookies that the site really sets. Seven entries are gone, because the site never sets them: `language_pref`, `currency_pref`, `theme_mode`, `analytics_id`, `device_trust`, `csrf_token` and reCAPTCHA. The table now names `XSRF-TOKEN`, the "remember me" cookie, `cookie_consent` and the two Google Analytics cookies, and the session cookie shows its real lifetime. The functional and security groups are gone, because no cookie belongs to them. The analytics box in the preference centre is no longer ticked in advance, and the analytics parts appear only when Google Analytics is configured.
+- The privacy notice of zelta.app lists the card application details that the shorter card form asks for. It no longer says that we ask for the date of birth and the address. It says that we keep them for people who applied before 17 December 2026.
+- The privacy policy of the FinAegis demo says that the web server deletes its request records after at most 15 days. The server rotates its access log every day and keeps 14 old files.
+
 ## [7.20.8] - 2026-12-17
 
 ### Added
