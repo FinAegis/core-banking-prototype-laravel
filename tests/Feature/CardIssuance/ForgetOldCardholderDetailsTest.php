@@ -119,7 +119,7 @@ it('can run twice', function (): void {
 it('works on the database that holds the table, whatever the tenant connection points to', function (): void {
     $lepo = forgetOldDetailsHolder('lepo');
     config([
-        'database.connections.tenant'          => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => ''],
+        'database.connections.tenant'           => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => ''],
         'database.force_real_tenant_connection' => true,
     ]);
     DB::purge('tenant');
@@ -176,6 +176,19 @@ it('drops a stale date of birth when a Lepo cardholder is saved again', function
     $fresh = Cardholder::query()->findOrFail($lepo->id);
     expect($fresh->verification_data)->not->toHaveKey('date_of_birth')
         ->and($fresh->verification_data['lepo_kyc_status'] ?? null)->toBe('APPROVED');
+});
+
+it('keeps no address on a Lepo cardholder that is saved with one', function (): void {
+    $lepo = forgetOldDetailsHolder('lepo');
+
+    $lepo->forceFill(['shipping_city' => 'Kaunas', 'kyc_status' => 'pending'])->save();
+
+    $fresh = Cardholder::query()->findOrFail($lepo->id);
+    expect($fresh->shipping_address_line1)->toBeNull()
+        ->and($fresh->shipping_city)->toBeNull()
+        ->and($fresh->shipping_postal_code)->toBeNull()
+        ->and($fresh->shipping_country)->toBe('LT')
+        ->and($fresh->verification_data)->not->toHaveKey('date_of_birth');
 });
 
 it('keeps the date of birth of other card providers when they save', function (): void {

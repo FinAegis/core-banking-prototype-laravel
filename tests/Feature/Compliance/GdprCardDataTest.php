@@ -10,12 +10,16 @@ use App\Domain\Compliance\Services\GdprService;
 use App\Models\User;
 use Illuminate\Support\Facades\Http;
 
-function gdprCardholder(User $user): Cardholder
+/**
+ * Lepo cardholders keep no date of birth and no address (2026-12-17), so the
+ * tests of those fields use a FinCard cardholder.
+ */
+function gdprCardholder(User $user, string $provider = 'lepo'): Cardholder
 {
     $cardholder = new Cardholder();
     $cardholder->forceFill([
         'user_id'                => $user->id,
-        'provider'               => 'lepo',
+        'provider'               => $provider,
         'first_name'             => 'Ada',
         'last_name'              => 'Lovelace',
         'email'                  => 'ada@example.com',
@@ -55,13 +59,13 @@ beforeEach(function (): void {
 
 it('exports the card data a user gave the card provider', function (): void {
     $user = User::factory()->create();
-    gdprCardholder($user);
+    gdprCardholder($user, 'fincard');
 
     $cards = app(GdprService::class)->exportUserData($user)['cards'];
 
     expect($cards['cardholders'])->toHaveCount(1)
         ->and($cards['cardholders'][0])->toMatchArray([
-            'provider'      => 'lepo',
+            'provider'      => 'fincard',
             'first_name'    => 'Ada',
             'last_name'     => 'Lovelace',
             'email'         => 'ada@example.com',
@@ -82,7 +86,7 @@ it('exports the card data a user gave the card provider', function (): void {
 
 it('erases the personal data of a cardholder and keeps the provider record', function (): void {
     $user = User::factory()->create();
-    $cardholder = gdprCardholder($user);
+    $cardholder = gdprCardholder($user, 'fincard');
 
     app(GdprService::class)->deleteUserData($user);
 
@@ -98,7 +102,7 @@ it('erases the personal data of a cardholder and keeps the provider record', fun
         ->and($erased?->verification_data)->toBeNull()
         // The provider's own record and the money on it stay traceable.
         ->and($erased?->issuer_cardholder_id)->toBe('12345')
-        ->and($erased?->provider)->toBe('lepo')
+        ->and($erased?->provider)->toBe('fincard')
         ->and(CardFundingAccount::query()->where('user_id', $user->id)->value('balance_cents'))->toBe(2500);
 
     $card = Card::query()->where('user_id', $user->id)->firstOrFail();

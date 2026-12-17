@@ -75,17 +75,37 @@ class Cardholder extends Model
         ];
     }
 
+    /** Address fields a Lepo cardholder no longer keeps; the country stays. */
+    private const LEPO_FORGOTTEN_ADDRESS_FIELDS = [
+        'shipping_address_line1',
+        'shipping_address_line2',
+        'shipping_city',
+        'shipping_state',
+        'shipping_postal_code',
+    ];
+
     /**
-     * Lepo cardholders keep no date of birth (owner decision 2026-12-17; the
-     * card issuer takes it from the identity check). A model that was loaded
-     * before the 2026_12_17 data migration and saved afterwards would write
-     * the old value back, so every save drops it.
+     * Lepo cardholders keep no date of birth and no address (owner decision
+     * 2026-12-17; the card issuer takes both from the identity check). A
+     * model that was loaded before the 2026_12_17 data migration and saved
+     * afterwards would write the old date of birth back, so every save of a
+     * Lepo cardholder drops them.
      */
     protected static function booted(): void
     {
         static::saving(function (Cardholder $cardholder): void {
+            if ($cardholder->provider !== 'lepo') {
+                return;
+            }
+
+            foreach (self::LEPO_FORGOTTEN_ADDRESS_FIELDS as $field) {
+                if ($cardholder->getAttribute($field) !== null) {
+                    $cardholder->setAttribute($field, null);
+                }
+            }
+
             $data = $cardholder->verification_data;
-            if ($cardholder->provider === 'lepo' && is_array($data) && array_key_exists('date_of_birth', $data)) {
+            if (is_array($data) && array_key_exists('date_of_birth', $data)) {
                 unset($data['date_of_birth']);
                 $cardholder->verification_data = $data;
             }

@@ -255,7 +255,7 @@ it('validates the cardholder form', function (): void {
         ->assertJsonMissingValidationErrors(['birthday', 'address', 'city', 'zip_code']);
 });
 
-it('keeps the details a cardholder gave in the longer form', function (): void {
+it('keeps the phone, the country and the answers of a cardholder who gave the longer form, but no birth date or address', function (): void {
     $user = pilotUser();
     $cardholder = endpointCardholder($user, 'pending');
     $cardholder->forceFill([
@@ -271,8 +271,10 @@ it('keeps the details a cardholder gave in the longer form', function (): void {
         ->assertOk();
 
     $cardholder->refresh();
-    expect($cardholder->shipping_address_line1)->toBe('Gedimino 1')->and($cardholder->shipping_city)->toBe('Vilnius')->and($cardholder->phone)->toBe('+37060000000')
-        ->and($cardholder->verification_data['date_of_birth'] ?? null)->toBe('1990-01-01')
+    expect($cardholder->shipping_address_line1)->toBeNull()->and($cardholder->shipping_city)->toBeNull()->and($cardholder->shipping_postal_code)->toBeNull()
+        ->and($cardholder->phone)->toBe('+37060000000')->and($cardholder->shipping_country)->toBe('LT')
+        ->and($cardholder->verification_data)->not->toHaveKey('date_of_birth')
+        ->and($cardholder->verification_data['nationality'] ?? null)->toBe('LT')
         ->and($cardholder->verification_data['questionnaire']['accountPurpose'] ?? null)->toBe('Travel');
 });
 
