@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - The copyright line of zelta.app names the company as "Aegis Brightsmark Capital". The legal texts keep the name as it is written in the register, "Aegis brightsmark capital, MB". The new setting `BRAND_COMPANY_NAME` holds the name for ordinary text, and the legal name from `BRAND_LEGAL_ENTITY` is used when it is empty. The investor page on finaegis.org uses the same split: its badge, its footer heading and its copyright line show the company name, and its consent text and its legal statements show the legal name.
 
+### Removed
+- The date of birth and the address that card applicants gave before the shorter card form are deleted. A data migration clears them from the Lepo cardholders, because the card issuer takes both from the identity check. The country of residence, the nationality and the identity-check answers stay, because the form still asks for them. FinCard cardholders are not touched.
+- The migration also deletes Telescope's records of failed card applications. Telescope keeps the whole body of a failed request, so these records held the same details. Telescope no longer records the card application request, and the paths it ignores now also cover the api. host, where the routes have no `/api` prefix.
+- The zelta.app privacy notice no longer says that we keep the date of birth and the address of earlier applicants.
+
 ## [7.20.9] - 2026-12-17
 
 ### Fixed
