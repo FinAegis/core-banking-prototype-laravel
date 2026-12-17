@@ -3254,6 +3254,20 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.20.10 — Less Card Data and the Company Name (December 2026)
+
+**Theme**: We keep only the card application details that we use, and ordinary text names the company the way the owner prefers.
+
+### Changed
+- The zelta.app footer and home page and the investor page on finaegis.org name the company as "Aegis Brightsmark Capital". The legal texts keep the registered name "Aegis brightsmark capital, MB". The setting `BRAND_COMPANY_NAME` holds the name for ordinary text (#1455).
+
+### Removed
+- A data migration deletes the date of birth and the address that Lepo card applicants gave before the shorter card form, and Telescope's records of card applications. Saving a Lepo cardholder drops them as well (#1456).
+- Telescope no longer records the card application request, on the main host and on the api. host (#1456).
+- The zelta.app privacy notice no longer says that we keep these details (#1456).
+
+---
+
 ## Version 7.20.9 — Legal Texts Match the Sites (December 2026)
 
 **Theme**: The cookie policy and the privacy texts say only what the sites really do.

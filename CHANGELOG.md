@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [7.20.10] - 2026-12-17
+
 ### Changed
 - The copyright line of zelta.app names the company as "Aegis Brightsmark Capital". The legal texts keep the name as it is written in the register, "Aegis brightsmark capital, MB". The new setting `BRAND_COMPANY_NAME` holds the name for ordinary text, and the legal name from `BRAND_LEGAL_ENTITY` is used when it is empty. The investor page on finaegis.org uses the same split: its badge, its footer heading and its copyright line show the company name, and its consent text and its legal statements show the legal name.
 
