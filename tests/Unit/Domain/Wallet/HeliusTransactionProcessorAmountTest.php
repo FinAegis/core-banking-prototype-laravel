@@ -11,6 +11,8 @@ uses(TestCase::class);
  * Helius sends tokenAmount as a JSON number. A tiny amount (often an
  * address-poisoning dust transfer) decodes as a float such as 1.0E-6, and
  * bcmath refuses scientific notation.
+ *
+ * @return array<string, mixed>
  */
 function heliusAmountTx(mixed $tokenAmount): array
 {
