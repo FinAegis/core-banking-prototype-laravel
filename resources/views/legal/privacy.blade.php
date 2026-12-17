@@ -154,6 +154,7 @@
                     <li>Maintain business records for audit purposes</li>
                 </ul>
                 <p>Typically, we retain transaction records for as long as necessary for these purposes and as required by applicable law.</p>
+                <p>Our web server records each request with the IP address, the time, the page and the type of browser. It deletes each record after at most 15 days.</p>
 
                 <h2>7. Your Rights (GDPR)</h2>
                 <p>If you are in the European Economic Area, you have the following rights:</p>
