@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\Domain\CardIssuance\Providers;
 
 /**
- * What a user submits to become a cardholder: identity, address, and the
- * identity-check questionnaire the provider needs before it issues a card.
+ * What a user submits to become a cardholder: name, contact details, country
+ * and nationality, and the identity-check questionnaire the provider needs
+ * before it issues a card. The card issuer takes the date of birth and the
+ * address from the identity check itself (Lepo, 2026-12-16), so they are not
+ * asked for.
  */
 final readonly class CardholderProfile
 {
@@ -15,12 +18,6 @@ final readonly class CardholderProfile
         public string $lastName,
         public string $email,
         public string $phone,
-        public string $dateOfBirth,
-        public string $addressLine1,
-        public ?string $addressLine2,
-        public string $city,
-        public ?string $state,
-        public string $postalCode,
         public string $country,
         public string $nationality,
         public string $occupation,

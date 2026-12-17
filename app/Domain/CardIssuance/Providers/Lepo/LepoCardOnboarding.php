@@ -90,22 +90,16 @@ final class LepoCardOnboarding implements CardOnboardingProvider
 
         $cardholder = new Cardholder();
         $cardholder->forceFill([
-            'user_id'                => $user->id,
-            'provider'               => 'lepo',
-            'first_name'             => $profile->firstName,
-            'last_name'              => $profile->lastName,
-            'email'                  => $this->accountEmail($user, $profile),
-            'phone'                  => $profile->phone,
-            'kyc_status'             => 'pending',
-            'issuer_cardholder_id'   => $lepoUserId,
-            'shipping_address_line1' => $profile->addressLine1,
-            'shipping_address_line2' => $profile->addressLine2,
-            'shipping_city'          => $profile->city,
-            'shipping_state'         => $profile->state,
-            'shipping_postal_code'   => $profile->postalCode,
-            'shipping_country'       => strtoupper($profile->country),
-            'verification_data'      => [
-                'date_of_birth' => $profile->dateOfBirth,
+            'user_id'              => $user->id,
+            'provider'             => 'lepo',
+            'first_name'           => $profile->firstName,
+            'last_name'            => $profile->lastName,
+            'email'                => $this->accountEmail($user, $profile),
+            'phone'                => $profile->phone,
+            'kyc_status'           => 'pending',
+            'issuer_cardholder_id' => $lepoUserId,
+            'shipping_country'     => strtoupper($profile->country),
+            'verification_data'    => [
                 'nationality'   => strtoupper($profile->nationality),
                 'questionnaire' => $profile->questionnaire(),
             ],
@@ -572,18 +566,17 @@ final class LepoCardOnboarding implements CardOnboardingProvider
         // If a person changes their email with us later, Lepo keeps the old
         // one, and the withdrawal codes still go to the old address.
         try {
+            // Every Lepo user so far had a phone on the user record, so the
+            // phone is still sent. A card open that looks for it there and is
+            // refused still costs the issue fee, and Lepo gets the same number
+            // at card open anyway.
             $created = $this->client->createUser([
                 'email'          => $this->accountEmail($user, $profile),
                 'firstName'      => $profile->firstName,
                 'lastName'       => $profile->lastName,
                 'externalUserId' => (string) $user->uuid,
                 'phone'          => $profile->phone,
-                'dateOfBirth'    => $profile->dateOfBirth,
-                'address'        => implode(', ', array_filter([$profile->addressLine1, $profile->addressLine2])),
-                'city'           => $profile->city,
-                'state'          => $profile->state,
                 'country'        => strtoupper($profile->country),
-                'zipCode'        => $profile->postalCode,
             ]);
         } catch (LepoApiException $e) {
             if ($e->httpStatus() !== 409) {
