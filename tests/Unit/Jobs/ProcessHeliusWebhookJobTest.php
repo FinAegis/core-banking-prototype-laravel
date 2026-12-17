@@ -104,6 +104,31 @@ it('stores incoming token transaction in both tables', function (): void {
     expect((int) $feedItem->user_id)->toBe($user->id);
 });
 
+it('records the other transfers of a batch when one has a tiny amount in scientific notation', function (): void {
+    $user = User::factory()->create();
+    BlockchainAddress::create([
+        'user_uuid'  => $user->uuid,
+        'chain'      => 'solana',
+        'address'    => 'ReceiverAddr123',
+        'public_key' => 'ReceiverAddr123',
+        'is_active'  => true,
+    ]);
+
+    $dust = makeHeliusJobTx('sig_dust_001', 'PoisonAddr789', 'ReceiverAddr123');
+    $dust['tokenTransfers'][0]['tokenAmount'] = 1.0E-6;
+    $real = makeHeliusJobTx('sig_real_001', 'SenderAddr456', 'ReceiverAddr123', '25.50');
+
+    /** @var PushNotificationService&Mockery\MockInterface $pushService */
+    $pushService = Mockery::mock(PushNotificationService::class);
+    $pushService->shouldReceive('sendTransactionReceived')->atLeast()->once();
+
+    $job = new ProcessHeliusWebhookJob([$dust, $real]);
+    $job->handle(app(HeliusTransactionProcessor::class), $pushService);
+
+    expect(BlockchainTransaction::where('tx_hash', 'sig_real_001')->exists())->toBeTrue()
+        ->and(BlockchainTransaction::where('tx_hash', 'sig_dust_001')->exists())->toBeTrue();
+});
+
 it('stores outgoing token transaction correctly', function (): void {
     $user = User::factory()->create();
     BlockchainAddress::create([

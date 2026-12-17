@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- A Solana webhook batch no longer fails when one token transfer has a tiny amount. Helius sends such an amount as a number like 1.0E-6, and the amount reader passed it to bcmath, which refuses scientific notation. The whole batch then failed three times, and the other transfers in it never reached the activity feed or the phone. The reader now expands such numbers, keeps plain decimal strings and integers exact, and reads the fee the same way. Production logged the error on 17 December 2026.
+
 ## [7.20.10] - 2026-12-17
 
 ### Changed

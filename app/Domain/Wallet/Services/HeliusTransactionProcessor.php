@@ -72,8 +72,8 @@ class HeliusTransactionProcessor
         $toAddr = $this->resolveToAddress($tx);
         $refId = self::signatureToUuid($signature);
 
-        $feeRaw = (string) ($tx['fee'] ?? 0);
-        $fee = bcadd(is_numeric($feeRaw) ? $feeRaw : '0', '0', 18);
+        $feeRaw = $tx['fee'] ?? 0;
+        $fee = bcadd(self::plainDecimal($feeRaw, 0), '0', 18);
 
         $metadata = array_intersect_key($tx, array_flip(self::METADATA_WHITELIST));
 
@@ -102,7 +102,7 @@ class HeliusTransactionProcessor
         // The Helius enhanced payload carries the tx fee in lamports.
         $sponsoredFeeLamports = null;
         if ($walletSend !== null && $this->costTracker->isSolanaSponsorConfigured() && is_numeric($feeRaw)) {
-            $lamports = bcadd($feeRaw, '0', 0);
+            $lamports = bcadd(self::plainDecimal($feeRaw, 0), '0', 0);
             if (bccomp($lamports, '0', 0) > 0) {
                 $sponsoredFeeLamports = $lamports;
             }
@@ -336,10 +336,7 @@ class HeliusTransactionProcessor
         $tokenTransfers = $tx['tokenTransfers'] ?? [];
 
         if (! empty($tokenTransfers)) {
-            $raw = (string) ($tokenTransfers[0]['tokenAmount'] ?? '0');
-
-            // Normalize to numeric-string for bcmath
-            return bcadd(is_numeric($raw) ? $raw : '0', '0', 8);
+            return bcadd(self::plainDecimal($tokenTransfers[0]['tokenAmount'] ?? '0', 8), '0', 8);
         }
 
         /** @var array<int, array<string, mixed>> $nativeTransfers */
@@ -347,13 +344,47 @@ class HeliusTransactionProcessor
 
         if (! empty($nativeTransfers)) {
             // Native SOL: amount is in lamports (1 SOL = 1e9 lamports)
-            $lamports = (string) ($nativeTransfers[0]['amount'] ?? '0');
+            $lamports = $nativeTransfers[0]['amount'] ?? '0';
 
             if (! is_numeric($lamports)) {
                 return '0';
             }
 
-            return bcdiv($lamports, '1000000000', 9);
+            return bcdiv(self::plainDecimal($lamports, 0), '1000000000', 9);
+        }
+
+        return '0';
+    }
+
+    /**
+     * A number as a plain decimal string that bcmath accepts.
+     *
+     * Helius sends amounts as JSON numbers, so a tiny token amount (often an
+     * address-poisoning dust transfer) arrives as a float such as 1.0E-6, and
+     * bcmath refuses scientific notation. A plain decimal string keeps every
+     * digit; anything else numeric is expanded by sprintf at the given scale,
+     * as EvmTransactionProcessor does. An integer stays exact. Not numeric: '0'.
+     *
+     * @return numeric-string
+     */
+    private static function plainDecimal(mixed $value, int $scale): string
+    {
+        if (is_int($value)) {
+            return (string) $value;
+        }
+
+        if (is_string($value)) {
+            $value = trim($value);
+            if (preg_match('/^\d+(\.\d+)?$/', $value) === 1 && is_numeric($value)) {
+                return $value;
+            }
+        }
+
+        if (is_float($value) || (is_string($value) && is_numeric($value))) {
+            /** @var numeric-string $plain */
+            $plain = sprintf('%.' . $scale . 'F', (float) $value);
+
+            return $plain;
         }
 
         return '0';
