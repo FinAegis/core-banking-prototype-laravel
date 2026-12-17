@@ -136,9 +136,9 @@ it('works on the database that holds the table, whatever the tenant connection p
 });
 
 it('deletes Telescope records of cardholder requests on both API hosts', function (): void {
-    $onMainHost = forgetOldDetailsTelescopeEntry('b1', 'request', ['method' => 'POST', 'uri' => '/api/v1/cards/cardholder', 'payload' => ['birthday' => '1990-01-02']]);
-    $sameRequestError = forgetOldDetailsTelescopeEntry('b1', 'exception', ['class' => 'RuntimeException', 'message' => 'failed']);
-    $onApiHost = forgetOldDetailsTelescopeEntry('b2', 'request', ['method' => 'POST', 'uri' => '/v1/cards/cardholder?x=1', 'payload' => ['address' => 'Gedimino pr. 1']]);
+    $onMainHost = forgetOldDetailsTelescopeEntry('7f1c2a4e-1b2c-4d3e-8f40-000000000001', 'request', ['method' => 'POST', 'uri' => '/api/v1/cards/cardholder', 'payload' => ['birthday' => '1990-01-02']]);
+    $sameRequestError = forgetOldDetailsTelescopeEntry('7f1c2a4e-1b2c-4d3e-8f40-000000000001', 'exception', ['class' => 'RuntimeException', 'message' => 'failed']);
+    $onApiHost = forgetOldDetailsTelescopeEntry('7f1c2a4e-1b2c-4d3e-8f40-000000000002', 'request', ['method' => 'POST', 'uri' => '/v1/cards/cardholder?x=1', 'payload' => ['address' => 'Gedimino pr. 1']]);
 
     forgetOldDetailsMigration();
 
@@ -147,8 +147,8 @@ it('deletes Telescope records of cardholder requests on both API hosts', functio
 });
 
 it('keeps Telescope records of other requests', function (): void {
-    $status = forgetOldDetailsTelescopeEntry('b3', 'request', ['method' => 'GET', 'uri' => '/api/v1/cards/cardholder', 'payload' => []]);
-    $other = forgetOldDetailsTelescopeEntry('b4', 'request', ['method' => 'POST', 'uri' => '/api/v1/cards/cardholder-notes', 'payload' => []]);
+    $status = forgetOldDetailsTelescopeEntry('7f1c2a4e-1b2c-4d3e-8f40-000000000003', 'request', ['method' => 'GET', 'uri' => '/api/v1/cards/cardholder', 'payload' => []]);
+    $other = forgetOldDetailsTelescopeEntry('7f1c2a4e-1b2c-4d3e-8f40-000000000004', 'request', ['method' => 'POST', 'uri' => '/api/v1/cards/cardholder-notes', 'payload' => []]);
 
     forgetOldDetailsMigration();
 
