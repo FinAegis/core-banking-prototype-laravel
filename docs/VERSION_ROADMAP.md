@@ -3254,6 +3254,17 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.20.9 — Legal Texts Match the Sites (December 2026)
+
+**Theme**: The cookie policy and the privacy texts say only what the sites really do.
+
+### Fixed
+- The zelta.app cookie policy lists only the cookies that the site sets. Seven entries for cookies that were never set are gone, and the real cookies are listed with their real lifetimes (#1453).
+- The zelta.app privacy notice lists the card application details of the shorter card form, and says that earlier applicants keep what they gave (#1453).
+- The zelta.app privacy notice and the demo privacy policy say that the web server deletes its request records after at most 15 days (#1453 and the release PR).
+
+---
+
 ## Version 7.20.8 — Cookie Consent, One Site Design and Card Fixes (December 2026)
 
 **Theme**: The demo site asks before it loads analytics, says truthfully what it is and looks the same on every page. Card withdrawals and the card sign-up form follow what the card provider told us, and SEPA on Finventi gets the fixes from its review.

@@ -5,7 +5,7 @@
 @section('seo')
     @include('partials.seo', [
         'title' => 'Changelog | ' . config('brand.name', 'Zelta'),
-        'description' => 'Release history for the ' . config('brand.name') . ' open-source core banking platform. Each entry lists what was added, changed and fixed from v7.0 to v7.20.8.',
+        'description' => 'Release history for the ' . config('brand.name') . ' open-source core banking platform. Each entry lists what was added, changed and fixed from v7.0 to v7.20.9.',
         'keywords' => 'changelog, release notes, updates, ' . config('brand.name', 'Zelta') . ', version history, core banking',
     ])
 
@@ -33,6 +33,19 @@
 
             @php
                 $releases = [
+                    [
+                        'version' => 'v7.20.9',
+                        'date' => 'December 17, 2026',
+                        'label' => 'Legal',
+                        'label_color' => 'slate',
+                        'badge_color' => 'bg-slate-100 text-slate-700 border-slate-200',
+                        'dot_color' => 'bg-slate-500',
+                        'items' => [
+                            'The zelta.app cookie policy lists only the cookies that the site really sets.',
+                            'The zelta.app privacy notice lists the card application details that the shorter card form asks for.',
+                            'Both privacy texts say that the web server deletes its request records after at most 15 days.',
+                        ],
+                    ],
                     [
                         'version' => 'v7.20.8',
                         'date' => 'December 17, 2026',

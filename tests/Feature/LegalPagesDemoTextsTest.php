@@ -198,6 +198,13 @@ describe('zelta.app legal pages', function (): void {
         $response->assertDontSee('<span class="text-blue-800">Analytics Cookies</span>', false);
     });
 
+    it('says how long the Zelta web server keeps its request records', function (): void {
+        $response = $this->get('/legal/privacy');
+
+        $response->assertOk();
+        $response->assertSee('Our web server records each request with the IP address, the time, the page and the type of browser. It deletes each record after at most 15 days.');
+    });
+
     it('lists the card application details that the card form asks for', function (): void {
         $response = $this->get('/legal/privacy');
 
