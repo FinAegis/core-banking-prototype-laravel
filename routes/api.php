@@ -69,6 +69,12 @@ Route::get('/metrics/prometheus', [App\Http\Controllers\Api\MetricsController::c
     ->name('metrics.prometheus');
 Route::get('/health', [App\Http\Controllers\Api\MetricsController::class, 'health'])->name('health.quick');
 
+// Operations checks for the external monitor (BetterStack). Answers only with
+// OPS_HEALTH_TOKEN in the X-Ops-Token header; a missing page otherwise.
+Route::get('/v1/ops/health', App\Http\Controllers\Api\OpsHealthController::class)
+    ->middleware('throttle:60,1')
+    ->name('ops.health');
+
 // WebSocket configuration endpoints (public - for client initialization)
 Route::prefix('websocket')->name('api.websocket.')->group(function () {
     Route::get('/config', [App\Http\Controllers\Api\WebSocketController::class, 'config'])->name('config');

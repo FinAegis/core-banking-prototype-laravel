@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Domain\Monitoring\Operations\OperationsMarks;
 use App\Domain\Wallet\Exceptions\SolanaRpcException;
 use App\Domain\Wallet\Services\Send\HeliusRpcClient;
 use App\Domain\Wallet\Services\Send\SolanaSponsorSigner;
@@ -30,7 +31,7 @@ class SolanaSponsorBalanceCheckCommand extends Command
 
     private const LAMPORTS_PER_SOL = 1_000_000_000;
 
-    public function handle(SolanaSponsorSigner $sponsor, HeliusRpcClient $rpc): int
+    public function handle(SolanaSponsorSigner $sponsor, HeliusRpcClient $rpc, OperationsMarks $marks): int
     {
         if (! $sponsor->isEnabled()) {
             $this->info('Solana sponsor is not configured (WALLET_SOLANA_SPONSOR_SECRET_KEY empty) — nothing to check.');
@@ -52,6 +53,9 @@ class SolanaSponsorBalanceCheckCommand extends Command
 
             return self::FAILURE;
         }
+
+        // For the operations checks: the admin Operations page and the external monitor.
+        $marks->success('solana_sponsor', ['lamports' => $lamports, 'threshold' => $threshold]);
 
         $sol = $this->formatSol($lamports);
 
