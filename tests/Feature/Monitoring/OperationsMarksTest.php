@@ -79,3 +79,29 @@ it('records a scheduler run every five minutes', function (): void {
 
     expect(app(OperationsMarks::class)->read('scheduler')['success_at'] ?? null)->not->toBeNull();
 });
+
+it('never stops a job or its alert when the record cannot be written', function (): void {
+    config(['operations.heartbeats.ledger' => 'https://heartbeat.test/abc']);
+    Http::swap(new Illuminate\Http\Client\Factory());
+    Http::fake(['https://heartbeat.test/*' => Http::response('ok')]);
+    Illuminate\Support\Facades\Schema::drop('operations_marks');
+
+    app(OperationsMarks::class)->success('ledger');
+    app(OperationsMarks::class)->failure('ledger', 'A balance differs.');
+
+    Http::assertSent(fn (Request $request): bool => str_starts_with($request->url(), 'https://heartbeat.test/'));
+});
+
+it('logs a heartbeat the monitor refused, without its address', function (): void {
+    config(['operations.heartbeats.ledger' => 'https://heartbeat.test/abc']);
+    Http::swap(new Illuminate\Http\Client\Factory());
+    Http::fake(['https://heartbeat.test/*' => Http::response('no such heartbeat', 404)]);
+    $log = Illuminate\Support\Facades\Log::spy();
+
+    app(OperationsMarks::class)->success('ledger');
+
+    $log->shouldHaveReceived('warning')
+        ->withArgs(fn (string $message, array $context = []): bool => str_contains($message, 'heartbeat')
+            && ! str_contains((string) json_encode($context), 'heartbeat.test'))
+        ->once();
+});

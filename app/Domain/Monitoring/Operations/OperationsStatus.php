@@ -158,11 +158,16 @@ final class OperationsStatus
         /** @var list<string> $names */
         $names = (array) config('operations.queues', ['default']);
 
+        // Waiting jobs only: size() also counts delayed jobs (reminders due in
+        // days) and the ones being worked on.
+        $connection = Queue::connection();
         $total = 0;
         $longest = '';
         $longestSize = 0;
         foreach ($names as $name) {
-            $size = Queue::size($name);
+            $size = method_exists($connection, 'pendingSize')
+                ? (int) $connection->pendingSize($name)
+                : (int) $connection->size($name);
             $total += $size;
             if ($size > $longestSize) {
                 $longest = $name;
@@ -186,7 +191,12 @@ final class OperationsStatus
     /** @return array{0: CheckStatus, 1: string} */
     private function failedJobs(): array
     {
-        $count = DB::table('failed_jobs')->where('failed_at', '>=', now()->subHour())->count();
+        // The newest rows only: failed_jobs keeps every stack trace and has no
+        // index on failed_at.
+        $since = now()->subHour();
+        $count = DB::table('failed_jobs')->orderByDesc('id')->limit(self::FAILED_JOBS_FAIL)->pluck('failed_at')
+            ->filter(fn ($at): bool => $at !== null && CarbonImmutable::parse((string) $at)->greaterThanOrEqualTo($since))
+            ->count();
 
         if ($count === 0) {
             return [CheckStatus::Ok, 'No job failed in the last hour.'];

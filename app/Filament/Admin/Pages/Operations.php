@@ -27,12 +27,15 @@ class Operations extends Page
 
     protected static string $view = 'filament.admin.pages.operations';
 
+    /** @var list<OperationsCheck>|null The checks of this request, run once. */
+    private ?array $checked = null;
+
     /**
      * @return list<OperationsCheck>
      */
     public function getChecksProperty(): array
     {
-        return app(OperationsStatus::class)->checks();
+        return $this->checked ??= app(OperationsStatus::class)->checks();
     }
 
     public function getOverallProperty(): CheckStatus

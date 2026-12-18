@@ -62,3 +62,8 @@ it('answers 200 while only warnings are open', function (): void {
         ->assertOk()
         ->assertJsonPath('status', 'warn');
 });
+
+it('keeps the health token out of Telescope', function (): void {
+    expect(config('telescope.ignore_paths'))->toContain('api/v1/ops/health')
+        ->and(config('telescope.ignore_paths'))->toContain('v1/ops/health');
+});

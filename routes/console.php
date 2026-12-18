@@ -536,8 +536,8 @@ Schedule::command('backup:run')
     ->withoutOverlapping()
     ->onSuccess(fn () => app(OperationsMarks::class)->success('backup'))
     ->onFailure(function () {
-        app(OperationsMarks::class)->failure('backup', 'The nightly backup did not complete.');
         Log::critical('backup:run failed — nightly database and files backup did not complete. The stated RPO is unbacked until this is fixed.');
+        app(OperationsMarks::class)->failure('backup', 'The nightly backup did not complete.');
     });
 
 // Prune old backups per the retention strategy in config/backup.php

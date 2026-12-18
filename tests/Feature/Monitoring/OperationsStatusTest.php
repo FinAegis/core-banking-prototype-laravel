@@ -63,9 +63,51 @@ it('is ok when every job ran recently and nothing waits', function (): void {
     }
 });
 
+/**
+ * A queue connection whose waiting jobs are $pending. size() also counts
+ * delayed and reserved jobs, so it answers far more and must not be used.
+ *
+ * @param  Closure(string): int  $pending
+ */
+function fakeQueue(Closure $pending): void
+{
+    Queue::shouldReceive('connection')->andReturn(new class ($pending) {
+        public function __construct(private readonly Closure $pending)
+        {
+        }
+
+        public function pendingSize(?string $queue = null): int
+        {
+            return ($this->pending)((string) $queue);
+        }
+
+        public function size(?string $queue = null): int
+        {
+            return 5000;
+        }
+    });
+}
+
+it('counts only the jobs that wait, not the delayed ones', function (): void {
+    freshMarks();
+    fakeQueue(fn (string $queue): int => 0);
+
+    $check = opsChecks()['queues'];
+
+    expect($check->status)->toBe(CheckStatus::Ok)
+        ->and($check->detail)->toBe('No job is waiting.');
+});
+
+it('keeps the job records when the cache is cleared at a deploy', function (): void {
+    app(OperationsMarks::class)->failure('ledger', 'A balance differs.');
+    Illuminate\Support\Facades\Cache::flush();
+
+    expect(opsChecks()['ledger']->status)->toBe(CheckStatus::Fail);
+});
+
 it('words a fresh scheduler run and a single waiting job as a person would', function (): void {
     freshMarks();
-    Queue::shouldReceive('size')->andReturnUsing(fn (?string $queue = null): int => $queue === 'webhooks' ? 1 : 0);
+    fakeQueue(fn (string $queue): int => $queue === 'webhooks' ? 1 : 0);
 
     $checks = opsChecks();
 
@@ -204,7 +246,7 @@ it('warns when a card top-up needs an operator', function (): void {
 
 it('turns a check that throws into a failure instead of an error page', function (): void {
     freshMarks();
-    Queue::shouldReceive('size')->andThrow(new RuntimeException('connection refused'));
+    fakeQueue(fn (string $queue): int => throw new RuntimeException('connection refused'));
 
     $check = opsChecks()['queues'];
 

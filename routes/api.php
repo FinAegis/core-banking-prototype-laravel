@@ -71,8 +71,9 @@ Route::get('/health', [App\Http\Controllers\Api\MetricsController::class, 'healt
 
 // Operations checks for the external monitor (BetterStack). Answers only with
 // OPS_HEALTH_TOKEN in the X-Ops-Token header; a missing page otherwise.
+// No throttle of its own: without the token it answers 404 before any check
+// runs, and a per-IP limit behind Cloudflare could lock the monitor out.
 Route::get('/v1/ops/health', App\Http\Controllers\Api\OpsHealthController::class)
-    ->middleware('throttle:60,1')
     ->name('ops.health');
 
 // WebSocket configuration endpoints (public - for client initialization)

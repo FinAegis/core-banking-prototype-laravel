@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Monitoring\Operations;
 
-use Illuminate\Contracts\Cache\Repository as CacheRepository;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -14,34 +14,28 @@ use Throwable;
  * operations checks. A success also pings the job's heartbeat URL
  * (config operations.heartbeats), so the external monitor alerts when a
  * job stops succeeding even if this server cannot send anything.
+ *
+ * The records live in the operations_marks table, so a deploy's cache:clear
+ * cannot hide a recorded failure. Writing them is best effort: a database
+ * that refuses the write never stops the job, its own alert or the ping.
  */
 final class OperationsMarks
 {
-    private const string PREFIX = 'operations:mark:';
-
-    public function __construct(private readonly CacheRepository $cache)
-    {
-    }
+    private const string TABLE = 'operations_marks';
 
     /**
      * @param  array<string, int|string|float|bool|null>  $data
      */
     public function success(string $job, array $data = []): void
     {
-        $mark = $this->read($job) ?? self::empty();
-        $mark['success_at'] = now()->format('Y-m-d\TH:i:s.uP');
-        $mark['data'] = $data;
-        $this->cache->forever(self::PREFIX . $job, $mark);
+        $this->write($job, ['success_at' => self::now(), 'data' => (string) json_encode($data)]);
 
         $this->ping($job);
     }
 
     public function failure(string $job, string $detail): void
     {
-        $mark = $this->read($job) ?? self::empty();
-        $mark['failure_at'] = now()->format('Y-m-d\TH:i:s.uP');
-        $mark['detail'] = mb_substr($detail, 0, 200);
-        $this->cache->forever(self::PREFIX . $job, $mark);
+        $this->write($job, ['failure_at' => self::now(), 'detail' => mb_substr($detail, 0, 200)]);
     }
 
     /**
@@ -49,44 +43,59 @@ final class OperationsMarks
      */
     public function read(string $job): ?array
     {
-        $mark = $this->cache->get(self::PREFIX . $job);
+        $row = DB::table(self::TABLE)->where('job', $job)->first();
 
-        if (! is_array($mark)) {
+        if ($row === null) {
             return null;
         }
 
+        $decoded = is_string($row->data ?? null) ? json_decode($row->data, true) : null;
         /** @var array<string, int|string|float|bool|null> $data */
-        $data = is_array($mark['data'] ?? null) ? $mark['data'] : [];
+        $data = is_array($decoded) ? $decoded : [];
 
         return [
-            'success_at' => is_string($mark['success_at'] ?? null) ? $mark['success_at'] : null,
-            'failure_at' => is_string($mark['failure_at'] ?? null) ? $mark['failure_at'] : null,
-            'detail'     => is_string($mark['detail'] ?? null) ? $mark['detail'] : null,
+            'success_at' => is_string($row->success_at ?? null) ? $row->success_at : null,
+            'failure_at' => is_string($row->failure_at ?? null) ? $row->failure_at : null,
+            'detail'     => is_string($row->detail ?? null) ? $row->detail : null,
             'data'       => $data,
         ];
     }
 
     /**
-     * @return array{success_at: null, failure_at: null, detail: null, data: array<string, int|string|float|bool|null>}
+     * @param  array<string, string>  $values
      */
-    private static function empty(): array
+    private function write(string $job, array $values): void
     {
-        return ['success_at' => null, 'failure_at' => null, 'detail' => null, 'data' => []];
+        try {
+            DB::table(self::TABLE)->upsert(
+                [['job' => $job, ...$values, 'updated_at' => now()]],
+                ['job'],
+                [...array_keys($values), 'updated_at'],
+            );
+        } catch (Throwable $e) {
+            Log::warning('Operations: the run of a scheduled job could not be recorded.', ['job' => $job, 'error' => class_basename($e)]);
+        }
+    }
+
+    private static function now(): string
+    {
+        return now()->format('Y-m-d\TH:i:s.uP');
     }
 
     private function ping(string $job): void
     {
         $url = (string) config("operations.heartbeats.{$job}", '');
-
         if ($url === '') {
             return;
         }
 
         try {
-            Http::timeout(10)->connectTimeout(5)->get($url);
+            $response = Http::timeout(10)->connectTimeout(5)->get($url);
+            if (! $response->successful()) {
+                Log::warning('Operations: the monitor refused the heartbeat of a scheduled job.', ['job' => $job, 'status' => $response->status()]);
+            }
         } catch (Throwable $e) {
-            // The URL holds the heartbeat's secret, so it is never logged.
-            Log::warning('Operations: the heartbeat ping failed.', ['job' => $job, 'error' => $e::class]);
+            Log::warning('Operations: the heartbeat of a scheduled job could not be sent.', ['job' => $job, 'error' => class_basename($e)]);
         }
     }
 }

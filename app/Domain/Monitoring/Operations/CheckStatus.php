@@ -24,7 +24,7 @@ enum CheckStatus: string
     {
         return match ($this) {
             self::Ok   => 'Working',
-            self::Warn => 'Look at it',
+            self::Warn => 'Needs a look',
             self::Fail => 'Needs action',
         };
     }
