@@ -11,6 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [7.20.12] - 2026-12-18
+
+### Security
+- The Solana sponsor no longer pays the rent of a receiver's token account again and again. From 13 to 18 December 2026, scripted accounts sent dust to a receiver that closed its token account after each send and kept the rent, and every new send opened it again. The sponsor now opens a receiver account only for a send of at least 1 USDC or USDT, never again once a send reached that receiver with that token, and only for an account older than 7 days or with at least 1 in Solana deposits. The refusals are 422 `NEW_RECEIVER_MIN_AMOUNT`, `RECEIVER_ACCOUNT_CLOSED` and `NEW_RECEIVER_NEEDS_DEPOSIT` (#1460).
+- The daily caps for opening receiver accounts default to 1 per person and 10 overall. A person's unit is taken once per receiver, and the shared unit only right before the broadcast, so prepared sends that are never submitted cannot use up the day for everyone. When the shared unit is gone at submit, the send fails at once with 429 `NEW_RECEIVER_LIMIT_REACHED` (#1460).
+
+### Changed
+- Any wallet send below 0.01 is refused with 422 `SEND_AMOUNT_TOO_SMALL`, and `error.meta.min_amount` names the minimum (#1460).
+
 ## [7.20.11] - 2026-12-17
 
 ### Fixed

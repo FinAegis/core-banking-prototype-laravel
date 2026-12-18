@@ -91,7 +91,7 @@
 
     <x-site.hero :title="config('brand.name', 'Zelta') . ' developer documentation'">
         <x-slot:before>
-            <p class="text-sm text-slate-400">Documentation for v7.20.11, with {{ config('brand.domain_count') }} domain modules and more than 1,000 API routes</p>
+            <p class="text-sm text-slate-400">Documentation for v7.20.12, with {{ config('brand.domain_count') }} domain modules and more than 1,000 API routes</p>
         </x-slot:before>
         <p>
             The documentation covers the REST and GraphQL APIs, WebSockets and the command-line tool.
@@ -119,8 +119,8 @@
                 <svg class="w-5 h-5 mr-2 text-emerald-700 flex-shrink-0" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
                 </svg>
-                <span class="font-medium">Version 7.20.11 is out.</span>
-                <span class="ml-2">A Solana transfer with a tiny amount no longer stops the other transfers that arrive with it.</span>
+                <span class="font-medium">Version 7.20.12 is out.</span>
+                <span class="ml-2">The Solana sponsor no longer pays again and again to open a receiver's token account.</span>
             </div>
         </div>
     </section>
