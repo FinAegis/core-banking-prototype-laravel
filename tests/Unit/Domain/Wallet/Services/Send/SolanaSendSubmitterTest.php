@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 use App\Domain\Wallet\Exceptions\InvalidSendStateException;
 use App\Domain\Wallet\Exceptions\InvalidSignatureException;
+use App\Domain\Wallet\Exceptions\NewReceiverLimitException;
 use App\Domain\Wallet\Exceptions\SolanaRpcException;
 use App\Domain\Wallet\Helpers\Crypto\Base58;
 use App\Domain\Wallet\Models\WalletSendRecord;
 use App\Domain\Wallet\Services\Send\HeliusRpcClient;
+use App\Domain\Wallet\Services\Send\NewReceiverAllowance;
 use App\Domain\Wallet\Services\Send\SolanaSendSubmitter;
 use App\Domain\Wallet\Services\Send\SolanaSponsorSigner;
 use App\Domain\Wallet\Services\Send\SolanaTransferBuilder;
@@ -368,4 +370,86 @@ describe('sponsored send', function (): void {
         $submitter = new SolanaSendSubmitter($rpc, new SolanaTransferBuilder(), new SolanaSponsorSigner());
         $submitter->submit($record, base64_encode(random_bytes(64)));
     })->throws(InvalidSendStateException::class);
+});
+
+/**
+ * A pending sponsored send whose message opens the receiver's token account.
+ */
+function makeAccountOpeningRecord(): WalletSendRecord
+{
+    $kp = sodium_crypto_sign_keypair();
+    config([
+        'cache.default'                                    => 'array',
+        'wallet.solana.sponsor.secret_key'                 => Base58::encode(sodium_crypto_sign_secretkey($kp)),
+        'wallet.solana.new_receiver_accounts.global_daily' => 2,
+    ]);
+    $sponsor = Base58::encode(sodium_crypto_sign_publickey($kp));
+    $sender = makeSubmitterPubkey('opening-sender-' . Str::random(6));
+    $recipient = makeSubmitterPubkey('opening-recipient-' . Str::random(6));
+    $blockhash = Base58::encode(random_bytes(32));
+    $built = (new SolanaTransferBuilder())->buildUnsignedTransferMessage($sender, $recipient, 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', 1_500_000, $blockhash, true, $sponsor);
+
+    return WalletSendRecord::create([
+        'public_id'         => 'pi_send_' . Str::random(20),
+        'user_id'           => User::factory()->create()->id,
+        'network'           => 'solana',
+        'asset'             => 'USDC',
+        'amount'            => '1.50000000',
+        'sender_address'    => $sender,
+        'recipient_address' => $recipient,
+        'status'            => WalletSendRecord::STATUS_PENDING,
+        'metadata'          => [
+            'message_bytes_base64'      => base64_encode($built['message']),
+            'recent_blockhash'          => $blockhash,
+            'last_valid_block_height'   => 4242,
+            'recipient_ata'             => $built['recipientAta'],
+            'created_recipient_account' => true,
+            'sponsored'                 => true,
+            'fee_payer'                 => $sponsor,
+        ],
+    ]);
+}
+
+it('takes a shared new-receiver unit when it broadcasts a send that opens the receiver account', function (): void {
+    $record = makeAccountOpeningRecord();
+
+    /** @var HeliusRpcClient&MockInterface $rpc */
+    $rpc = Mockery::mock(HeliusRpcClient::class);
+    $rpc->shouldReceive('sendTransaction')->once()->andReturn('OPENED_SIG');
+
+    $result = (new SolanaSendSubmitter($rpc, new SolanaTransferBuilder(), new SolanaSponsorSigner()))->submit($record, base64_encode(random_bytes(64)));
+
+    expect($result->status)->toBe(WalletSendRecord::STATUS_SUBMITTED)
+        ->and(NewReceiverAllowance::globalUsedToday())->toBe(1);
+});
+
+it('does not broadcast a send that opens a receiver account once the shared allowance is used up', function (): void {
+    $record = makeAccountOpeningRecord();
+    Illuminate\Support\Facades\Cache::put(NewReceiverAllowance::globalKey(), 2, now()->addDay());
+
+    /** @var HeliusRpcClient&MockInterface $rpc */
+    $rpc = Mockery::mock(HeliusRpcClient::class);
+    $rpc->shouldNotReceive('sendTransaction');
+
+    expect(fn () => (new SolanaSendSubmitter($rpc, new SolanaTransferBuilder(), new SolanaSponsorSigner()))->submit($record, base64_encode(random_bytes(64))))
+        ->toThrow(NewReceiverLimitException::class);
+    // Nothing went out, so the send is failed at once rather than left pending in the activity list.
+    $fresh = $record->fresh();
+    expect($fresh?->status)->toBe(WalletSendRecord::STATUS_FAILED)
+        ->and($fresh?->error_code)->toBe('NEW_RECEIVER_LIMIT_REACHED')
+        ->and($fresh?->tx_hash)->toBeNull()
+        ->and(NewReceiverAllowance::globalUsedToday())->toBe(2);
+});
+
+it('gives the shared unit back when the network refuses the send', function (): void {
+    $record = makeAccountOpeningRecord();
+
+    /** @var HeliusRpcClient&MockInterface $rpc */
+    $rpc = Mockery::mock(HeliusRpcClient::class);
+    $rpc->shouldReceive('sendTransaction')->once()->andThrow(SolanaRpcException::fromRpcError(-32002, 'Transaction simulation failed'));
+
+    $result = (new SolanaSendSubmitter($rpc, new SolanaTransferBuilder(), new SolanaSponsorSigner()))->submit($record, base64_encode(random_bytes(64)));
+
+    expect($result->status)->toBe(WalletSendRecord::STATUS_FAILED)
+        ->and(NewReceiverAllowance::globalUsedToday())->toBe(0);
 });

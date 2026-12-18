@@ -6,6 +6,7 @@ namespace App\Domain\Wallet\Services\Send;
 
 use App\Domain\Wallet\Exceptions\InvalidSendStateException;
 use App\Domain\Wallet\Exceptions\InvalidSignatureException;
+use App\Domain\Wallet\Exceptions\NewReceiverLimitException;
 use App\Domain\Wallet\Exceptions\SolanaRpcException;
 use App\Domain\Wallet\Helpers\Crypto\Base58;
 use App\Domain\Wallet\Models\WalletSendRecord;
@@ -39,6 +40,8 @@ class SolanaSendSubmitter
      * Broadcast a previously prepared Solana transaction.
      *
      * @param  string $signatureBase64 64-byte ed25519 signature, base64-encoded
+     *
+     * @throws NewReceiverLimitException when the send opens the receiver's account and today's shared allowance is used up
      */
     public function submit(WalletSendRecord $record, string $signatureBase64): WalletSendRecord
     {
@@ -66,11 +69,35 @@ class SolanaSendSubmitter
         $wireTransaction = $this->builder->serializeWithSignatures($messageBytes, $orderedSignatures);
         $base64Tx = base64_encode($wireTransaction);
 
+        // A send that opens the receiver's token account costs the sponsor
+        // rent, so it takes today's shared unit right before the broadcast.
+        $opensReceiverAccount = $this->opensReceiverAccount($record);
+        if ($opensReceiverAccount) {
+            try {
+                NewReceiverAllowance::takeShared();
+            } catch (NewReceiverLimitException $e) {
+                // Nothing went out: fail the send now instead of leaving a
+                // pending entry in the activity list until it expires.
+                $record->status = WalletSendRecord::STATUS_FAILED;
+                $record->error_code = 'NEW_RECEIVER_LIMIT_REACHED';
+                $record->error_message = $e->getMessage();
+                $record->failed_at = now();
+                $record->save();
+
+                throw $e;
+            }
+        }
+
         try {
             $signature = $this->rpc->sendTransaction($base64Tx);
         } catch (SolanaRpcException $e) {
             if ($e->isOutcomeUnknown()) {
                 return $this->keepForConfirmation($record, Base58::encode($orderedSignatures[0]), $e);
+            }
+
+            // Refused before it ran: nothing was opened, so the unit goes back.
+            if ($opensReceiverAccount) {
+                NewReceiverAllowance::giveSharedBack();
             }
 
             $record->status = WalletSendRecord::STATUS_FAILED;
@@ -88,6 +115,13 @@ class SolanaSendSubmitter
         $record->save();
 
         return $record;
+    }
+
+    private function opensReceiverAccount(WalletSendRecord $record): bool
+    {
+        $metadata = $record->metadata ?? [];
+
+        return ($metadata['sponsored'] ?? false) === true && ($metadata['created_recipient_account'] ?? false) === true;
     }
 
     /**

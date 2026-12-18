@@ -6,6 +6,7 @@ namespace Tests\Feature\Api\Wallet;
 
 use App\Domain\Account\Models\BlockchainAddress;
 use App\Domain\Wallet\Exceptions\NewReceiverLimitException;
+use App\Domain\Wallet\Exceptions\NewReceiverNotSponsoredException;
 use App\Domain\Wallet\Services\Send\SolanaSendPreparer;
 use App\Domain\Wallet\Services\SponsorshipBudget;
 use App\Domain\Wallet\Services\SponsorshipCostTracker;
@@ -85,6 +86,89 @@ class WalletTransactionPrepareTest extends TestCase
 
         $response->assertStatus(429)
             ->assertJsonPath('error.code', 'NEW_RECEIVER_LIMIT_REACHED');
+    }
+
+    public function test_prepare_refuses_an_amount_below_the_minimum_before_anything_else(): void
+    {
+        config(['wallet.send.min_amount' => '0.01']);
+        $preparer = Mockery::mock(SolanaSendPreparer::class);
+        $preparer->shouldNotReceive('prepare');
+        $this->app->instance(SolanaSendPreparer::class, $preparer);
+
+        foreach (['0.009', '0.00001', '0'] as $amount) {
+            $this->withToken($this->token)
+                ->postJson('/api/v1/wallet/transactions/prepare', [
+                    'to'       => '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU',
+                    'token'    => 'USDC',
+                    'amount'   => $amount,
+                    'network'  => 'SOLANA',
+                    'quote_id' => 'q_dust',
+                ])
+                ->assertStatus(422)
+                ->assertJsonPath('error.code', 'SEND_AMOUNT_TOO_SMALL')
+                ->assertJsonPath('error.meta.min_amount', '0.01');
+        }
+
+        // Refused sends take none of the person's daily sends.
+        $this->assertSame(0, (int) Cache::get(SponsorshipBudget::perUserCountCacheKey($this->user->id), 0));
+    }
+
+    public function test_prepare_answers_422_when_the_sponsor_will_not_open_the_receiver_account(): void
+    {
+        BlockchainAddress::create([
+            'user_uuid'  => $this->user->uuid,
+            'chain'      => 'solana',
+            'address'    => 'EfkncjQTojTB6m9DqoyBqizLLwZgLu1uwg3Y3FqE6f7Z',
+            'public_key' => 'EfkncjQTojTB6m9DqoyBqizLLwZgLu1uwg3Y3FqE6f7Z',
+            'is_active'  => true,
+            'metadata'   => ['provider' => 'privy'],
+        ]);
+        $preparer = Mockery::mock(SolanaSendPreparer::class);
+        $preparer->shouldReceive('prepare')->andThrow(new NewReceiverNotSponsoredException(NewReceiverNotSponsoredException::NEW_RECEIVER_MIN_AMOUNT, 'too small', '1'));
+        $this->app->instance(SolanaSendPreparer::class, $preparer);
+
+        $this->withToken($this->token)
+            ->postJson('/api/v1/wallet/transactions/prepare', [
+                'to'       => '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU',
+                'token'    => 'USDC',
+                'amount'   => '1.50',
+                'network'  => 'SOLANA',
+                'quote_id' => 'q_closed_receiver',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('error.code', 'NEW_RECEIVER_MIN_AMOUNT')
+            ->assertJsonPath('error.message', 'too small')
+            ->assertJsonPath('error.meta.min_amount', '1');
+
+        // The refusal gives the person's daily send back.
+        $this->assertSame(0, (int) Cache::get(SponsorshipBudget::perUserCountCacheKey($this->user->id), 0));
+    }
+
+    public function test_a_refusal_without_a_minimum_carries_no_meta(): void
+    {
+        BlockchainAddress::create([
+            'user_uuid'  => $this->user->uuid,
+            'chain'      => 'solana',
+            'address'    => 'EfkncjQTojTB6m9DqoyBqizLLwZgLu1uwg3Y3FqE6f7Z',
+            'public_key' => 'EfkncjQTojTB6m9DqoyBqizLLwZgLu1uwg3Y3FqE6f7Z',
+            'is_active'  => true,
+            'metadata'   => ['provider' => 'privy'],
+        ]);
+        $closed = Mockery::mock(SolanaSendPreparer::class);
+        $closed->shouldReceive('prepare')->andThrow(new NewReceiverNotSponsoredException(NewReceiverNotSponsoredException::RECEIVER_ACCOUNT_CLOSED, 'closed'));
+        $this->app->instance(SolanaSendPreparer::class, $closed);
+
+        $this->withToken($this->token)
+            ->postJson('/api/v1/wallet/transactions/prepare', [
+                'to'       => '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU',
+                'token'    => 'USDC',
+                'amount'   => '1.50',
+                'network'  => 'SOLANA',
+                'quote_id' => 'q_closed_receiver_2',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('error.code', 'RECEIVER_ACCOUNT_CLOSED')
+            ->assertJsonMissingPath('error.meta');
     }
 
     public function test_prepare_accepts_network_polygon_lowercase(): void
