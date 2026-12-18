@@ -131,9 +131,10 @@ These runbooks are for operators of the hosted Zelta deployment.
 
 ## Platform status
 
-FinAegis is an open-source reference platform. The current release is v7.20.12, from 18 December 2026.
+FinAegis is an open-source reference platform. The current release is v7.20.13, from 18 December 2026.
 
 ### Recent releases
+- **v7.20.13** adds operations checks for an external monitor and an Operations page in the admin panel. It changes the SEPA payee name check after a legal review: a close match shows the name from the holder's identity check, and checks have daily limits that never stop a payment.
 - **v7.20.12** limits what the Solana sponsor pays to open a receiver's token account. It opens one only for a send of at least 1 USDC or USDT, never again for a receiver who closed it, and only for an account that is older than 7 days or has received money on Solana. Any send below 0.01 is refused.
 - **v7.20.11** fixes the Solana webhook. A tiny token amount sent as a number like 1.0E-6 no longer makes the whole batch fail, so the other transfers in it reach the activity feed and the phone.
 - **v7.20.10** deletes the date of birth and the address that card applicants gave before the shorter card form, together with the Telescope records of those applications. The zelta.app footer names the company as Aegis Brightsmark Capital, and the legal texts keep the registered name.
