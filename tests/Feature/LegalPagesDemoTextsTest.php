@@ -177,7 +177,7 @@ describe('zelta.app legal pages', function (): void {
         $response->assertSee('remember_web_');
         $response->assertSee('cookie_consent');
         $response->assertSee('_ga_TEST123');
-        $response->assertSee('Last updated: December 17, 2026');
+        $response->assertSee('Last updated: December 18, 2026');
         foreach (['language_pref', 'currency_pref', 'theme_mode', 'analytics_id', 'device_trust', 'csrf_token', 'reCAPTCHA'] as $neverSet) {
             $response->assertDontSee($neverSet);
         }
@@ -212,6 +212,6 @@ describe('zelta.app legal pages', function (): void {
         $response->assertSee('your name, email, phone number, country of residence, nationality, occupation', false);
         $response->assertDontSee('we also keep the date of birth', false);
         $response->assertDontSee('your name, date of birth, nationality, address', false);
-        $response->assertSee('Last updated: December 17, 2026');
+        $response->assertSee('Last updated: December 18, 2026');
     });
 });

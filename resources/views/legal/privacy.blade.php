@@ -6,7 +6,7 @@
         <div class="bg-gray-50 border-b">
             <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
                 <h1 class="text-4xl font-bold text-gray-900">Privacy Policy</h1>
-                <p class="mt-4 text-lg text-gray-600">Last updated: December 17, 2026</p>
+                <p class="mt-4 text-lg text-gray-600">Last updated: December 18, 2026</p>
             </div>
         </div>
 
@@ -132,9 +132,9 @@
                 <p>In the event of a merger, acquisition, or sale of assets, your information may be transferred to the new entity, subject to the same privacy protections.</p>
 
                 <h2>5. Data Security</h2>
-                <p>We implement robust security measures to protect your information:</p>
+                <p>We protect your information in these ways:</p>
                 <ul>
-                    <li><strong>Encryption:</strong> All data is encrypted in transit and at rest using industry-standard algorithms</li>
+                    <li><strong>Encryption:</strong> Your data travels between your device and our servers only over encrypted connections. Some sensitive details, such as bank transfer instructions, are also stored encrypted.</li>
                     <li><strong>Access Controls:</strong> Strict access controls limit who can view your information</li>
                     @if($isFinAegisSite)
                     <li><strong>Multi-Factor Authentication:</strong> Required for all sensitive operations</li>
@@ -194,12 +194,7 @@
                 <p>Our Service is not intended for individuals under 18 years of age. We do not knowingly collect personal information from children under 18. If you become aware that a child has provided us with personal information, please contact us.</p>
 
                 <h2>11. Changes to This Privacy Policy</h2>
-                <p>We may update this Privacy Policy from time to time. We will notify you of any material changes by:</p>
-                <ul>
-                    <li>Posting the new Privacy Policy on our website</li>
-                    <li>Sending you an email notification</li>
-                    <li>Displaying a prominent notice on our platform</li>
-                </ul>
+                <p>We may update this Privacy Policy from time to time. We publish the new version on this page and change the date at the top. If a change affects how we use your personal data, we also tell you by email before the change takes effect.</p>
 
                 <h2>12. Contact Information</h2>
                 <p>For privacy-related questions or to exercise your rights, contact us at:</p>

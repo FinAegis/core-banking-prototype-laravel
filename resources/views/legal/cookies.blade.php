@@ -21,7 +21,7 @@
         <div class="bg-gray-50 border-b">
             <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
                 <h1 class="text-4xl font-bold text-gray-900">Cookie Policy</h1>
-                <p class="mt-4 text-lg text-gray-600">Last updated: December 17, 2026</p>
+                <p class="mt-4 text-lg text-gray-600">Last updated: December 18, 2026</p>
             </div>
         </div>
 
@@ -160,35 +160,25 @@
                     @endif
                 </ul>
 
-                <h2>7. Data Protection</h2>
-                <p>We protect cookie data through:</p>
+                <h2>7. How Cookies Are Protected</h2>
+                <p>The website is served only over an encrypted connection, so cookies are also encrypted while they travel between your browser and our server.</p>
                 <ul>
-                    <li><strong>Encryption:</strong> All cookies are encrypted in transit and at rest</li>
-                    <li><strong>Secure Flags:</strong> Cookies are marked as secure and HTTP-only where appropriate</li>
-                    <li><strong>Domain Restrictions:</strong> Cookies are restricted to our domain only</li>
-                    <li><strong>Expiration:</strong> All cookies have appropriate expiration dates</li>
+                    <li>The website encrypts the content of its own sign-in cookies: the session cookie, XSRF-TOKEN and the &ldquo;remember me&rdquo; cookie.@if($gaId !== '') The consent cookie only holds the word &ldquo;granted&rdquo; or &ldquo;denied&rdquo; and is not encrypted.@endif</li>
+                    <li>The session cookie and the &ldquo;remember me&rdquo; cookie are marked HTTP-only, so scripts on the page cannot read them. XSRF-TOKEN stays readable, because the page sends it back with each form.</li>
+                    <li>Your browser sends our cookies only over a secure connection and only to our own website.</li>
+                    <li>Every cookie has an end date. The table in section 3 lists how long each one lasts.</li>
                 </ul>
 
                 <h2>8. Updates to This Policy</h2>
-                <p>We may update this Cookie Policy to reflect changes in our practices or applicable laws. We will notify you of any material changes by:</p>
-                <ul>
-                    <li>Posting the updated policy on our website</li>
-                    <li>Sending you an email notification</li>
-                    <li>Displaying a prominent notice on our platform</li>
-                </ul>
+                <p>We may update this Cookie Policy when our website or the law changes. We publish the new version on this page and change the date at the top. If we add a cookie that needs your consent, we ask for your consent before we set it.</p>
 
                 <h2>9. Contact Us</h2>
                 <p>If you have questions about our use of cookies, please contact us:</p>
                 <div class="bg-gray-50 p-6 rounded-lg mt-6">
-                    <p><strong>Data Protection Officer</strong><br>
+                    <p><strong>Data protection contact</strong><br>
+                    Data controller: {{ config('brand.legal_entity') }}<br>
                     Email: {{ config('brand.privacy_email') }}<br>
-                    Address: {{ config('brand.legal_jurisdiction') }}</p>
-                </div>
-
-                <div class="bg-green-50 border border-green-200 rounded-lg p-6 mt-8">
-                    <p class="text-sm text-green-800">
-                        <strong>Your Privacy Matters:</strong> We use cookies responsibly to enhance your experience while protecting your privacy. You have full control over your cookie preferences and can change them at any time.
-                    </p>
+                    @include('legal.partials.operator')</p>
                 </div>
             </div>
         </div>
