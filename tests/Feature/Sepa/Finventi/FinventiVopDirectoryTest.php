@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use App\Domain\Account\Models\Account;
-use App\Domain\Auth\Services\PrivyAccountLinker;
+use App\Domain\Compliance\Models\KycVerification;
 use App\Domain\Sepa\Finventi\FinventiVopDirectory;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaFinventiVopEntry;
@@ -29,10 +29,39 @@ beforeEach(function (): void {
     FinventiTestKit::enable();
     config(['sepa.finventi.vop.directory' => true]);
     Http::preventStrayRequests();
-    $this->user = User::factory()->create(['name' => 'Ona Onaite']);
+    $this->user = vopHolder('Display Name Only');
+    vopVerifiedName($this->user, 'Ona Onaite');
     $this->account = Account::factory()->create(['user_uuid' => $this->user->uuid]);
     $this->iban = app(IbanAllocator::class)->forAccount($this->account)->value();
 });
+
+/** A new completed identity check, so the holder's verified name is $name. */
+function vopVerifiedName(User $user, string $name): void
+{
+    $words = explode(' ', $name);
+    $last = (string) array_pop($words);
+    KycVerification::create([
+        'user_id'            => $user->id,
+        'type'               => KycVerification::TYPE_IDENTITY,
+        'status'             => KycVerification::STATUS_COMPLETED,
+        'provider'           => 'ondato',
+        'provider_reference' => 'idv-' . Illuminate\Support\Str::random(10),
+        'target_level'       => 'verified',
+        'verification_data'  => [],
+        'first_name'         => implode(' ', $words),
+        'last_name'          => $last,
+        'completed_at'       => now(),
+    ]);
+}
+
+/** A customer whose verified name is $name and whose display name is not. */
+function vopHolder(string $name): User
+{
+    $user = User::factory()->create(['name' => 'Display Name Only']);
+    vopVerifiedName($user, $name);
+
+    return $user;
+}
 
 /** @return list<Request> */
 function vopDirectoryCalls(?string $method = null): array
@@ -124,7 +153,7 @@ it('sends the new name when the holder name changes', function (): void {
     ]);
     $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
 
-    $this->user->update(['name' => 'Ona Petraitiene']);
+    vopVerifiedName($this->user, 'Ona Petraitiene');
     $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
     $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
 
@@ -220,7 +249,7 @@ it('adds the IBAN again when Finventi does not know it at an update', function (
     ]);
     $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
 
-    $this->user->update(['name' => 'Ona Petraitiene']);
+    vopVerifiedName($this->user, 'Ona Petraitiene');
     $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
 
     $imports = vopDirectoryCalls('POST');
@@ -264,7 +293,7 @@ it('keeps a refused IBAN aside until its name changes or an operator retries it'
         ->and(vopEntry($this->iban)?->status)->toBe(SepaFinventiVopEntry::FAILED)
         ->and(vopEntry($this->iban)?->last_error)->toBe('Invalid IBAN');
 
-    $this->user->update(['name' => 'Ona Petraitiene']);
+    vopVerifiedName($this->user, 'Ona Petraitiene');
     $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
     expect(vopDirectoryCalls('POST'))->toHaveCount(2);
 
@@ -274,7 +303,7 @@ it('keeps a refused IBAN aside until its name changes or an operator retries it'
 });
 
 it('stops the run when Finventi refuses the tenant', function (): void {
-    $second = Account::factory()->create(['user_uuid' => User::factory()->create(['name' => 'Jonas Jonaitis'])->uuid]);
+    $second = Account::factory()->create(['user_uuid' => vopHolder('Jonas Jonaitis')->uuid]);
     app(IbanAllocator::class)->forAccount($second);
     config(['sepa.finventi.vop.directory_batch_size' => 1]);
     Http::fake([
@@ -289,7 +318,7 @@ it('stops the run when Finventi refuses the tenant', function (): void {
 });
 
 it('cuts a long name to the 70 characters Finventi takes', function (): void {
-    $this->user->update(['name' => str_repeat('Ą', 80)]);
+    vopVerifiedName($this->user, str_repeat('Ą', 40) . ' ' . str_repeat('Ą', 40));
     Http::fake([
         FinventiTestKit::TOKEN_URL            => FinventiTestKit::token(),
         FinventiTestKit::VOP . '/v1/accounts' => Http::response(vopImportAnswer([$this->iban])),
@@ -297,13 +326,13 @@ it('cuts a long name to the 70 characters Finventi takes', function (): void {
 
     $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
 
-    expect(vopDirectoryCalls('POST')[0]->data()['accounts'][0]['account_holder_names'][0])->toBe(str_repeat('Ą', 70));
+    expect(vopDirectoryCalls('POST')[0]->data()['accounts'][0]['account_holder_names'][0])->toBe(str_repeat('Ą', 40) . ' ' . str_repeat('Ą', 29));
 });
 
 it('sends several IBANs in batches', function (): void {
     $ibans = [$this->iban];
     foreach (['Jonas Jonaitis', 'Petras Petraitis'] as $name) {
-        $account = Account::factory()->create(['user_uuid' => User::factory()->create(['name' => $name])->uuid]);
+        $account = Account::factory()->create(['user_uuid' => vopHolder($name)->uuid]);
         $ibans[] = app(IbanAllocator::class)->forAccount($account)->value();
     }
     config(['sepa.finventi.vop.directory_batch_size' => 2]);
@@ -393,9 +422,9 @@ it('sends the name again when an update answer was lost and the name went back',
     ]);
     $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
 
-    $this->user->update(['name' => 'Ona Petraitiene']);
+    vopVerifiedName($this->user, 'Ona Petraitiene');
     $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
-    $this->user->update(['name' => 'Ona Onaite']);
+    vopVerifiedName($this->user, 'Ona Onaite');
     $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
 
     $updates = vopDirectoryCalls('PUT');
@@ -404,15 +433,15 @@ it('sends the name again when an update answer was lost and the name went back',
         ->and(vopEntry($this->iban)?->status)->toBe(SepaFinventiVopEntry::LISTED);
 });
 
-it('never sends the placeholder name of a customer who gave no name', function (): void {
-    $this->user->update(['name' => PrivyAccountLinker::PLACEHOLDER_NAME]);
+it('never lists a holder without a completed identity check', function (): void {
+    KycVerification::query()->where('user_id', $this->user->id)->delete();
 
     $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
 
     Http::assertNothingSent();
 });
 
-it('takes the IBAN off when the name becomes the placeholder', function (): void {
+it('takes the IBAN off when the identity check is no longer valid', function (): void {
     Http::fake([
         FinventiTestKit::TOKEN_URL                  => FinventiTestKit::token(),
         FinventiTestKit::VOP . '/v1/accounts'       => Http::response(vopImportAnswer([$this->iban])),
@@ -420,7 +449,7 @@ it('takes the IBAN off when the name becomes the placeholder', function (): void
     ]);
     $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
 
-    $this->user->update(['name' => PrivyAccountLinker::PLACEHOLDER_NAME]);
+    KycVerification::query()->where('user_id', $this->user->id)->update(['status' => KycVerification::STATUS_EXPIRED]);
     $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
 
     expect(vopDirectoryCalls('PUT'))->toBe([])
@@ -454,7 +483,7 @@ it('tries a refused name update again, because Finventi still answers with the o
     ]);
     $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
 
-    $this->user->update(['name' => 'Ona Petraitiene']);
+    vopVerifiedName($this->user, 'Ona Petraitiene');
     $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
 
     $entry = vopEntry($this->iban);
@@ -475,7 +504,7 @@ it('tries a refused name update again, because Finventi still answers with the o
 it('refuses only the IBAN that made Finventi refuse a whole batch', function (): void {
     $ibans = [$this->iban];
     foreach (['Jonas Jonaitis', 'Petras Petraitis', 'Rasa Rasaite'] as $name) {
-        $account = Account::factory()->create(['user_uuid' => User::factory()->create(['name' => $name])->uuid]);
+        $account = Account::factory()->create(['user_uuid' => vopHolder($name)->uuid]);
         $ibans[] = app(IbanAllocator::class)->forAccount($account)->value();
     }
     $bad = $ibans[2];
@@ -619,7 +648,7 @@ it('tries a refused name update again with growing pauses, then opens one operat
         FinventiTestKit::VOP . '/v1/accounts/iban/' . $this->iban => Http::response(['title' => 'Invalid holder name'], 400),
     ]);
     $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
-    $this->user->update(['name' => 'Ona Petraitiene']);
+    vopVerifiedName($this->user, 'Ona Petraitiene');
     $puts = fn (): int => count(vopDirectoryCalls('PUT'));
 
     $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
@@ -648,14 +677,14 @@ it('tries a refused name update again with growing pauses, then opens one operat
         ->and(vopEntry($this->iban)?->status)->toBe(SepaFinventiVopEntry::FAILED);
 
     // A new name is sent at once.
-    $this->user->update(['name' => 'Ona Jonaitiene']);
+    vopVerifiedName($this->user, 'Ona Jonaitiene');
     $this->artisan('sepa:finventi-vop-directory')->assertSuccessful();
     expect($puts())->toBe(6);
 });
 
 it('stops splitting refused batches after a limited number of calls in one run', function (): void {
     for ($i = 0; $i < 40; $i++) {
-        $account = Account::factory()->create(['user_uuid' => User::factory()->create(['name' => "Holder {$i}"])->uuid]);
+        $account = Account::factory()->create(['user_uuid' => vopHolder("Holder {$i}")->uuid]);
         app(IbanAllocator::class)->forAccount($account);
     }
     Http::fake([

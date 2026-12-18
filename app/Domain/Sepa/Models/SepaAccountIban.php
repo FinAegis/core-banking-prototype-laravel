@@ -7,8 +7,9 @@ namespace App\Domain\Sepa\Models;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * The IBAN of one FinAegis account. The account number inside it is this
- * row's id, so it is unique and never reused.
+ * The IBAN of one FinAegis account. The account number inside it is random
+ * (the first IBANs used the row's id); the unique index keeps it from
+ * being given out twice.
  *
  * @property int $id
  * @property string $account_uuid

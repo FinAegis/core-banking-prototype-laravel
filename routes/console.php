@@ -433,6 +433,14 @@ Schedule::command('fincard:reconcile-balances')
     ->appendOutputTo(storage_path('logs/fincard-reconcile.log'))
     ->withoutOverlapping();
 
+// SEPA payee name check log: rows older than 13 months are deleted (legal
+// review of 2026-12-18; the time a customer has to claim for a wrongly
+// executed payment).
+Schedule::command('model:prune', ['--model' => [App\Domain\Sepa\Models\SepaPayeeCheck::class]])
+    ->dailyAt('03:40')
+    ->description('Delete payee name check log rows older than 13 months')
+    ->withoutOverlapping();
+
 // SEPA demo: one CENTROlink simulator cycle a minute. Returns at once
 // unless SEPA_ENABLED=true with SEPA_TRANSPORT=simulator (never in production).
 Schedule::command('sepa:simulator-cycle')

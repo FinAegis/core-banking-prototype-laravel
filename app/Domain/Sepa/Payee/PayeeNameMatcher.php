@@ -8,14 +8,21 @@ use Illuminate\Support\Str;
 
 /**
  * Compares the name a payer typed with the account holder's name. Case,
- * accents, punctuation, word order and legal-form words (UAB, Ltd, GmbH)
- * do not count. Initials, and names at least 85% alike, are a close match.
+ * accents, punctuation, word order and legal-form words (UAB, MB, VšĮ, SIA,
+ * OÜ, Ltd, GmbH) do not count.
+ *
+ * A close match reveals the holder's name, so it follows the legal review
+ * of 2026-12-18 and never a likeness of the whole name. The surname (the
+ * holder's last word) must be whole and may have one wrong letter from five
+ * letters and two from eight; a shorter surname must be exact. Every other
+ * word may be the same, its initial, or one letter off.
  */
 final class PayeeNameMatcher
 {
-    private const array LEGAL_FORMS = ['uab', 'ab', 'ltd', 'gmbh', 'sa', 'bv'];
-
-    private const float CLOSE = 0.85;
+    private const array LEGAL_FORMS = [
+        'uab', 'ab', 'mb', 'vsi', 'ii', 'kb', 'tub', 'sia', 'ou', 'as',
+        'ltd', 'gmbh', 'sa', 'bv',
+    ];
 
     public function compare(string $holderName, string $givenName): PayeeMatch
     {
@@ -26,10 +33,6 @@ final class PayeeNameMatcher
             return PayeeMatch::NoMatch;
         }
 
-        if ($holder === $given) {
-            return PayeeMatch::Match;
-        }
-
         $sortedHolder = $holder;
         $sortedGiven = $given;
         sort($sortedHolder);
@@ -38,15 +41,13 @@ final class PayeeNameMatcher
             return PayeeMatch::Match;
         }
 
-        if (self::initialsOf($holder, $given) || self::initialsOf($given, $holder)) {
-            return PayeeMatch::CloseMatch;
+        if (count($holder) !== count($given)) {
+            return PayeeMatch::NoMatch;
         }
 
-        $a = implode(' ', $holder);
-        $b = implode(' ', $given);
-        $similarity = 1 - levenshtein($a, $b) / max(strlen($a), strlen($b));
-
-        return $similarity >= self::CLOSE ? PayeeMatch::CloseMatch : PayeeMatch::NoMatch;
+        return self::close($holder, $given) || self::close($holder, array_reverse($given))
+            ? PayeeMatch::CloseMatch
+            : PayeeMatch::NoMatch;
     }
 
     /**
@@ -64,37 +65,50 @@ final class PayeeNameMatcher
     }
 
     /**
-     * Each word of $short is the same word of $full, or its first letter
-     * ("j smith" against "john smith"); at least one is an initial and at
-     * least one is a whole word. Initials alone ("j j") never match, so a
-     * close match cannot be used to read the holder's name letter by letter.
+     * Each word of $given against the word of $holder in the same place.
+     * The surname must be whole, so initials alone ("j j") never match and
+     * a close match cannot be used to read a name letter by letter.
      *
-     * @param list<string> $short
-     * @param list<string> $full
+     * @param list<string> $holder
+     * @param list<string> $given
      */
-    private static function initialsOf(array $short, array $full): bool
+    private static function close(array $holder, array $given): bool
     {
-        if (count($short) !== count($full)) {
-            return false;
-        }
+        $last = count($holder) - 1;
 
-        $initials = 0;
-        $whole = 0;
-        foreach ($short as $i => $word) {
-            if ($word === $full[$i]) {
-                $whole += strlen($word) > 1 ? 1 : 0;
-
-                continue;
-            }
-            if (strlen($word) === 1 && str_starts_with($full[$i], $word)) {
-                $initials++;
-
+        foreach ($holder as $i => $word) {
+            $typed = $given[$i];
+            if ($word === $typed) {
                 continue;
             }
 
-            return false;
+            if ($i === $last) {
+                if (levenshtein($word, $typed) > self::surnameTolerance($word)) {
+                    return false;
+                }
+
+                continue;
+            }
+
+            $initial = (strlen($typed) === 1 && str_starts_with($word, $typed))
+                || (strlen($word) === 1 && str_starts_with($typed, $word));
+            $oneOff = min(strlen($word), strlen($typed)) >= 3 && levenshtein($word, $typed) === 1;
+            if (! $initial && ! $oneOff) {
+                return false;
+            }
         }
 
-        return $initials > 0 && $whole > 0;
+        return true;
+    }
+
+    private static function surnameTolerance(string $surname): int
+    {
+        $length = strlen($surname);
+
+        return match (true) {
+            $length >= 8 => 2,
+            $length >= 5 => 1,
+            default      => 0,
+        };
     }
 }

@@ -42002,7 +42002,7 @@
                     "SEPA"
                 ],
                 "summary": "Check that a payee name belongs to an IBAN",
-                "description": "Verification of Payee. Returns result match, close_match, no_match or not_possible. A close match also returns the name the account is held in, so the payer can correct it; nothing else about the account is returned. Use it before sending a payment: a payment whose check is not a match needs payee_check_accepted. Limited to 30 checks a minute per user. Answers 404 while SEPA payments are off.",
+                "description": "Verification of Payee. Returns result match, close_match, no_match or not_possible. A close match also returns the name the account is held in, as the holder's identity document shows it, so the payer can correct it; nothing else about the account is returned. Use it before sending a payment: a payment whose check is not a match needs payee_check_accepted. Limited to 10 checks a minute and 100 a day per user, counted together with the checks made when a payment is sent. After 5 checks of the same IBAN in a day, or 20 different IBANs in a day that did not match, the answer is not_possible. Answers 404 while SEPA payments are off.",
                 "operationId": "v1SepaPayeeChecksStore",
                 "requestBody": {
                     "content": {
@@ -42037,7 +42037,7 @@
                         "description": "ERR_SEPA_001: the IBAN is not valid"
                     },
                     "429": {
-                        "description": "More than 30 checks in a minute"
+                        "description": "More than 10 checks in a minute or 100 in a day"
                     }
                 },
                 "security": [
