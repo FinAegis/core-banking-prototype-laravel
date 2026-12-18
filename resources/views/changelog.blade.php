@@ -5,7 +5,7 @@
 @section('seo')
     @include('partials.seo', [
         'title' => 'Changelog | ' . config('brand.name', 'Zelta'),
-        'description' => 'Release history for the ' . config('brand.name') . ' open-source core banking platform. Each entry lists what was added, changed and fixed from v7.0 to v7.20.11.',
+        'description' => 'Release history for the ' . config('brand.name') . ' open-source core banking platform. Each entry lists what was added, changed and fixed from v7.0 to v7.20.12.',
         'keywords' => 'changelog, release notes, updates, ' . config('brand.name', 'Zelta') . ', version history, core banking',
     ])
 
@@ -33,6 +33,19 @@
 
             @php
                 $releases = [
+                    [
+                        'version' => 'v7.20.12',
+                        'date' => 'December 18, 2026',
+                        'label' => 'Security',
+                        'label_color' => 'slate',
+                        'badge_color' => 'bg-slate-100 text-slate-700 border-slate-200',
+                        'dot_color' => 'bg-slate-500',
+                        'items' => [
+                            'The Solana sponsor opens a receiver\'s token account only for a send of at least 1 USDC or USDT.',
+                            'It never opens the account again for a receiver who closed it, and it opens one only for an account that is older than 7 days or has received money on Solana.',
+                            'Any wallet send below 0.01 is refused.',
+                        ],
+                    ],
                     [
                         'version' => 'v7.20.11',
                         'date' => 'December 17, 2026',

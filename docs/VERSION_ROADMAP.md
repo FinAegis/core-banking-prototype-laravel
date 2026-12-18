@@ -3254,6 +3254,19 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.20.12 — Limits on Opening Solana Receiver Accounts (December 2026)
+
+**Theme**: Dust sends no longer make the Solana sponsor pay rent again and again.
+
+### Security
+- From 13 to 18 December 2026, scripted accounts sent dust to a receiver that closed its token account after each send and kept the rent. The sponsor now opens a receiver account only for a send of at least 1 USDC or USDT, never again once a send reached that receiver with that token, and only for an account older than 7 days or with at least 1 in Solana deposits (#1460).
+- The daily caps default to 1 opening per person and 10 overall. The shared unit is taken only right before the broadcast, so prepared sends that are never submitted cannot use up the day for everyone (#1460).
+
+### Changed
+- Any wallet send below 0.01 is refused with 422 `SEND_AMOUNT_TOO_SMALL` (#1460).
+
+---
+
 ## Version 7.20.11 — Solana Batches with Tiny Amounts (December 2026)
 
 **Theme**: One odd transfer no longer hides the others that arrive with it.
