@@ -69,6 +69,13 @@ Route::get('/metrics/prometheus', [App\Http\Controllers\Api\MetricsController::c
     ->name('metrics.prometheus');
 Route::get('/health', [App\Http\Controllers\Api\MetricsController::class, 'health'])->name('health.quick');
 
+// Operations checks for the external monitor (BetterStack). Answers only with
+// OPS_HEALTH_TOKEN in the X-Ops-Token header; a missing page otherwise.
+// No throttle of its own: without the token it answers 404 before any check
+// runs, and a per-IP limit behind Cloudflare could lock the monitor out.
+Route::get('/v1/ops/health', App\Http\Controllers\Api\OpsHealthController::class)
+    ->name('ops.health');
+
 // WebSocket configuration endpoints (public - for client initialization)
 Route::prefix('websocket')->name('api.websocket.')->group(function () {
     Route::get('/config', [App\Http\Controllers\Api\WebSocketController::class, 'config'])->name('config');

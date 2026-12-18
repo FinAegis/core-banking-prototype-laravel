@@ -66,3 +66,15 @@ it('fails when the RPC balance lookup errors', function (): void {
 
     $this->artisan('solana:check-sponsor-balance')->assertExitCode(1);
 });
+
+it('records the balance it read for the operations checks', function (): void {
+    config(['cache.default' => 'array']);
+    configureSponsorKey();
+    config(['wallet.solana.sponsor.low_balance_lamports' => 100_000_000]);
+    fakeHeliusBalance(10_000_000);
+
+    $this->artisan('solana:check-sponsor-balance')->assertExitCode(1);
+
+    $mark = app(App\Domain\Monitoring\Operations\OperationsMarks::class)->read('solana_sponsor');
+    expect($mark['data'] ?? null)->toBe(['lamports' => 10_000_000, 'threshold' => 100_000_000]);
+});

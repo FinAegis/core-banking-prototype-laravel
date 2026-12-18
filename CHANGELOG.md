@@ -11,11 +11,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
-- The API root (`GET /api`, and `/` on the api, x402 and mpp hosts) names the brand of the deployment instead of always saying "FinAegis Core Banking API", and gives the API version v1 instead of v5.
+### Added
+- Operations checks for the external monitor. `GET /api/v1/ops/health` answers only with the secret `OPS_HEALTH_TOKEN` in the `X-Ops-Token` header and looks like a missing page otherwise. It checks the database, the cache, the scheduler, the job queues, failed jobs, the nightly backup, the nightly balance check, the Solana fee payer balance, sends waiting for confirmation and card top-ups or withdrawals that need an operator. A failed check answers 503, so the monitor alerts; warnings answer 200.
+- The scheduler, the nightly backup and the nightly balance check record each success and failure, and a success pings the job's heartbeat URL (`OPS_HEARTBEAT_SCHEDULER_URL`, `OPS_HEARTBEAT_BACKUP_URL`, `OPS_HEARTBEAT_LEDGER_URL`). The monitor alerts when a ping does not arrive in time, even when the server cannot send anything itself.
+- Admin → System → Operations shows the same checks with a sentence on each and refreshes every minute.
 
 ### Changed
 - The zelta.app cookie policy and privacy policy now claim only what the site really does. The cookie policy no longer says that all cookies are encrypted at rest, that changes are announced by email, or that a Data Protection Officer exists. It now says which cookies the site encrypts, which ones scripts cannot read, and that a new cookie needing consent is set only after consent. The privacy policy no longer says that all data is encrypted at rest. It says that data travels only over encrypted connections and that some sensitive details are stored encrypted, and it promises an email before a change that affects how personal data is used.
+
+### Fixed
+- The API root (`GET /api`, and `/` on the api, x402 and mpp hosts) names the brand of the deployment instead of always saying "FinAegis Core Banking API", and gives the API version v1 instead of v5.
 
 ## [7.20.12] - 2026-12-18
 

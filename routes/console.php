@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Monitoring\Operations\OperationsMarks;
 use App\Infrastructure\Domain\DomainManager;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -420,7 +421,9 @@ Schedule::command('ledger:verify-balances')
     ->dailyAt('02:15')
     ->description('Check every account balance against its account event stream')
     ->appendOutputTo(storage_path('logs/ledger-verify-balances.log'))
-    ->withoutOverlapping();
+    ->withoutOverlapping()
+    ->onSuccess(fn () => app(OperationsMarks::class)->success('ledger'))
+    ->onFailure(fn () => app(OperationsMarks::class)->failure('ledger', 'A balance differs from its account event stream, or the check did not finish.'));
 
 // Reconcile cached FinCard account balances against FinCard (catches drift from
 // a missed wallet webhook). No-op unless CARD_ISSUER=fincard.
@@ -531,8 +534,10 @@ Schedule::command('backup:run')
     ->description('Nightly database and stored-files backup to the BACKUP_DISK destination (spatie/laravel-backup)')
     ->appendOutputTo(storage_path('logs/backup-run.log'))
     ->withoutOverlapping()
+    ->onSuccess(fn () => app(OperationsMarks::class)->success('backup'))
     ->onFailure(function () {
         Log::critical('backup:run failed — nightly database and files backup did not complete. The stated RPO is unbacked until this is fixed.');
+        app(OperationsMarks::class)->failure('backup', 'The nightly backup did not complete.');
     });
 
 // Prune old backups per the retention strategy in config/backup.php
@@ -548,3 +553,11 @@ Schedule::command('backup:clean')
     ->onFailure(function () {
         Log::critical('backup:clean failed — old backups are not being pruned; the backup disk will eventually fill.');
     });
+
+// Every five minutes: record that the scheduler runs, for the operations
+// checks, and ping the scheduler heartbeat (OPS_HEARTBEAT_SCHEDULER_URL) so
+// the external monitor alerts when scheduled jobs stop.
+Schedule::call(fn () => app(OperationsMarks::class)->success('scheduler'))
+    ->everyFiveMinutes()
+    ->name('operations:scheduler-heartbeat')
+    ->description('Operations scheduler heartbeat');
