@@ -110,7 +110,7 @@ class WalletTransactionPrepareTest extends TestCase
         }
 
         // Refused sends take none of the person's daily sends.
-        $this->assertNull(Cache::get('wallet:sponsored_sends:' . now()->utc()->format('Y-m-d') . ':user:' . $this->user->id));
+        $this->assertSame(0, (int) Cache::get(SponsorshipBudget::perUserCountCacheKey($this->user->id), 0));
     }
 
     public function test_prepare_answers_422_when_the_sponsor_will_not_open_the_receiver_account(): void
@@ -139,6 +139,36 @@ class WalletTransactionPrepareTest extends TestCase
             ->assertJsonPath('error.code', 'NEW_RECEIVER_MIN_AMOUNT')
             ->assertJsonPath('error.message', 'too small')
             ->assertJsonPath('error.meta.min_amount', '1');
+
+        // The refusal gives the person's daily send back.
+        $this->assertSame(0, (int) Cache::get(SponsorshipBudget::perUserCountCacheKey($this->user->id), 0));
+    }
+
+    public function test_a_refusal_without_a_minimum_carries_no_meta(): void
+    {
+        BlockchainAddress::create([
+            'user_uuid'  => $this->user->uuid,
+            'chain'      => 'solana',
+            'address'    => 'EfkncjQTojTB6m9DqoyBqizLLwZgLu1uwg3Y3FqE6f7Z',
+            'public_key' => 'EfkncjQTojTB6m9DqoyBqizLLwZgLu1uwg3Y3FqE6f7Z',
+            'is_active'  => true,
+            'metadata'   => ['provider' => 'privy'],
+        ]);
+        $closed = Mockery::mock(SolanaSendPreparer::class);
+        $closed->shouldReceive('prepare')->andThrow(new NewReceiverNotSponsoredException(NewReceiverNotSponsoredException::RECEIVER_ACCOUNT_CLOSED, 'closed'));
+        $this->app->instance(SolanaSendPreparer::class, $closed);
+
+        $this->withToken($this->token)
+            ->postJson('/api/v1/wallet/transactions/prepare', [
+                'to'       => '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU',
+                'token'    => 'USDC',
+                'amount'   => '1.50',
+                'network'  => 'SOLANA',
+                'quote_id' => 'q_closed_receiver_2',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('error.code', 'RECEIVER_ACCOUNT_CLOSED')
+            ->assertJsonMissingPath('error.meta');
     }
 
     public function test_prepare_accepts_network_polygon_lowercase(): void

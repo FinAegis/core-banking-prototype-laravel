@@ -1180,6 +1180,16 @@ class MobileWalletController extends Controller
             } else {
                 $record = $this->evmUserOpSubmitter->submit($record, $signature);
             }
+        } catch (NewReceiverLimitException $e) {
+            if ($tookGlobalUnit) {
+                $budget->releaseGlobal();
+            }
+            app(TopUpFeeClaims::class)->release($record);
+
+            return response()->json([
+                'success' => false,
+                'error'   => ['code' => 'NEW_RECEIVER_LIMIT_REACHED', 'message' => $e->getMessage()],
+            ], 429);
         } catch (InvalidSignatureException | InvalidSendStateException $e) {
             if ($tookGlobalUnit) {
                 $budget->releaseGlobal();
@@ -1232,6 +1242,16 @@ class MobileWalletController extends Controller
     }
 
     /**
+     * @return numeric-string
+     */
+    private function minSendAmount(): string
+    {
+        $configured = trim((string) config('wallet.send.min_amount', '0.01'));
+
+        return preg_match('/^\d+(\.\d+)?$/', $configured) === 1 && is_numeric($configured) ? $configured : '0.01';
+    }
+
+    /**
      * Anti-abuse guardrail for gas-sponsored sends. Caps per-user and global
      * send volume per UTC day so a scripted account — or a viral spike —
      * cannot run up an unbounded paymaster bill. The counters (and the
@@ -1242,16 +1262,6 @@ class MobileWalletController extends Controller
      *
      * Returns a 429 response when a limit is hit, or null to proceed.
      */
-    /**
-     * @return numeric-string
-     */
-    private function minSendAmount(): string
-    {
-        $configured = trim((string) config('wallet.send.min_amount', '0.01'));
-
-        return preg_match('/^\d+(\.\d+)?$/', $configured) === 1 && is_numeric($configured) ? $configured : '0.01';
-    }
-
     private function enforceSendRateLimit(\App\Models\User $user, SponsorshipBudget $budget): ?JsonResponse
     {
         $denied = $budget->reserveUser($user->id, 'wallet.send');

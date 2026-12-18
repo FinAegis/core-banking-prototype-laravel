@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Api\Wallet;
 
+use App\Domain\Wallet\Exceptions\NewReceiverLimitException;
+use App\Domain\Wallet\Services\Send\SolanaSendSubmitter;
+use App\Domain\Wallet\Services\SponsorshipCostTracker;
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
+use Mockery;
 use Tests\TestCase;
 
 /**
@@ -96,5 +100,33 @@ class WalletTransactionSubmitTest extends TestCase
         $this->assertSame('pending', $record->fresh()?->status);
 
         $held->release();
+    }
+
+    public function test_a_send_refused_for_the_new_receiver_allowance_answers_429_and_gives_the_send_back(): void
+    {
+        \App\Domain\Wallet\Models\WalletSendRecord::create([
+            'public_id'         => 'pi_send_new_receiver_full',
+            'user_id'           => $this->user->id,
+            'network'           => 'solana',
+            'asset'             => 'USDC',
+            'amount'            => '2.00000000',
+            'sender_address'    => 'EfkncjQTojTB6m9DqoyBqizLLwZgLu1uwg3Y3FqE6f7Z',
+            'recipient_address' => '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU',
+            'status'            => 'pending',
+            'metadata'          => ['created_recipient_account' => true, 'sponsored' => true],
+        ]);
+        $submitter = Mockery::mock(SolanaSendSubmitter::class);
+        $submitter->shouldReceive('submit')->andThrow(new NewReceiverLimitException('limit'));
+        $this->app->instance(SolanaSendSubmitter::class, $submitter);
+
+        $this->withToken($this->token)
+            ->postJson('/api/v1/wallet/transactions/submit', [
+                'intent_id' => 'pi_send_new_receiver_full',
+                'signature' => base64_encode(random_bytes(64)),
+            ])
+            ->assertStatus(429)
+            ->assertJsonPath('error.code', 'NEW_RECEIVER_LIMIT_REACHED');
+
+        $this->assertSame(0, (int) Cache::get(SponsorshipCostTracker::globalSendCountCacheKey(), 0));
     }
 }

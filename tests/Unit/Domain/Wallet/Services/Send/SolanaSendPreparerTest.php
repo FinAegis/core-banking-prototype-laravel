@@ -11,6 +11,7 @@ use App\Domain\Wallet\Exceptions\NewReceiverNotSponsoredException;
 use App\Domain\Wallet\Helpers\Crypto\Base58;
 use App\Domain\Wallet\Models\WalletSendRecord;
 use App\Domain\Wallet\Services\Send\HeliusRpcClient;
+use App\Domain\Wallet\Services\Send\NewReceiverAllowance;
 use App\Domain\Wallet\Services\Send\SolanaSendPreparer;
 use App\Domain\Wallet\Services\Send\SolanaSponsorSigner;
 use App\Domain\Wallet\Services\Send\SolanaTransferBuilder;
@@ -418,6 +419,21 @@ it('does not open again a receiver account that a confirmed send already reached
 
     expect($reason)->toBe(NewReceiverNotSponsoredException::RECEIVER_ACCOUNT_CLOSED);
 
+    // A send that landed but is not confirmed yet counts too.
+    $landed = makeSendPubkey('landed-receiver');
+    WalletSendRecord::create([
+        'public_id'         => 'pi_send_landed',
+        'user_id'           => User::factory()->create()->id,
+        'network'           => 'solana',
+        'asset'             => 'USDC',
+        'amount'            => '1',
+        'sender_address'    => makeSendPubkey('earlier-sender'),
+        'recipient_address' => $landed,
+        'status'            => WalletSendRecord::STATUS_SUBMITTED,
+    ]);
+    expect(notSponsoredReason(fn () => $preparer->prepare($user, makeSendPubkey('closed-sender'), $landed, 'USDC', '5', null, null)))
+        ->toBe(NewReceiverNotSponsoredException::RECEIVER_ACCOUNT_CLOSED);
+
     // A confirmed send of another token does not say this token's account existed.
     $result = $preparer->prepare($user, makeSendPubkey('closed-sender'), $receiver, 'USDT', '5', null, null);
     expect($result['record']->exists)->toBeTrue();
@@ -431,15 +447,22 @@ it('pays to open a receiver account only for an account older than the trust per
     expect(notSponsoredReason(fn () => $preparer->prepare($fresh, makeSendPubkey('fresh-sender'), makeSendPubkey('fresh-receiver'), 'USDC', '2', null, null)))
         ->toBe(NewReceiverNotSponsoredException::NEW_RECEIVER_NEEDS_DEPOSIT);
 
-    // Dust deposits do not make an account trusted.
+    $funded = User::factory()->create();
+    feedReceive($funded, '0.5');
+    feedReceive($funded, '0.5');
+
+    // Dust deposits do not make an account trusted, and only its own deposits count.
     $dusted = User::factory()->create();
     feedReceive($dusted, '0.044');
     expect(notSponsoredReason(fn () => $preparer->prepare($dusted, makeSendPubkey('dusted-sender'), makeSendPubkey('dusted-receiver'), 'USDC', '2', null, null)))
         ->toBe(NewReceiverNotSponsoredException::NEW_RECEIVER_NEEDS_DEPOSIT);
 
-    $funded = User::factory()->create();
-    feedReceive($funded, '0.5');
-    feedReceive($funded, '0.5');
+    // A token named USDC on another network can be made by anyone, so it does not count.
+    $faked = User::factory()->create();
+    feedReceive($faked, '100', 'polygon');
+    expect(notSponsoredReason(fn () => $preparer->prepare($faked, makeSendPubkey('faked-sender'), makeSendPubkey('faked-receiver'), 'USDC', '2', null, null)))
+        ->toBe(NewReceiverNotSponsoredException::NEW_RECEIVER_NEEDS_DEPOSIT);
+
     expect(notSponsoredReason(fn () => $preparer->prepare($funded, makeSendPubkey('funded-sender'), makeSendPubkey('funded-receiver'), 'USDC', '2', null, null)))
         ->toBeNull();
 
@@ -463,15 +486,43 @@ it('applies none of the new receiver rules when the receiver already has the acc
     expect($result['record']->metadata['created_recipient_account'] ?? null)->toBeFalse();
 });
 
-function feedReceive(User $user, string $amount): void
+function feedReceive(User $user, string $amount, string $network = 'solana'): void
 {
     ActivityFeedItem::create([
         'user_id'       => $user->id,
         'activity_type' => 'transfer_in',
         'amount'        => $amount,
         'asset'         => 'USDC',
-        'network'       => 'solana',
+        'network'       => $network,
         'status'        => 'confirmed',
         'occurred_at'   => now(),
     ]);
 }
+
+it('takes one unit per receiver from the person, so preparing the same send again costs nothing', function (): void {
+    config(['wallet.solana.new_receiver_accounts.per_user_daily' => 1]);
+    $preparer = newReceiverPreparer();
+    $user = User::factory()->create(['created_at' => now()->subDays(30)]);
+    $sender = makeSendPubkey('again-sender');
+    $receiver = makeSendPubkey('again-receiver');
+
+    $preparer->prepare($user, $sender, $receiver, 'USDC', '2', 'key-1', null);
+    $again = $preparer->prepare($user, $sender, $receiver, 'USDC', '2', 'key-2', null);
+
+    expect($again['record']->metadata['created_recipient_account'] ?? null)->toBeTrue()
+        ->and(fn () => $preparer->prepare($user, $sender, makeSendPubkey('other-receiver'), 'USDC', '2', 'key-3', null))
+        ->toThrow(NewReceiverLimitException::class);
+});
+
+it('leaves the shared daily allowance to the broadcast and refuses at prepare once it is used up', function (): void {
+    config(['wallet.solana.new_receiver_accounts.global_daily' => 3]);
+    $preparer = newReceiverPreparer();
+    $user = User::factory()->create(['created_at' => now()->subDays(30)]);
+
+    $preparer->prepare($user, makeSendPubkey('shared-sender'), makeSendPubkey('shared-receiver'), 'USDC', '2', null, null);
+    expect(NewReceiverAllowance::globalUsedToday())->toBe(0);
+
+    Illuminate\Support\Facades\Cache::put(NewReceiverAllowance::globalKey(), 3, now()->addDay());
+    expect(fn () => $preparer->prepare(User::factory()->create(['created_at' => now()->subDays(30)]), makeSendPubkey('late-sender'), makeSendPubkey('late-receiver'), 'USDC', '2', null, null))
+        ->toThrow(NewReceiverLimitException::class);
+});
