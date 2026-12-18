@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- The API root (`GET /api`, and `/` on the api, x402 and mpp hosts) names the brand of the deployment instead of always saying "FinAegis Core Banking API", and gives the API version v1 instead of v5.
+
 ### Changed
 - The zelta.app cookie policy and privacy policy now claim only what the site really does. The cookie policy no longer says that all cookies are encrypted at rest, that changes are announced by email, or that a Data Protection Officer exists. It now says which cookies the site encrypts, which ones scripts cannot read, and that a new cookie needing consent is set only after consent. The privacy policy no longer says that all data is encrypted at rest. It says that data travels only over encrypted connections and that some sensitive details are stored encrypted, and it promises an email before a change that affects how personal data is used.
 

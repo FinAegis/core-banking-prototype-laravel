@@ -30,8 +30,10 @@ use Illuminate\Support\Facades\Route;
 // API root endpoint
 Route::get('/', function () {
     return response()->json([
-        'message'       => 'FinAegis Core Banking API',
-        'version'       => 'v5',
+        // The brand of this deployment (Zelta in production, FinAegis on the
+        // demo). Most routes live under /v1.
+        'message'       => config('brand.name') . ' API',
+        'version'       => 'v1',
         'documentation' => url('/api/documentation'),
         'status'        => route('status.api'),
         'endpoints'     => [
