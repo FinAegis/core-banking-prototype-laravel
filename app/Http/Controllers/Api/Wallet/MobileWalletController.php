@@ -29,6 +29,7 @@ use App\Domain\Wallet\Exceptions\InvalidSendStateException;
 use App\Domain\Wallet\Exceptions\InvalidSignatureException;
 use App\Domain\Wallet\Exceptions\NetworkDisabledException;
 use App\Domain\Wallet\Exceptions\NewReceiverLimitException;
+use App\Domain\Wallet\Exceptions\NewReceiverNotSponsoredException;
 use App\Domain\Wallet\Factories\BlockchainConnectorFactory;
 use App\Domain\Wallet\Models\WalletSendRecord;
 use App\Domain\Wallet\Services\Conversion\ConversionException;
@@ -796,6 +797,22 @@ class MobileWalletController extends Controller
         $amount = (string) $validated['amount'];
         $quoteId = (string) $validated['quote_id'];
 
+        // Every send is sponsored, so dust (address poisoning, or wasting the
+        // sponsor's fees) is refused before anything is reserved. A malformed
+        // amount is left to the preparer, which names the problem.
+        $minAmount = $this->minSendAmount();
+        $plainAmount = trim($amount);
+        if (preg_match('/^\d+(\.\d+)?$/', $plainAmount) === 1 && is_numeric($plainAmount) && bccomp($plainAmount, $minAmount, 8) < 0) {
+            return response()->json([
+                'success' => false,
+                'error'   => [
+                    'code'    => 'SEND_AMOUNT_TOO_SMALL',
+                    'message' => "The smallest amount you can send is {$minAmount} {$assetSymbol}.",
+                    'meta'    => ['min_amount' => $minAmount],
+                ],
+            ], 422);
+        }
+
         // Reject sends on EVM networks not enabled for outbound dispatch
         // (e.g. Ethereum L1 — uncapped, volatile gas that we sponsor).
         if ($networkKey !== 'solana' && ! $this->isEvmSendNetworkEnabled($networkKey)) {
@@ -887,6 +904,17 @@ class MobileWalletController extends Controller
             return response()->json([
                 'success' => false,
                 'error'   => ['code' => $this->errorCodeFor($e), 'message' => $e->getMessage()],
+            ], 422);
+        } catch (NewReceiverNotSponsoredException $e) {
+            $budget->releaseUser();
+
+            return response()->json([
+                'success' => false,
+                'error'   => array_filter([
+                    'code'    => $e->errorCode,
+                    'message' => $e->getMessage(),
+                    'meta'    => $e->minAmount !== null ? ['min_amount' => $e->minAmount] : null,
+                ], fn ($value): bool => $value !== null),
             ], 422);
         } catch (NewReceiverLimitException $e) {
             $budget->releaseUser();
@@ -1214,6 +1242,16 @@ class MobileWalletController extends Controller
      *
      * Returns a 429 response when a limit is hit, or null to proceed.
      */
+    /**
+     * @return numeric-string
+     */
+    private function minSendAmount(): string
+    {
+        $configured = trim((string) config('wallet.send.min_amount', '0.01'));
+
+        return preg_match('/^\d+(\.\d+)?$/', $configured) === 1 && is_numeric($configured) ? $configured : '0.01';
+    }
+
     private function enforceSendRateLimit(\App\Models\User $user, SponsorshipBudget $budget): ?JsonResponse
     {
         $denied = $budget->reserveUser($user->id, 'wallet.send');

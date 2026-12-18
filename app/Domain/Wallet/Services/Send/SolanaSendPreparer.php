@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Domain\Wallet\Services\Send;
 
+use App\Domain\MobilePayment\Enums\ActivityItemType;
+use App\Domain\MobilePayment\Models\ActivityFeedItem;
 use App\Domain\Wallet\Constants\SolanaTokens;
 use App\Domain\Wallet\Exceptions\IdempotencyConflictException;
 use App\Domain\Wallet\Exceptions\InvalidAddressException;
 use App\Domain\Wallet\Exceptions\InvalidAssetException;
 use App\Domain\Wallet\Exceptions\NewReceiverLimitException;
+use App\Domain\Wallet\Exceptions\NewReceiverNotSponsoredException;
 use App\Domain\Wallet\Helpers\Crypto\Base58;
 use App\Domain\Wallet\Models\WalletSendRecord;
 use App\Models\User;
@@ -122,6 +125,7 @@ class SolanaSendPreparer
 
         $createRecipientAccount = $this->recipientNeedsTokenAccount($recipientAddressBase58, $mint);
         if ($createRecipientAccount && $feePayer !== null) {
+            $this->assertSponsorOpensReceiverAccount($user, $recipientAddressBase58, $assetSymbol, $normalizedAmount);
             $this->reserveSponsoredAccountCreation($user);
         }
 
@@ -157,6 +161,8 @@ class SolanaSendPreparer
                 'mint'                    => $mint,
                 'atomic_amount'           => (string) $atomicAmount,
                 'recipient_ata'           => $built['recipientAta'],
+                // The message opens the receiver's token account first.
+                'created_recipient_account' => $createRecipientAccount,
                 // Sponsored sends require the platform fee-payer signature to
                 // be added at submit time; the submitter keys off this flag.
                 'sponsored' => $feePayer !== null,
@@ -347,6 +353,88 @@ class SolanaSendPreparer
 
             return false;
         }
+    }
+
+    /**
+     * The sponsor pays rent to open a receiver's token account, and the
+     * receiver can close it and keep that rent. So it opens one only for a
+     * send of at least the minimum amount, never again for a receiver whose
+     * account a confirmed send already reached (it was closed since), and only
+     * for an account older than the trust period or with deposits of at least
+     * the minimum amount.
+     *
+     * @param  numeric-string  $amount
+     *
+     * @throws NewReceiverNotSponsoredException
+     */
+    private function assertSponsorOpensReceiverAccount(User $user, string $recipientBase58, string $assetSymbol, string $amount): void
+    {
+        $minAmount = $this->newReceiverMinAmount();
+
+        if (bccomp($amount, $minAmount, 8) < 0) {
+            throw new NewReceiverNotSponsoredException(
+                NewReceiverNotSponsoredException::NEW_RECEIVER_MIN_AMOUNT,
+                "This address has not received {$assetSymbol} before. The first send to it must be at least {$minAmount} {$assetSymbol}.",
+                $minAmount,
+            );
+        }
+
+        $reachedBefore = WalletSendRecord::query()
+            ->where('network', 'solana')
+            ->where('recipient_address', $recipientBase58)
+            ->where('asset', $assetSymbol)
+            ->where('status', WalletSendRecord::STATUS_CONFIRMED)
+            ->exists();
+
+        if ($reachedBefore) {
+            throw new NewReceiverNotSponsoredException(
+                NewReceiverNotSponsoredException::RECEIVER_ACCOUNT_CLOSED,
+                "This address can no longer receive {$assetSymbol}. Ask the receiver to enable {$assetSymbol} in their wallet, then try again.",
+            );
+        }
+
+        $trustedAfterDays = max(0, (int) config('wallet.solana.new_receiver_accounts.trusted_after_days', 7));
+        if ($user->created_at !== null && $user->created_at->lte(now()->subDays($trustedAfterDays))) {
+            return;
+        }
+
+        $deposited = ActivityFeedItem::query()
+            ->where('user_id', $user->id)
+            ->where('activity_type', ActivityItemType::TRANSFER_IN->value)
+            ->where('status', 'confirmed')
+            ->whereIn('asset', array_keys(self::FALLBACK_MINTS))
+            ->pluck('amount')
+            ->reduce(fn (string $sum, mixed $value): string => bcadd($sum, self::plainAmount($value), 8), '0');
+
+        if (bccomp($deposited, $minAmount, 8) < 0) {
+            throw new NewReceiverNotSponsoredException(
+                NewReceiverNotSponsoredException::NEW_RECEIVER_NEEDS_DEPOSIT,
+                "Sending to an address that has not received {$assetSymbol} before opens after your first deposit of at least {$minAmount} {$assetSymbol}, or once your account is {$trustedAfterDays} days old.",
+                $minAmount,
+            );
+        }
+    }
+
+    /**
+     * @return numeric-string
+     */
+    private function newReceiverMinAmount(): string
+    {
+        $configured = trim((string) config('wallet.solana.new_receiver_accounts.min_amount', '1'));
+
+        return preg_match('/^\d+(\.\d+)?$/', $configured) === 1 && is_numeric($configured) ? $configured : '1';
+    }
+
+    /**
+     * A stored decimal column as a plain numeric string ('0' when it is not one).
+     *
+     * @return numeric-string
+     */
+    private static function plainAmount(mixed $value): string
+    {
+        $value = is_scalar($value) ? trim((string) $value) : '';
+
+        return preg_match('/^-?\d+(\.\d+)?$/', $value) === 1 && is_numeric($value) ? $value : '0';
     }
 
     /**

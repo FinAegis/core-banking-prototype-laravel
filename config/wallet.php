@@ -24,9 +24,16 @@ return [
         // A send to someone without a token account first creates it, and the
         // sponsor pays its rent (about 0.002 SOL). The receiver can close the
         // account and keep that rent, so creations are capped per UTC day.
+        // In December 2026 scripted accounts sent dust again and again to a
+        // receiver that closed its account after each send, so the sponsor
+        // also opens one only for a send of at least `min_amount`, from an
+        // account older than `trusted_after_days` or with deposits of at least
+        // `min_amount`, and never again for a receiver who closed it.
         'new_receiver_accounts' => [
-            'per_user_daily' => (int) env('WALLET_SOLANA_NEW_RECEIVER_PER_USER_DAILY', 5),
-            'global_daily'   => (int) env('WALLET_SOLANA_NEW_RECEIVER_GLOBAL_DAILY', 200),
+            'per_user_daily'     => (int) env('WALLET_SOLANA_NEW_RECEIVER_PER_USER_DAILY', 1),
+            'global_daily'       => (int) env('WALLET_SOLANA_NEW_RECEIVER_GLOBAL_DAILY', 10),
+            'min_amount'         => (string) env('WALLET_SOLANA_NEW_RECEIVER_MIN_AMOUNT', '1'),
+            'trusted_after_days' => (int) env('WALLET_SOLANA_NEW_RECEIVER_TRUSTED_AFTER_DAYS', 7),
         ],
 
         /*
@@ -105,6 +112,14 @@ return [
         'userop_fail_fast_timeout_seconds' => (int) env('WALLET_EVM_USEROP_FAIL_FAST_TIMEOUT_SECONDS', 8),
         // Token used to pay sponsorship fee. Must be supported by the paymaster.
         'fee_token' => (string) env('WALLET_SEND_EVM_FEE_TOKEN', 'USDC'),
+    ],
+
+    /*
+    | The smallest amount a wallet send may move. Every send is sponsored, and
+    | dust sends are used for address poisoning and to waste the sponsor's fees.
+    */
+    'send' => [
+        'min_amount' => (string) env('WALLET_SEND_MIN_AMOUNT', '0.01'),
     ],
 
     /*
