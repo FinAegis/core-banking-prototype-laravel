@@ -1,0 +1,83 @@
+# SEPA sanctions screening: what is screened
+
+Owner approval: 2026-12-18 ("Taip, pradėk dabar"), after a legal review of the SEPA sanctions screening. This is the first of five steps. The later steps cover the freeze across all channels, two-person operator decisions, reports to the authority, and more lists.
+
+## Why
+
+The legal review found that the screening checks the wrong data and skips too much:
+
+- Customer screening reads the display name, which the customer can change at any time, and a birth date the customer typed. That birth date can remove a real hit. The Bank of Lithuania anti-money-laundering instructions (Resolution No. 03-98, points 4¹, 25.1 and 25.3) and the European Banking Authority guidelines on restrictive measures (EBA/GL/2024/15, paragraphs 15-17) ask for the verified identity data, and for a new check when that data changes.
+- SEPA is open to customers without a completed identity check.
+- Every instant payment skips the per-payment check. The SEPA Regulation (EU) No 260/2012, Article 5d(2), forbids that check only when both banks are in the European Union. The European Commission's questions and answers on instant payments (Q160, Q168, Q169) say so.
+- Ordinary transfers screen only the other party's name. Resolution No. 03-98, point 26, and EBA/GL/2024/15, paragraphs 20-21, also name the payment purpose and the banks and states in the payment chain.
+- The name matcher misses Lithuanian name endings, common transliterations and an initial with a surname ("Putinas", "Lawrow", "V. Putin").
+
+## Goals
+
+1. Customer screening uses the name and birth date from the customer's latest completed identity check. The display name is screened too, without a birth date, because it can be an alias.
+2. A birth date that nobody verified never removes a hit.
+3. A customer is screened again when their display name changes or an identity check is completed.
+4. SEPA (an IBAN, a payment, a payee name check) needs a completed identity check. The demo is exempt.
+5. An instant payment skips the per-payment check only when the other bank is in the European Union.
+6. An ordinary transfer is also screened on its payment purpose text and on the other bank's country.
+7. The matcher finds Lithuanian name endings, common transliterations and an initial with a surname. A fixed test set of true and false matches runs in the build.
+
+## Non-goals
+
+- The freeze across other channels (step 2), second approval and clearance review (step 3), reports (step 4), other lists and owners of business customers (step 5).
+- Choosing which country measures apply. The institution's lawyer decides; the list of countries is configuration and empty by default.
+- Norway, Iceland and Liechtenstein: the review could not confirm that the instant payment rules apply there yet. Until the institution's lawyer decides, payments with their banks are screened (they are not on the default list).
+
+## Approaches
+
+1. **Screen both names, verified data first (chosen).** The verified name and birth date are the main subject; the display name is a second subject without a birth date. A hit on either is a hit. This follows the review exactly and keeps the alias check.
+2. **Screen only the verified name.** Simpler, but an alias that the customer typed would never be screened, and customers without an identity check would not be screened at all.
+3. **Refuse to screen customers without an identity check.** Gives "unavailable" for them and so stops their SEPA. Step 4 of the goals already stops them, so this adds nothing.
+
+## Design
+
+### Verified identity
+
+- `App\Domain\Sepa\Screening\VerifiedIdentity` (readonly): `name` (first, middle and last name, at most 140 characters), `birthDate` (Y-m-d or null), `nationality` (or null).
+- `VerifiedIdentities::forUser(User): ?VerifiedIdentity` reads the latest completed identity check (`kyc_verifications`, type identity, status completed, by completed_at then id). A row whose names cannot be decrypted is skipped. `VerifiedHolderNames` (payee name check) uses the same reader.
+
+### Customer screening
+
+- Subjects, in this order:
+  1. the verified name with the verified birth date (when there is an identity check);
+  2. the display name with no birth date, unless it is the same name as the verified one after normalising.
+- The first hit counts. The stored row keeps which subject hit (`subject_source`: `identity` or `display`), and the case details keep the screened name, the birth date and whether it was verified.
+- The profile birth date (`user_profiles.date_of_birth`) is no longer read.
+- Clearance key: `customerKey(User, string $name, ?string $birthDate)`. Clearing a hit stores the entry for the subject that hit. Clearances made before this change no longer match (they were keyed on the profile birth date); SEPA is off by default, so no live clearance exists.
+- A queued job `ScreenSepaCustomer` screens one customer again. It runs when a user's display name changes and when an identity check is completed, for customers who hold a SEPA IBAN, while SEPA is enabled.
+
+### Identity requirement
+
+- `SepaIdentityCheck::passed(User): bool`: true when a verified identity exists, or on the demo (`demo.mode`).
+- Without it: `IbanAllocator` refuses to give an IBAN, `SepaPaymentService::send` refuses with `ERR_SEPA_015` ("Complete the identity check before you use SEPA."), and the payee name check answers 403 with the same code. The wallet page shows the same sentence.
+
+### Instant payments
+
+- `config('sepa.screening.instant_ban_countries')`: the 27 European Union country codes.
+- The other bank's country is the country in its BIC (letters 5 and 6) when there is one, otherwise the IBAN's country.
+- Outgoing and incoming instant payments skip the per-payment check only for those countries. Otherwise they are checked like ordinary transfers. A hit on an outgoing instant payment refuses it (an instant payment cannot wait); an incoming one is frozen as today.
+
+### Ordinary transfers
+
+- The payment purpose text is screened against the listed names. A listed name of two or more words hits when its words appear in the text one after another, each word alike (the matcher's `alike`). A one-word listed name hits only when it is strong, at least seven letters, not a common company word, and appears in the text as a word.
+- `config('sepa.screening.blocked_countries')` (empty by default): a payment whose other bank is in one of these countries is held like a hit, with the reason "country measure".
+
+### Matcher
+
+- Words are also alike when one is the other plus a Lithuanian ending (`AS`, `IS`, `YS`, `IUS`, `US`, `IENE`, `AITE`, `YTE`, `UTE`, `ONE`), with a stem of at least four letters.
+- Words are also alike when their transliteration keys are equal. The key maps `SCH`, `SH`, `SZ` to `S`, `CH`, `KH` to `H`, `ZH` to `Z`, `W` to `V`, `PH` to `F`, `Y` and `J` to `I`, `KS` and `X` to `KS`, `CK` and `Q` to `K`, and collapses doubled letters. Both words need at least five letters.
+- An initial and a surname: a person's listed name of two or more words hits a subject of exactly two words when the subject's first word is one letter equal to the first letter of the listed first word, and the subject's other word is alike to the listed last word, which has at least five letters.
+- `tests/Unit/Domain/Sepa/SanctionsMatchReferenceSetTest.php` holds the reference set: the known misses must hit, and a list of ordinary Lithuanian and European names must not.
+
+## Testing
+
+- Customer screening: hit through the verified name, hit through the display name, a different verified birth date excludes, a typed profile birth date never excludes, a cleared hit stays cleared for the same subject, a changed display name and a completed identity check each screen again.
+- Identity requirement: no IBAN, no payment and no payee check without an identity check; the demo still works.
+- Instant payments: a Swiss and a British IBAN are screened, a German one is not, a BIC country overrides the IBAN country.
+- Ordinary transfers: a listed name in the purpose text holds the payment; an ordinary word does not; a blocked country holds the payment.
+- Matcher: the reference set.

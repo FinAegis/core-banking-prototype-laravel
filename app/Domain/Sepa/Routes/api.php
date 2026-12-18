@@ -8,9 +8,10 @@ use App\Http\Controllers\Api\Sepa\SepaAccountController;
 use App\Http\Controllers\Api\Sepa\SepaPaymentController;
 use Illuminate\Support\Facades\Route;
 
-// SEPA credit transfers (off unless SEPA_ENABLED=true).
+// SEPA credit transfers (off unless SEPA_ENABLED=true). Only for customers
+// with a completed identity check (sepa.identity).
 Route::prefix('v1/sepa')->name('api.sepa.')
-    ->middleware(['sepa.enabled', 'auth:sanctum'])
+    ->middleware(['sepa.enabled', 'auth:sanctum', 'sepa.identity'])
     ->group(function (): void {
         Route::get('/account', [SepaAccountController::class, 'show'])->name('account');
         Route::get('/payments', [SepaPaymentController::class, 'index'])->name('payments.index');

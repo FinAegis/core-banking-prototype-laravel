@@ -20,6 +20,11 @@ declare(strict_types=1);
 return [
     'enabled' => (bool) env('SEPA_ENABLED', false),
 
+    // SEPA only for customers with a completed identity check (legal review
+    // of 2026-12-18). The demo is exempt. Keep it on in production; the test
+    // suite turns it off (phpunit.xml) and tests both sides.
+    'identity_check_required' => (bool) env('SEPA_REQUIRE_IDENTITY_CHECK', true),
+
     // simulator | centrolink | finventi
     'transport' => (string) env('SEPA_TRANSPORT', 'simulator'),
 

@@ -134,19 +134,18 @@ it('unblocks a cleared customer until their name changes', function (): void {
     expect($screening->screen($user)->status)->toBe('hit');
 });
 
-it('lets a listed person pass whose birth date is another', function (): void {
+it('never lets a birth date the customer typed rule out a listed person', function (): void {
+    // Only the birth date of a completed identity check counts
+    // (SepaVerifiedIdentityScreeningTest); the profile date is not read.
     config(['sepa.screening.provider' => 'eu']);
     app(EuSanctionsListImporter::class)->importFile(base_path('tests/Fixtures/sepa/eu-fsf-sample.xml'));
     $other = sepaCustomer('Ivan Testovich Petrenko');
     UserProfile::query()->create(['user_id' => $other->id, 'email' => $other->email, 'date_of_birth' => '1990-02-02']);
-    $same = sepaCustomer('Ivan Testovich Petrenko');
-    UserProfile::query()->create(['user_id' => $same->id, 'email' => $same->email, 'date_of_birth' => '1970-05-14']);
     $unknown = sepaCustomer('Ivan Testovich Petrenko');
 
     $screening = app(CustomerScreening::class);
 
-    expect($screening->status($other))->toBe(CustomerScreening::CLEAR)
-        ->and($screening->status($same))->toBe(CustomerScreening::BLOCKED)
+    expect($screening->status($other))->toBe(CustomerScreening::BLOCKED)
         ->and($screening->status($unknown))->toBe(CustomerScreening::BLOCKED);
 });
 

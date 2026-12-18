@@ -24,11 +24,12 @@ final class SepaAccountController extends Controller
         operationId: 'v1SepaAccount',
         tags: ['SEPA'],
         summary: 'The IBAN and BIC of an account',
-        description: 'Returns {iban, bic, account_uuid}. Other banks send euro to this IBAN. The IBAN is given out on the first call and never changes. Answers 404 while SEPA payments are off.',
+        description: 'Returns {iban, bic, account_uuid}. Other banks send euro to this IBAN. The IBAN is given out on the first call and never changes. Answers 404 while SEPA payments are off, and 403 to a user without a completed identity check.',
         security: [['sanctum' => []]],
     )]
     #[OA\Parameter(name: 'account_uuid', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))]
     #[OA\Response(response: 200, description: 'The account IBAN')]
+    #[OA\Response(response: 403, description: 'ERR_SEPA_015: the user has no completed identity check')]
     #[OA\Response(response: 404, description: 'ERR_SEPA_006: the account was not found')]
     public function show(Request $request): JsonResponse
     {

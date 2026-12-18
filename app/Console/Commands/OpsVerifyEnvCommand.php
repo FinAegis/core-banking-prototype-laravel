@@ -564,6 +564,7 @@ class OpsVerifyEnvCommand extends Command
         $this->checkFinventiAccounts();
         $this->checkFinventiVopDirectory();
         $this->checkSepaProviders();
+        $this->checkSepaIdentity();
         $this->checkFinventiRails();
         $this->checkPimlicoBundlerUrl();
         $this->checkUserOpProviders();
@@ -951,6 +952,33 @@ class OpsVerifyEnvCommand extends Command
      * real provider for each; a provider name with nothing installed under
      * it would stop every payment.
      */
+    /**
+     * SEPA only for customers with a completed identity check, so that
+     * sanctions screening sees verified names and birth dates (legal review
+     * of 2026-12-18).
+     */
+    private function checkSepaIdentity(): void
+    {
+        if (! (bool) config('sepa.enabled', false)) {
+            $this->add(self::CATEGORY_CONDITIONAL, 'sepa.identity', self::SKIP, 'SEPA payments are off (SEPA_ENABLED=false).');
+
+            return;
+        }
+
+        if ((bool) config('sepa.identity_check_required', true)) {
+            $this->add(self::CATEGORY_CONDITIONAL, 'sepa.identity', self::PASS, 'SEPA is open only to customers with a completed identity check.');
+
+            return;
+        }
+
+        $this->add(
+            self::CATEGORY_CONDITIONAL,
+            'sepa.identity',
+            $this->laravel->environment('production') ? self::FAIL : self::WARN,
+            'SEPA_REQUIRE_IDENTITY_CHECK=false lets customers without a completed identity check use SEPA, so screening sees only the name they chose. Remove it.',
+        );
+    }
+
     private function checkSepaProviders(): void
     {
         $checks = [

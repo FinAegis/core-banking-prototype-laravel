@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Sepa\Providers;
 
+use App\Domain\Account\Models\Account;
+use App\Domain\Compliance\Models\KycVerification;
 use App\Domain\Sepa\Contracts\InboundMessageSink;
 use App\Domain\Sepa\Contracts\PayeeVerifier;
 use App\Domain\Sepa\Contracts\SepaScreening;
@@ -11,12 +13,15 @@ use App\Domain\Sepa\Contracts\SepaTransport;
 use App\Domain\Sepa\Finventi\FinventiInstantClock;
 use App\Domain\Sepa\Finventi\FinventiPayeeVerifier;
 use App\Domain\Sepa\Finventi\FinventiTransport;
+use App\Domain\Sepa\Jobs\ScreenSepaCustomer;
+use App\Domain\Sepa\Models\SepaAccountIban;
 use App\Domain\Sepa\Payee\SimulatedPayeeVerifier;
 use App\Domain\Sepa\Screening\EuSanctionsScreening;
 use App\Domain\Sepa\Screening\SimulatedSepaScreening;
 use App\Domain\Sepa\Services\SepaInboundHandler;
 use App\Domain\Sepa\Transport\CentrolinkTransport;
 use App\Domain\Sepa\Transport\SimulatorTransport;
+use App\Models\User;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -35,6 +40,45 @@ final class SepaServiceProvider extends ServiceProvider
         // plain throttles of a user under one key. The payee name checks
         // are limited in PayeeCheckGate, on every path together.
         RateLimiter::for('sepa-wallet-send', fn (Request $request): Limit => Limit::perMinute(self::WALLET_SENDS_PER_MINUTE)->by(self::limitKey($request)));
+
+        // A SEPA customer is screened again when their details change: a new
+        // display name, or a completed identity check (legal review of
+        // 2026-12-18).
+        User::updated(static function (User $user): void {
+            if ($user->wasChanged('name')) {
+                self::screenAgain($user);
+            }
+        });
+        KycVerification::saved(static function (KycVerification $check): void {
+            if ($check->type !== KycVerification::TYPE_IDENTITY
+                || $check->status !== KycVerification::STATUS_COMPLETED
+                || (! $check->wasRecentlyCreated && ! $check->wasChanged(['status', 'first_name', 'middle_name', 'last_name', 'date_of_birth', 'nationality']))) {
+                return;
+            }
+            $user = User::query()->find($check->user_id);
+            if ($user instanceof User) {
+                self::screenAgain($user);
+            }
+        });
+    }
+
+    /**
+     * Queue a new screening of a customer who holds a SEPA IBAN, while SEPA
+     * is on. Nobody else is screened.
+     */
+    private static function screenAgain(User $user): void
+    {
+        if (! (bool) config('sepa.enabled', false)) {
+            return;
+        }
+
+        $holdsIban = Account::query()->withoutGlobalScopes()
+            ->where('user_uuid', $user->uuid)
+            ->whereIn('uuid', SepaAccountIban::query()->select('account_uuid'))
+            ->exists();
+        if ($holdsIban) {
+            ScreenSepaCustomer::dispatch((int) $user->id);
+        }
     }
 
     private static function limitKey(Request $request): string

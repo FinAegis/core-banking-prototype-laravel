@@ -129,6 +129,7 @@ return Application::configure(basePath: is_string($_appBasePath) ? $_appBasePath
             'idempotency.required' => App\Http\Middleware\IdempotencyKey::class,
             'card.api'             => App\Http\Middleware\CardApiAvailable::class,
             'sepa.enabled'         => App\Http\Middleware\SepaEnabled::class,
+            'sepa.identity'        => App\Http\Middleware\SepaIdentityRequired::class,
             'webhook.signature'    => App\Http\Middleware\ValidateWebhookSignature::class,
             'validate.key.access'  => App\Http\Middleware\ValidateKeyAccess::class,
             'demo'                 => App\Http\Middleware\DemoMode::class,
