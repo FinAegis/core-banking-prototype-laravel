@@ -5,7 +5,7 @@
 @section('seo')
     @include('partials.seo', [
         'title' => 'Changelog | ' . config('brand.name', 'Zelta'),
-        'description' => 'Release history for the ' . config('brand.name') . ' open-source core banking platform. Each entry lists what was added, changed and fixed from v7.0 to v7.20.12.',
+        'description' => 'Release history for the ' . config('brand.name') . ' open-source core banking platform. Each entry lists what was added, changed and fixed from v7.0 to v7.20.13.',
         'keywords' => 'changelog, release notes, updates, ' . config('brand.name', 'Zelta') . ', version history, core banking',
     ])
 
@@ -33,6 +33,20 @@
 
             @php
                 $releases = [
+                    [
+                        'version' => 'v7.20.13',
+                        'date' => 'December 18, 2026',
+                        'label' => 'Operations',
+                        'label_color' => 'slate',
+                        'badge_color' => 'bg-slate-100 text-slate-700 border-slate-200',
+                        'dot_color' => 'bg-slate-500',
+                        'items' => [
+                            'A token-protected health address lets an external monitor check the database, the queues, the scheduler, the nightly backup and the nightly balance check.',
+                            'The admin panel has an Operations page with the same checks.',
+                            'The SEPA payee name check shows the name from the holder\'s identity check, and its daily limits never stop a payment.',
+                            'The API root names the brand of the deployment.',
+                        ],
+                    ],
                     [
                         'version' => 'v7.20.12',
                         'date' => 'December 18, 2026',

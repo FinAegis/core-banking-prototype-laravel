@@ -3254,6 +3254,23 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.20.13 — Operations Checks and the Payee Name Check (December 2026)
+
+**Theme**: Operators learn about a stopped job before customers do, and the payee name check follows a legal review.
+
+### Added
+- `GET /api/v1/ops/health` answers an external monitor with the state of the database, the cache, the scheduler, the queues, failed jobs, the nightly backup, the nightly balance check, the Solana fee payer, waiting sends and card operations that need an operator. It answers only with the `X-Ops-Token` header and returns 503 when a check fails (#1463).
+- The scheduler, the nightly backup and the nightly balance check record each run and ping their heartbeat URLs. Admin → System → Operations shows the same checks (#1463).
+
+### Changed
+- The SEPA payee name check shows the name from the holder's latest completed identity check, never the display name. Checks have per-minute and daily limits; a payment past them is not stopped but gets "not possible". Each check is logged without names, and new IBANs get random account numbers (#1465).
+- The zelta.app cookie and privacy policies claim only what the site does (#1462).
+
+### Fixed
+- The API root names the brand of the deployment and the API version v1 (#1464).
+
+---
+
 ## Version 7.20.12 — Limits on Opening Solana Receiver Accounts (December 2026)
 
 **Theme**: Dust sends no longer make the Solana sponsor pay rent again and again.
