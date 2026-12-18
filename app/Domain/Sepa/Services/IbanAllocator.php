@@ -12,10 +12,13 @@ use RuntimeException;
 
 /**
  * Gives each FinAegis account its own Lithuanian IBAN under the participant's
- * bank code (sepa.bank_code), and finds the account of an incoming IBAN.
+ * bank code (sepa.bank_code) with a random account number, and finds the
+ * account of an incoming IBAN.
  */
 final class IbanAllocator
 {
+    private const int ATTEMPTS = 10;
+
     public function forAccount(Account $account): Iban
     {
         $row = SepaAccountIban::query()->where('account_uuid', $account->uuid)->first();
@@ -32,10 +35,29 @@ final class IbanAllocator
             return Iban::fromString($row->iban);
         }
 
-        $iban = Iban::lithuanian($this->bankCode(), str_pad((string) $row->id, 11, '0', STR_PAD_LEFT));
-        SepaAccountIban::query()->whereKey($row->id)->whereNull('iban')->update(['iban' => $iban->value()]);
+        $bankCode = $this->bankCode();
+        for ($attempt = 0; $attempt < self::ATTEMPTS; $attempt++) {
+            // A random account number, so nobody can list our IBANs one after
+            // another (legal review of 2026-12-18). Numbers already given out
+            // stay as they are.
+            $iban = Iban::lithuanian($bankCode, str_pad((string) random_int(1, 99_999_999_999), 11, '0', STR_PAD_LEFT));
+            if (SepaAccountIban::query()->where('iban', $iban->value())->exists()) {
+                continue;
+            }
 
-        return Iban::fromString((string) SepaAccountIban::query()->whereKey($row->id)->value('iban'));
+            try {
+                SepaAccountIban::query()->whereKey($row->id)->whereNull('iban')->update(['iban' => $iban->value()]);
+            } catch (UniqueConstraintViolationException) {
+                continue;
+            }
+
+            $given = SepaAccountIban::query()->whereKey($row->id)->value('iban');
+            if (is_string($given)) {
+                return Iban::fromString($given);
+            }
+        }
+
+        throw new RuntimeException('No free account number was found for a new IBAN.');
     }
 
     public function accountFor(Iban $iban): ?Account

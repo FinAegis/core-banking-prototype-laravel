@@ -57,6 +57,9 @@ return [
     // transport moves the money.
     'vop' => [
         'provider' => (string) env('SEPA_VOP_PROVIDER', 'simulated'),
+        // On the demo a check of our own IBAN shows a name only for the
+        // person asking or for a seeded demo persona with an email here.
+        'demo_persona_domains' => ['gcu.global'],
     ],
 
     // Sanctions and anti-money-laundering screening of the other party, on

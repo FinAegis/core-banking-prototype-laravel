@@ -8,6 +8,7 @@ use App\Domain\Account\Models\Account;
 use App\Domain\Auth\Services\PrivyAccountLinker;
 use App\Domain\Sepa\Models\SepaAccountIban;
 use App\Domain\Sepa\Models\SepaFinventiVopEntry;
+use App\Domain\Sepa\Payee\VerifiedHolderNames;
 use App\Domain\Sepa\Services\SepaExceptionQueue;
 use App\Models\User;
 use Illuminate\Http\Client\ConnectionException;
@@ -22,8 +23,9 @@ use Illuminate\Support\Facades\Log;
  *
  * Each run compares our SEPA IBANs and their holders' names with what we
  * last sent: a new IBAN is added, a changed name is sent again, and the IBAN
- * of a holder who is gone or deleted their account is taken off. A holder
- * without a name of their own (the sign-up placeholder) is not listed.
+ * of a holder who is gone or deleted their account is taken off. The name
+ * is the verified legal name from the holder's latest completed identity
+ * check, never the display name; a holder without one is not listed.
  * Adding, updating and taking off are each safe to repeat, so an unclear
  * answer, an outage of the service or of its auth server is simply tried
  * again by the next run. A batch that Finventi refuses as a whole is split
@@ -65,6 +67,7 @@ final class FinventiVopDirectory
     public function __construct(
         private readonly FinventiVopClient $client,
         private readonly SepaExceptionQueue $exceptions,
+        private readonly VerifiedHolderNames $verifiedNames,
     ) {
     }
 
@@ -442,9 +445,11 @@ final class FinventiVopDirectory
         SepaAccountIban::query()->whereNotNull('iban')->orderBy('id')->chunkById(500, function (Collection $rows) use (&$work, &$count, $max): bool {
             /** @var Collection<int, SepaAccountIban> $rows */
             $holders = Account::query()->withoutGlobalScopes()->whereIn('uuid', $rows->pluck('account_uuid')->all())->pluck('user_uuid', 'uuid');
-            $names = User::query()->whereIn('uuid', $holders->values()->filter()->all())->get(['uuid', 'name', 'email'])
-                ->reject(fn (User $user): bool => str_ends_with(mb_strtolower((string) $user->email), self::ERASED_EMAIL_SUFFIX))
-                ->pluck('name', 'uuid');
+            // The verified legal name from the holder's identity check, never
+            // the display name the customer chose (legal review 2026-12-18).
+            $holderUsers = User::query()->whereIn('uuid', $holders->values()->filter()->all())->get(['id', 'uuid', 'email'])
+                ->reject(fn (User $user): bool => str_ends_with(mb_strtolower((string) $user->email), self::ERASED_EMAIL_SUFFIX));
+            $names = collect($this->verifiedNames->forUsers($holderUsers));
             $entries = SepaFinventiVopEntry::query()->whereIn('sepa_account_iban_id', $rows->pluck('id')->all())->get()->keyBy('sepa_account_iban_id');
 
             foreach ($rows as $row) {

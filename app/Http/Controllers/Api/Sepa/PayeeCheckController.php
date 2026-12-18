@@ -25,7 +25,7 @@ final class PayeeCheckController extends Controller
         operationId: 'v1SepaPayeeChecksStore',
         tags: ['SEPA'],
         summary: 'Check that a payee name belongs to an IBAN',
-        description: 'Verification of Payee. Returns result match, close_match, no_match or not_possible. A close match also returns the name the account is held in, so the payer can correct it; nothing else about the account is returned. Use it before sending a payment: a payment whose check is not a match needs payee_check_accepted. Limited to 30 checks a minute per user. Answers 404 while SEPA payments are off.',
+        description: 'Verification of Payee. Returns result match, close_match, no_match or not_possible. A close match also returns the name the account is held in, as the holder\'s identity document shows it, so the payer can correct it; nothing else about the account is returned. Use it before sending a payment: a payment whose check is not a match needs payee_check_accepted. Limited to 10 checks a minute and 100 a day per user, counted together with the checks made when a payment is sent; a payment past the limits is not stopped but gets not_possible. Many checks of the same IBAN, or of IBANs whose names do not match, also answer not_possible for the rest of the day. Answers 404 while SEPA payments are off.',
         security: [['sanctum' => []]],
         requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(
             required: ['iban', 'name'],
@@ -37,7 +37,7 @@ final class PayeeCheckController extends Controller
     )]
     #[OA\Response(response: 200, description: 'The check result: {success, data: {result, suggested_name}}')]
     #[OA\Response(response: 422, description: 'ERR_SEPA_001: the IBAN is not valid')]
-    #[OA\Response(response: 429, description: 'More than 30 checks in a minute')]
+    #[OA\Response(response: 429, description: 'More than 10 checks in a minute or 100 in a day')]
     public function store(Request $request): JsonResponse
     {
         $user = $request->user();

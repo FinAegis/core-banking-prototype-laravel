@@ -7,8 +7,9 @@ namespace App\Domain\Sepa\Exceptions;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 
 /**
- * The customer used up their payee name checks for the minute. It renders
- * like Laravel's own throttle answer: 429 with Retry-After.
+ * The customer used up their payee name checks for the minute or the day,
+ * on a check of its own (not on a payment, which gets "not possible"). It
+ * renders like Laravel's own throttle answer: 429 with Retry-After.
  */
 final class PayeeCheckLimitReached extends ThrottleRequestsException
 {
