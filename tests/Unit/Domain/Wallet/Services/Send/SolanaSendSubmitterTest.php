@@ -433,7 +433,11 @@ it('does not broadcast a send that opens a receiver account once the shared allo
 
     expect(fn () => (new SolanaSendSubmitter($rpc, new SolanaTransferBuilder(), new SolanaSponsorSigner()))->submit($record, base64_encode(random_bytes(64))))
         ->toThrow(NewReceiverLimitException::class);
-    expect($record->fresh()?->status)->toBe(WalletSendRecord::STATUS_PENDING)
+    // Nothing went out, so the send is failed at once rather than left pending in the activity list.
+    $fresh = $record->fresh();
+    expect($fresh?->status)->toBe(WalletSendRecord::STATUS_FAILED)
+        ->and($fresh?->error_code)->toBe('NEW_RECEIVER_LIMIT_REACHED')
+        ->and($fresh?->tx_hash)->toBeNull()
         ->and(NewReceiverAllowance::globalUsedToday())->toBe(2);
 });
 

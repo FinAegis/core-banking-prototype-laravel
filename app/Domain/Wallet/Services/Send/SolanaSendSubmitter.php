@@ -73,7 +73,19 @@ class SolanaSendSubmitter
         // rent, so it takes today's shared unit right before the broadcast.
         $opensReceiverAccount = $this->opensReceiverAccount($record);
         if ($opensReceiverAccount) {
-            NewReceiverAllowance::takeShared();
+            try {
+                NewReceiverAllowance::takeShared();
+            } catch (NewReceiverLimitException $e) {
+                // Nothing went out: fail the send now instead of leaving a
+                // pending entry in the activity list until it expires.
+                $record->status = WalletSendRecord::STATUS_FAILED;
+                $record->error_code = 'NEW_RECEIVER_LIMIT_REACHED';
+                $record->error_message = $e->getMessage();
+                $record->failed_at = now();
+                $record->save();
+
+                throw $e;
+            }
         }
 
         try {
