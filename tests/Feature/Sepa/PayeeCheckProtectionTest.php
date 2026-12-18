@@ -122,6 +122,56 @@ describe('the name an answer reveals', function (): void {
     });
 });
 
+describe('answers after the final review', function (): void {
+    it('answers not possible for the IBAN of a holder who deleted their account', function (): void {
+        $this->holder->update(['name' => 'ANONYMIZED_x', 'email' => 'deleted-' . $this->holder->uuid . '@anonymized.local']);
+
+        $this->postJson('/api/v1/sepa/payee-checks', ['iban' => $this->holderIban, 'name' => 'Ona Onaitte'])
+            ->assertOk()
+            ->assertJsonPath('data.result', 'not_possible')
+            ->assertJsonPath('data.suggested_name', null);
+    });
+
+    it('repeats the answer of the last 15 minutes without asking or counting again', function (): void {
+        $verifier = payeeAnsweringVerifier(PayeeMatch::Match);
+        $iban = payeeOtherIban(7);
+
+        for ($i = 0; $i < 8; $i++) {
+            $this->postJson('/api/v1/sepa/payee-checks', ['iban' => $iban, 'name' => 'Hans Muster'])->assertJsonPath('data.result', 'match');
+        }
+
+        expect($verifier->calls)->toBe(1)
+            ->and(SepaPayeeCheck::query()->count())->toBe(1);
+
+        $this->travel(16)->minutes();
+        $this->postJson('/api/v1/sepa/payee-checks', ['iban' => $iban, 'name' => 'Hans Muster'])->assertJsonPath('data.result', 'match');
+        expect($verifier->calls)->toBe(2);
+    });
+
+    it('lets the payer still pay once the limit is reached, without showing a name', function (): void {
+        $account = Account::factory()->create(['user_uuid' => $this->user->uuid]);
+        Tests\Support\LedgerBalances::seed($account->uuid, 'EUR', 100000);
+        RateLimiter::clear(PayeeCheckGate::limitKey($this->user));
+        for ($i = 0; $i < PayeeCheckGate::CHECKS_PER_MINUTE; $i++) {
+            RateLimiter::hit(PayeeCheckGate::limitKey($this->user), 60);
+        }
+        $body = [
+            'account_uuid'  => $account->uuid,
+            'creditor_name' => 'VOP CLOSE MATCH',
+            'creditor_iban' => payeeOtherIban(3),
+            'amount'        => '12.50',
+        ];
+
+        $this->postJson('/api/v1/sepa/payments', $body, ['Idempotency-Key' => 'payee-limit-pay-0001'])
+            ->assertStatus(422)
+            ->assertJsonPath('error.payee_check.result', 'not_possible')
+            ->assertJsonPath('error.payee_check.suggested_name', null);
+
+        $this->postJson('/api/v1/sepa/payments', $body + ['payee_check_accepted' => true], ['Idempotency-Key' => 'payee-limit-pay-0002'])
+            ->assertSuccessful();
+    });
+});
+
 describe('the limits', function (): void {
     it('uses the limits of the legal review', function (): void {
         expect(PayeeCheckGate::CHECKS_PER_MINUTE)->toBe(10)
@@ -167,10 +217,12 @@ describe('the limits', function (): void {
         $verifier = payeeAnsweringVerifier(PayeeMatch::Match);
         $iban = payeeOtherIban(1);
 
+        // Different names: the same name within 15 minutes gets the answer it
+        // already had, without counting again.
         for ($i = 0; $i < PayeeCheckGate::CHECKS_PER_IBAN; $i++) {
-            $this->postJson('/api/v1/sepa/payee-checks', ['iban' => $iban, 'name' => 'Hans Muster'])->assertJsonPath('data.result', 'match');
+            $this->postJson('/api/v1/sepa/payee-checks', ['iban' => $iban, 'name' => "Hans Muster {$i}"])->assertJsonPath('data.result', 'match');
         }
-        $this->postJson('/api/v1/sepa/payee-checks', ['iban' => $iban, 'name' => 'Hans Muster'])->assertOk()->assertJsonPath('data.result', 'not_possible');
+        $this->postJson('/api/v1/sepa/payee-checks', ['iban' => $iban, 'name' => 'Hans Muster 9'])->assertOk()->assertJsonPath('data.result', 'not_possible');
 
         expect($verifier->calls)->toBe(PayeeCheckGate::CHECKS_PER_IBAN);
 
@@ -205,7 +257,7 @@ describe('the limits', function (): void {
             Sanctum::actingAs(User::factory()->create(), ['read', 'write', 'delete']);
             for ($i = 0; $i < PayeeCheckGate::CHECKS_PER_IBAN; $i++) {
                 // The answers themselves do not change.
-                $this->postJson('/api/v1/sepa/payee-checks', ['iban' => $this->holderIban, 'name' => 'Someone Else'])->assertJsonPath('data.result', 'no_match');
+                $this->postJson('/api/v1/sepa/payee-checks', ['iban' => $this->holderIban, 'name' => "Someone Else {$i}"])->assertJsonPath('data.result', 'no_match');
             }
         }
 

@@ -111,7 +111,7 @@ final class SepaPaymentService
         $hit = $this->screenCreditor($request, $creditorIban, $cents);
 
         // Verification of Payee: the payer decides after seeing the result.
-        $payeeCheck = $this->payeeChecks->check($user, $creditorIban, trim($request->creditorName));
+        $payeeCheck = $this->payeeChecks->check($user, $creditorIban, trim($request->creditorName), forPayment: true);
         if ($payeeCheck->result !== PayeeMatch::Match && ! $request->payeeCheckAccepted) {
             throw new SepaPaymentRefused('ERR_SEPA_009', ['payee_check' => $payeeCheck->toArray()]);
         }

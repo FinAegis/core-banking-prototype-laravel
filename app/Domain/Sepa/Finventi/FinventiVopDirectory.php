@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Domain\Sepa\Finventi;
 
-use App\Domain\Sepa\Payee\VerifiedHolderNames;
 use App\Domain\Account\Models\Account;
 use App\Domain\Auth\Services\PrivyAccountLinker;
 use App\Domain\Sepa\Models\SepaAccountIban;
 use App\Domain\Sepa\Models\SepaFinventiVopEntry;
+use App\Domain\Sepa\Payee\VerifiedHolderNames;
 use App\Domain\Sepa\Services\SepaExceptionQueue;
 use App\Models\User;
 use Illuminate\Http\Client\ConnectionException;

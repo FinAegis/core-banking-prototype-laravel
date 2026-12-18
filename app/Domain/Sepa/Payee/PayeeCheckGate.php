@@ -10,6 +10,7 @@ use App\Domain\Sepa\Exceptions\PayeeCheckLimitReached;
 use App\Domain\Sepa\Models\SepaPayeeCheck;
 use App\Domain\Sepa\ValueObjects\Iban;
 use App\Models\User;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -28,7 +29,11 @@ use Throwable;
  * through the SEPA API, payment rails or GraphQL.
  *
  * - 10 checks a minute and 100 a calendar day (demo: 5 and 30). Past them
- *   the check is not made and PayeeCheckLimitReached answers 429.
+ *   the check is not made: a check of its own answers 429
+ *   (PayeeCheckLimitReached), and a payment gets "not possible", which the
+ *   payer may still confirm, because the check must never stop a payment.
+ * - The same IBAN and name again within 15 minutes (the check, then the
+ *   payment) gets the answer it already had, without asking or counting.
  * - 5 checks of one IBAN in 24 hours. Further checks of it answer "not
  *   possible" without asking anyone.
  * - 20 different IBANs a day that did not match. Further checks that day
@@ -58,25 +63,54 @@ final class PayeeCheckGate
 
     private const int WINDOW_SECONDS = 60;
 
+    /** The same IBAN and name again within this time gets the same answer. */
+    private const int REPEAT_SECONDS = 900;
+
+    private const int LOCK_SECONDS = 20;
+
+    private const int LOCK_WAIT_SECONDS = 10;
+
     public function __construct(
         private readonly Container $container,
         private readonly PayeeDirectory $directory,
     ) {
     }
 
-    public function check(User $user, Iban $iban, string $name): PayeeCheck
+    public function check(User $user, Iban $iban, string $name, bool $forPayment = false): PayeeCheck
     {
-        $this->countAgainstLimits($user);
-
         $hash = SepaPayeeCheck::ibanHash($iban);
+        $answerKey = self::answerKey($user, $hash, $name);
+        $remembered = self::remembered($answerKey);
+        if ($remembered !== null) {
+            return $remembered;
+        }
+
+        $overLimit = $this->countAgainstLimits($user, $forPayment);
+
+        // One check at a time per customer, so that parallel requests cannot
+        // all pass the per-IBAN and mismatch counts read below.
+        try {
+            return Cache::lock('sepa-payee-check:lock:' . $user->getKey(), self::LOCK_SECONDS)
+                ->block(self::LOCK_WAIT_SECONDS, fn (): PayeeCheck => $this->checkLocked($user, $iban, $name, $hash, $answerKey, $overLimit));
+        } catch (LockTimeoutException) {
+            return new PayeeCheck(PayeeMatch::NotPossible);
+        }
+    }
+
+    private function checkLocked(User $user, Iban $iban, string $name, string $hash, string $answerKey, ?string $overLimit): PayeeCheck
+    {
         $own = self::isOurs($iban);
         $path = $own ? 'own' : (string) config('sepa.vop.provider', 'simulated');
 
-        $reason = $this->refusal($user, $hash);
+        $reason = $overLimit ?? $this->refusal($user, $hash);
         if ($reason !== null) {
             $check = new PayeeCheck(PayeeMatch::NotPossible);
         } else {
             [$check, $reason] = $this->ask($user, $iban, $name, $own);
+        }
+
+        if ($reason === null) {
+            Cache::put($answerKey, ['result' => $check->result->value, 'suggested_name' => $check->suggestedName], self::REPEAT_SECONDS);
         }
 
         SepaPayeeCheck::query()->create([
@@ -86,7 +120,7 @@ final class PayeeCheckGate
             'path'      => mb_substr($path, 0, 16),
             'result'    => $check->result->value,
             'reason'    => $reason,
-            'limited'   => in_array($reason, ['iban_limit', 'mismatch_limit'], true),
+            'limited'   => in_array($reason, ['iban_limit', 'mismatch_limit', 'rate_limit'], true),
         ]);
 
         if ($reason === null && $check->result !== PayeeMatch::Match) {
@@ -106,9 +140,10 @@ final class PayeeCheckGate
 
     /**
      * Counted first, with atomic increments, so that checks at the same
-     * moment cannot all pass the limit together.
+     * moment cannot all pass the limit together. Past a limit a check of its
+     * own throws; a payment gets the reason, and so "not possible".
      */
-    private function countAgainstLimits(User $user): void
+    private function countAgainstLimits(User $user, bool $forPayment): ?string
     {
         $demo = (bool) config('demo.mode', false);
         $perMinute = $demo ? self::DEMO_CHECKS_PER_MINUTE : self::CHECKS_PER_MINUTE;
@@ -116,14 +151,42 @@ final class PayeeCheckGate
 
         $key = self::limitKey($user);
         if (RateLimiter::hit($key, self::WINDOW_SECONDS) > $perMinute) {
+            if ($forPayment) {
+                return 'rate_limit';
+            }
             throw new PayeeCheckLimitReached(max(1, RateLimiter::availableIn($key)), $perMinute);
         }
 
         $dayKey = self::dayKey($user);
         Cache::add($dayKey, 0, now()->addDays(2));
         if ((int) Cache::increment($dayKey) > $perDay) {
+            if ($forPayment) {
+                return 'rate_limit';
+            }
             throw new PayeeCheckLimitReached(max(1, (int) now()->diffInSeconds(now()->addDay()->startOfDay())), $perDay);
         }
+
+        return null;
+    }
+
+    private static function answerKey(User $user, string $ibanHash, string $name): string
+    {
+        $plainName = mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', $name)));
+
+        return 'sepa-payee-check:answer:' . $user->getKey() . ':' . hash('sha256', $ibanHash . '|' . $plainName);
+    }
+
+    private static function remembered(string $answerKey): ?PayeeCheck
+    {
+        $answer = Cache::get($answerKey);
+        if (! is_array($answer)) {
+            return null;
+        }
+
+        $result = PayeeMatch::tryFrom((string) ($answer['result'] ?? ''));
+        $name = $answer['suggested_name'] ?? null;
+
+        return $result === null ? null : new PayeeCheck($result, is_string($name) ? $name : null);
     }
 
     private function refusal(User $user, string $hash): ?string
@@ -132,9 +195,11 @@ final class PayeeCheckGate
             return 'mismatch_limit';
         }
 
+        // Answered checks only: a refused one does not extend the wait.
         $sameIban = SepaPayeeCheck::query()
             ->where('user_id', $user->id)
             ->where('iban_hash', $hash)
+            ->whereNull('reason')
             ->where('created_at', '>=', now()->subDay())
             ->count();
 

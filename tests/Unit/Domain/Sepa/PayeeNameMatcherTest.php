@@ -37,3 +37,11 @@ it('compares a payee name with the account holder', function (string $holder, st
     'Latvian company'              => ['SIA Rīgas Maize', 'Rigas Maize', PayeeMatch::Match],
     'Estonian company'             => ['OÜ Tallinna Leib', 'Tallinna Leib', PayeeMatch::Match],
 ]);
+
+it('keeps short words in a person\'s name that look like legal forms', function (): void {
+    $matcher = new PayeeNameMatcher();
+
+    expect($matcher->compare('Wei Ou', 'Wei', person: true))->toBe(PayeeMatch::NoMatch)
+        ->and($matcher->compare('Wei Ou', 'Wei Ou', person: true))->toBe(PayeeMatch::Match)
+        ->and($matcher->compare('UAB Saulės Vėjas', 'Saules Vejas'))->toBe(PayeeMatch::Match);
+});

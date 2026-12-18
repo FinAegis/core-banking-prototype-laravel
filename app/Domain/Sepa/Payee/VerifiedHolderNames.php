@@ -6,6 +6,7 @@ namespace App\Domain\Sepa\Payee;
 
 use App\Domain\Compliance\Models\KycVerification;
 use App\Models\User;
+use Throwable;
 
 /**
  * The name an account is held in, as the customer's latest completed
@@ -37,6 +38,7 @@ final class VerifiedHolderNames
         $names = [];
         KycVerification::query()
             ->whereIn('user_id', array_keys($uuids))
+            ->where('type', KycVerification::TYPE_IDENTITY)
             ->where('status', KycVerification::STATUS_COMPLETED)
             ->orderByDesc('completed_at')
             ->orderByDesc('id')
@@ -47,8 +49,14 @@ final class VerifiedHolderNames
                     return;
                 }
 
-                $first = trim((string) $check->first_name);
-                $last = trim((string) $check->last_name);
+                try {
+                    $first = trim((string) $check->first_name);
+                    $last = trim((string) $check->last_name);
+                } catch (Throwable) {
+                    // A name that cannot be decrypted is no name: the next
+                    // identity check, or none.
+                    return;
+                }
                 if ($first !== '' && $last !== '') {
                     $names[$uuid] = mb_substr($first . ' ' . $last, 0, 140);
                 }

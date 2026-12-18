@@ -22,6 +22,9 @@ use App\Models\User;
  */
 final class PayeeDirectory
 {
+    /** GdprService gives an erased account this email ending. */
+    private const string ERASED_EMAIL_SUFFIX = '@anonymized.local';
+
     public function __construct(
         private readonly IbanAllocator $ibans,
         private readonly PayeeNameMatcher $matcher,
@@ -36,12 +39,16 @@ final class PayeeDirectory
             ? User::query()->where('uuid', $account->user_uuid)->first()
             : null;
 
-        $holderName = $holder instanceof User ? $this->holderName($holder, $requester) : null;
+        // A holder who deleted their account is answered like a closed one:
+        // the name kept for the anti-money-laundering period is not shown.
+        $erased = $holder instanceof User && str_ends_with(mb_strtolower((string) $holder->email), self::ERASED_EMAIL_SUFFIX);
+        $holderName = $holder instanceof User && ! $erased ? $this->holderName($holder, $requester) : null;
         if ($holderName === null) {
             return new PayeeCheck(PayeeMatch::NotPossible);
         }
 
-        $result = $this->matcher->compare($holderName, $name);
+        $person = ! (bool) config('demo.mode', false);
+        $result = $this->matcher->compare($holderName, $name, $person);
 
         return new PayeeCheck($result, $result === PayeeMatch::CloseMatch ? $holderName : null);
     }

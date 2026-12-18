@@ -24,10 +24,15 @@ final class PayeeNameMatcher
         'ltd', 'gmbh', 'sa', 'bv',
     ];
 
-    public function compare(string $holderName, string $givenName): PayeeMatch
+    /**
+     * @param  bool  $person  the holder is a person (a verified identity), so
+     *                        short words that look like legal forms ("Ou",
+     *                        "As") are part of the name and are kept
+     */
+    public function compare(string $holderName, string $givenName, bool $person = false): PayeeMatch
     {
-        $holder = self::words($holderName);
-        $given = self::words($givenName);
+        $holder = self::words($holderName, $person);
+        $given = self::words($givenName, $person);
 
         if ($holder === [] || $given === []) {
             return PayeeMatch::NoMatch;
@@ -53,14 +58,14 @@ final class PayeeNameMatcher
     /**
      * @return list<string>
      */
-    private static function words(string $name): array
+    private static function words(string $name, bool $person = false): array
     {
         $ascii = strtolower(Str::ascii($name));
         $plain = trim(preg_replace('/[^a-z0-9]+/', ' ', $ascii) ?? '');
 
         return array_values(array_filter(
             $plain === '' ? [] : explode(' ', $plain),
-            static fn (string $word): bool => ! in_array($word, self::LEGAL_FORMS, true),
+            static fn (string $word): bool => $person || ! in_array($word, self::LEGAL_FORMS, true),
         ));
     }
 
