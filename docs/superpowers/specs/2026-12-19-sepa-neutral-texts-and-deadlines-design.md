@@ -58,3 +58,15 @@ The legal review found two problems with what the customer sees.
 - Confirming a freeze closes the case and shows the chosen notice. A held payment, or a payment that is not frozen, is refused.
 - A case gets one escalation note after one working day and one alert and one email after three. A weekend does not count. A decided freeze stops it.
 - The queue shows the working days.
+
+## After the final review
+
+The final review found four problems. Each one now has a test that failed first.
+
+- **A change of the message could switch "legal reasons" back to "sanctions".** The admin form now opens with the message chosen before. The command needs `--notice`, with no default.
+- **A freeze could be confirmed while a release waited for its approval, or while a release ran.** It is refused while a release request is open, and the status is checked again under the row lock. Whoever approves a later release sees that the freeze was confirmed as a true match.
+- **Any admin could choose the message.** Only an administrator with the compliance officer role can, because that person knows whether a report was made.
+- **A blocked customer would have got the email.** They cannot open the payment page, and the compliance officer writes to them directly. The case gets a note instead.
+
+The "Working days open" column is now shown only for sanctions cases of held money, because other cases may stay open on purpose.
+

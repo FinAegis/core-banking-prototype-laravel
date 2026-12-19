@@ -6,6 +6,7 @@ namespace App\Domain\Sepa\Services;
 
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Finventi\Rails\TargetCalendar;
+use App\Domain\Sepa\Models\SepaCustomerScreening;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Models\User;
@@ -127,7 +128,17 @@ final class HeldPaymentDeadlines
                         $counts['alerted']++;
                     }
 
-                    if (! isset($details['customer_told_at']) && $this->tell($payment)) {
+                    if (isset($details['customer_told_at']) || isset($details['customer_not_told_at'])) {
+                        continue;
+                    }
+                    $customer = $payment->user_id !== null ? User::query()->find($payment->user_id) : null;
+                    if ($customer instanceof User && self::writtenToDirectly($customer)) {
+                        $details['customer_not_told_at'] = now()->toIso8601String();
+                        $this->save($case, $details, 'The customer was not emailed, because their access is blocked. The compliance officer writes to them directly.');
+
+                        continue;
+                    }
+                    if ($this->tell($payment, $customer)) {
                         $details['customer_told_at'] = now()->toIso8601String();
                         $this->save($case, $details, null);
                         $counts['told']++;
@@ -157,9 +168,19 @@ final class HeldPaymentDeadlines
             ->first();
     }
 
-    private function tell(SepaPayment $payment): bool
+    /**
+     * A blocked customer, or one confirmed as the listed person, cannot open
+     * the payment page and is not told that the check goes on. The
+     * compliance officer writes to them directly.
+     */
+    private static function writtenToDirectly(User $customer): bool
     {
-        $customer = $payment->user_id !== null ? User::query()->find($payment->user_id) : null;
+        return $customer->isBlocked()
+            || SepaCustomerScreening::query()->where('user_id', $customer->id)->whereNotNull('confirmed_at')->exists();
+    }
+
+    private function tell(SepaPayment $payment, ?User $customer): bool
+    {
         if (! $customer instanceof User) {
             // Nobody to tell: counted as told, so it is not tried again.
             return true;

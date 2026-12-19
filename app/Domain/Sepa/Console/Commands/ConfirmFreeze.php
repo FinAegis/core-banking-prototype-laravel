@@ -19,7 +19,7 @@ final class ConfirmFreeze extends Command
 {
     protected $signature = 'sepa:confirm-freeze
                             {payment : The id of the frozen payment}
-                            {--notice=sanctions : sanctions (frozen under EU sanctions law, with how to ask for an authorisation) or legal_reasons (held for legal reasons, nothing more)}
+                            {--notice= : sanctions (frozen under EU sanctions law, with how to ask for an authorisation) or legal_reasons (held for legal reasons, nothing more). Required}
                             {--note= : Why the match is true}
                             {--operator-email= : The admin who decided it}';
 
@@ -34,6 +34,13 @@ final class ConfirmFreeze extends Command
             return self::FAILURE;
         }
 
+        $notice = (string) $this->option('notice');
+        if (! array_key_exists($notice, SepaFreezeDecisions::NOTICES)) {
+            $this->error('Choose what the customer is told with --notice=sanctions or --notice=legal_reasons.');
+
+            return self::FAILURE;
+        }
+
         $payment = SepaPayment::query()->where('uuid', (string) $this->argument('payment'))->first();
         if (! $payment instanceof SepaPayment) {
             $this->error('No SEPA payment has this id.');
@@ -42,7 +49,7 @@ final class ConfirmFreeze extends Command
         }
 
         try {
-            $decisions->confirm($payment, $operator, (string) $this->option('note'), (string) $this->option('notice'));
+            $decisions->confirm($payment, $operator, (string) $this->option('note'), $notice);
         } catch (SepaOperatorRefused $e) {
             $this->error($e->getMessage());
 

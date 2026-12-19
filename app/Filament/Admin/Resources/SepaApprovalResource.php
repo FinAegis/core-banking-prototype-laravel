@@ -99,6 +99,9 @@ class SepaApprovalResource extends Resource
                     ->formatStateUsing(fn (string $state): string => $state === SepaApprovals::VIA_CONSOLE ? 'command line' : 'admin panel')
                     ->description(fn (SepaApproval $record): ?string => $record->confirmed_at === null ? 'not confirmed yet' : null),
                 Tables\Columns\TextColumn::make('note')->label('What was checked')->wrap()->limit(160)
+                    ->description(fn (SepaApproval $record): ?string => $record->action === SepaApprovals::RELEASE_FROZEN && isset($record->payment?->metadata['freeze_decision'])
+                        ? 'The freeze of this money was confirmed as a true match. Release it only with an authorisation from the authority.'
+                        : null)
                     ->tooltip(fn (SepaApproval $record): string => $record->note),
                 Tables\Columns\TextColumn::make('created_at')->label('Asked')->since()->sortable()
                     ->tooltip(fn (SepaApproval $record): string => $record->created_at->format('Y-m-d H:i')),

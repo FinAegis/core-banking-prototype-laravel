@@ -234,14 +234,21 @@ class SepaPaymentResource extends Resource
                     ->label(fn (SepaPayment $record): string => isset($record->metadata['freeze_decision']) ? 'Change the customer message' : 'Confirm the freeze')
                     ->icon('heroicon-o-lock-closed')
                     ->color('danger')
-                    ->visible(fn (SepaPayment $record): bool => $record->direction === SepaDirection::Incoming && $record->status === SepaPaymentStatus::Frozen)
+                    ->visible(fn (SepaPayment $record): bool => $record->direction === SepaDirection::Incoming
+                        && $record->status === SepaPaymentStatus::Frozen
+                        && Auth::user() instanceof User
+                        && SepaApprovals::canApprove(Auth::user()))
                     ->modalHeading('Confirm that this money stays frozen')
                     ->modalDescription('Do this when the match is true. The money stays frozen, the case closes, and the customer sees the message you choose. Nothing is released.')
+                    ->fillForm(fn (SepaPayment $record): array => [
+                        // A change starts from the message chosen before, so
+                        // a neutral message is never switched back by accident.
+                        'notice' => ($record->metadata['freeze_decision'] ?? [])['notice'] ?? SepaFreezeDecisions::NOTICE_SANCTIONS,
+                    ])
                     ->form([
                         Radio::make('notice')
                             ->label('What the customer is told')
                             ->options(SepaFreezeDecisions::NOTICES)
-                            ->default(SepaFreezeDecisions::NOTICE_SANCTIONS)
                             ->required(),
                         Textarea::make('note')
                             ->label('Why the match is true')

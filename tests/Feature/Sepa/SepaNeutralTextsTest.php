@@ -43,6 +43,9 @@ beforeEach(function (): void {
     ]);
     $this->admin = User::factory()->create(['email' => 'operator@example.test']);
     $this->admin->assignRole('admin');
+    // Confirming a freeze and choosing the customer message is the
+    // compliance officer's decision.
+    $this->admin->assignRole('compliance_officer');
 });
 
 /**
@@ -183,6 +186,106 @@ describe('confirming a freeze', function (): void {
         $this->artisan('sepa:confirm-freeze', ['payment' => $first->uuid, '--notice' => 'legal_reasons', '--note' => 'Reported.', '--operator-email' => 'operator@example.test'])
             ->assertSuccessful();
         expect($first->refresh()->metadata['freeze_decision']['notice'] ?? null)->toBe('legal_reasons');
+    });
+});
+
+describe('after the final review', function (): void {
+    it('lets only a compliance officer confirm a freeze', function (): void {
+        [$user] = ntxCustomer();
+        $payment = ntxFrozen($user);
+        $plain = User::factory()->create();
+        $plain->assignRole('admin');
+
+        expect(fn () => app(SepaFreezeDecisions::class)->confirm($payment, $plain, 'True match.', SepaFreezeDecisions::NOTICE_SANCTIONS))
+            ->toThrow(SepaOperatorRefused::class, 'compliance officer');
+        expect($payment->refresh()->metadata['freeze_decision'] ?? null)->toBeNull();
+    });
+
+    it('opens the change with the message chosen before, and needs the message on the command line', function (): void {
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Filament::setServingStatus(true);
+        [$user] = ntxCustomer();
+        $payment = ntxFrozen($user);
+        app(SepaFreezeDecisions::class)->confirm($payment, $this->admin, 'Reported, so no reason is given.', SepaFreezeDecisions::NOTICE_LEGAL);
+        $this->actingAs($this->admin);
+
+        Livewire::test(ListSepaPayments::class)
+            ->mountTableAction('confirmFreeze', $payment->refresh())
+            ->assertTableActionDataSet(['notice' => 'legal_reasons']);
+
+        $this->artisan('sepa:confirm-freeze', ['payment' => $payment->uuid, '--note' => 'More evidence.', '--operator-email' => 'operator@example.test'])
+            ->assertFailed();
+        expect($payment->refresh()->metadata['freeze_decision']['notice'] ?? null)->toBe('legal_reasons');
+    });
+
+    it('is refused while a release of the money waits for its approval', function (): void {
+        config(['sepa.four_eyes_required' => true]);
+        [$user] = ntxCustomer();
+        $payment = ntxFrozen($user);
+        $requester = User::factory()->create();
+        $requester->assignRole('admin');
+        app(App\Domain\Sepa\Services\SepaApprovals::class)->request(App\Domain\Sepa\Services\SepaApprovals::RELEASE_FROZEN, $payment, 'The sender is another person.', $requester, App\Domain\Sepa\Services\SepaApprovals::VIA_PANEL);
+
+        expect(fn () => app(SepaFreezeDecisions::class)->confirm($payment->refresh(), $this->admin, 'True match.', SepaFreezeDecisions::NOTICE_SANCTIONS))
+            ->toThrow(SepaOperatorRefused::class, 'release');
+    });
+
+    it('is refused when the money was released while it was being confirmed', function (): void {
+        [$user] = ntxCustomer();
+        $payment = ntxFrozen($user);
+        $raced = false;
+        SepaPayment::retrieved(function (SepaPayment $row) use (&$raced, $payment): void {
+            if (! $raced && $row->id === $payment->id) {
+                $raced = true;
+                SepaPayment::query()->whereKey($payment->id)->toBase()->update(['status' => SepaPaymentStatus::Credited->value]);
+            }
+        });
+
+        expect(fn () => app(SepaFreezeDecisions::class)->confirm($payment, $this->admin, 'True match.', SepaFreezeDecisions::NOTICE_SANCTIONS))
+            ->toThrow(SepaOperatorRefused::class, 'Only frozen incoming money');
+        expect(SepaPayment::query()->whereKey($payment->id)->value('metadata'))->not->toContain('freeze_decision');
+    });
+
+    it('tells whoever approves a release that the freeze was confirmed', function (): void {
+        config(['sepa.four_eyes_required' => true]);
+        [$user] = ntxCustomer();
+        $payment = ntxFrozen($user);
+        app(SepaFreezeDecisions::class)->confirm($payment, $this->admin, 'True match.', SepaFreezeDecisions::NOTICE_SANCTIONS);
+        $requester = User::factory()->create();
+        $requester->assignRole('admin');
+        app(App\Domain\Sepa\Services\SepaApprovals::class)->request(App\Domain\Sepa\Services\SepaApprovals::RELEASE_FROZEN, $payment->refresh(), 'The authority gave an authorisation.', $requester, App\Domain\Sepa\Services\SepaApprovals::VIA_PANEL);
+
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Filament::setServingStatus(true);
+        $this->actingAs($this->admin);
+        Livewire::test(App\Filament\Admin\Resources\SepaApprovalResource\Pages\ListSepaApprovals::class)
+            ->assertSee('The freeze of this money was confirmed as a true match.');
+    });
+
+    it('does not email a customer whose access is blocked', function (): void {
+        Notification::fake();
+        $this->travelTo(Carbon::parse('2026-12-04 10:00:00'));
+        [$user] = ntxCustomer();
+        ntxFrozen($user);
+        $user->forceFill(['blocked_at' => now()])->save();
+
+        $this->travelTo(Carbon::parse('2026-12-09 10:01:00'));
+        $this->artisan('sepa:scan-exceptions')->assertSuccessful();
+        $this->artisan('sepa:scan-exceptions')->assertSuccessful();
+
+        Notification::assertNothingSent();
+        $case = SepaException::query()->where('type', 'screening_hit')->sole();
+        expect(substr_count((string) $case->note, 'The customer was not emailed'))->toBe(1);
+    });
+
+    it('shows working days only for checks of held money', function (): void {
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Filament::setServingStatus(true);
+        $other = app(App\Domain\Sepa\Services\SepaExceptionQueue::class)->openOnceFor('clearance_review_due', 'review_key', 'x', ['note' => 'Due.']);
+        $this->travel(5)->days();
+        $this->actingAs($this->admin);
+
+        Livewire::test(ListSepaExceptions::class)->assertTableColumnStateSet('working_days_open', null, $other);
     });
 });
 

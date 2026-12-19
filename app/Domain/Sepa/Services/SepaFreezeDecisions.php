@@ -7,9 +7,11 @@ namespace App\Domain\Sepa\Services;
 use App\Domain\Sepa\Enums\SepaDirection;
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Exceptions\SepaOperatorRefused;
+use App\Domain\Sepa\Models\SepaApproval;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The decision on frozen incoming money that an operator confirms as a true
@@ -18,7 +20,9 @@ use App\Models\User;
  * operator chose. By default they learn that the money is frozen under
  * European Union sanctions law and how to ask for an authorisation. When a
  * report makes even that unsafe, they learn only that it is held for legal
- * reasons. Nothing is released here, so no second approval is needed.
+ * reasons. Nothing is released here, so no second approval is needed. The
+ * choice of message is the compliance officer's, who knows whether a report
+ * was made.
  */
 final class SepaFreezeDecisions
 {
@@ -39,6 +43,9 @@ final class SepaFreezeDecisions
     public function confirm(SepaPayment $payment, User $operator, string $note, string $notice): void
     {
         SepaExceptionQueue::assertAdmin($operator);
+        if (! SepaApprovals::canApprove($operator)) {
+            throw new SepaOperatorRefused('Only an administrator with the compliance officer role confirms a freeze and chooses what the customer is told.');
+        }
         $note = trim($note);
         if ($note === '') {
             throw new SepaOperatorRefused('Write down why the match is true.');
@@ -48,16 +55,35 @@ final class SepaFreezeDecisions
         }
 
         $payment->refresh();
-        if ($payment->direction !== SepaDirection::Incoming || $payment->status !== SepaPaymentStatus::Frozen) {
-            throw new SepaOperatorRefused('Only frozen incoming money can be confirmed as frozen. Decide a held payment with Decide instead.');
+        self::assertFrozen($payment);
+
+        // A release that waits for its second approval would credit money
+        // that the customer was just told is frozen.
+        $releasing = SepaApproval::query()
+            ->where('sepa_payment_id', $payment->id)
+            ->where('action', SepaApprovals::RELEASE_FROZEN)
+            ->whereIn('status', [SepaApproval::PENDING, SepaApproval::EXECUTING])
+            ->exists();
+        if ($releasing) {
+            throw new SepaOperatorRefused('A release of this money waits for its second approval. Refuse or finish that request first.');
         }
 
-        $previous = ($payment->metadata['freeze_decision'] ?? [])['notice'] ?? null;
-        $payment->mergeMetadata(['freeze_decision' => [
-            'notice'     => $notice,
-            'decided_by' => $operator->id,
-            'decided_at' => now()->toIso8601String(),
-        ]]);
+        // Checked again under the row lock, so a release that ran meanwhile
+        // is not followed by a frozen message.
+        $previous = DB::transaction(function () use ($payment, $notice, $operator): ?string {
+            $row = SepaPayment::query()->whereKey($payment->id)->lockForUpdate()->firstOrFail();
+            self::assertFrozen($row);
+            $previous = ($row->metadata['freeze_decision'] ?? [])['notice'] ?? null;
+            $row->metadata = array_merge($row->metadata ?? [], ['freeze_decision' => [
+                'notice'     => $notice,
+                'decided_by' => $operator->id,
+                'decided_at' => now()->toIso8601String(),
+            ]]);
+            $row->save();
+
+            return is_string($previous) ? $previous : null;
+        });
+        $payment->refresh();
 
         SepaExceptionQueue::audit($operator, 'sepa.freeze_confirmed', $payment, [
             'notice'          => $notice,
@@ -74,5 +100,12 @@ final class SepaFreezeDecisions
             $operator,
             'The freeze was confirmed. ' . $note,
         );
+    }
+
+    private static function assertFrozen(SepaPayment $payment): void
+    {
+        if ($payment->direction !== SepaDirection::Incoming || $payment->status !== SepaPaymentStatus::Frozen) {
+            throw new SepaOperatorRefused('Only frozen incoming money can be confirmed as frozen. Decide a held payment with Decide instead.');
+        }
     }
 }
