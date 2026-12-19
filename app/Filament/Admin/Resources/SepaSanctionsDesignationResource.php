@@ -95,7 +95,7 @@ class SepaSanctionsDesignationResource extends Resource
                         && Auth::user() instanceof User
                         && SepaApprovals::canApprove(Auth::user()))
                     ->modalHeading('Retire this entry')
-                    ->modalDescription('Screening stops checking this entry. Retire it once the European Union list carries the designation, or when it was entered by mistake.')
+                    ->modalDescription(fn (SepaSanctionsDesignation $record): string => self::retireText($record))
                     ->form([
                         Textarea::make('note')->label('Why the entry is retired')->required()->maxLength(2000),
                     ])
@@ -104,6 +104,21 @@ class SepaSanctionsDesignationResource extends Resource
                         Notification::make()->title('The entry is retired.')->success()->send();
                     })),
             ]);
+    }
+
+    /**
+     * What retiring does, with the customers who stay held.
+     */
+    public static function retireText(SepaSanctionsDesignation $record): string
+    {
+        $text = 'Screening stops checking this entry. Retire it once the European Union list carries the designation, or when it was entered by mistake.';
+        $held = ManualDesignations::customersWithHit($record);
+        if ($held === 0) {
+            return $text . ' No customer has a hit on this entry.';
+        }
+
+        return $text . ' ' . ($held === 1 ? '1 customer has a hit on this entry.' : "{$held} customers have a hit on this entry.")
+            . ' Each of them stays held until an operator decides the case. If the European Union list carries the same person, the next check opens a case for that list entry too.';
     }
 
     public static function attempt(callable $action): void

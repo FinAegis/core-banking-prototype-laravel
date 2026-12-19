@@ -111,8 +111,13 @@ final class SanctionsReportPack
         $entityKey = $this->entityKey($details, $payment, $report);
         $matched = $details['matched_name'] ?? (is_array($payment?->metadata['screening_hit'] ?? null) ? ($payment->metadata['screening_hit']['matched_name'] ?? null) : null);
         $list = $details['list'] ?? null;
-        $lines[] = 'The name ' . (is_string($matched) ? $matched : 'that hit') . ' matched an entry of the ' . (is_string($list) ? $list : 'sanctions') . ' list.';
-        if ($entityKey !== null) {
+        if ($entityKey !== null && str_starts_with($entityKey, ManualDesignations::KEY_PREFIX)) {
+            $lines[] = 'The name ' . (is_string($matched) ? $matched : 'that hit') . ' matched a designation that an operator entered by hand from the Official Journal.';
+            $lines = [...$lines, ...$this->entry($entityKey)];
+        } else {
+            $lines[] = 'The name ' . (is_string($matched) ? $matched : 'that hit') . ' matched an entry of the ' . (is_string($list) ? $list : 'sanctions') . ' list.';
+        }
+        if ($entityKey !== null && ! str_starts_with($entityKey, ManualDesignations::KEY_PREFIX)) {
             $lines[] = 'The entry\'s number on the list is ' . (str_contains($entityKey, ':') ? substr($entityKey, strpos($entityKey, ':') + 1) : $entityKey) . '.';
             $lines = [...$lines, ...$this->entry($entityKey)];
         }

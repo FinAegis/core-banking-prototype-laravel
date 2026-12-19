@@ -22,6 +22,7 @@ return new class () extends Migration {
             $table->string('reference', 300);
             $table->text('note')->nullable();
             $table->unsignedBigInteger('entered_by')->nullable()->index();
+            $table->timestamp('customers_checked_at')->nullable()->index();
             $table->timestamp('retired_at')->nullable()->index();
             $table->unsignedBigInteger('retired_by')->nullable();
             $table->text('retire_note')->nullable();

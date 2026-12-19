@@ -491,6 +491,15 @@ Schedule::command('sepa:screen-customers')
     ->onOneServer()
     ->description('Check SEPA customers against the sanctions list');
 
+// A designation entered by hand: every SEPA customer is checked against it
+// within a minute (legal review of 2026-12-18, point M6). Returns at once
+// unless an entry was not checked yet.
+Schedule::command('sepa:screen-customers --new-designations')
+    ->everyMinute()
+    ->withoutOverlapping()
+    ->onOneServer()
+    ->description('Check SEPA customers against new designations entered by hand');
+
 // SEPA through Finventi: outgoing payments without a final status after two
 // minutes are looked up at Finventi, as the fallback for missed webhooks.
 // Returns at once unless SEPA_ENABLED=true with SEPA_TRANSPORT=finventi.

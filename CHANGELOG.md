@@ -34,7 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A new customer hit, money for a frozen customer and a report deadline page the on-call person. The page goes to `SEPA_ON_CALL_EMAIL` and to the critical log. `ops:verify-env` warns while SEPA is on and the address is empty.
 - Money whose freeze an operator confirmed as a true match is released only with the number of the authorisation from the Financial Crime Investigation Service. The panel's Decide form asks for it, and `sepa:decide` and `sepa:finventi-rail-action release` take `--authorisation=`. The approver sees the number, and the payment, the audit row and the evidence pack keep it.
 - The EU sanctions list is imported every hour instead of every three hours, and a list older than 25 hours is no longer used (it was 48). The first failed import pages the person on call, and so does a list that became too old.
-- An operator can enter a new sanctions designation from the Official Journal by hand, in the admin panel or with `sepa:designation add`, before the EU list carries it. Every payment is screened against it at once, and every customer is checked against it. Only a compliance officer can retire an entry.
+- An operator can enter a new sanctions designation from the Official Journal by hand, in the admin panel or with `sepa:designation add`, before the EU list carries it. Every payment is screened against it at once, even while the EU list is too old, and every customer is checked against it within a minute. Only a compliance officer can retire an entry.
 
 ## [7.20.13] - 2026-12-18
 

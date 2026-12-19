@@ -8,9 +8,12 @@ use App\Domain\Sepa\Contracts\SepaScreening;
 
 /**
  * Screens the designations entered by hand on top of any provider (legal
- * review of 2026-12-18, point M6). It asks only after the provider answers
- * "clear": a hit stays the provider's hit, and "unavailable" stays
- * unavailable, so a list that is too old still stops payments.
+ * review of 2026-12-18, point M6). They are checked first, so a name on an
+ * entry hits even while the European Union list is too old to use, and a
+ * customer stays on the entry until it is retired, instead of moving to a
+ * new case at whatever hour the European Union list carries it. Any other
+ * name gets the provider's answer, so a list that is too old still stops
+ * payments.
  */
 final class ManualDesignationScreening implements SepaScreening
 {
@@ -23,13 +26,14 @@ final class ManualDesignationScreening implements SepaScreening
 
     public function screen(ScreeningSubject $subject): ScreeningResult
     {
-        $result = $this->inner->screen($subject);
-        if ($result->outcome !== ScreeningResult::CLEAR) {
-            return $result;
-        }
+        return $this->manual($subject) ?? $this->inner->screen($subject);
+    }
+
+    private function manual(ScreeningSubject $subject): ?ScreeningResult
+    {
         $rows = $this->designations->rows();
         if ($rows === []) {
-            return $result;
+            return null;
         }
 
         $name = SanctionsNameNormaliser::normalise($subject->name);
@@ -55,6 +59,6 @@ final class ManualDesignationScreening implements SepaScreening
             }
         }
 
-        return $result;
+        return null;
     }
 }

@@ -6,9 +6,10 @@ use App\Domain\Account\Models\Account;
 use App\Domain\Compliance\Models\AuditLog;
 use App\Domain\Sepa\Contracts\SepaScreening;
 use App\Domain\Sepa\Exceptions\SepaOperatorRefused;
-use App\Domain\Sepa\Jobs\ScreenSepaCustomers;
 use App\Domain\Sepa\Models\SepaCustomerScreening;
 use App\Domain\Sepa\Models\SepaSanctionsDesignation;
+use App\Domain\Sepa\Models\SepaSanctionsList;
+use App\Domain\Sepa\Models\SepaSanctionsReport;
 use App\Domain\Sepa\Models\SepaScreeningRun;
 use App\Domain\Sepa\Screening\EuSanctionsListImporter;
 use App\Domain\Sepa\Screening\ListEntryFingerprints;
@@ -17,6 +18,8 @@ use App\Domain\Sepa\Screening\ScreeningResult;
 use App\Domain\Sepa\Screening\ScreeningSubject;
 use App\Domain\Sepa\Services\CustomerScreening;
 use App\Domain\Sepa\Services\IbanAllocator;
+use App\Domain\Sepa\Services\SanctionsReportPack;
+use App\Filament\Admin\Resources\SepaSanctionsDesignationResource;
 use App\Filament\Admin\Resources\SepaSanctionsDesignationResource\Pages\ListSepaSanctionsDesignations;
 use App\Models\User;
 use App\Notifications\SepaOnCallPage;
@@ -140,6 +143,18 @@ describe('the list import', function (): void {
         expect(freshPages())->toHaveCount(2);
     });
 
+    it('says that there is no list at all when none was ever imported', function (): void {
+        SepaSanctionsList::query()->delete();
+        Http::fake(['lists.example.test/*' => Http::response('', 503)]);
+
+        $this->artisan('sepa:sanctions-import')->assertFailed();
+
+        $pages = freshPages();
+        expect($pages)->toHaveCount(1)
+            ->and($pages[0])->toContain('There is no European Union sanctions list to screen against, so every SEPA payment stops.')
+            ->and($pages[0])->toContain('Run the command sepa:sanctions-import on the server.');
+    });
+
     it('does not use a list older than 25 hours', function (): void {
         expect(config('sepa.screening.eu.max_age_hours'))->toBe(25);
 
@@ -182,31 +197,66 @@ describe('a designation entered by hand', function (): void {
             ->and($hit->via)->toBe('remittance');
     });
 
-    it('stays unavailable while the European Union list is too old', function (): void {
-        freshDesignation($this->admin);
+    it('still hits a name on the entry while the European Union list is too old, and other names stay unavailable', function (): void {
+        $designation = freshDesignation($this->admin);
         $this->travel(26)->hours();
 
-        expect(freshScreen('Ivan Sidorov')->outcome)->toBe(ScreeningResult::UNAVAILABLE);
+        $hit = freshScreen('Ivan Sidorov');
+        expect($hit->outcome)->toBe(ScreeningResult::HIT)
+            ->and($hit->entityKey)->toBe('manual:' . $designation->uuid)
+            ->and(freshScreen('Ona Onaite')->outcome)->toBe(ScreeningResult::UNAVAILABLE);
     });
 
-    it('checks every customer at once, so a customer with that name is stopped', function (): void {
+    it('checks every customer within a minute, once for each new entry, so a customer with that name is stopped', function (): void {
         $customer = freshCustomer('Ivan Sidorov');
         app(CustomerScreening::class)->screenAll();
         expect(SepaCustomerScreening::query()->where('user_id', $customer->id)->value('status'))->toBe(SepaCustomerScreening::CLEAR);
         $before = app(CustomerScreening::class)->listRef();
 
-        freshDesignation($this->admin);
+        $designation = freshDesignation($this->admin);
+        expect(app(CustomerScreening::class)->listRef())->not->toBe($before);
+
+        $this->artisan('sepa:screen-customers', ['--new-designations' => true])->assertSuccessful();
+        $this->artisan('sepa:screen-customers', ['--new-designations' => true])->assertSuccessful();
 
         expect(SepaCustomerScreening::query()->where('user_id', $customer->id)->value('status'))->toBe(SepaCustomerScreening::HIT)
             ->and(SepaScreeningRun::query()->where('trigger', 'manual_designation')->count())->toBe(1)
-            ->and(app(CustomerScreening::class)->listRef())->not->toBe($before);
+            ->and($designation->refresh()->customers_checked_at)->not->toBeNull();
     });
 
-    it('queues the customer check as a job that can be stored', function (): void {
-        $job = unserialize(serialize(new ScreenSepaCustomers('manual_designation')));
+    it('runs the check for new entries every minute', function (): void {
+        $event = collect(app(Schedule::class)->events())->first(fn ($event): bool => str_contains((string) $event->command, 'sepa:screen-customers --new-designations'));
 
-        expect($job)->toBeInstanceOf(ScreenSepaCustomers::class)
-            ->and($job->trigger)->toBe('manual_designation');
+        expect($event)->toBeInstanceOf(Event::class);
+        assert($event instanceof Event);
+        expect($event->expression)->toBe('* * * * *');
+    });
+
+    it('tells the compliance officer how many customers stay held when the entry is retired', function (): void {
+        freshCustomer('Ivan Sidorov');
+        $designation = freshDesignation($this->admin);
+        $this->artisan('sepa:screen-customers', ['--new-designations' => true])->assertSuccessful();
+
+        expect(ManualDesignations::customersWithHit($designation))->toBe(1)
+            ->and(SepaSanctionsDesignationResource::retireText($designation))->toContain('1 customer has a hit on this entry.')
+            ->and(SepaSanctionsDesignationResource::retireText($designation))->toContain('stays held until an operator decides');
+    });
+
+    it('describes the entry in the evidence pack in plain sentences and in Vilnius time', function (): void {
+        freshCustomer('Ivan Sidorov');
+        $designation = freshDesignation($this->admin);
+        $designation->forceFill(['created_at' => '2026-12-19 23:30:00'])->save();
+        $this->artisan('sepa:screen-customers', ['--new-designations' => true])->assertSuccessful();
+        $this->artisan('sepa:scan-exceptions')->assertSuccessful();
+        $report = SepaSanctionsReport::query()->sole();
+
+        $pack = app(SanctionsReportPack::class)->build($report, $this->officer);
+
+        expect($pack)->toContain('matched a designation that an operator entered by hand from the Official Journal.')
+            ->toContain('The entry was entered by hand from the Official Journal on 20 December 2026.')
+            ->toContain('Council Implementing Regulation (EU) 2026/9999')
+            ->and(str_contains($pack, 'Designation entered by hand list'))->toBeFalse()
+            ->and(str_contains($pack, $designation->uuid))->toBeFalse();
     });
 
     it('is retired only by a compliance officer with a note, and then hits nothing', function (): void {
@@ -229,8 +279,14 @@ describe('a designation entered by hand', function (): void {
 
         expect(fn () => $add([' '], '', 'OJ L 2026/9999'))->toThrow(SepaOperatorRefused::class, 'name')
             ->and(fn () => $add(['Ivan Sidorov'], '', ' '))->toThrow(SepaOperatorRefused::class, 'Official Journal')
-            ->and(fn () => $add(['Ivan Sidorov'], 'soon', 'OJ L 2026/9999'))->toThrow(SepaOperatorRefused::class, 'birth date');
+            ->and(fn () => $add(['Ivan Sidorov'], 'soon', 'OJ L 2026/9999'))->toThrow(SepaOperatorRefused::class, 'birth date')
+            ->and(fn () => $add(['Ivan Sidorov'], '1975-13', 'OJ L 2026/9999'))->toThrow(SepaOperatorRefused::class, 'birth date')
+            ->and(fn () => $add(['Ivan Sidorov'], '1975-02-30', 'OJ L 2026/9999'))->toThrow(SepaOperatorRefused::class, 'birth date')
+            ->and(fn () => $add(['Ivan Sidorov'], '1992..1990', 'OJ L 2026/9999'))->toThrow(SepaOperatorRefused::class, 'birth date');
         expect(SepaSanctionsDesignation::query()->count())->toBe(0);
+
+        $add(['Ivan Sidorov'], '~1975, 1990..1992, 1975-02', 'OJ L 2026/9999');
+        expect(SepaSanctionsDesignation::query()->sole()->birth_dates)->toBe('~1975,1990..1992,1975-02');
     });
 
     it('has a fingerprint while it is in force, so clearances against it are reviewed', function (): void {
@@ -254,7 +310,7 @@ describe('a designation entered by hand', function (): void {
             '--operator-email' => 'admin@example.test',
         ])->expectsOutputToContain('Customers checked against the entry')->assertSuccessful();
 
-        expect(SepaSanctionsDesignation::query()->count())->toBe(1)
+        expect(SepaSanctionsDesignation::query()->sole()->customers_checked_at)->not->toBeNull()
             ->and(SepaCustomerScreening::query()->where('user_id', $customer->id)->value('status'))->toBe(SepaCustomerScreening::HIT);
     });
 });
@@ -276,7 +332,8 @@ describe('the admin page', function (): void {
                 'reference'    => 'Council Implementing Regulation (EU) 2026/9999',
                 'note'         => 'Published this morning.',
             ])
-            ->assertHasNoActionErrors();
+            ->assertHasNoActionErrors()
+            ->assertNotified('The entry is in force. Every customer is checked against it within a minute.');
 
         expect(SepaSanctionsDesignation::query()->sole()->names)->toBe(['Ivan Newlisted Sidorov', 'Ivan Sidorov']);
     });

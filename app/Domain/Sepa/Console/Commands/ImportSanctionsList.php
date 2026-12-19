@@ -32,7 +32,9 @@ final class ImportSanctionsList extends Command
     /** Set once the person on call was told that the list is too old. */
     public const string STALE_KEY = 'sepa:sanctions-import:stale';
 
-    private const string PAGE_PATH = 'admin/sepa-sanctions-designations';
+    private const string PAGE_PATH = 'admin/sepa-exceptions';
+
+    private const string WHAT_TO_DO = ' Run the command sepa:sanctions-import on the server. If the download keeps failing, import a downloaded copy of the file with the --file option of that command.';
 
     public function handle(EuSanctionsListImporter $importer, CustomerScreening $customers, ClearanceReview $review, SepaOnCall $onCall): int
     {
@@ -108,7 +110,7 @@ final class ImportSanctionsList extends Command
         if ($checked !== null && $checked->gte(now()->subHours($maxAge))) {
             if (Cache::add(self::FAILING_KEY, true, now()->addDays(3))) {
                 $text = 'The import of the European Union sanctions list failed. Screening goes on with the list checked on ' . SanctionsReports::when($checked)
-                    . '. If no import works by ' . SanctionsReports::when($checked->copy()->addHours($maxAge)) . ', every SEPA payment stops.';
+                    . '. The import is tried again every hour. If no import works by ' . SanctionsReports::when($checked->copy()->addHours($maxAge)) . ', every SEPA payment stops.';
                 if (! $onCall->page($text, self::PAGE_PATH)) {
                     Cache::forget(self::FAILING_KEY);
                 }
@@ -119,7 +121,9 @@ final class ImportSanctionsList extends Command
 
         Cache::put(self::FAILING_KEY, true, now()->addDays(3));
         if (Cache::add(self::STALE_KEY, true, now()->addDays(3))) {
-            $text = 'The European Union sanctions list is too old to use, so every SEPA payment stops. Import the list again by hand, or import a downloaded copy of the file.';
+            $text = ($list === null
+                ? 'There is no European Union sanctions list to screen against, so every SEPA payment stops.'
+                : 'The European Union sanctions list is too old to use, so every SEPA payment stops.') . self::WHAT_TO_DO;
             if (! $onCall->page($text, self::PAGE_PATH)) {
                 Cache::forget(self::STALE_KEY);
             }

@@ -22,6 +22,7 @@ use Illuminate\Support\Carbon;
  * @property string $reference
  * @property string|null $note
  * @property int|null $entered_by
+ * @property Carbon|null $customers_checked_at
  * @property Carbon|null $retired_at
  * @property int|null $retired_by
  * @property string|null $retire_note
@@ -45,8 +46,9 @@ class SepaSanctionsDesignation extends Model
     protected $guarded = ['id'];
 
     protected $casts = [
-        'names'      => 'array',
-        'retired_at' => 'datetime',
+        'names'                => 'array',
+        'retired_at'           => 'datetime',
+        'customers_checked_at' => 'datetime',
     ];
 
     /**

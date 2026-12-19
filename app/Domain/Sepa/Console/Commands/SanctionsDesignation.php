@@ -23,7 +23,7 @@ final class SanctionsDesignation extends Command
                             {action : list or add}
                             {--name=* : A name of the listed person or company; repeat the option for each name}
                             {--type=person : person, or enterprise for a company or another organisation}
-                            {--birth-dates= : Birth dates as 1975-02-03, 1975-02 or 1975, separated by commas}
+                            {--birth-dates= : Birth dates as 1975-02-03, 1975-02, 1975, ~1975 or 1990..1992, separated by commas}
                             {--reference= : The Official Journal reference of the designation}
                             {--note= : Anything else worth knowing}
                             {--operator-email= : The admin who enters it}';
@@ -73,7 +73,6 @@ final class SanctionsDesignation extends Command
                 is_string($this->option('birth-dates')) ? $this->option('birth-dates') : null,
                 (string) $this->option('reference'),
                 is_string($this->option('note')) ? $this->option('note') : null,
-                false,
             );
         } catch (SepaOperatorRefused $e) {
             $this->error($e->getMessage());
@@ -87,8 +86,10 @@ final class SanctionsDesignation extends Command
 
             return self::SUCCESS;
         }
-        $counts = $customers->screenAll(ManualDesignations::TRIGGER);
-        $this->info(sprintf('Customers checked against the entry: %d clear, %d on a list, %d not checked.', $counts['clear'], $counts['hit'], $counts['unavailable']));
+        $counts = $designations->checkCustomers($customers);
+        if ($counts !== null) {
+            $this->info(sprintf('Customers checked against the entry: %d clear, %d on a list, %d not checked.', $counts['clear'], $counts['hit'], $counts['unavailable']));
+        }
 
         return self::SUCCESS;
     }

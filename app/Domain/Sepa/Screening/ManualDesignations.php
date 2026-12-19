@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace App\Domain\Sepa\Screening;
 
 use App\Domain\Sepa\Exceptions\SepaOperatorRefused;
-use App\Domain\Sepa\Jobs\ScreenSepaCustomers;
+use App\Domain\Sepa\Models\SepaCustomerScreening;
 use App\Domain\Sepa\Models\SepaSanctionsDesignation;
+use App\Domain\Sepa\Services\CustomerScreening;
+use App\Domain\Sepa\Services\LithuanianCalendar;
 use App\Domain\Sepa\Services\SepaApprovals;
 use App\Domain\Sepa\Services\SepaExceptionQueue;
 use App\Models\User;
+use Carbon\CarbonImmutable;
+use DateTimeInterface;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
@@ -18,7 +22,9 @@ use Illuminate\Support\Str;
  * review of 2026-12-18, point M6). Compliance cannot wait for the European
  * Union to update its consolidated list, so a new designation is entered the
  * day it is published. It is screened at once for payments and for our own
- * customers, and every customer is checked against it.
+ * customers, and every customer is checked against it within a minute by
+ * sepa:screen-customers --new-designations (or at once by sepa:designation
+ * add). The check is recorded on the entry, so a crash only delays it.
  *
  * Any administrator may enter one, because that only makes screening
  * stricter. Only a compliance officer may retire one, because screening then
@@ -34,10 +40,12 @@ final class ManualDesignations
 
     private const int MAX_NAMES = 20;
 
+    public const string BIRTH_DATE_HELP = 'Write each birth date as 1975-02-03, 1975-02 or 1975, separated by commas. Put a ~ in front of a date the designation gives as approximate, for example ~1975. Write a range of years as 1990..1992.';
+
     /**
      * @param list<string> $names
      */
-    public function add(User $operator, string $subjectType, array $names, ?string $birthDates, string $reference, ?string $note, bool $screenCustomers = true): SepaSanctionsDesignation
+    public function add(User $operator, string $subjectType, array $names, ?string $birthDates, string $reference, ?string $note): SepaSanctionsDesignation
     {
         SepaExceptionQueue::assertAdmin($operator);
         if (! array_key_exists($subjectType, SepaSanctionsDesignation::TYPES)) {
@@ -73,14 +81,43 @@ final class ManualDesignations
             'note'         => $designation->note,
         ]);
 
-        // Our customers are checked at once (Regulation (EU) No 260/2012,
-        // Article 5d(1)). Until the job runs, every stored result is out of
-        // date, so each customer is checked again before their next payment.
-        if ($screenCustomers) {
-            ScreenSepaCustomers::dispatch(self::TRIGGER);
+        // Until checkCustomers() runs, every stored customer result is out
+        // of date, so each customer is checked again before their next
+        // payment.
+        return $designation;
+    }
+
+    /**
+     * Check every customer against the entries that were not checked yet
+     * (Regulation (EU) No 260/2012, Article 5d(1)). Returns the counts, or
+     * null when there was nothing to check. An entry added during the run
+     * is checked by the next run.
+     *
+     * @return array{clear: int, hit: int, unavailable: int}|null
+     */
+    public function checkCustomers(CustomerScreening $customers): ?array
+    {
+        $ids = SepaSanctionsDesignation::query()->whereNull('customers_checked_at')->whereNull('retired_at')->pluck('id')->all();
+        if ($ids === []) {
+            return null;
         }
 
-        return $designation;
+        $counts = $customers->screenAll(self::TRIGGER);
+        SepaSanctionsDesignation::query()->whereIn('id', $ids)->whereNull('customers_checked_at')->update(['customers_checked_at' => now()]);
+
+        return $counts;
+    }
+
+    /**
+     * How many customers have an undecided or a confirmed hit on this entry.
+     * Retiring the entry does not release them: each case is decided.
+     */
+    public static function customersWithHit(SepaSanctionsDesignation $designation): int
+    {
+        return SepaCustomerScreening::query()
+            ->where('entity_key', self::KEY_PREFIX . $designation->uuid)
+            ->where(fn ($query) => $query->where('status', SepaCustomerScreening::HIT)->orWhereNotNull('confirmed_at'))
+            ->count();
     }
 
     public function retire(SepaSanctionsDesignation $designation, User $operator, string $note): void
@@ -195,7 +232,7 @@ final class ManualDesignations
         }
 
         $lines = [
-            'The entry was entered by hand from the Official Journal on ' . $designation->created_at?->format('j F Y') . '.',
+            'The entry was entered by hand from the Official Journal on ' . self::day($designation->created_at) . '.',
             'The names on the entry are ' . implode('; ', $designation->names) . '.',
         ];
         if ($designation->birth_dates !== null) {
@@ -203,10 +240,15 @@ final class ManualDesignations
         }
         $lines[] = 'The Official Journal reference is ' . $designation->reference . '.';
         if ($designation->retired_at !== null) {
-            $lines[] = 'The entry was retired on ' . $designation->retired_at->format('j F Y') . '.';
+            $lines[] = 'The entry was retired on ' . self::day($designation->retired_at) . '.';
         }
 
         return $lines;
+    }
+
+    private static function day(?DateTimeInterface $moment): string
+    {
+        return $moment === null ? 'an unknown day' : CarbonImmutable::instance($moment)->setTimezone(LithuanianCalendar::ZONE)->format('j F Y');
     }
 
     /**
@@ -244,17 +286,32 @@ final class ManualDesignations
     /**
      * Birth dates in the list's own format: 1975-02-03, 1975-02, 1975, a
      * range of years such as 1990..1992, and a "~" in front of a date that
-     * is approximate.
+     * is approximate. A date that does not exist would rule out every
+     * customer with a verified birth date, so it is refused.
      */
     private static function birthDates(?string $dates): ?string
     {
         $tokens = array_values(array_filter(array_map('trim', explode(',', (string) $dates)), fn (string $token): bool => $token !== ''));
         foreach ($tokens as $token) {
-            if (preg_match('/^(~?\d{4}(-\d{2}(-\d{2})?)?|\d{4}\.\.\d{4})$/', $token) !== 1) {
-                throw new SepaOperatorRefused('Write each birth date as 1975-02-03, 1975-02 or 1975, separated by commas.');
+            if (! self::birthDateToken($token)) {
+                throw new SepaOperatorRefused(self::BIRTH_DATE_HELP);
             }
         }
 
         return $tokens === [] ? null : mb_substr(implode(',', array_values(array_unique($tokens))), 0, 1000);
+    }
+
+    private static function birthDateToken(string $token): bool
+    {
+        if (preg_match('/^(\d{4})\.\.(\d{4})$/', $token, $range) === 1) {
+            return (int) $range[1] < (int) $range[2];
+        }
+        if (preg_match('/^~?(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/', $token, $date) !== 1) {
+            return false;
+        }
+        $month = isset($date[2]) ? (int) $date[2] : 1;
+        $day = isset($date[3]) ? (int) $date[3] : 1;
+
+        return checkdate($month, $day, (int) $date[1]);
     }
 }
