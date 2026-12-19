@@ -140,3 +140,34 @@ it('answers 403 while SEPA is off', function (): void {
 
     $this->get('/admin/sepa-approvals')->assertForbidden();
 });
+
+it('lets the requester confirm a command line request, and only then shows Approve', function (): void {
+    $approval = app(SepaApprovals::class)->request(SepaApprovals::RELEASE_FROZEN, $this->frozen, 'The payer is another person.', $this->maker, SepaApprovals::VIA_CONSOLE);
+
+    $this->actingAs($this->checker);
+    Livewire::test(ListSepaApprovals::class)->assertTableActionHidden('approve', $approval)->assertTableActionHidden('confirm', $approval);
+
+    $this->actingAs($this->maker);
+    Livewire::test(ListSepaApprovals::class)
+        ->callTableAction('confirm', $approval)
+        ->assertHasNoTableActionErrors();
+    expect($approval->refresh()->confirmed_at)->not->toBeNull();
+
+    $this->actingAs($this->checker);
+    Livewire::test(ListSepaApprovals::class)->assertTableActionVisible('approve', $approval);
+});
+
+it('shows an approval that stopped halfway and lets a compliance admin close it', function (): void {
+    $approval = app(SepaApprovals::class)->request(SepaApprovals::RELEASE_FROZEN, $this->frozen, 'The payer is another person.', $this->maker, SepaApprovals::VIA_PANEL);
+    SepaApproval::query()->whereKey($approval->id)->update(['status' => SepaApproval::EXECUTING, 'decided_by' => $this->checker->id]);
+    $approval->refresh();
+    $this->travel(16)->minutes();
+    $this->actingAs($this->checker);
+
+    Livewire::test(ListSepaApprovals::class)
+        ->assertCanSeeTableRecords([$approval])
+        ->callTableAction('close_unfinished', $approval, data: ['note' => 'The payment is still frozen.'])
+        ->assertHasNoTableActionErrors();
+
+    expect($approval->refresh()->status)->toBe(SepaApproval::FAILED);
+});

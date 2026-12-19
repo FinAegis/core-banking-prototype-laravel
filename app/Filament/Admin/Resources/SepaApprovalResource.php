@@ -22,6 +22,7 @@ use Filament\Tables;
 use Filament\Tables\Actions\Action;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 
 /**
@@ -66,7 +67,7 @@ class SepaApprovalResource extends Resource
 
     public static function getNavigationBadge(): ?string
     {
-        $open = SepaApproval::query()->where('status', SepaApproval::PENDING)->count();
+        $open = SepaApproval::query()->whereIn('status', [SepaApproval::PENDING, SepaApproval::EXECUTING])->count();
 
         return $open > 0 ? (string) $open : null;
     }
@@ -93,17 +94,18 @@ class SepaApprovalResource extends Resource
                         ? SepaPaymentResource::getUrl('view', ['record' => $record->payment])
                         : null),
                 Tables\Columns\TextColumn::make('requester.name')->label('Asked by')->placeholder('—'),
-                Tables\Columns\TextColumn::make('requested_via')->label('From'),
+                Tables\Columns\TextColumn::make('requested_via')->label('From')
+                    ->description(fn (SepaApproval $record): ?string => $record->confirmed_at === null ? 'not confirmed yet' : null),
                 Tables\Columns\TextColumn::make('note')->label('What was checked')->wrap()->limit(160)
                     ->tooltip(fn (SepaApproval $record): string => $record->note),
                 Tables\Columns\TextColumn::make('created_at')->label('Asked')->since()->sortable()
                     ->tooltip(fn (SepaApproval $record): string => $record->created_at->format('Y-m-d H:i')),
                 Tables\Columns\TextColumn::make('status')->badge()
                     ->color(fn (string $state): string => match ($state) {
-                        SepaApproval::PENDING  => 'warning',
-                        SepaApproval::APPROVED => 'success',
-                        SepaApproval::FAILED   => 'danger',
-                        default                => 'gray',
+                        SepaApproval::PENDING, SepaApproval::EXECUTING => 'warning',
+                        SepaApproval::APPROVED                         => 'success',
+                        SepaApproval::FAILED                           => 'danger',
+                        default                                        => 'gray',
                     }),
                 Tables\Columns\TextColumn::make('decider.name')->label('Decided by')->placeholder('—'),
                 Tables\Columns\TextColumn::make('error')->label('Refusal')->limit(60)->placeholder('—')
@@ -111,21 +113,41 @@ class SepaApprovalResource extends Resource
             ])
             ->defaultSort('id', 'desc')
             ->filters([
+                // "open" also shows an approval that is running, or that
+                // stopped halfway and waits to be closed.
                 SelectFilter::make('status')
                     ->options([
-                        SepaApproval::PENDING  => 'waiting',
+                        'open'                 => 'open',
                         SepaApproval::APPROVED => 'approved',
                         SepaApproval::REJECTED => 'refused',
                         SepaApproval::FAILED   => 'failed',
                     ])
-                    ->default(SepaApproval::PENDING),
+                    ->default('open')
+                    ->query(fn (Builder $query, array $data): Builder => match ($data['value'] ?? null) {
+                        null, '' => $query,
+                        'open'   => $query->whereIn('status', [SepaApproval::PENDING, SepaApproval::EXECUTING]),
+                        default  => $query->where('status', (string) $data['value']),
+                    }),
             ])
             ->actions([
+                Action::make('confirm')
+                    ->label('Confirm my request')
+                    ->icon('heroicon-o-finger-print')
+                    ->visible(fn (SepaApproval $record): bool => $pending($record)
+                        && $record->confirmed_at === null
+                        && Auth::id() === $record->requested_by)
+                    ->requiresConfirmation()
+                    ->modalDescription('You asked for this decision on the command line. Confirming it here shows that the request is yours. Then another administrator with the compliance officer role can approve it.')
+                    ->action(fn (SepaApproval $record) => self::attempt(function () use ($record): void {
+                        app(SepaApprovals::class)->confirm($record, SepaPaymentResource::operator());
+                        Notification::make()->title('The request is confirmed and waits for approval.')->success()->send();
+                    })),
                 Action::make('approve')
                     ->label('Approve')
                     ->icon('heroicon-o-check')
                     ->color('success')
                     ->visible(fn (SepaApproval $record): bool => $pending($record)
+                        && $record->confirmed_at !== null
                         && ($user = Auth::user()) instanceof User
                         && $user->id !== $record->requested_by
                         && SepaApprovals::canApprove($user))
@@ -153,6 +175,23 @@ class SepaApprovalResource extends Resource
                         app(SepaApprovals::class)->reject($record, SepaPaymentResource::operator(), (string) $data['note']);
                         Notification::make()->title('The request was closed without a decision.')->success()->send();
                     })),
+                Action::make('close_unfinished')
+                    ->label('Close as unfinished')
+                    ->icon('heroicon-o-exclamation-triangle')
+                    ->color('warning')
+                    ->visible(fn (SepaApproval $record): bool => $record->status === SepaApproval::EXECUTING
+                        && $record->updated_at->lte(now()->subMinutes(SepaApprovals::UNFINISHED_AFTER_MINUTES))
+                        && ($user = Auth::user()) instanceof User
+                        && SepaApprovals::canApprove($user))
+                    ->modalHeading('Close this approval as unfinished?')
+                    ->modalDescription('The approval stopped while the decision was running. Look at the payment or the customer first: the money may have moved. Closing it lets an operator ask for the decision again.')
+                    ->form([
+                        Textarea::make('note')->label('What you found')->required()->maxLength(2000),
+                    ])
+                    ->action(fn (SepaApproval $record, array $data) => self::attempt(function () use ($record, $data): void {
+                        app(SepaApprovals::class)->closeUnfinished($record, SepaPaymentResource::operator(), (string) $data['note']);
+                        Notification::make()->title('The approval was closed as unfinished.')->success()->send();
+                    })),
             ]);
     }
 
@@ -162,7 +201,12 @@ class SepaApprovalResource extends Resource
             return 'Payment ' . mb_substr($record->payment->uuid, 0, 8) . ', ' . SepaPaymentResource::amount($record->payment);
         }
         if ($record->customer instanceof User) {
-            return 'Customer ' . $record->customer->name;
+            $entry = $record->context['entity_key'] ?? null;
+            $confirmed = ($record->context['confirmed'] ?? false) === true;
+
+            return 'Customer ' . $record->customer->name
+                . (is_string($entry) ? ', list entry ' . $entry : '')
+                . ($confirmed ? ', confirmed hit' : '');
         }
 
         return $record->subject_key;

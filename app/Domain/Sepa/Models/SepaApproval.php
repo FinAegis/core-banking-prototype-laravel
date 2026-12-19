@@ -19,8 +19,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $customer_user_id
  * @property string $subject_key
  * @property string $note
+ * @property array<string, mixed>|null $context
  * @property int $requested_by
  * @property string $requested_via
+ * @property \Illuminate\Support\Carbon|null $confirmed_at
  * @property string $status
  * @property bool|null $pending_marker
  * @property int|null $decided_by
@@ -54,6 +56,8 @@ class SepaApproval extends Model
     {
         return [
             'pending_marker' => 'boolean',
+            'context'        => 'array',
+            'confirmed_at'   => 'datetime',
             'decided_at'     => 'datetime',
         ];
     }

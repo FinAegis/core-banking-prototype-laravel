@@ -93,3 +93,20 @@ Ruling: the approver must hold both `admin` and `compliance_officer`. Until a se
 - Calling a guarded service method without an approval is refused while the switch is on.
 - A second request for the same action and subject returns the open one.
 - `ops:verify-env` fails the switch turned off in production.
+
+## After the final review
+
+A fresh reviewer found no path that skips the approval. These findings were fixed, each with a test that failed first:
+
+- An approval whose worker died stayed in `executing` and blocked the subject. The panel now shows running approvals under "open". A compliance administrator can close one as unfinished after 15 minutes, once they have looked at the payment.
+- A request to clear a customer hit was not tied to the hit. It now keeps the list entry, the matched name and whether the hit was confirmed. The approval is refused if any of them changed.
+- A command line request names its requester only by email. That administrator now confirms the request in the signed-in admin panel before anyone can approve it. An approver who invited the requester, or was invited by them, is refused.
+- A SWIFT approval that lost a race to a one-person refusal was recorded as approved. After the decision runs, the approval now checks that the payment changed as intended. Otherwise it is recorded as failed.
+
+These minor findings are deferred:
+- The guard trusts the approval object in memory and does not read it again from the database. No current path passes it anything else.
+- When a request already exists, a second requester's note is not kept. The claim step writes no audit row. The service audit rows and the clearance do not carry the approval id.
+- Nothing refuses a requester or approver who is the payer, the payee or the customer.
+- Some tests check counts of audit rows, not their contents.
+
+Not settled in software: one person with two administrator accounts that were not invited by each other. That is an account control, and the staff role review covers it.

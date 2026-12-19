@@ -118,7 +118,7 @@ describe('a frozen incoming payment', function (): void {
         $payment = fourEyesFrozen($this->account);
 
         $this->artisan('sepa:decide', ['payment' => $payment->uuid, 'outcome' => 'credited', '--operator-email' => 'maker@example.test', '--note' => 'Another person.'])
-            ->expectsOutputToContain('approves it in the admin panel')
+            ->expectsOutputToContain('Confirm the request yourself in the admin panel')
             ->assertSuccessful();
 
         $approval = SepaApproval::query()->sole();
@@ -156,11 +156,12 @@ describe('a customer hit', function (): void {
         app(CustomerScreening::class)->screen($listed);
 
         $this->artisan('sepa:customer-hit', ['user' => $listed->uuid, 'decision' => 'cleared', '--operator-email' => 'maker@example.test', '--note' => 'Another person: born 1990.'])
-            ->expectsOutputToContain('approves it in the admin panel')
+            ->expectsOutputToContain('Confirm the request yourself in the admin panel')
             ->assertSuccessful();
 
         expect(app(CustomerScreening::class)->status($listed))->toBe(CustomerScreening::BLOCKED);
 
+        app(SepaApprovals::class)->confirm(SepaApproval::query()->sole(), $this->maker);
         app(SepaApprovals::class)->approve(SepaApproval::query()->sole(), $this->checker, 'Birth dates differ.');
 
         expect(app(CustomerScreening::class)->status($listed))->toBe(CustomerScreening::CLEAR)
@@ -292,5 +293,72 @@ describe('the switch', function (): void {
         $this->artisan('user:promote', ['email' => 'maker@example.test', '--role' => 'compliance_officer'])->assertSuccessful();
 
         expect($this->maker->refresh()->hasRole('compliance_officer'))->toBeTrue();
+    });
+});
+
+describe('after the final review', function (): void {
+    it('lets a compliance admin close a request that stopped halfway, and then it can be asked again', function (): void {
+        $payment = fourEyesFrozen($this->account);
+        $approval = app(SepaApprovals::class)->request(SepaApprovals::RELEASE_FROZEN, $payment, 'Another person.', $this->maker, SepaApprovals::VIA_PANEL);
+        SepaApproval::query()->whereKey($approval->id)->update(['status' => SepaApproval::EXECUTING, 'decided_by' => $this->checker->id]);
+
+        expect(fn () => app(SepaApprovals::class)->closeUnfinished($approval->refresh(), $this->checker, 'Too early.'))
+            ->toThrow(SepaOperatorRefused::class, '15 minutes');
+
+        $this->travel(16)->minutes();
+        app(SepaApprovals::class)->closeUnfinished($approval->refresh(), $this->checker, 'The payment is still frozen.');
+
+        expect($approval->refresh()->status)->toBe(SepaApproval::FAILED)
+            ->and($approval->error)->toContain('stopped halfway')
+            ->and(AuditLog::query()->where('action', 'sepa.approval_closed_unfinished')->count())->toBe(1);
+        $again = app(SepaApprovals::class)->request(SepaApprovals::RELEASE_FROZEN, $payment, 'Asking again.', $this->maker, SepaApprovals::VIA_PANEL);
+        expect($again->id)->not->toBe($approval->id);
+    });
+
+    it('refuses to clear a customer hit whose list entry changed after the request', function (): void {
+        $listed = User::factory()->create(['name' => 'Sanctioned Person']);
+        app(CustomerScreening::class)->screen($listed);
+        $approval = app(SepaApprovals::class)->request(SepaApprovals::CLEAR_CUSTOMER_HIT, $listed, 'A namesake.', $this->maker, SepaApprovals::VIA_PANEL);
+        App\Domain\Sepa\Models\SepaCustomerScreening::query()->where('user_id', $listed->id)->update(['entity_key' => 'eu:99999']);
+
+        expect(fn () => app(SepaApprovals::class)->approve($approval, $this->checker, 'Ok.'))->toThrow(SepaOperatorRefused::class, 'changed since');
+        expect($approval->refresh()->status)->toBe(SepaApproval::FAILED)
+            ->and(SepaScreeningClearance::query()->count())->toBe(0);
+    });
+
+    it('refuses to clear a customer hit that was confirmed after the request', function (): void {
+        $listed = User::factory()->create(['name' => 'Sanctioned Person']);
+        app(CustomerScreening::class)->screen($listed);
+        $approval = app(SepaApprovals::class)->request(SepaApprovals::CLEAR_CUSTOMER_HIT, $listed, 'A namesake.', $this->maker, SepaApprovals::VIA_PANEL);
+        app(CustomerScreening::class)->decide($listed, 'confirmed', $this->maker, 'The same person after all.');
+
+        expect(fn () => app(SepaApprovals::class)->approve($approval, $this->checker, 'Ok.'))->toThrow(SepaOperatorRefused::class, 'changed since');
+        expect(App\Domain\Sepa\Models\SepaCustomerScreening::query()->where('user_id', $listed->id)->value('confirmed_at'))->not->toBeNull();
+    });
+
+    it('needs the requester of a command line request to confirm it in the panel before approval', function (): void {
+        $payment = fourEyesFrozen($this->account);
+        $this->artisan('sepa:decide', ['payment' => $payment->uuid, 'outcome' => 'credited', '--operator-email' => 'maker@example.test', '--note' => 'Another person.'])->assertSuccessful();
+        $approval = SepaApproval::query()->sole();
+
+        expect(fn () => app(SepaApprovals::class)->approve($approval, $this->checker, 'Ok.'))->toThrow(SepaOperatorRefused::class, 'confirm the request')
+            ->and(fn () => app(SepaApprovals::class)->confirm($approval->refresh(), $this->checker))->toThrow(SepaOperatorRefused::class);
+
+        app(SepaApprovals::class)->confirm($approval->refresh(), $this->maker);
+        app(SepaApprovals::class)->approve($approval->refresh(), $this->checker, 'Ok.');
+
+        expect($payment->refresh()->status)->toBe(SepaPaymentStatus::Credited);
+    });
+
+    it('refuses an approver who invited the administrator who asked', function (): void {
+        App\Domain\User\Models\UserInvitation::query()->forceCreate([
+            'id'   => (string) Illuminate\Support\Str::uuid(), 'email' => 'MAKER@example.test', 'token' => Illuminate\Support\Str::random(64),
+            'role' => 'admin', 'invited_by' => $this->checker->id, 'expires_at' => now()->addDay(),
+        ]);
+        $payment = fourEyesFrozen($this->account);
+        $approval = app(SepaApprovals::class)->request(SepaApprovals::RELEASE_FROZEN, $payment, 'Another person.', $this->maker, SepaApprovals::VIA_PANEL);
+
+        expect(fn () => app(SepaApprovals::class)->approve($approval, $this->checker, 'Ok.'))->toThrow(SepaOperatorRefused::class, 'invited');
+        expect($payment->refresh()->status)->toBe(SepaPaymentStatus::Frozen);
     });
 });

@@ -124,12 +124,13 @@ it('only requests a release while four eyes are on, and the approval credits it 
     $payment = SepaPayment::query()->where('message_id', FinventiIds::railMessageId('FNVX', 9602))->firstOrFail();
 
     $this->artisan('sepa:finventi-rail-action', ['action' => 'release', 'payment' => $payment->uuid, '--note' => 'Another person, cleared by compliance.', '--operator-email' => 'ops@example.test'])
-        ->expectsOutputToContain('approves it in the admin panel')
+        ->expectsOutputToContain('Confirm the request yourself in the admin panel')
         ->assertSuccessful();
     expect($payment->refresh()->status)->toBe(SepaPaymentStatus::Frozen);
     expect(fn () => app(App\Domain\Sepa\Finventi\Rails\FinventiReceivedCredits::class)->release($payment, $checker, 'Directly.'))
         ->toThrow(App\Domain\Sepa\Exceptions\SepaOperatorRefused::class, 'second approval');
 
+    app(App\Domain\Sepa\Services\SepaApprovals::class)->confirm(App\Domain\Sepa\Models\SepaApproval::query()->sole(), $this->operator);
     app(App\Domain\Sepa\Services\SepaApprovals::class)->approve(App\Domain\Sepa\Models\SepaApproval::query()->sole(), $checker, 'Agreed.');
 
     expect($payment->refresh()->status)->toBe(SepaPaymentStatus::Credited)

@@ -85,7 +85,7 @@ final class FinventiRailAction extends Command
 
                 return self::FAILURE;
             }
-            $this->info("The decision waits for a second approval (request {$approval->uuid}). " . SepaApprovals::PENDING_TEXT);
+            $this->info("The decision waits for a second approval (request {$approval->uuid}). " . SepaApprovals::CONSOLE_TEXT);
 
             return self::SUCCESS;
         }

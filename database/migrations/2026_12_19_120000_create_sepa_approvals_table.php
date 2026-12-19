@@ -22,8 +22,14 @@ return new class () extends Migration {
             $table->unsignedBigInteger('customer_user_id')->nullable()->index();
             $table->string('subject_key', 40);
             $table->text('note');
+            // What the request was about when it was made (the list entry of
+            // a customer hit); the approval is refused if it changed.
+            $table->json('context')->nullable();
             $table->unsignedBigInteger('requested_by');
             $table->string('requested_via', 10);
+            // A command line request names its requester only by email, so
+            // the requester confirms it in the signed-in admin panel first.
+            $table->timestamp('confirmed_at')->nullable();
             $table->string('status', 12)->index();
             $table->boolean('pending_marker')->nullable()->default(true);
             $table->unsignedBigInteger('decided_by')->nullable();
