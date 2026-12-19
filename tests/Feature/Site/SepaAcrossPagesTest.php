@@ -9,7 +9,7 @@ use App\Domain\ISO20022\Services\MessageRegistry;
  * payments, compliance or the API, and every page describes its sanctions
  * screening the way the code works since Article 5d: every customer is
  * checked each day, ordinary payments are also checked one by one, and
- * instant payments are not.
+ * instant payments are not unless the other bank is outside the EU.
  */
 
 function sitePageText(string $html): string
@@ -100,3 +100,10 @@ it('lists the SEPA API on the developer portal', function (): void {
     expect($html)->toContain('/api/v1/sepa/payments')
         ->and($html)->toContain(route('features.show', 'payment-rails') . '#sepa');
 });
+
+it('says that an instant payment with a bank outside the European Union is checked', function (string $path): void {
+    $text = sitePageText((string) $this->get($path)->assertOk()->getContent());
+
+    expect($text)->toContain('outside the European Union')
+        ->and($text)->not->toContain('Instant payments are not checked one by one');
+})->with(['/features/payment-rails', '/compliance']);

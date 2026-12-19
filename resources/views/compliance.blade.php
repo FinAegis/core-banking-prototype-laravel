@@ -131,7 +131,7 @@
             <div class="mt-10 grid grid-cols-1 md:grid-cols-2 gap-px bg-slate-200 rounded-xl overflow-hidden border border-slate-200">
                 @foreach ([
                     ['title' => 'Customers are checked every day', 'desc' => 'Every day, and right after every change to the European Union sanctions list, each SEPA customer is checked against the list. A customer on the list cannot send SEPA payments.'],
-                    ['title' => 'Instant payments are not checked one by one', 'desc' => 'The regulation forbids that check for instant payments. Each bank checks its own customers instead.'],
+                    ['title' => 'Instant payments within the EU are not checked one by one', 'desc' => 'The regulation forbids that check for instant payments between banks in the European Union. Each bank checks its own customers instead. An instant payment to or from a bank outside the European Union is checked, and a match refuses or freezes it.'],
                     ['title' => 'Ordinary payments to a listed name are held', 'desc' => 'The money leaves the customer\'s balance and waits. An operator then sends the payment or refuses it, and a refused payment goes back to the customer.'],
                     ['title' => 'Money from a listed person is frozen', 'desc' => 'The money is kept off the customer\'s balance and a case is opened for an operator. It is not sent back, because European Union sanctions rules require it to be frozen.'],
                 ] as $screeningStep)
