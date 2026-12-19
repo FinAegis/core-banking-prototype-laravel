@@ -42,6 +42,10 @@ final class ListEntryFingerprints
             return $this->eu(substr($entityKey, 3));
         }
 
+        if (str_starts_with($entityKey, ManualDesignations::KEY_PREFIX)) {
+            return ManualDesignations::fingerprint(substr($entityKey, strlen(ManualDesignations::KEY_PREFIX)));
+        }
+
         if (str_starts_with($entityKey, 'simulated:')) {
             $name = substr($entityKey, strlen('simulated:'));
             foreach ((array) config('sepa.screening.simulated_names', []) as $entry) {

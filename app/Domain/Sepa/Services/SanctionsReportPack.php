@@ -16,6 +16,7 @@ use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Models\SepaSanctionsList;
 use App\Domain\Sepa\Models\SepaSanctionsName;
 use App\Domain\Sepa\Models\SepaSanctionsReport;
+use App\Domain\Sepa\Screening\ManualDesignations;
 use App\Domain\Sepa\Screening\VerifiedIdentities;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -110,8 +111,13 @@ final class SanctionsReportPack
         $entityKey = $this->entityKey($details, $payment, $report);
         $matched = $details['matched_name'] ?? (is_array($payment?->metadata['screening_hit'] ?? null) ? ($payment->metadata['screening_hit']['matched_name'] ?? null) : null);
         $list = $details['list'] ?? null;
-        $lines[] = 'The name ' . (is_string($matched) ? $matched : 'that hit') . ' matched an entry of the ' . (is_string($list) ? $list : 'sanctions') . ' list.';
-        if ($entityKey !== null) {
+        if ($entityKey !== null && str_starts_with($entityKey, ManualDesignations::KEY_PREFIX)) {
+            $lines[] = 'The name ' . (is_string($matched) ? $matched : 'that hit') . ' matched a designation that an operator entered by hand from the Official Journal.';
+            $lines = [...$lines, ...$this->entry($entityKey)];
+        } else {
+            $lines[] = 'The name ' . (is_string($matched) ? $matched : 'that hit') . ' matched an entry of the ' . (is_string($list) ? $list : 'sanctions') . ' list.';
+        }
+        if ($entityKey !== null && ! str_starts_with($entityKey, ManualDesignations::KEY_PREFIX)) {
             $lines[] = 'The entry\'s number on the list is ' . (str_contains($entityKey, ':') ? substr($entityKey, strpos($entityKey, ':') + 1) : $entityKey) . '.';
             $lines = [...$lines, ...$this->entry($entityKey)];
         }
@@ -236,6 +242,9 @@ final class SanctionsReportPack
      */
     private function entry(string $entityKey): array
     {
+        if (str_starts_with($entityKey, ManualDesignations::KEY_PREFIX)) {
+            return ManualDesignations::describe(substr($entityKey, strlen(ManualDesignations::KEY_PREFIX)));
+        }
         if (! str_starts_with($entityKey, 'eu:')) {
             return [];
         }

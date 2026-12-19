@@ -140,9 +140,11 @@ return [
 
         // provider "eu": the EU consolidated sanctions list (Financial
         // Sanctions Files, published by the European Commission), imported by
-        // sepa:sanctions-import every three hours. The token in the default
-        // address is a public one, not a secret. A list not checked for
-        // max_age_hours makes screening answer "unavailable". A file with
+        // sepa:sanctions-import every hour. The token in the default address
+        // is a public one, not a secret. A list not checked for
+        // max_age_hours makes screening answer "unavailable": 25 hours is one
+        // calendar day plus one import window (legal review of 2026-12-18,
+        // point M6). The first failed import pages the person on call. A file with
         // fewer than min_entities subjects never replaces the active list.
         // Our own customers (CustomerScreening): a stored result older than
         // this is checked again before the customer's next payment.
@@ -153,7 +155,7 @@ return [
         'eu' => [
             // Empty = EuSanctionsListImporter::DEFAULT_URL, the public link.
             'url'             => (string) env('SEPA_EU_SANCTIONS_URL', ''),
-            'max_age_hours'   => 48,
+            'max_age_hours'   => 25,
             'min_entities'    => 1000,
             'max_bytes'       => 209715200,
             'timeout_seconds' => 120,

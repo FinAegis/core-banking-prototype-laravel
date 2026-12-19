@@ -14,6 +14,7 @@ use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaSanctionsList;
 use App\Domain\Sepa\Models\SepaScreeningClearance;
 use App\Domain\Sepa\Models\SepaScreeningRun;
+use App\Domain\Sepa\Screening\ManualDesignations;
 use App\Domain\Sepa\Screening\SanctionsNameNormaliser;
 use App\Domain\Sepa\Screening\ScreeningClearances;
 use App\Domain\Sepa\Screening\ScreeningGate;
@@ -528,15 +529,24 @@ final class CustomerScreening
 
     /**
      * The list the stored results belong to: the active EU list's file id,
-     * or the simulated names. Null when there is no list to check against,
-     * or the EU list is older than sepa.screening.eu.max_age_hours.
+     * or the simulated names, and the version of the designations entered by
+     * hand. Null when there is no list to check against, or the EU list is
+     * older than sepa.screening.eu.max_age_hours.
      */
     public function listRef(): ?string
+    {
+        $ref = $this->providerRef();
+        $manual = ManualDesignations::version();
+
+        return $ref !== null && $manual !== null ? $ref . '|manual:' . $manual : $ref;
+    }
+
+    private function providerRef(): ?string
     {
         $provider = (string) config('sepa.screening.provider', 'simulated');
         if ($provider === 'eu') {
             $list = SepaSanctionsList::active(SepaSanctionsList::SOURCE_EU);
-            $maxAge = max(1, (int) config('sepa.screening.eu.max_age_hours', 48));
+            $maxAge = max(1, (int) config('sepa.screening.eu.max_age_hours', 25));
 
             // A list that is out of date is no list: nothing checked against
             // it stays fresh, so the next check answers unavailable.

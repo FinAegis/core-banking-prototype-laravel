@@ -17,6 +17,9 @@ use App\Domain\Sepa\Jobs\ScreenSepaCustomer;
 use App\Domain\Sepa\Models\SepaAccountIban;
 use App\Domain\Sepa\Payee\SimulatedPayeeVerifier;
 use App\Domain\Sepa\Screening\EuSanctionsScreening;
+use App\Domain\Sepa\Screening\ManualDesignations;
+use App\Domain\Sepa\Screening\ManualDesignationScreening;
+use App\Domain\Sepa\Screening\SanctionsNameMatcher;
 use App\Domain\Sepa\Screening\SimulatedSepaScreening;
 use App\Domain\Sepa\Services\SepaInboundHandler;
 use App\Domain\Sepa\Transport\CentrolinkTransport;
@@ -120,11 +123,15 @@ final class SepaServiceProvider extends ServiceProvider
         $this->app->bind(SepaScreening::class, function ($app): SepaScreening {
             $provider = (string) config('sepa.screening.provider', 'simulated');
 
-            return match ($provider) {
+            $inner = match ($provider) {
                 'simulated' => $app->make(SimulatedSepaScreening::class),
                 'eu'        => $app->make(EuSanctionsScreening::class),
                 default     => throw new RuntimeException("No SEPA screening provider is installed under the name {$provider}."),
             };
+
+            // Designations entered by hand are screened on top of any list
+            // (legal review of 2026-12-18, point M6).
+            return new ManualDesignationScreening($inner, $app->make(ManualDesignations::class), $app->make(SanctionsNameMatcher::class));
         });
     }
 }

@@ -140,6 +140,13 @@ it('says that every sanctions hold gets a report task and that a customer match 
         ->and($text)->toContain('When a customer matches the sanctions list, the person on call is alerted at once.');
 })->with(['/features/payment-rails', '/compliance']);
 
+it('says that the sanctions list is imported every hour and that a new designation can be entered by hand', function (string $path): void {
+    $text = sitePageText((string) $this->get($path)->assertOk()->getContent());
+
+    expect($text)->toContain('The European Union sanctions list is imported every hour. The person on call is alerted when an import fails.')
+        ->and($text)->toContain('When the European Union puts a new person under sanctions, an operator can enter that person by hand on the same day. Every customer is then checked against that entry within a minute.');
+})->with(['/features/payment-rails', '/compliance']);
+
 it('says that money frozen after a confirmed match is released only with the authority\'s authorisation', function (string $path): void {
     $text = sitePageText((string) $this->get($path)->assertOk()->getContent());
 
