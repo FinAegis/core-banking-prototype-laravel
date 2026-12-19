@@ -74,8 +74,9 @@ describe('the United Nations list', function () {
         expect($importer->importFile($next))->toBe('unchanged');
 
         $active = SepaSanctionsList::active(SepaSanctionsList::SOURCE_UN);
-        expect($active?->id)->toBe($first?->id)
-            ->and($active?->checked_at?->gt($first?->checked_at))->toBeTrue();
+        assert($active instanceof SepaSanctionsList && $first instanceof SepaSanctionsList && $first->checked_at !== null);
+        expect($active->id)->toBe($first->id)
+            ->and($active->checked_at?->gt($first->checked_at))->toBeTrue();
 
         $changed = otherListCopy('un-sc-sample.xml', fn (string $xml): string => str_replace('OLGA', 'OLGA MARIA', $xml));
         expect($importer->importFile($changed))->toBe('imported')

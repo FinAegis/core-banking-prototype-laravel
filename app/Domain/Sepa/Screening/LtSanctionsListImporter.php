@@ -226,9 +226,9 @@ final class LtSanctionsListImporter
             throw new RuntimeException('An entry in the ' . self::WHAT . ' file has no id.');
         }
         $type = match (strtoupper(trim($subject->getAttribute('type')))) {
-            'ENTITY'                                => 'enterprise',
+            'ENTITY'                                 => 'enterprise',
             'PERSON', 'INDIVIDUAL', 'NATURAL_PERSON' => 'person',
-            default                                 => 'unknown',
+            default                                  => 'unknown',
         };
         $updated = substr(self::text($subject, 'LastUpdated'), 0, 10);
         $amendedOn = preg_match('/^\d{4}-\d{2}-\d{2}$/', $updated) === 1 ? $updated : null;

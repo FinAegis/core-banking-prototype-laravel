@@ -20,11 +20,11 @@ const WATCH_URL = 'https://fntt.example.test/lt/tarptautines-finansines-sankcijo
 
 beforeEach(function (): void {
     config([
-        'cache.default'                                     => 'array',
-        'sepa.enabled'                                      => true,
-        'sepa.screening.provider'                           => 'eu',
-        'sepa.screening.watched_pages.fntt_terrorism.url'   => WATCH_URL,
-        'sepa.on_call.email'                                => 'oncall@example.test',
+        'cache.default'                                   => 'array',
+        'sepa.enabled'                                    => true,
+        'sepa.screening.provider'                         => 'eu',
+        'sepa.screening.watched_pages.fntt_terrorism.url' => WATCH_URL,
+        'sepa.on_call.email'                              => 'oncall@example.test',
     ]);
     Notification::fake();
 });
