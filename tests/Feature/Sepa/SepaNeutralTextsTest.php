@@ -77,7 +77,15 @@ function ntxHeld(User $user, Account $account): SepaPayment
 
 function ntxFrozen(User $user): SepaPayment
 {
-    test()->actingAs($user)->post('/wallet/sepa/other-bank', ['debtor_name' => 'SANCTIONED PERSON', 'amount' => '15.00', 'scheme' => 'sct']);
+    $account = Account::query()->where('user_uuid', $user->uuid)->firstOrFail();
+    app(SimulatorTransport::class)->deliverIncoming(
+        'SANCTIONED PERSON',
+        App\Domain\Sepa\ValueObjects\Iban::fromString('DE89370400440532013000'),
+        app(App\Domain\Sepa\Services\IbanAllocator::class)->forAccount($account),
+        '15.00',
+        null,
+        SepaScheme::Sct,
+    );
     app(SimulatorTransport::class)->runCycle();
 
     $payment = SepaPayment::query()->where('user_id', $user->id)->where('status', SepaPaymentStatus::Frozen->value)->sole();
