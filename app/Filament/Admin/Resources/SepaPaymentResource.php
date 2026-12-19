@@ -12,6 +12,7 @@ use App\Domain\Sepa\Exceptions\TransportException;
 use App\Domain\Sepa\Finventi\FinventiSigning;
 use App\Domain\Sepa\Models\SepaEvent;
 use App\Domain\Sepa\Models\SepaPayment;
+use App\Domain\Sepa\Services\SepaApprovals;
 use App\Domain\Sepa\Services\SepaOperatorActions;
 use App\Domain\Sepa\Services\SepaPaymentService;
 use App\Domain\Sepa\Services\SepaRecallService;
@@ -211,6 +212,17 @@ class SepaPaymentResource extends Resource
                             ->maxLength(2000),
                     ])
                     ->action(fn (SepaPayment $record, array $data) => self::attempt(function () use ($record, $data): void {
+                        // Releasing frozen money and sending a held payment are
+                        // only requested here; another administrator with the
+                        // compliance officer role approves them.
+                        $needs = SepaApprovals::forDecision($record, (string) $data['outcome']);
+                        if ($needs !== null && SepaApprovals::required()) {
+                            app(SepaApprovals::class)->request($needs, $record, (string) $data['note'], self::operator(), SepaApprovals::VIA_PANEL);
+                            Notification::make()->title('The decision waits for a second approval.')->body(SepaApprovals::PENDING_TEXT)->success()->send();
+
+                            return;
+                        }
+
                         $decided = app(SepaOperatorActions::class)->decide($record, (string) $data['outcome'], self::operator(), (string) $data['note']);
                         $decided
                             ? Notification::make()->title('The payment was decided.')->success()->send()

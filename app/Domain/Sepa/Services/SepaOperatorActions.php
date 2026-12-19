@@ -15,6 +15,7 @@ use App\Domain\Sepa\Enums\SepaScheme;
 use App\Domain\Sepa\Exceptions\SepaOperatorRefused;
 use App\Domain\Sepa\Exceptions\TransportException;
 use App\Domain\Sepa\Finventi\Rails\FinventiRails;
+use App\Domain\Sepa\Models\SepaApproval;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Screening\ScreeningClearances;
@@ -109,7 +110,7 @@ final class SepaOperatorActions
     /**
      * Decide a payment. Returns false when another worker moved it first.
      */
-    public function decide(SepaPayment $payment, string $outcome, User $operator, string $note): bool
+    public function decide(SepaPayment $payment, string $outcome, User $operator, string $note, ?SepaApproval $approval = null): bool
     {
         SepaExceptionQueue::assertAdmin($operator);
 
@@ -128,6 +129,13 @@ final class SepaOperatorActions
             }
 
             throw new SepaOperatorRefused('This payment cannot be decided in its current state.');
+        }
+
+        // Releasing frozen money and sending a held payment need a second
+        // approval (legal review of 2026-12-18, point M8).
+        $needs = SepaApprovals::forDecision($payment, $outcome);
+        if ($needs !== null) {
+            SepaApprovals::assertApproved($approval, $needs, $payment);
         }
 
         // Releasing frozen money, and deciding a held payment, is the

@@ -65,6 +65,10 @@ abstract class TestCase extends BaseTestCase
         // both sides.
         config(['sepa.identity_check_required' => false]);
 
+        // The same for SEPA's second approval: operator tests act alone.
+        // SepaFourEyesTest turns it on and tests both sides.
+        config(['sepa.four_eyes_required' => false]);
+
         $this->createRoles();
 
         // Only create default users and accounts if the test needs them

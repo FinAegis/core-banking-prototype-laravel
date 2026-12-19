@@ -12,6 +12,7 @@ use App\Domain\Sepa\Finventi\Rails\FinventiDirectDebitDebits;
 use App\Domain\Sepa\Finventi\Rails\FinventiReceivedCredits;
 use App\Domain\Sepa\Finventi\Rails\FinventiSwiftPayments;
 use App\Domain\Sepa\Models\SepaPayment;
+use App\Domain\Sepa\Services\SepaApprovals;
 use Illuminate\Console\Command;
 
 /**
@@ -68,6 +69,26 @@ final class FinventiRailAction extends Command
 
         $reason = strtoupper(trim((string) $this->option('reason')));
         $note = (string) $this->option('note');
+
+        // Releasing frozen money and sending a held transfer are only requested
+        // here: a second administrator approves them in the admin panel.
+        $needs = match (true) {
+            $action === 'release'                                            => SepaApprovals::RELEASE_FROZEN,
+            $action === 'decide-held' && $this->option('outcome') === 'sent' => SepaApprovals::SEND_HELD,
+            default                                                          => null,
+        };
+        if ($needs !== null && SepaApprovals::required()) {
+            try {
+                $approval = $this->laravel->make(SepaApprovals::class)->request($needs, $payment, $note, $operator, SepaApprovals::VIA_CONSOLE);
+            } catch (SepaOperatorRefused $e) {
+                $this->error($e->getMessage());
+
+                return self::FAILURE;
+            }
+            $this->info("The decision waits for a second approval (request {$approval->uuid}). " . SepaApprovals::CONSOLE_TEXT);
+
+            return self::SUCCESS;
+        }
 
         try {
             match ($action) {

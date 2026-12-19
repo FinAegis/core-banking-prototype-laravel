@@ -8,6 +8,7 @@ use App\Console\Commands\UserBlockCommand;
 use App\Domain\Sepa\Exceptions\SepaOperatorRefused;
 use App\Domain\Sepa\Services\CustomerScreening;
 use App\Domain\Sepa\Services\SanctionsFreeze;
+use App\Domain\Sepa\Services\SepaApprovals;
 use App\Models\User;
 use Illuminate\Console\Command;
 
@@ -29,7 +30,7 @@ final class DecideCustomerHit extends Command
 
     protected $description = 'Decide a SEPA customer that the sanctions check found on the list';
 
-    public function handle(CustomerScreening $screening): int
+    public function handle(CustomerScreening $screening, SepaApprovals $approvals): int
     {
         $operator = UserBlockCommand::operator((string) $this->option('operator-email'));
         if ($operator === null) {
@@ -43,6 +44,21 @@ final class DecideCustomerHit extends Command
             $this->error('No user has this id.');
 
             return self::FAILURE;
+        }
+
+        // Clearing a hit is only requested here: a second administrator
+        // approves it in the admin panel.
+        if ($this->argument('decision') === 'cleared' && SepaApprovals::required()) {
+            try {
+                $approval = $approvals->request(SepaApprovals::CLEAR_CUSTOMER_HIT, $customer, (string) $this->option('note'), $operator, SepaApprovals::VIA_CONSOLE);
+            } catch (SepaOperatorRefused $e) {
+                $this->error($e->getMessage());
+
+                return self::FAILURE;
+            }
+            $this->info("The decision waits for a second approval (request {$approval->uuid}). " . SepaApprovals::CONSOLE_TEXT);
+
+            return self::SUCCESS;
         }
 
         try {

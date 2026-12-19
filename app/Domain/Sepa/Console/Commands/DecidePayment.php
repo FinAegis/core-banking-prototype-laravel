@@ -7,6 +7,7 @@ namespace App\Domain\Sepa\Console\Commands;
 use App\Console\Commands\UserBlockCommand;
 use App\Domain\Sepa\Exceptions\SepaOperatorRefused;
 use App\Domain\Sepa\Models\SepaPayment;
+use App\Domain\Sepa\Services\SepaApprovals;
 use App\Domain\Sepa\Services\SepaOperatorActions;
 use Illuminate\Console\Command;
 
@@ -27,7 +28,7 @@ final class DecidePayment extends Command
 
     protected $description = 'Decide a stuck or unknown SEPA payment';
 
-    public function handle(SepaOperatorActions $actions): int
+    public function handle(SepaOperatorActions $actions, SepaApprovals $approvals): int
     {
         $operator = UserBlockCommand::operator((string) $this->option('operator-email'));
         if ($operator === null) {
@@ -50,8 +51,25 @@ final class DecidePayment extends Command
             return self::FAILURE;
         }
 
+        // Releasing frozen money and sending a held payment are only requested
+        // here: a second administrator approves them in the admin panel.
+        $outcome = (string) $this->argument('outcome');
+        $needs = SepaApprovals::forDecision($payment, $outcome);
+        if ($needs !== null && SepaApprovals::required()) {
+            try {
+                $approval = $approvals->request($needs, $payment, $note, $operator, SepaApprovals::VIA_CONSOLE);
+            } catch (SepaOperatorRefused $e) {
+                $this->error($e->getMessage());
+
+                return self::FAILURE;
+            }
+            $this->info("The decision waits for a second approval (request {$approval->uuid}). " . SepaApprovals::CONSOLE_TEXT);
+
+            return self::SUCCESS;
+        }
+
         try {
-            $decided = $actions->decide($payment, (string) $this->argument('outcome'), $operator, $note);
+            $decided = $actions->decide($payment, $outcome, $operator, $note);
         } catch (SepaOperatorRefused $e) {
             $this->error($e->getMessage());
 

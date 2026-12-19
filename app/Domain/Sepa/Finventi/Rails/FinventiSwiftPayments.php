@@ -21,6 +21,7 @@ use App\Domain\Sepa\Finventi\FinventiAuthFailed;
 use App\Domain\Sepa\Finventi\FinventiIds;
 use App\Domain\Sepa\Finventi\FinventiNotice;
 use App\Domain\Sepa\Finventi\FinventiSigning;
+use App\Domain\Sepa\Models\SepaApproval;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Screening\ScreeningClearances;
@@ -29,6 +30,7 @@ use App\Domain\Sepa\Screening\ScreeningResult;
 use App\Domain\Sepa\Screening\ScreeningSubject;
 use App\Domain\Sepa\Services\CustomerScreening;
 use App\Domain\Sepa\Services\IbanAllocator;
+use App\Domain\Sepa\Services\SepaApprovals;
 use App\Domain\Sepa\Services\SepaExceptionQueue;
 use App\Domain\Sepa\Services\SepaIdentityCheck;
 use App\Domain\Sepa\ValueObjects\Iban;
@@ -185,7 +187,7 @@ final class FinventiSwiftPayments
      * An operator decides a held transfer: "sent" sends it after a false
      * match, "rejected" refuses it and refunds the customer.
      */
-    public function decideHeld(SepaPayment $payment, string $outcome, User $operator, string $note): void
+    public function decideHeld(SepaPayment $payment, string $outcome, User $operator, string $note, ?SepaApproval $approval = null): void
     {
         SepaExceptionQueue::assertAdmin($operator);
 
@@ -200,6 +202,8 @@ final class FinventiSwiftPayments
         }
 
         if ($outcome === 'sent') {
+            SepaApprovals::assertApproved($approval, SepaApprovals::SEND_HELD, $payment);
+
             // The payer may have been listed while the transfer waited.
             $payer = $payment->user_id !== null ? User::query()->find($payment->user_id) : null;
             if (! $payer instanceof User || $this->customers->status($payer) !== CustomerScreening::CLEAR) {

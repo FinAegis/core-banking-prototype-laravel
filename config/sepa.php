@@ -25,6 +25,13 @@ return [
     // suite turns it off (tests/TestCase.php) and tests both sides.
     'identity_check_required' => (bool) env('SEPA_REQUIRE_IDENTITY_CHECK', true),
 
+    // Releasing frozen money, sending a held payment and clearing a customer
+    // hit take effect only after a second administrator with the compliance
+    // officer role approves them in the admin panel (legal review of
+    // 2026-12-18, point M8). Keep it on in production; the test suite turns
+    // it off (tests/TestCase.php) and SepaFourEyesTest tests both sides.
+    'four_eyes_required' => (bool) env('SEPA_FOUR_EYES_REQUIRED', true),
+
     // The identity check providers whose results SEPA trusts: their names
     // and birth dates come from a checked document. Comma separated.
     'identity_providers' => array_values(array_filter(array_map('trim', explode(',', (string) env('SEPA_IDENTITY_PROVIDERS', 'ondato'))))),

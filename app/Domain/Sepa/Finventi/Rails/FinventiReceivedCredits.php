@@ -19,6 +19,7 @@ use App\Domain\Sepa\Exceptions\SepaPaymentRefused;
 use App\Domain\Sepa\Finventi\FinventiAuthFailed;
 use App\Domain\Sepa\Finventi\FinventiIds;
 use App\Domain\Sepa\Finventi\FinventiNotice;
+use App\Domain\Sepa\Models\SepaApproval;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Screening\ScreeningClearances;
@@ -27,6 +28,7 @@ use App\Domain\Sepa\Screening\ScreeningResult;
 use App\Domain\Sepa\Screening\ScreeningSubject;
 use App\Domain\Sepa\Services\CustomerScreening;
 use App\Domain\Sepa\Services\IbanAllocator;
+use App\Domain\Sepa\Services\SepaApprovals;
 use App\Domain\Sepa\Services\SepaExceptionQueue;
 use App\Domain\Sepa\ValueObjects\Iban;
 use App\Models\User;
@@ -174,7 +176,7 @@ final class FinventiReceivedCredits
      * Release a frozen payment for an operator after compliance cleared it:
      * the customer is credited once.
      */
-    public function release(SepaPayment $payment, User $operator, string $note): void
+    public function release(SepaPayment $payment, User $operator, string $note, ?SepaApproval $approval = null): void
     {
         SepaExceptionQueue::assertAdmin($operator);
 
@@ -188,6 +190,7 @@ final class FinventiReceivedCredits
         if (! self::isReceived($payment) || $payment->status !== SepaPaymentStatus::Frozen || $account === null) {
             throw new SepaOperatorRefused('This payment cannot be released in its current state.');
         }
+        SepaApprovals::assertApproved($approval, SepaApprovals::RELEASE_FROZEN, $payment);
 
         // Money is released only to a customer who is clear now (legal
         // review of 2026-12-18, point M1).

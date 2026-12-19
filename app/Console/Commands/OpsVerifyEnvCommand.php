@@ -565,6 +565,7 @@ class OpsVerifyEnvCommand extends Command
         $this->checkFinventiVopDirectory();
         $this->checkSepaProviders();
         $this->checkSepaIdentity();
+        $this->checkSepaFourEyes();
         $this->checkFinventiRails();
         $this->checkPimlicoBundlerUrl();
         $this->checkUserOpProviders();
@@ -944,6 +945,32 @@ class OpsVerifyEnvCommand extends Command
         return $this->configString('sepa.finventi.environment') !== 'production'
             || str_contains($this->configString('sepa.finventi.auth_url'), 'sandbox')
             || str_contains($this->configString('sepa.finventi.api_url'), 'sandbox');
+    }
+
+    /**
+     * Releasing frozen money, sending a held payment and clearing a customer
+     * hit need a second administrator (legal review of 2026-12-18, point M8).
+     */
+    private function checkSepaFourEyes(): void
+    {
+        if (! (bool) config('sepa.enabled', false)) {
+            $this->add(self::CATEGORY_CONDITIONAL, 'sepa.four_eyes', self::SKIP, 'SEPA payments are off (SEPA_ENABLED=false).');
+
+            return;
+        }
+
+        if ((bool) config('sepa.four_eyes_required', true)) {
+            $this->add(self::CATEGORY_CONDITIONAL, 'sepa.four_eyes', self::PASS, 'Releasing frozen SEPA money, sending a held payment and clearing a customer hit need a second approval.');
+
+            return;
+        }
+
+        $this->add(
+            self::CATEGORY_CONDITIONAL,
+            'sepa.four_eyes',
+            $this->laravel->environment('production') ? self::FAIL : self::WARN,
+            'SEPA_FOUR_EYES_REQUIRED=false lets one administrator release frozen money, send a held payment and clear a customer hit alone. Remove it.',
+        );
     }
 
     /**

@@ -113,3 +113,9 @@ it('says that a confirmed customer is frozen on every channel', function (string
 
     expect($text)->toContain('all of their accounts are frozen and their access is blocked');
 })->with(['/features/payment-rails', '/compliance']);
+
+it('says that sending a held payment or releasing frozen money takes two people', function (string $path): void {
+    $text = sitePageText((string) $this->get($path)->assertOk()->getContent());
+
+    expect($text)->toContain('a second person with the compliance officer role approves it');
+})->with(['/features/payment-rails', '/compliance']);

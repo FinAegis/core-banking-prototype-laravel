@@ -18,6 +18,7 @@ use App\Domain\Sepa\Exceptions\SepaPaymentRefused;
 use App\Domain\Sepa\Finventi\FinventiAuthFailed;
 use App\Domain\Sepa\Finventi\FinventiIds;
 use App\Domain\Sepa\Finventi\FinventiNotice;
+use App\Domain\Sepa\Models\SepaApproval;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Screening\ScreeningClearances;
@@ -26,6 +27,7 @@ use App\Domain\Sepa\Screening\ScreeningResult;
 use App\Domain\Sepa\Screening\ScreeningSubject;
 use App\Domain\Sepa\Services\CustomerScreening;
 use App\Domain\Sepa\Services\IbanAllocator;
+use App\Domain\Sepa\Services\SepaApprovals;
 use App\Domain\Sepa\Services\SepaExceptionQueue;
 use App\Domain\Sepa\Services\SepaIdentityCheck;
 use App\Domain\Sepa\ValueObjects\Iban;
@@ -712,7 +714,7 @@ final class FinventiDirectDebitCollections
      * Release the frozen money of a settled collection, for an operator,
      * after compliance cleared the hit: the customer is credited once.
      */
-    public function release(SepaPayment $payment, User $operator, string $note): void
+    public function release(SepaPayment $payment, User $operator, string $note, ?SepaApproval $approval = null): void
     {
         SepaExceptionQueue::assertAdmin($operator);
 
@@ -726,6 +728,7 @@ final class FinventiDirectDebitCollections
         if (! self::isCollection($payment) || $payment->status !== SepaPaymentStatus::Settled || ! is_array($hold) || ($hold['released_by'] ?? null) !== null) {
             throw new SepaOperatorRefused('This collection cannot be released in its current state.');
         }
+        SepaApprovals::assertApproved($approval, SepaApprovals::RELEASE_FROZEN, $payment);
 
         // Money is released only to a customer who is clear now (legal
         // review of 2026-12-18, point M1).

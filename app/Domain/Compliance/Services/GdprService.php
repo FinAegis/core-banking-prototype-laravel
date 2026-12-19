@@ -240,6 +240,10 @@ class GdprService
         'sepa_customer_screening_events' => 'The history of a SEPA customer\'s sanctions-list checks: each changed result, each operator decision and the freeze, with the list entry and the list version. A compliance record kept for eight years under the sanctions and anti-money-laundering duties, so it is retained under Art. 17(3)(b) and kept after the account is deleted. It is not exported, because showing a customer a sanctions match before the authority decides could warn a listed person.',
         'sepa_exceptions'                => 'The SEPA operator case queue: payments and customers an operator must look at (sanctions hits, freezes, returns), with the operator\'s notes. A compliance record retained under Art. 17(3)(b) and kept after the account is deleted. It is not exported, because it holds sanctions findings that could warn a listed person.',
         'sepa_screening_clearances'      => 'Operator decisions that a name is not the listed person (the name, a keyed hash, the list entry, the reason and the operator). A compliance record kept for eight years under the sanctions duty, retained under Art. 17(3)(b) and kept after the account is deleted. It is not exported, because it shows which list entry a name was compared with.',
+
+        // Second approvals of SEPA decisions (legal review of 2026-12-18,
+        // point M8).
+        'sepa_approvals' => 'Requests for a second approval of a SEPA decision that releases money or clears a customer, with who asked, who approved or refused, and their notes. A compliance record retained under Art. 17(3)(b) and kept after the account is deleted. It is not exported, because it holds sanctions findings that could warn a listed person.',
     ];
 
     /**

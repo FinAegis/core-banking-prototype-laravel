@@ -221,6 +221,60 @@ it('holds a transfer to a listed name, and an operator can send it or refuse it'
         ->and(swiftBalance($this->account))->toBe(374950);
 });
 
+it('sends a held transfer only after a second approval while four eyes are on', function (): void {
+    config(['sepa.four_eyes_required' => true]);
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                      => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v2/transactions/swift' => Http::response(['transactionId' => 9002, 'status' => 'Created']),
+    ]);
+    $maker = User::factory()->create();
+    $maker->assignRole('admin');
+    $checker = User::factory()->create();
+    $checker->assignRole('admin');
+    $checker->assignRole('compliance_officer');
+    $held = swiftSend($this->user, $this->account, ['creditorName' => 'Sanctioned Person']);
+
+    expect(fn () => app(FinventiSwiftPayments::class)->decideHeld($held, 'sent', $checker, 'Directly.'))
+        ->toThrow(App\Domain\Sepa\Exceptions\SepaOperatorRefused::class, 'second approval');
+    Http::assertNotSent(fn (Request $request): bool => str_ends_with($request->url(), '/v2/transactions/swift'));
+
+    $approval = app(App\Domain\Sepa\Services\SepaApprovals::class)->request(App\Domain\Sepa\Services\SepaApprovals::SEND_HELD, $held, 'Another person: different birth year.', $maker, 'panel');
+    app(App\Domain\Sepa\Services\SepaApprovals::class)->approve($approval, $checker, 'Agreed.');
+
+    expect($held->refresh()->status)->toBe(SepaPaymentStatus::Submitted);
+
+    // Refusing a held transfer stays a decision of one administrator.
+    $refused = swiftSend($this->user, $this->account, ['creditorName' => 'Sanctioned Person', 'creditorAccount' => 'DE89370400440532013000', 'idempotencyKey' => 'swift-key-3']);
+    app(FinventiSwiftPayments::class)->decideHeld($refused, 'rejected', $maker, 'The same person as the listed one.');
+    expect($refused->refresh()->status)->toBe(SepaPaymentStatus::Rejected);
+});
+
+it('does not record a held transfer as approved when another operator refused it at the same moment', function (): void {
+    config(['sepa.four_eyes_required' => true]);
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                      => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v2/transactions/swift' => Http::response(['transactionId' => 9003, 'status' => 'Created']),
+    ]);
+    $maker = User::factory()->create();
+    $maker->assignRole('admin');
+    $checker = User::factory()->create();
+    $checker->assignRole('admin');
+    $checker->assignRole('compliance_officer');
+    $held = swiftSend($this->user, $this->account, ['creditorName' => 'Sanctioned Person']);
+    $approval = app(App\Domain\Sepa\Services\SepaApprovals::class)->request(App\Domain\Sepa\Services\SepaApprovals::SEND_HELD, $held, 'A namesake.', $maker, 'panel');
+
+    // The other operator's refusal lands while the approval checks the payer.
+    App\Domain\Sepa\Models\SepaCustomerScreening::retrieved(function () use ($held): void {
+        SepaPayment::query()->whereKey($held->id)->toBase()->update(['status' => SepaPaymentStatus::Rejected->value, 'reason_code' => 'LEGL']);
+    });
+
+    expect(fn () => app(App\Domain\Sepa\Services\SepaApprovals::class)->approve($approval, $checker, 'Agreed.'))
+        ->toThrow(App\Domain\Sepa\Exceptions\SepaOperatorRefused::class, 'did not change');
+    expect($approval->refresh()->status)->toBe(App\Domain\Sepa\Models\SepaApproval::FAILED)
+        ->and(App\Domain\Compliance\Models\AuditLog::query()->where('action', 'sepa.approval_approved')->count())->toBe(0);
+    Http::assertNotSent(fn (Request $request): bool => str_ends_with($request->url(), '/v2/transactions/swift'));
+});
+
 it('refunds a transfer Finventi refuses at creation', function (): void {
     Http::fake([
         FinventiTestKit::TOKEN_URL                      => FinventiTestKit::token(),
