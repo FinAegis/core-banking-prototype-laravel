@@ -30,6 +30,7 @@
 
                         <div class="space-y-4">
                             @if (config('sepa.enabled') && $account)
+                            @if (app(\App\Domain\Sepa\Services\SepaIdentityCheck::class)->passed(Auth::user()))
                             <!-- SEPA transfer to the account's own IBAN -->
                             <a href="{{ route('wallet.sepa.index') }}" class="block">
                                 <div class="border-2 border-indigo-200 dark:border-indigo-700 rounded-lg p-6 hover:border-indigo-500 dark:hover:border-indigo-400 transition-colors cursor-pointer">
@@ -38,6 +39,14 @@
                                     <p class="mt-2 font-mono text-gray-900 dark:text-white break-all">{{ app(\App\Domain\Sepa\Services\IbanAllocator::class)->forAccount($account)->value() }}</p>
                                 </div>
                             </a>
+                            @else
+                            <!-- SEPA needs a completed identity check first -->
+                            <div class="border-2 border-gray-200 dark:border-gray-700 rounded-lg p-6">
+                                <h4 class="text-lg font-semibold text-gray-900 dark:text-white">SEPA transfer in euro</h4>
+                                <p class="text-sm text-gray-600 dark:text-gray-400">Your own IBAN is given after the identity check.</p>
+                                <p class="text-sm text-gray-600 dark:text-gray-400">Complete the identity check in the {{ config('brand.name', 'Zelta') }} app, then come back to this page.</p>
+                            </div>
+                            @endif
                             @endif
                             @if(config('custodians.paysera.enabled'))
                             <!-- Paysera Option -->

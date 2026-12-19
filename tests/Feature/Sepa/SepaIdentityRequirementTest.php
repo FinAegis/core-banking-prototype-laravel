@@ -163,3 +163,31 @@ it('fails the environment check in production when SEPA is on without the identi
     config(['sepa.enabled' => false]);
     expect(idReqEnvCheck()['result'])->toBe('SKIP');
 });
+
+describe('the wallet pages', function (): void {
+    it('gives no IBAN on the bank deposit page without an identity check, and says how to get one', function (): void {
+        $this->actingAs($this->user)->get('/wallet/deposit/bank')
+            ->assertOk()
+            ->assertSee('Your own IBAN is given after the identity check.')
+            ->assertDontSee(route('wallet.sepa.index'));
+
+        expect(SepaAccountIban::query()->count())->toBe(0);
+    });
+
+    it('shows the IBAN on the bank deposit page once the identity check is completed', function (): void {
+        idReqVerify($this->user);
+
+        $this->actingAs($this->user)->get('/wallet/deposit/bank')
+            ->assertOk()
+            ->assertSee(route('wallet.sepa.index'))
+            ->assertDontSee('Your own IBAN is given after the identity check.');
+    });
+
+    it('explains on a page of its own why the SEPA pages are closed', function (): void {
+        $this->actingAs($this->user)->get('/wallet/sepa')
+            ->assertStatus(403)
+            ->assertSee('SEPA payments need a completed identity check')
+            ->assertSee('Complete the identity check in the ' . config('brand.name') . ' app')
+            ->assertSee(route('wallet.index'));
+    });
+});

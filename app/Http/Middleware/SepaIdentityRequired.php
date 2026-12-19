@@ -12,8 +12,9 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * The SEPA routes answer 403 (ERR_SEPA_015) to a customer without a
- * completed identity check. Runs after authentication.
+ * The SEPA routes answer 403 to a customer without a completed identity
+ * check: ERR_SEPA_015 to the API, a page that explains it to the wallet.
+ * Runs after authentication.
  */
 final class SepaIdentityRequired
 {
@@ -28,7 +29,9 @@ final class SepaIdentityRequired
             if ($request->expectsJson()) {
                 return ErrorResponse::make(SepaIdentityCheck::ERROR_CODE);
             }
-            abort(403, (string) config('error_codes.' . SepaIdentityCheck::ERROR_CODE . '.description'));
+
+            // A page that says why and what to do, not a bare error page.
+            return response()->view('wallet.sepa.identity-required', [], 403);
         }
 
         return $next($request);
