@@ -294,7 +294,12 @@ final class SanctionsReports
         if (! $user instanceof User) {
             return [];
         }
-        $accounts = Account::query()->withoutGlobalScopes()->where('user_uuid', $user->uuid)->orderBy('id')->pluck('uuid')->map(fn ($uuid): string => (string) $uuid)->all();
+        // The customer's accounts and every account of a business they own
+        // (point M5), as SanctionsFreeze freezes them.
+        $businesses = SepaBusinessCustomers::ownedBy($user)->pluck('id');
+        $accounts = Account::query()->withoutGlobalScopes()
+            ->where(fn ($query) => $query->where('user_uuid', $user->uuid)->orWhereIn('team_id', $businesses))
+            ->orderBy('id')->pluck('uuid')->map(fn ($uuid): string => (string) $uuid)->all();
         $rows = AccountBalance::query()->whereIn('account_uuid', $accounts)->orderBy('account_uuid')->orderBy('asset_code')->get();
         $precision = Asset::query()->whereIn('code', $rows->pluck('asset_code')->unique()->all())->pluck('precision', 'code');
 

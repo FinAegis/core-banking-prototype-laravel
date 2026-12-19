@@ -18,6 +18,9 @@ final class SepaIdentityCheck
 {
     public const string ERROR_CODE = 'ERR_SEPA_015';
 
+    /** A business whose details an operator has not checked yet. */
+    public const string BUSINESS_ERROR_CODE = 'ERR_SEPA_016';
+
     public function __construct(private readonly VerifiedIdentities $identities)
     {
     }
@@ -33,13 +36,37 @@ final class SepaIdentityCheck
 
     public function passed(User $user): bool
     {
+        return $this->refusal($user) === null;
+    }
+
+    /**
+     * Why SEPA is closed to this user, as an error code, or null when it is
+     * open: ERR_SEPA_015 without a completed identity check, ERR_SEPA_016
+     * for a business whose details an operator has not checked yet (legal
+     * review of 2026-12-18, point M5).
+     */
+    public function refusal(User $user): ?string
+    {
         if (! $this->required()) {
-            return true;
+            return null;
         }
 
         // The user's identity status decides too: an expired or withdrawn
         // approval closes SEPA, even with an older completed check on file.
-        return $user->hasCompletedKyc() && $this->identities->forUser($user) !== null;
+        if (! $user->hasCompletedKyc() || $this->identities->forUser($user) === null) {
+            return self::ERROR_CODE;
+        }
+
+        return $this->businessReady($user) ? null : self::BUSINESS_ERROR_CODE;
+    }
+
+    /**
+     * Whether every business this user acts for has details that an
+     * operator checked, with a beneficial owner or a manager in force.
+     */
+    public function businessReady(User $user): bool
+    {
+        return ! $this->required() || SepaBusinessCustomers::readyFor($user);
     }
 
     /**
@@ -68,8 +95,9 @@ final class SepaIdentityCheck
 
     public function assertPassed(User $user): void
     {
-        if (! $this->passed($user)) {
-            throw new SepaPaymentRefused(self::ERROR_CODE);
+        $refusal = $this->refusal($user);
+        if ($refusal !== null) {
+            throw new SepaPaymentRefused($refusal);
         }
     }
 }

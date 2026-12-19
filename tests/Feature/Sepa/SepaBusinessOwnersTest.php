@@ -1,0 +1,212 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Domain\Account\Models\Account;
+use App\Domain\Asset\Models\Asset;
+use App\Domain\Sepa\Models\SepaBusinessPerson;
+use App\Domain\Sepa\Models\SepaCustomerScreening;
+use App\Domain\Sepa\Models\SepaException;
+use App\Domain\Sepa\Models\SepaSanctionsDesignation;
+use App\Domain\Sepa\Models\SepaSanctionsReport;
+use App\Domain\Sepa\Screening\ManualDesignations;
+use App\Domain\Sepa\Services\CustomerScreening;
+use App\Domain\Sepa\Services\IbanAllocator;
+use App\Domain\Sepa\Services\SepaBusinessCustomers;
+use App\Domain\Sepa\Services\SanctionsReportPack;
+use App\Domain\Sepa\Services\SanctionsReports;
+use App\Domain\Sepa\Services\SepaIdentityCheck;
+use App\Models\Team;
+use App\Models\User;
+use Illuminate\Support\Facades\Notification;
+use Tests\Support\LedgerBalances;
+
+/*
+ * A business customer is screened with its company name and with its
+ * beneficial owners, managers and representatives. A hit on any of them is a
+ * hit on the customer (legal review of 2026-12-18, point M5). Nobody here is
+ * on a real list.
+ */
+
+beforeEach(function (): void {
+    config([
+        'cache.default'                  => 'array',
+        'sepa.enabled'                   => true,
+        'sepa.transport'                 => 'simulator',
+        'sepa.participant_bic'           => 'FINALT21XXX',
+        'sepa.bank_code'                 => '12345',
+        'sepa.screening.provider'        => 'simulated',
+        'sepa.screening.simulated_names' => ['LISTED OWNER', 'LISTED TRADING'],
+    ]);
+    $this->admin = User::factory()->create();
+    $this->admin->assignRole('admin');
+});
+
+/**
+ * A business organisation owned by a new user, with an account that has a
+ * SEPA IBAN.
+ *
+ * @return array{0: User, 1: Team}
+ */
+function sepaBusiness(string $owner = 'Rasa Steponaviciute'): array
+{
+    $user = User::factory()->create(['name' => $owner]);
+    $user->assignRole('customer_business');
+    $team = Team::factory()->create(['user_id' => $user->id, 'name' => 'Pavyzdys', 'personal_team' => true, 'is_business_organization' => true]);
+    $user->forceFill(['current_team_id' => $team->id])->save();
+    $account = Account::factory()->create(['user_uuid' => $user->uuid, 'team_id' => $team->id]);
+    app(IbanAllocator::class)->forAccount($account);
+
+    return [$user, $team];
+}
+
+/**
+ * @param list<array{0: string, 1: string, 2: ?string}> $people role, name, birth date
+ */
+function sepaBusinessDetails(User $admin, Team $team, string $legalName, array $people): void
+{
+    $business = app(SepaBusinessCustomers::class);
+    $business->saveDetails($admin, $team, $legalName, '305123456', 'LT');
+    foreach ($people as [$role, $name, $birthDate]) {
+        $business->addPerson($admin, $team, $role, $name, $birthDate, $role === SepaBusinessPerson::BENEFICIAL_OWNER ? '60' : null, 'LT');
+    }
+    $business->markChecked($admin, $team);
+}
+
+it('screens the company and its people, and a hit on an owner is a hit on the customer', function (): void {
+    [$owner, $team] = sepaBusiness();
+    sepaBusinessDetails($this->admin, $team, 'UAB Pavyzdys', [
+        [SepaBusinessPerson::MANAGER, 'Rasa Steponaviciute', '1980-02-03'],
+        [SepaBusinessPerson::BENEFICIAL_OWNER, 'Listed Owner', '1961-05-06'],
+    ]);
+
+    expect(app(CustomerScreening::class)->status($owner))->toBe(CustomerScreening::BLOCKED);
+
+    $row = SepaCustomerScreening::query()->where('user_id', $owner->id)->sole();
+    $case = SepaException::query()->where('type', CustomerScreening::CASE_TYPE)->sole();
+    expect($row->subject_source)->toBe('business_person')
+        ->and($case->details['name'])->toBe('Listed Owner')
+        ->and($case->details['business'])->toBe('UAB Pavyzdys')
+        ->and($case->details['business_role'])->toBe('beneficial owner')
+        ->and($case->details['birth_date'])->toBe('1961-05-06');
+});
+
+it('screens the company name itself', function (): void {
+    [$owner, $team] = sepaBusiness();
+    sepaBusinessDetails($this->admin, $team, 'UAB Listed Trading', [[SepaBusinessPerson::MANAGER, 'Rasa Steponaviciute', '1980-02-03']]);
+
+    expect(app(CustomerScreening::class)->status($owner))->toBe(CustomerScreening::BLOCKED)
+        ->and(SepaCustomerScreening::query()->where('user_id', $owner->id)->value('subject_source'))->toBe('business');
+});
+
+it('screens the customer again at once when a person is added or removed', function (): void {
+    [$owner, $team] = sepaBusiness();
+    sepaBusinessDetails($this->admin, $team, 'UAB Pavyzdys', [[SepaBusinessPerson::MANAGER, 'Rasa Steponaviciute', '1980-02-03']]);
+    $screening = app(CustomerScreening::class);
+    expect($screening->status($owner))->toBe(CustomerScreening::CLEAR);
+
+    $person = app(SepaBusinessCustomers::class)->addPerson($this->admin, $team, SepaBusinessPerson::REPRESENTATIVE, 'Listed Owner', null, null, null);
+
+    expect(SepaCustomerScreening::query()->where('user_id', $owner->id)->value('status'))->toBe('hit');
+
+    app(SepaBusinessCustomers::class)->removePerson($this->admin, $person);
+
+    expect(SepaBusinessPerson::query()->where('uuid', $person->uuid)->value('removed_at'))->not->toBeNull()
+        ->and(SepaBusinessPerson::query()->count())->toBe(2);
+});
+
+it('gives a member of the business the status of its owner', function (): void {
+    [$owner, $team] = sepaBusiness();
+    sepaBusinessDetails($this->admin, $team, 'UAB Pavyzdys', [
+        [SepaBusinessPerson::MANAGER, 'Rasa Steponaviciute', '1980-02-03'],
+        [SepaBusinessPerson::BENEFICIAL_OWNER, 'Listed Owner', '1961-05-06'],
+    ]);
+    $member = User::factory()->create(['name' => 'Tomas Buhalteris', 'current_team_id' => $team->id]);
+    $team->users()->attach($member, ['role' => 'editor']);
+    $account = Account::factory()->create(['user_uuid' => $member->uuid, 'team_id' => $team->id]);
+    app(IbanAllocator::class)->forAccount($account);
+
+    expect(app(CustomerScreening::class)->status($member))->toBe(CustomerScreening::BLOCKED);
+});
+
+it('keeps SEPA closed to a business until an operator has checked its details', function (): void {
+    config(['sepa.identity_check_required' => true]);
+    [$owner, $team] = sepaBusiness();
+    $check = app(SepaIdentityCheck::class);
+
+    expect($check->businessReady($owner))->toBeFalse();
+
+    $business = app(SepaBusinessCustomers::class);
+    $business->saveDetails($this->admin, $team, 'UAB Pavyzdys', '305123456', 'LT');
+    $business->addPerson($this->admin, $team, SepaBusinessPerson::REPRESENTATIVE, 'Rasa Steponaviciute', '1980-02-03', null, 'LT');
+    $business->markChecked($this->admin, $team);
+    expect($check->businessReady($owner))->toBeFalse();
+
+    $business->addPerson($this->admin, $team, SepaBusinessPerson::BENEFICIAL_OWNER, 'Rasa Steponaviciute', '1980-02-03', '100', 'LT');
+    expect($check->businessReady($owner))->toBeTrue()
+        ->and($check->businessReady(User::factory()->create()))->toBeTrue();
+});
+
+it('freezes the accounts of the business when the hit is confirmed', function (): void {
+    [$owner, $team] = sepaBusiness();
+    sepaBusinessDetails($this->admin, $team, 'UAB Pavyzdys', [[SepaBusinessPerson::BENEFICIAL_OWNER, 'Listed Owner', '1961-05-06']]);
+    $member = User::factory()->create(['current_team_id' => $team->id]);
+    $team->users()->attach($member, ['role' => 'editor']);
+    $memberAccount = Account::factory()->create(['user_uuid' => $member->uuid, 'team_id' => $team->id]);
+    app(CustomerScreening::class)->screen($owner);
+
+    $this->artisan('sepa:customer-hit', ['user' => $owner->uuid, 'decision' => 'confirmed', '--note' => 'The owner is the listed person.', '--operator-email' => $this->admin->email])->assertSuccessful();
+
+    expect($memberAccount->fresh()?->frozen)->toBeTrue();
+});
+
+it('counts the money on every account of the business in the report', function (): void {
+    [$owner, $team] = sepaBusiness();
+    $member = User::factory()->create(['current_team_id' => $team->id]);
+    $memberAccount = Account::factory()->create(['user_uuid' => $member->uuid, 'team_id' => $team->id]);
+    Asset::query()->firstOrCreate(['code' => 'EUR'], ['name' => 'Euro', 'type' => 'fiat', 'precision' => 2, 'is_active' => true]);
+    LedgerBalances::seed($memberAccount->uuid, 'EUR', 12_345);
+
+    $balances = app(SanctionsReports::class)->balances($owner->id);
+
+    expect(collect($balances)->firstWhere('what', $memberAccount->uuid)['amount'] ?? null)->toBe('123.45');
+});
+
+it('describes the business and the person who hit in the evidence pack', function (): void {
+    Notification::fake();
+    [$owner, $team] = sepaBusiness();
+    sepaBusinessDetails($this->admin, $team, 'UAB Pavyzdys', [
+        [SepaBusinessPerson::MANAGER, 'Rasa Steponaviciute', '1980-02-03'],
+        [SepaBusinessPerson::BENEFICIAL_OWNER, 'Listed Owner', '1961-05-06'],
+    ]);
+    app(CustomerScreening::class)->screen($owner);
+    $this->artisan('sepa:scan-exceptions')->assertSuccessful();
+    $officer = User::factory()->create();
+    $officer->assignRole('admin');
+    $officer->assignRole('compliance_officer');
+
+    $pack = app(SanctionsReportPack::class)->build(SepaSanctionsReport::query()->sole(), $officer);
+
+    expect($pack)->toContain('The customer owns the business UAB Pavyzdys, with the registration number 305123456, registered in Lithuania.')
+        ->toContain('The name that hit is Listed Owner, the beneficial owner of UAB Pavyzdys, born on 6 May 1961.')
+        ->toContain('Rasa Steponaviciute, the manager, born on 3 February 1980.')
+        ->toContain('Listed Owner, the beneficial owner with a 60 percent share, born on 6 May 1961.');
+});
+
+it('says that an entry by hand hit without naming the Official Journal for another list', function (): void {
+    Notification::fake();
+    $user = User::factory()->create(['name' => 'Petras Pavyzdinis']);
+    $account = Account::factory()->create(['user_uuid' => $user->uuid]);
+    app(IbanAllocator::class)->forAccount($account);
+    app(ManualDesignations::class)->add($this->admin, SepaSanctionsDesignation::PERSON, ['Petras Pavyzdinis'], null, 'Government Resolution No. 770 of 14 October 2026', null, SepaSanctionsDesignation::NATIONAL_LIST);
+    app(CustomerScreening::class)->screen($user);
+    $this->artisan('sepa:scan-exceptions')->assertSuccessful();
+    $officer = User::factory()->create();
+    $officer->assignRole('admin');
+    $officer->assignRole('compliance_officer');
+
+    $pack = app(SanctionsReportPack::class)->build(SepaSanctionsReport::query()->sole(), $officer);
+
+    expect($pack)->toContain('matched a designation that an operator entered by hand.')
+        ->and(str_contains($pack, 'Official Journal'))->toBeFalse();
+});

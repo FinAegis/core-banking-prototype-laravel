@@ -9,6 +9,8 @@ use App\Domain\Compliance\Models\AuditLog;
 use App\Domain\Sepa\Enums\SepaDirection;
 use App\Domain\Sepa\Enums\SepaScheme;
 use App\Domain\Sepa\Models\SepaAccountIban;
+use App\Domain\Sepa\Models\SepaBusinessPerson;
+use App\Domain\Sepa\Models\SepaBusinessProfile;
 use App\Domain\Sepa\Models\SepaCustomerScreening;
 use App\Domain\Sepa\Models\SepaCustomerScreeningEvent;
 use App\Domain\Sepa\Models\SepaException;
@@ -108,13 +110,16 @@ final class SanctionsReportPack
         } else {
             $lines[] = 'No customer of ours is linked to this hold.';
         }
+        if ($customer instanceof User) {
+            $lines = [...$lines, ...$this->businesses($customer, $details)];
+        }
 
         $lines = [...$lines, '', '## The list entry', ''];
         $entityKey = $this->entityKey($details, $payment, $report);
         $matched = $details['matched_name'] ?? (is_array($payment?->metadata['screening_hit'] ?? null) ? ($payment->metadata['screening_hit']['matched_name'] ?? null) : null);
         $list = $details['list'] ?? null;
         if ($entityKey !== null && str_starts_with($entityKey, ManualDesignations::KEY_PREFIX)) {
-            $lines[] = 'The name ' . (is_string($matched) ? $matched : 'that hit') . ' matched a designation that an operator entered by hand from the Official Journal.';
+            $lines[] = 'The name ' . (is_string($matched) ? $matched : 'that hit') . ' matched a designation that an operator entered by hand.';
             $lines = [...$lines, ...$this->entry($entityKey)];
         } else {
             $lines[] = 'The name ' . (is_string($matched) ? $matched : 'that hit') . ' matched an entry of the ' . (is_string($list) ? $list : 'sanctions') . ' list.';
@@ -235,6 +240,54 @@ final class SanctionsReportPack
         }
 
         return null;
+    }
+
+    /**
+     * The businesses the customer owns, with every person screened with
+     * them, and which of them hit (point M5).
+     *
+     * @param array<string, mixed> $details the hit case's details
+     *
+     * @return list<string>
+     */
+    private function businesses(User $customer, array $details): array
+    {
+        $lines = [];
+        foreach (SepaBusinessCustomers::ownedBy($customer) as $team) {
+            $profile = SepaBusinessCustomers::profile($team);
+            if (! $profile instanceof SepaBusinessProfile) {
+                continue;
+            }
+            if ($lines === []) {
+                $lines = ['', '## The business', ''];
+            }
+            $lines[] = 'The customer owns the business ' . $profile->legal_name
+                . ($profile->registration_number !== null ? ', with the registration number ' . $profile->registration_number : '')
+                . ($profile->country !== null ? ', registered in ' . self::country($profile->country) : '') . '.';
+            $persons = SepaBusinessCustomers::personsInForce($profile);
+            if ($persons->isNotEmpty()) {
+                $lines[] = 'The persons of the business screened with the customer are these.';
+                foreach ($persons as $person) {
+                    $lines[] = '- ' . $person->name . ', the ' . (SepaBusinessPerson::ROLES[$person->role] ?? $person->role)
+                        . ($person->shareInWords() !== null ? ' with a ' . $person->shareInWords() . ' share' : '')
+                        . ($person->birth_date !== null ? ', born on ' . SanctionsBirthDates::describe($person->birth_date) : '') . '.';
+                }
+            }
+        }
+        if (is_string($details['business'] ?? null)) {
+            $lines[] = 'The name that hit is ' . (is_string($details['name'] ?? null) ? $details['name'] : 'a name') . ', the '
+                . (is_string($details['business_role'] ?? null) ? $details['business_role'] . ' of ' : 'company name of ') . $details['business']
+                . (is_string($details['birth_date'] ?? null) ? ', born on ' . SanctionsBirthDates::describe($details['birth_date']) : '') . '.';
+        }
+
+        return $lines;
+    }
+
+    private static function country(string $code): string
+    {
+        $name = class_exists(\Locale::class) ? \Locale::getDisplayRegion('-' . $code, 'en') : '';
+
+        return $name !== '' && $name !== $code ? $name : $code;
     }
 
     /**

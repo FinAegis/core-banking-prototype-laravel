@@ -54,8 +54,13 @@ final class SanctionsFreeze
             $blocked = true;
         }
 
+        // The customer's own accounts, and every account of a business the
+        // customer owns, whoever of its members opened it (point M5).
         $frozen = 0;
-        $accounts = Account::query()->withoutGlobalScopes()->where('user_uuid', $customer->uuid)->get();
+        $businesses = SepaBusinessCustomers::ownedBy($customer)->pluck('id');
+        $accounts = Account::query()->withoutGlobalScopes()
+            ->where(fn ($query) => $query->where('user_uuid', $customer->uuid)->orWhereIn('team_id', $businesses))
+            ->get();
         foreach ($accounts as $account) {
             if (! $account->frozen || $account->frozen_by_owner) {
                 $account->recordFreeze(byStaff: true);

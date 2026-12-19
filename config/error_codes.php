@@ -185,6 +185,7 @@ return [
     'ERR_SEPA_013'     => ['http' => 422, 'description' => 'The payee\'s name or BIC is not valid. The name can have up to 70 characters. A BIC has 8 or 11 letters and digits.'],
     'ERR_SEPA_014'     => ['http' => 422, 'description' => 'SEPA payments are stopped for this account while a compliance check is open. Please contact support.'],
     'ERR_SEPA_015'     => ['http' => 403, 'description' => 'Complete the identity check before you use SEPA payments.'],
+    'ERR_SEPA_016'     => ['http' => 403, 'description' => 'SEPA payments open for a business once we have checked its owners and managers. Please contact support to send the company documents.'],
     'ERR_FINVENTI_001' => ['http' => 422, 'description' => 'This kind of payment is not available.'],
     'ERR_FINVENTI_002' => ['http' => 422, 'description' => 'The creditor identifier is not valid.'],
     'ERR_FINVENTI_003' => ['http' => 422, 'description' => 'The mandate details are not valid. A mandate needs its reference of up to 35 characters, the date it was signed, and whether the collection is the first, a recurring, the last or a one-off one.'],

@@ -61,6 +61,12 @@ final class CustomerScreening
 
     public const string SOURCE_DISPLAY = 'display';
 
+    /** The legal name of a business the customer owns. */
+    public const string SOURCE_BUSINESS = 'business';
+
+    /** A beneficial owner, manager or representative of that business. */
+    public const string SOURCE_BUSINESS_PERSON = 'business_person';
+
     public function __construct(
         private readonly ScreeningGate $gate,
         private readonly ScreeningClearances $clearances,
@@ -71,9 +77,32 @@ final class CustomerScreening
     }
 
     /**
-     * Whether this customer may send and receive SEPA money now.
+     * Whether this customer may send and receive SEPA money now. A member
+     * of a business also gets the status of the business's owner, when the
+     * member holds a SEPA account of that business: that money is the
+     * business's money (point M5). A block wins over an unavailable answer.
      */
     public function status(User $user): string
+    {
+        $status = $this->ownStatus($user);
+        if ($status === self::BLOCKED) {
+            return $status;
+        }
+        foreach (SepaBusinessCustomers::withAccountsOf($user) as $team) {
+            $owner = User::query()->find($team->user_id);
+            $business = $owner instanceof User ? $this->ownStatus($owner) : self::UNAVAILABLE;
+            if ($business === self::BLOCKED) {
+                return $business;
+            }
+            if ($business === self::UNAVAILABLE) {
+                $status = self::UNAVAILABLE;
+            }
+        }
+
+        return $status;
+    }
+
+    private function ownStatus(User $user): string
     {
         $row = SepaCustomerScreening::query()->where('user_id', $user->id)->first();
         if ($row instanceof SepaCustomerScreening && $row->confirmed_at !== null) {
@@ -140,9 +169,10 @@ final class CustomerScreening
      * birth date first, then the display name without one, unless it is the
      * same name or has nothing to screen (no letters or digits). A customer
      * without an identity check is screened on the display name only; an
-     * empty one answers unavailable.
+     * empty one answers unavailable. A customer who owns a business is then
+     * screened with the company and its persons (SepaBusinessCustomers).
      *
-     * @return list<array{source: string, name: string, birth_date: ?string}>
+     * @return list<array{source: string, name: string, birth_date: ?string, business?: string, role?: ?string}>
      */
     private static function subjects(User $user, ?VerifiedIdentity $identity): array
     {
@@ -161,7 +191,7 @@ final class CustomerScreening
             $subjects[] = ['source' => self::SOURCE_DISPLAY, 'name' => $display, 'birth_date' => null];
         }
 
-        return $subjects;
+        return [...$subjects, ...SepaBusinessCustomers::subjects($user)];
     }
 
     /**
@@ -170,7 +200,7 @@ final class CustomerScreening
      * also when the change fired no event (an identity check withdrawn by a
      * bulk update, a rename without an IBAN).
      *
-     * @param list<array{source: string, name: string, birth_date: ?string}> $subjects
+     * @param list<array{source: string, name: string, birth_date: ?string, business?: string, role?: ?string}> $subjects
      */
     private static function subjectsHash(User $user, array $subjects): string
     {
@@ -189,7 +219,7 @@ final class CustomerScreening
      * decision clears exactly that name. Another name that hits the same
      * entry then gets a case of its own after the decision.
      *
-     * @param array{source: string, name: string, birth_date: ?string}|null $subject the subject that hit
+     * @param array{source: string, name: string, birth_date: ?string, business?: string, role?: ?string}|null $subject the subject that hit
      */
     private function store(SepaCustomerScreening $row, User $user, ScreeningResult $result, ?array $subject, string $hash): SepaCustomerScreening
     {
@@ -273,7 +303,7 @@ final class CustomerScreening
                 'list'                => $result->listName,
                 'matched_name'        => $result->matchedName,
                 'entity_key'          => $result->entityKey,
-            ]);
+            ] + (isset($subject['business']) ? ['business' => $subject['business'], 'business_role' => $subject['role'] ?? null] : []));
             if (! $confirmed) {
                 $row->case_uuid = $case->uuid;
                 $row->save();
