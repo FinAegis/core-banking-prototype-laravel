@@ -261,13 +261,14 @@ describe('after the final review', function (): void {
         app(SepaFreezeDecisions::class)->confirm($payment, $this->admin, 'True match.', SepaFreezeDecisions::NOTICE_SANCTIONS);
         $requester = User::factory()->create();
         $requester->assignRole('admin');
-        app(App\Domain\Sepa\Services\SepaApprovals::class)->request(App\Domain\Sepa\Services\SepaApprovals::RELEASE_FROZEN, $payment->refresh(), 'The authority gave an authorisation.', $requester, App\Domain\Sepa\Services\SepaApprovals::VIA_PANEL);
+        app(App\Domain\Sepa\Services\SepaApprovals::class)->request(App\Domain\Sepa\Services\SepaApprovals::RELEASE_FROZEN, $payment->refresh(), 'The authority gave an authorisation.', $requester, App\Domain\Sepa\Services\SepaApprovals::VIA_PANEL, 'FNTT-2026-40');
 
         Filament::setCurrentPanel(Filament::getPanel('admin'));
         Filament::setServingStatus(true);
         $this->actingAs($this->admin);
         Livewire::test(App\Filament\Admin\Resources\SepaApprovalResource\Pages\ListSepaApprovals::class)
-            ->assertSee('The freeze of this money was confirmed as a true match.');
+            ->assertSee('The freeze of this money was confirmed as a true match.')
+            ->assertSee('The number of the authority\'s authorisation is FNTT-2026-40.');
     });
 
     it('does not email a customer whose access is blocked', function (): void {

@@ -23,6 +23,11 @@ use Illuminate\Support\Facades\DB;
  * reasons. Nothing is released here, so no second approval is needed. The
  * choice of message is the compliance officer's, who knows whether a report
  * was made.
+ *
+ * Money whose freeze was confirmed is released only with the number of the
+ * authorisation from the Financial Crime Investigation Service (point M4).
+ * The services that credit frozen money ask releaseAuthorisation() for it,
+ * so the admin panel, the command line and the second approval all need it.
  */
 final class SepaFreezeDecisions
 {
@@ -35,9 +40,59 @@ final class SepaFreezeDecisions
         self::NOTICE_LEGAL     => 'Held for legal reasons, with no other reason (when a report makes even the legal basis unsafe to name)',
     ];
 
+    public const string AUTHORISATION_NEEDED = 'This money was confirmed as frozen under sanctions law. It can be released only with an authorisation from the Financial Crime Investigation Service. Enter the number of that authorisation.';
+
     public function __construct(
         private readonly SepaExceptionQueue $exceptions,
     ) {
+    }
+
+    /**
+     * The number of the authority's authorisation that releasing this money
+     * needs, or null when its freeze was not confirmed. With a second
+     * approval, the number is the one on the request the approver saw.
+     */
+    public static function releaseAuthorisation(SepaPayment $payment, ?SepaApproval $approval, ?string $given): ?string
+    {
+        if (! isset($payment->metadata['freeze_decision'])) {
+            return null;
+        }
+        if ($approval instanceof SepaApproval) {
+            // The approver cannot add a number; the requester asks again.
+            $reference = $approval->context['authorisation'] ?? null;
+            if (! is_string($reference) || trim($reference) === '') {
+                throw new SepaOperatorRefused('This request has no number of the authority\'s authorisation, so it cannot be approved. Refuse it, and ask again with the number.');
+            }
+
+            return self::authorisationNumber($reference);
+        }
+
+        return self::authorisationNumber($given);
+    }
+
+    public static function authorisationNumber(?string $reference): string
+    {
+        $reference = trim((string) $reference);
+        if ($reference === '') {
+            throw new SepaOperatorRefused(self::AUTHORISATION_NEEDED);
+        }
+        if (mb_strlen($reference) > 100) {
+            throw new SepaOperatorRefused('The number of the authorisation can have up to 100 characters.');
+        }
+
+        return $reference;
+    }
+
+    /**
+     * Keep the number on the payment that was released under it.
+     */
+    public static function recordRelease(SepaPayment $payment, string $reference, User $operator): void
+    {
+        $payment->mergeMetadata(['release_authorisation' => [
+            'reference'   => $reference,
+            'recorded_by' => $operator->id,
+            'recorded_at' => now()->toIso8601String(),
+        ]]);
     }
 
     public function confirm(SepaPayment $payment, User $operator, string $note, string $notice): void

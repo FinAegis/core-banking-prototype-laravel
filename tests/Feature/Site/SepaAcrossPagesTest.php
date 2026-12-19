@@ -139,3 +139,9 @@ it('says that every sanctions hold gets a report task and that a customer match 
     expect($text)->toContain('Every payment or customer held for a sanctions check gets a task to report it to the Financial Crime Investigation Service within two working days.')
         ->and($text)->toContain('When a customer matches the sanctions list, the person on call is alerted at once.');
 })->with(['/features/payment-rails', '/compliance']);
+
+it('says that money frozen after a confirmed match is released only with the authority\'s authorisation', function (string $path): void {
+    $text = sitePageText((string) $this->get($path)->assertOk()->getContent());
+
+    expect($text)->toContain('Money that stays frozen after a confirmed match is released only with an authorisation from that service.');
+})->with(['/features/payment-rails', '/compliance']);

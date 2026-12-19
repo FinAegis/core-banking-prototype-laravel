@@ -99,9 +99,7 @@ class SepaApprovalResource extends Resource
                     ->formatStateUsing(fn (string $state): string => $state === SepaApprovals::VIA_CONSOLE ? 'command line' : 'admin panel')
                     ->description(fn (SepaApproval $record): ?string => $record->confirmed_at === null ? 'not confirmed yet' : null),
                 Tables\Columns\TextColumn::make('note')->label('What was checked')->wrap()->limit(160)
-                    ->description(fn (SepaApproval $record): ?string => $record->action === SepaApprovals::RELEASE_FROZEN && isset($record->payment?->metadata['freeze_decision'])
-                        ? 'The freeze of this money was confirmed as a true match. Release it only with an authorisation from the authority.'
-                        : null)
+                    ->description(fn (SepaApproval $record): ?string => self::authorisationText($record))
                     ->tooltip(fn (SepaApproval $record): string => $record->note),
                 Tables\Columns\TextColumn::make('created_at')->label('Asked')->since()->sortable()
                     ->tooltip(fn (SepaApproval $record): string => $record->created_at->format('Y-m-d H:i')),
@@ -240,5 +238,21 @@ class SepaApprovalResource extends Resource
         return [
             'index' => Pages\ListSepaApprovals::route('/'),
         ];
+    }
+
+    /**
+     * What the approver must check for a release of money whose freeze was
+     * confirmed (legal review point M4).
+     */
+    private static function authorisationText(SepaApproval $record): ?string
+    {
+        if ($record->action !== SepaApprovals::RELEASE_FROZEN || ! isset($record->payment?->metadata['freeze_decision'])) {
+            return null;
+        }
+        $reference = $record->context['authorisation'] ?? null;
+
+        return is_string($reference)
+            ? 'The freeze of this money was confirmed as a true match. The number of the authority\'s authorisation is ' . $reference . '. Check it with the authority before you approve.'
+            : 'The freeze of this money was confirmed as a true match, and this request has no authorisation from the authority. Refuse it.';
     }
 }

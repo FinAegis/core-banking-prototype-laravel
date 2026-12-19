@@ -30,6 +30,7 @@ use App\Domain\Sepa\Services\CustomerScreening;
 use App\Domain\Sepa\Services\IbanAllocator;
 use App\Domain\Sepa\Services\SepaApprovals;
 use App\Domain\Sepa\Services\SepaExceptionQueue;
+use App\Domain\Sepa\Services\SepaFreezeDecisions;
 use App\Domain\Sepa\ValueObjects\Iban;
 use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -176,7 +177,7 @@ final class FinventiReceivedCredits
      * Release a frozen payment for an operator after compliance cleared it:
      * the customer is credited once.
      */
-    public function release(SepaPayment $payment, User $operator, string $note, ?SepaApproval $approval = null): void
+    public function release(SepaPayment $payment, User $operator, string $note, ?SepaApproval $approval = null, ?string $authorisation = null): void
     {
         SepaExceptionQueue::assertAdmin($operator);
 
@@ -198,10 +199,16 @@ final class FinventiReceivedCredits
         if (! $owner instanceof User || $this->customers->status($owner) !== CustomerScreening::CLEAR) {
             throw new SepaOperatorRefused('The payee is not cleared by the sanctions check now, so this payment cannot be released. Keep it frozen.');
         }
+        // Money whose freeze was confirmed is released only with the
+        // authority's authorisation (legal review point M4).
+        $authorisation = SepaFreezeDecisions::releaseAuthorisation($payment, $approval, $authorisation);
 
         $this->post(self::reference($payment), 'deposit', $payment, $payment->amount_cents, 'Payment from ' . mb_substr($payment->debtor_name, 0, 100));
         $payment->moveTo(SepaPaymentStatus::Credited, ['settled_at' => now()]);
-        SepaExceptionQueue::audit($operator, 'sepa.finventi_received_released', $payment, ['note' => $note]);
+        if ($authorisation !== null) {
+            SepaFreezeDecisions::recordRelease($payment, $authorisation, $operator);
+        }
+        SepaExceptionQueue::audit($operator, 'sepa.finventi_received_released', $payment, ['note' => $note] + ($authorisation !== null ? ['authorisation' => $authorisation] : []));
 
         $this->exceptions->resolveAll(
             SepaException::query()

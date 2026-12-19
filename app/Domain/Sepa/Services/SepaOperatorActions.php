@@ -110,7 +110,7 @@ final class SepaOperatorActions
     /**
      * Decide a payment. Returns false when another worker moved it first.
      */
-    public function decide(SepaPayment $payment, string $outcome, User $operator, string $note, ?SepaApproval $approval = null): bool
+    public function decide(SepaPayment $payment, string $outcome, User $operator, string $note, ?SepaApproval $approval = null, ?string $authorisation = null): bool
     {
         SepaExceptionQueue::assertAdmin($operator);
 
@@ -137,6 +137,11 @@ final class SepaOperatorActions
         if ($needs !== null) {
             SepaApprovals::assertApproved($approval, $needs, $payment);
         }
+        // Money whose freeze was confirmed is released only with the
+        // authority's authorisation (legal review point M4).
+        $authorisation = $outcome === 'credited' && $payment->status === SepaPaymentStatus::Frozen
+            ? SepaFreezeDecisions::releaseAuthorisation($payment, $approval, $authorisation)
+            : null;
 
         // Releasing frozen money, and deciding a held payment, is the
         // compliance decision on the hit.
@@ -151,12 +156,15 @@ final class SepaOperatorActions
         if (! $moved) {
             return false;
         }
+        if ($authorisation !== null) {
+            SepaFreezeDecisions::recordRelease($payment, $authorisation, $operator);
+        }
 
         SepaExceptionQueue::audit($operator, 'sepa.payment_decided', $payment, [
             'outcome' => $outcome,
             'note'    => $note,
             'status'  => $payment->refresh()->status->value,
-        ]);
+        ] + ($authorisation !== null ? ['authorisation' => $authorisation] : []));
 
         $this->exceptions->resolveAll(
             SepaException::query()

@@ -40,6 +40,7 @@ final class FinventiRailAction extends Command
                             {--reason= : The reason code for reverse, refund and return}
                             {--outcome= : sent or rejected, for decide-held}
                             {--note= : What was checked; required for decide-held, release and reject}
+                            {--authorisation= : The number of the authorisation from the authority, needed to release money whose freeze was confirmed}
                             {--operator-email= : The admin who decided}';
 
     protected $description = 'Decide a SEPA Direct Debit, SWIFT or T2 payment through Finventi';
@@ -69,6 +70,7 @@ final class FinventiRailAction extends Command
 
         $reason = strtoupper(trim((string) $this->option('reason')));
         $note = (string) $this->option('note');
+        $authorisation = $action === 'release' && $this->option('authorisation') !== null ? (string) $this->option('authorisation') : null;
 
         // Releasing frozen money and sending a held transfer are only requested
         // here: a second administrator approves them in the admin panel.
@@ -79,7 +81,7 @@ final class FinventiRailAction extends Command
         };
         if ($needs !== null && SepaApprovals::required()) {
             try {
-                $approval = $this->laravel->make(SepaApprovals::class)->request($needs, $payment, $note, $operator, SepaApprovals::VIA_CONSOLE);
+                $approval = $this->laravel->make(SepaApprovals::class)->request($needs, $payment, $note, $operator, SepaApprovals::VIA_CONSOLE, $authorisation);
             } catch (SepaOperatorRefused $e) {
                 $this->error($e->getMessage());
 
@@ -101,7 +103,7 @@ final class FinventiRailAction extends Command
                     : $this->laravel->make(FinventiSwiftPayments::class)->reject($payment, $operator, $note),
                 'release' => FinventiDirectDebitCollections::isCollection($payment)
                     ? $this->laravel->make(FinventiDirectDebitCollections::class)->release($payment, $operator, $note)
-                    : $this->laravel->make(FinventiReceivedCredits::class)->release($payment, $operator, $note),
+                    : $this->laravel->make(FinventiReceivedCredits::class)->release($payment, $operator, $note, null, $authorisation),
             };
         } catch (SepaOperatorRefused $e) {
             $this->error($e->getMessage());

@@ -118,8 +118,10 @@ final class SepaApprovals
 
     /**
      * Ask for a decision. The same open request is returned when it exists.
+     * Releasing money whose freeze was confirmed also needs the number of the
+     * authority's authorisation, which the approver then sees.
      */
-    public function request(string $action, SepaPayment|User|SepaScreeningClearance $subject, string $note, User $requester, string $via): SepaApproval
+    public function request(string $action, SepaPayment|User|SepaScreeningClearance $subject, string $note, User $requester, string $via, ?string $authorisation = null): SepaApproval
     {
         SepaExceptionQueue::assertAdmin($requester);
         $note = self::note($note);
@@ -139,9 +141,14 @@ final class SepaApprovals
             } . ' in its current state.');
         }
 
+        $context = self::context($action, $subject);
+        if ($action === self::RELEASE_FROZEN && $subject instanceof SepaPayment && isset($subject->metadata['freeze_decision'])) {
+            $context = ['authorisation' => SepaFreezeDecisions::authorisationNumber($authorisation)];
+        }
+
         $open = $this->open($action, $subject);
         if ($open instanceof SepaApproval) {
-            return $open;
+            return self::reused($open, $context);
         }
 
         try {
@@ -153,7 +160,7 @@ final class SepaApprovals
                 'clearance_id'     => $subject instanceof SepaScreeningClearance ? $subject->id : null,
                 'subject_key'      => self::subjectKey($subject),
                 'note'             => $note,
-                'context'          => self::context($action, $subject),
+                'context'          => $context,
                 'requested_by'     => $requester->id,
                 'requested_via'    => $via,
                 'confirmed_at'     => $via === self::VIA_PANEL ? now() : null,
@@ -167,7 +174,7 @@ final class SepaApprovals
                 throw new SepaOperatorRefused('The request could not be stored. Try again.');
             }
 
-            return $open;
+            return self::reused($open, $context);
         }
 
         $this->audit($requester, 'sepa.approval_requested', $approval);
@@ -482,6 +489,21 @@ final class SepaApprovals
         $outcome = $action === self::RELEASE_FROZEN ? 'credited' : 'sent';
 
         return self::forDecision($subject, $outcome) === $action && in_array($outcome, SepaOperatorActions::outcomesFor($subject), true);
+    }
+
+    /**
+     * An open request is reused only when it carries the same number of the
+     * authority's authorisation, so the approver never records another one.
+     *
+     * @param array<string, mixed>|null $context
+     */
+    private static function reused(SepaApproval $open, ?array $context): SepaApproval
+    {
+        if (isset($context['authorisation']) && ($open->context['authorisation'] ?? null) !== $context['authorisation']) {
+            throw new SepaOperatorRefused('A release of this money already waits for its second approval, with another authorisation number or with none. Withdraw that request under SEPA approvals, then ask again.');
+        }
+
+        return $open;
     }
 
     private function open(string $action, SepaPayment|User|SepaScreeningClearance $subject): ?SepaApproval
