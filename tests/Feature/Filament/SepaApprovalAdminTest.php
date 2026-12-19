@@ -83,7 +83,8 @@ it('lists the open request and lets a second compliance admin approve it', funct
     $approval = app(SepaApprovals::class)->request(SepaApprovals::RELEASE_FROZEN, $this->frozen, 'The payer is another person.', $this->maker, SepaApprovals::VIA_PANEL);
     $this->actingAs($this->checker);
 
-    $this->get('/admin/sepa-approvals')->assertOk()->assertSee('Release frozen money')->assertSee('The payer is another person.');
+    $this->get('/admin/sepa-approvals')->assertOk()->assertSee('Release frozen money')->assertSee('The payer is another person.')
+        ->assertSee('waiting')->assertSee('admin panel')->assertDontSee('>pending<', false);
 
     Livewire::test(ListSepaApprovals::class)
         ->assertCanSeeTableRecords([$approval])

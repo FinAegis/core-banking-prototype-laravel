@@ -118,7 +118,7 @@ final class SepaApprovals
         SepaExceptionQueue::assertAdmin($requester);
         $note = self::note($note);
         if (! in_array($via, [self::VIA_PANEL, self::VIA_CONSOLE], true)) {
-            throw new SepaOperatorRefused('Unknown channel.');
+            throw new SepaOperatorRefused('A request must come from the admin panel or the command line.');
         }
         if (! self::fits($action, $subject)) {
             throw new SepaOperatorRefused('This decision does not fit the ' . ($subject instanceof User ? 'customer' : 'payment') . ' in its current state.');
@@ -202,7 +202,7 @@ final class SepaApprovals
         } catch (Throwable $e) {
             $message = $e instanceof SepaOperatorRefused || $e instanceof SepaPaymentRefused
                 ? $e->getMessage()
-                : 'Unexpected error: ' . $e::class . '. Look at the payment again before you request it again.';
+                : 'An unexpected error stopped the decision (' . $e::class . '). Look at the payment again before you ask again.';
             $approval->forceFill(['status' => SepaApproval::FAILED, 'pending_marker' => null, 'error' => mb_substr($message, 0, 2000)])->save();
             $this->audit($approver, 'sepa.approval_failed', $approval, ['error' => $message]);
 

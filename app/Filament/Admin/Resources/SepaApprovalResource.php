@@ -95,12 +95,19 @@ class SepaApprovalResource extends Resource
                         : null),
                 Tables\Columns\TextColumn::make('requester.name')->label('Asked by')->placeholder('—'),
                 Tables\Columns\TextColumn::make('requested_via')->label('From')
+                    ->formatStateUsing(fn (string $state): string => $state === SepaApprovals::VIA_CONSOLE ? 'command line' : 'admin panel')
                     ->description(fn (SepaApproval $record): ?string => $record->confirmed_at === null ? 'not confirmed yet' : null),
                 Tables\Columns\TextColumn::make('note')->label('What was checked')->wrap()->limit(160)
                     ->tooltip(fn (SepaApproval $record): string => $record->note),
                 Tables\Columns\TextColumn::make('created_at')->label('Asked')->since()->sortable()
                     ->tooltip(fn (SepaApproval $record): string => $record->created_at->format('Y-m-d H:i')),
                 Tables\Columns\TextColumn::make('status')->badge()
+                    ->formatStateUsing(fn (string $state): string => match ($state) {
+                        SepaApproval::PENDING   => 'waiting',
+                        SepaApproval::EXECUTING => 'running',
+                        SepaApproval::REJECTED  => 'refused',
+                        default                 => $state,
+                    })
                     ->color(fn (string $state): string => match ($state) {
                         SepaApproval::PENDING, SepaApproval::EXECUTING => 'warning',
                         SepaApproval::APPROVED                         => 'success',
@@ -108,7 +115,7 @@ class SepaApprovalResource extends Resource
                         default                                        => 'gray',
                     }),
                 Tables\Columns\TextColumn::make('decider.name')->label('Decided by')->placeholder('—'),
-                Tables\Columns\TextColumn::make('error')->label('Refusal')->limit(60)->placeholder('—')
+                Tables\Columns\TextColumn::make('error')->label('Why it failed')->limit(60)->placeholder('—')
                     ->tooltip(fn (SepaApproval $record): ?string => $record->error),
             ])
             ->defaultSort('id', 'desc')
@@ -184,7 +191,7 @@ class SepaApprovalResource extends Resource
                         && ($user = Auth::user()) instanceof User
                         && SepaApprovals::canApprove($user))
                     ->modalHeading('Close this approval as unfinished?')
-                    ->modalDescription('The approval stopped while the decision was running. Look at the payment or the customer first: the money may have moved. Closing it lets an operator ask for the decision again.')
+                    ->modalDescription('The approval stopped while the decision was running. Look at the payment or the customer first, because the money may have moved. Closing it lets an operator ask for the decision again.')
                     ->form([
                         Textarea::make('note')->label('What you found')->required()->maxLength(2000),
                     ])
