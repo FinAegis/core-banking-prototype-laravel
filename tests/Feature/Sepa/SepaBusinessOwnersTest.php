@@ -295,3 +295,19 @@ it('screens the owner every day when only a member holds the SEPA account of the
 
     expect(SepaCustomerScreening::query()->where('user_id', $owner->id)->value('status'))->toBe(SepaCustomerScreening::HIT);
 });
+
+it('says in the evidence pack when the company name itself hit', function (): void {
+    Notification::fake();
+    [$owner, $team] = sepaBusiness();
+    sepaBusinessDetails($this->admin, $team, 'UAB Listed Trading', [[SepaBusinessPerson::MANAGER, 'Rasa Steponaviciute', '1980-02-03']]);
+    app(CustomerScreening::class)->screen($owner);
+    $this->artisan('sepa:scan-exceptions')->assertSuccessful();
+    $officer = User::factory()->create();
+    $officer->assignRole('admin');
+    $officer->assignRole('compliance_officer');
+
+    $pack = app(SanctionsReportPack::class)->build(SepaSanctionsReport::query()->sole(), $officer);
+
+    expect($pack)->toContain('The name that hit is the company name UAB Listed Trading.')
+        ->and(str_contains($pack, 'the company name of'))->toBeFalse();
+});

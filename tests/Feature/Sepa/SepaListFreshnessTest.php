@@ -252,7 +252,7 @@ describe('a designation entered by hand', function (): void {
 
         $pack = app(SanctionsReportPack::class)->build($report, $this->officer);
 
-        expect($pack)->toContain('matched a designation that an operator entered by hand from the Official Journal.')
+        expect($pack)->toContain('matched a designation that an operator entered by hand.')
             ->toContain('The entry was entered by hand from the Official Journal of the European Union on 20 December 2026.')
             ->toContain('Council Implementing Regulation (EU) 2026/9999')
             ->and(str_contains($pack, 'Designation entered by hand list'))->toBeFalse()

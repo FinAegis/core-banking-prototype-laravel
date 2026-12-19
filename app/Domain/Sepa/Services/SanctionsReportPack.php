@@ -276,9 +276,11 @@ final class SanctionsReportPack
             }
         }
         if (is_string($details['business'] ?? null)) {
-            $lines[] = 'The name that hit is ' . (is_string($details['name'] ?? null) ? $details['name'] : 'a name') . ', the '
-                . (is_string($details['business_role'] ?? null) ? $details['business_role'] . ' of ' : 'company name of ') . $details['business']
-                . (is_string($details['birth_date'] ?? null) ? ', born on ' . SanctionsBirthDates::describe($details['birth_date']) : '') . '.';
+            $lines[] = is_string($details['business_role'] ?? null)
+                ? 'The name that hit is ' . (is_string($details['name'] ?? null) ? $details['name'] : 'a name') . ', the '
+                    . $details['business_role'] . ' of ' . $details['business']
+                    . (is_string($details['birth_date'] ?? null) ? ', born on ' . SanctionsBirthDates::describe($details['birth_date']) : '') . '.'
+                : 'The name that hit is the company name ' . $details['business'] . '.';
         }
 
         return $lines;

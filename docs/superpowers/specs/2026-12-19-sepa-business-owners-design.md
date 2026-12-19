@@ -50,3 +50,11 @@ Approach 1 gives the required effect with the paths that already passed review. 
 
 - Page layout and labels, in plain sentences.
 - The exact refusal text of `ERR_SEPA_016` for the API and the wallet page.
+
+## Calls made while building
+
+- A birth date that an operator enters for a person of the business counts as verified, because staff copy it from the documents. It narrows a match the same way as a birth date from an identity check.
+- SEPA closes with `ERR_SEPA_016` for every business the user acts for: one they own, one they joined, and one in which they hold an account. A member of a business that is not checked yet cannot use a personal SEPA account either. This is stricter than needed, and it is the safe side while business onboarding is done by hand.
+- The daily screening also checks the owner of a business when only a member holds its SEPA account. Without it the owner would be checked only when a payment happens.
+- The evidence pack writes the country of registration as a name (Lithuania), and the share of ownership without trailing zeros (60 percent).
+- An entry by hand no longer says it came from the Official Journal in the evidence pack, because since step 5c it may come from another list.

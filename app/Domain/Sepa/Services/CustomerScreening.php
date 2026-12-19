@@ -359,8 +359,11 @@ final class CustomerScreening
             ->whereIn('id', (clone $accounts)->whereNotNull('team_id')->select('team_id'))
             ->select('user_id');
 
-        User::query()->where(fn ($query) => $query->whereIn('uuid', (clone $accounts)->select('user_uuid'))->orWhereIn('id', $owners))
-            ->orderBy('id')->chunkById(200, function ($users) use (&$clear, &$hit, &$unavailable): void {
+        $customers = User::query()
+            ->where(fn ($query) => $query->whereIn('uuid', (clone $accounts)->select('user_uuid'))->orWhereIn('id', $owners))
+            ->orderBy('id');
+
+        $customers->chunkById(200, function ($users) use (&$clear, &$hit, &$unavailable): void {
             foreach ($users as $user) {
                 $row = $this->screen($user);
                 if ($row->confirmed_at !== null || $row->status === SepaCustomerScreening::HIT) {

@@ -203,7 +203,9 @@ it('keeps SEPA closed to a business until an operator has checked who owns and r
     $this->postJson('/api/v1/sepa/payments', idReqPayment($this->account->uuid), ['Idempotency-Key' => 'id-req-pay-0016'])
         ->assertStatus(403)
         ->assertJsonPath('error.code', 'ERR_SEPA_016');
-    $this->actingAs($this->user)->get('/wallet/sepa')->assertStatus(403)->assertSee('SEPA payments open after we check your business');
+    $this->actingAs($this->user)->get('/wallet/sepa')->assertStatus(403)
+        ->assertSee('SEPA payments open after we check your business')
+        ->assertSee(route('support.contact'));
 
     $admin = User::factory()->create();
     $admin->assignRole('admin');

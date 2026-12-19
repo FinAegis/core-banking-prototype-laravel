@@ -6,6 +6,7 @@ namespace App\Filament\Admin\Resources;
 
 use App\Domain\Sepa\Models\SepaBusinessPerson;
 use App\Domain\Sepa\Models\SepaBusinessProfile;
+use App\Domain\Sepa\Screening\SanctionsBirthDates;
 use App\Domain\Sepa\Services\SepaBusinessCustomers;
 use App\Filament\Admin\Resources\SepaBusinessCustomerResource\Pages;
 use App\Filament\Admin\Traits\RespectsModuleVisibility;
@@ -115,9 +116,9 @@ class SepaBusinessCustomerResource extends Resource
                         'country'             => SepaBusinessCustomers::profile($record)?->country,
                     ])
                     ->form([
-                        TextInput::make('legal_name')->label('Legal name')->helperText('As the company register writes it, with the legal form.')->required()->maxLength(300),
+                        TextInput::make('legal_name')->label('Legal name')->helperText('Write it as the company register does, with the legal form.')->required()->maxLength(300),
                         TextInput::make('registration_number')->label('Registration number')->maxLength(60),
-                        TextInput::make('country')->label('Country of registration')->helperText('The two-letter country code, such as LT.')->maxLength(60),
+                        TextInput::make('country')->label('Country of registration')->helperText('Enter the two-letter country code, such as LT.')->maxLength(60),
                     ])
                     ->action(fn (Team $record, array $data) => SepaSanctionsDesignationResource::attempt(function () use ($record, $data): void {
                         app(SepaBusinessCustomers::class)->saveDetails(SepaPaymentResource::operator(), $record, (string) $data['legal_name'], self::text($data['registration_number'] ?? null), self::text($data['country'] ?? null));
@@ -128,13 +129,13 @@ class SepaBusinessCustomerResource extends Resource
                     ->icon('heroicon-o-user-plus')
                     ->visible(fn (Team $record): bool => SepaBusinessCustomers::profile($record) instanceof SepaBusinessProfile)
                     ->modalHeading('Add a beneficial owner, manager or representative')
-                    ->modalDescription('Enter every person who owns or controls more than a quarter of the company, the managers, and every person who acts for it. Take the name and birth date from the documents.')
+                    ->modalDescription('Enter every person who owns or controls more than a quarter of the company. Enter its managers and every person who acts for it too. Take the names and birth dates from the documents.')
                     ->form([
                         Select::make('role')->label('Role')->options(SepaBusinessPerson::ROLES)->required()->native(false),
                         TextInput::make('name')->label('Full name')->required()->maxLength(300),
                         DatePicker::make('birth_date')->label('Birth date')->native(false)->maxDate(now()),
                         TextInput::make('ownership_percent')->label('Share of ownership in percent')->helperText('Leave it empty for a person who owns no share.')->maxLength(10),
-                        TextInput::make('country')->label('Country of residence')->helperText('The two-letter country code, such as LT.')->maxLength(60),
+                        TextInput::make('country')->label('Country of residence')->helperText('Enter the two-letter country code, such as LT.')->maxLength(60),
                     ])
                     ->action(fn (Team $record, array $data) => SepaSanctionsDesignationResource::attempt(function () use ($record, $data): void {
                         app(SepaBusinessCustomers::class)->addPerson(
@@ -191,7 +192,8 @@ class SepaBusinessCustomerResource extends Resource
             return null;
         }
         $lines = SepaBusinessCustomers::personsInForce($profile)->map(fn (SepaBusinessPerson $person): string => $person->name . ', ' . (SepaBusinessPerson::ROLES[$person->role] ?? $person->role)
-            . ($person->shareInWords() !== null ? ' with ' . $person->shareInWords() : ''))->all();
+            . ($person->birth_date !== null ? ', born on ' . SanctionsBirthDates::describe($person->birth_date) : '')
+            . ($person->shareInWords() !== null ? ', with ' . $person->shareInWords() : ''))->all();
 
         return $lines === [] ? null : implode('; ', $lines);
     }
