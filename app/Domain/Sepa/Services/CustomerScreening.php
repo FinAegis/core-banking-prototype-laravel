@@ -11,10 +11,10 @@ use App\Domain\Sepa\Models\SepaApproval;
 use App\Domain\Sepa\Models\SepaCustomerScreening;
 use App\Domain\Sepa\Models\SepaCustomerScreeningEvent;
 use App\Domain\Sepa\Models\SepaException;
-use App\Domain\Sepa\Models\SepaSanctionsList;
 use App\Domain\Sepa\Models\SepaScreeningClearance;
 use App\Domain\Sepa\Models\SepaScreeningRun;
 use App\Domain\Sepa\Screening\ManualDesignations;
+use App\Domain\Sepa\Screening\SanctionsListSources;
 use App\Domain\Sepa\Screening\SanctionsNameNormaliser;
 use App\Domain\Sepa\Screening\ScreeningClearances;
 use App\Domain\Sepa\Screening\ScreeningGate;
@@ -545,16 +545,20 @@ final class CustomerScreening
     {
         $provider = (string) config('sepa.screening.provider', 'simulated');
         if ($provider === 'eu') {
-            $list = SepaSanctionsList::active(SepaSanctionsList::SOURCE_EU);
-            $maxAge = max(1, (int) config('sepa.screening.eu.max_age_hours', 25));
-
             // A list that is out of date is no list: nothing checked against
-            // it stays fresh, so the next check answers unavailable.
-            if ($list === null || $list->checked_at === null || $list->checked_at->lt(now()->subHours($maxAge))) {
-                return null;
+            // it stays fresh, so the next check answers unavailable. A change
+            // of any list changes the reference.
+            $lists = SanctionsListSources::configured();
+            $refs = [];
+            foreach ($lists as $name) {
+                $list = SanctionsListSources::fresh($name);
+                if ($list === null) {
+                    return null;
+                }
+                $refs[] = $name . ':' . $list->global_file_id;
             }
 
-            return 'eu:' . $list->global_file_id;
+            return $refs === [] ? null : implode('|', $refs);
         }
 
         if ($provider === 'simulated') {

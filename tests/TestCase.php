@@ -69,6 +69,10 @@ abstract class TestCase extends BaseTestCase
         // SepaFourEyesTest turns it on and tests both sides.
         config(['sepa.four_eyes_required' => false]);
 
+        // Tests of the "eu" provider import only the European Union list;
+        // the tests of the other lists configure them.
+        config(['sepa.screening.lists' => ['eu']]);
+
         $this->createRoles();
 
         // Only create default users and accounts if the test needs them

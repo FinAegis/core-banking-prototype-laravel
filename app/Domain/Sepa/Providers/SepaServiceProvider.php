@@ -16,9 +16,9 @@ use App\Domain\Sepa\Finventi\FinventiTransport;
 use App\Domain\Sepa\Jobs\ScreenSepaCustomer;
 use App\Domain\Sepa\Models\SepaAccountIban;
 use App\Domain\Sepa\Payee\SimulatedPayeeVerifier;
-use App\Domain\Sepa\Screening\EuSanctionsScreening;
 use App\Domain\Sepa\Screening\ManualDesignations;
 use App\Domain\Sepa\Screening\ManualDesignationScreening;
+use App\Domain\Sepa\Screening\SanctionsListsScreening;
 use App\Domain\Sepa\Screening\SanctionsNameMatcher;
 use App\Domain\Sepa\Screening\SimulatedSepaScreening;
 use App\Domain\Sepa\Services\SepaInboundHandler;
@@ -125,7 +125,7 @@ final class SepaServiceProvider extends ServiceProvider
 
             $inner = match ($provider) {
                 'simulated' => $app->make(SimulatedSepaScreening::class),
-                'eu'        => $app->make(EuSanctionsScreening::class),
+                'eu'        => $app->make(SanctionsListsScreening::class),
                 default     => throw new RuntimeException("No SEPA screening provider is installed under the name {$provider}."),
             };
 

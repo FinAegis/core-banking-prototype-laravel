@@ -160,7 +160,7 @@ final class ManualDesignations
     }
 
     /**
-     * The names of the entries in force, in the shape EuSanctionsScreening
+     * The names of the entries in force, in the shape SanctionsListsScreening
      * uses: normalised name, strong, label, person, birth dates, entry key.
      *
      * @return list<array{0: string, 1: bool, 2: string, 3: bool, 4: ?string, 5: string}>

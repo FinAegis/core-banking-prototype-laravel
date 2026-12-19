@@ -10,7 +10,7 @@ use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Models\SepaSanctionsList;
 use App\Domain\Sepa\Models\SepaSanctionsName;
 use App\Domain\Sepa\Screening\EuSanctionsListImporter;
-use App\Domain\Sepa\Screening\EuSanctionsScreening;
+use App\Domain\Sepa\Screening\SanctionsListsScreening;
 use App\Domain\Sepa\Screening\ScreeningGate;
 use App\Domain\Sepa\Screening\ScreeningResult;
 use App\Domain\Sepa\Screening\ScreeningSubject;
@@ -46,7 +46,7 @@ beforeEach(function (): void {
 
 function euScreen(string $name): ScreeningResult
 {
-    return app(EuSanctionsScreening::class)->screen(new ScreeningSubject('incoming', $name, 'DE89370400440532013000', 4000, null));
+    return app(SanctionsListsScreening::class)->screen(new ScreeningSubject('incoming', $name, 'DE89370400440532013000', 4000, null));
 }
 
 it('hits a listed name in another order and with accents', function (): void {
@@ -58,7 +58,7 @@ it('hits a listed name in another order and with accents', function (): void {
 });
 
 it('does not hit a person whose birth date rules out every listed one', function (): void {
-    $subject = fn (?string $birthDate): ScreeningResult => app(EuSanctionsScreening::class)->screen(
+    $subject = fn (?string $birthDate): ScreeningResult => app(SanctionsListsScreening::class)->screen(
         new ScreeningSubject('customer', 'Ivan Testovich Petrenko', '', 0, null, $birthDate),
     );
 

@@ -38,8 +38,9 @@ final class ListEntryFingerprints
      */
     public function for(string $entityKey): ?string
     {
-        if (str_starts_with($entityKey, 'eu:')) {
-            return $this->eu(substr($entityKey, 3));
+        $imported = SanctionsListSources::forEntityKey($entityKey);
+        if ($imported !== null) {
+            return $this->imported(SanctionsListSources::LISTS[$imported[0]]['source'], $imported[1]);
         }
 
         if (str_starts_with($entityKey, ManualDesignations::KEY_PREFIX)) {
@@ -58,9 +59,9 @@ final class ListEntryFingerprints
         return null;
     }
 
-    private function eu(string $entityId): ?string
+    private function imported(string $source, string $entityId): ?string
     {
-        $list = SepaSanctionsList::active(SepaSanctionsList::SOURCE_EU);
+        $list = SepaSanctionsList::active($source);
         if ($list === null) {
             return null;
         }
