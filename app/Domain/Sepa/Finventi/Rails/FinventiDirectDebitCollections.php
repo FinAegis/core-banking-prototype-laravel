@@ -727,6 +727,14 @@ final class FinventiDirectDebitCollections
             throw new SepaOperatorRefused('This collection cannot be released in its current state.');
         }
 
+        // Money is released only to a customer who is clear now (legal
+        // review of 2026-12-18, point M1).
+        $account = Account::query()->withoutGlobalScopes()->where('uuid', (string) $payment->account_uuid)->first();
+        $owner = $account instanceof Account ? User::query()->where('uuid', $account->user_uuid)->first() : null;
+        if (! $owner instanceof User || $this->customers->status($owner) !== CustomerScreening::CLEAR) {
+            throw new SepaOperatorRefused('The payee is not cleared by the sanctions check now, so this collection cannot be released. Keep it held.');
+        }
+
         $payment->mergeMetadata(['credit_hold' => array_merge($hold, ['released_by' => $operator->getKey(), 'released_at' => now()->toIso8601String()])]);
         SepaExceptionQueue::audit($operator, 'sepa.finventi_collection_released', $payment, ['note' => $note]);
         $this->credit($payment->refresh());

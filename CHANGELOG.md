@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An instant payment to or from a bank outside the European Union is screened like an ordinary transfer. A hit refuses an outgoing one and freezes an incoming one. Within the EU nothing changes.
 - `SEPA_SCREENING_BLOCKED_COUNTRIES` lists countries under a restrictive measure. A payment to or from a bank there is held for an operator on every rail (SEPA, SWIFT, T2 and direct debits), and an outgoing instant one is refused. The IBAN, the BIC and a SWIFT creditor country all count.
 - A SEPA or SWIFT payment, a direct debit and the Finventi account registration name our customer by the verified name, the same one our payee check answers with. The registration waits for the identity check instead of sending the display name.
+- An operator's confirmation that a SEPA customer is the listed person now freezes the whole customer, not only SEPA. Every account of the customer is frozen by staff, so only incoming money still lands, and the customer is blocked like `user:block`: sign-in, tokens, API keys and MCP grants end, which stops wallet sends, conversions, card actions, exchange and transfers. A `customer_frozen` case lists the cards, wallet addresses and Bridge customer for the operator to freeze with the partners. Clearing the hit later does not lift the freeze; the operator unfreezes the accounts and runs `user:unblock`.
+- Frozen incoming money (a SEPA credit, a received SWIFT or T2 payment, a held direct debit collection) is released only to a customer who is clear by the sanctions check at that moment.
+- The sanctions screening keeps its evidence after the customer is deleted: each changed result, decision and freeze in `sepa_customer_screening_events`, each screening run with its list version and counts in `sepa_screening_runs`, and the customer's id on cases and clearances.
 
 ## [7.20.13] - 2026-12-18
 

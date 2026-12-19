@@ -7,6 +7,7 @@ use App\Domain\Account\Models\Account;
 use App\Domain\Sepa\Enums\SepaDirection;
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Enums\SepaScheme;
+use App\Domain\Sepa\Exceptions\SepaOperatorRefused;
 use App\Domain\Sepa\Exceptions\SepaPaymentRefused;
 use App\Domain\Sepa\Finventi\FinventiNotice;
 use App\Domain\Sepa\Finventi\FinventiStatusSync;
@@ -15,6 +16,7 @@ use App\Domain\Sepa\Finventi\Rails\FinventiDirectDebitCollections;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaFinventiTransaction;
 use App\Domain\Sepa\Models\SepaPayment;
+use App\Domain\Sepa\Services\CustomerScreening;
 use App\Models\User;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
@@ -410,4 +412,30 @@ it('refuses a collection for a customer without a completed identity check', fun
     expect(fn () => sddCollect($this->user, $this->account))->toThrow(SepaPaymentRefused::class, 'Complete the identity check')
         ->and(SepaPayment::query()->count())->toBe(0)
         ->and(App\Domain\Sepa\Models\SepaAccountIban::query()->count())->toBe(0);
+});
+
+it('releases a held collection only to a customer who is clear now', function (): void {
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                       => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v1/createSepaDDPayment' => Http::response(sddCreated()),
+        FinventiTestKit::API . '/v3/payments/7001'       => Http::response(sddDetails()),
+    ]);
+    $payment = sddCollect($this->user, $this->account);
+    config(['sepa.screening.simulated_names' => ['SANCTIONED PERSON', 'BLOCKED COMPANY LTD', 'HANS MUSTER']]);
+    app(FinventiStatusSync::class)->apply(FinventiNotice::fromWebhook(FinventiTestKit::notification(['trx_id' => 7001, 'direction' => 'INBOUND', 'method' => 'SDD', 'amount' => 4999])));
+    $this->artisan('sepa:finventi-rails-sync')->assertSuccessful();
+    $operator = User::factory()->create();
+    $operator->assignRole('admin');
+    config(['sepa.screening.simulated_names' => ['HANS MUSTER', 'ONA ONAITE']]);
+    app(CustomerScreening::class)->screen($this->user);
+
+    expect(fn () => app(FinventiDirectDebitCollections::class)->release($payment->refresh(), $operator, 'The debtor is another person.'))
+        ->toThrow(SepaOperatorRefused::class, 'not cleared by the sanctions check')
+        ->and(sddBalance($this->account))->toBe(1000);
+
+    app(CustomerScreening::class)->decide($this->user, 'cleared', $operator, 'Another person: other birth date.');
+    app(FinventiDirectDebitCollections::class)->release($payment->refresh(), $operator, 'The debtor is another person.');
+    app(FinventiDirectDebitCollections::class)->finishBookings($payment->refresh());
+
+    expect(sddBalance($this->account))->toBe(5999);
 });

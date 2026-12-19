@@ -184,8 +184,16 @@ final class FinventiReceivedCredits
         }
 
         $payment->refresh();
-        if (! self::isReceived($payment) || $payment->status !== SepaPaymentStatus::Frozen || $this->accountOf($payment) === null) {
+        $account = $this->accountOf($payment);
+        if (! self::isReceived($payment) || $payment->status !== SepaPaymentStatus::Frozen || $account === null) {
             throw new SepaOperatorRefused('This payment cannot be released in its current state.');
+        }
+
+        // Money is released only to a customer who is clear now (legal
+        // review of 2026-12-18, point M1).
+        $owner = User::query()->where('uuid', $account->user_uuid)->first();
+        if (! $owner instanceof User || $this->customers->status($owner) !== CustomerScreening::CLEAR) {
+            throw new SepaOperatorRefused('The payee is not cleared by the sanctions check now, so this payment cannot be released. Keep it frozen.');
         }
 
         $this->post(self::reference($payment), 'deposit', $payment, $payment->amount_cents, 'Payment from ' . mb_substr($payment->debtor_name, 0, 100));

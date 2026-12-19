@@ -4,13 +4,10 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
-use App\Domain\Compliance\Models\AuditLog;
+use App\Domain\Auth\Services\AccountBlocker;
 use App\Domain\User\Values\UserRoles;
-use App\Models\ApiKey;
 use App\Models\User;
 use Illuminate\Console\Command;
-use Illuminate\Support\Str;
-use Laravel\Passport\Token as PassportToken;
 
 /**
  * Blocks an account: it can no longer sign in or use its tokens, API keys,
@@ -20,7 +17,7 @@ use Laravel\Passport\Token as PassportToken;
  */
 class UserBlockCommand extends Command
 {
-    public const AUDIT_BLOCKED = 'auth.account_blocked';
+    public const AUDIT_BLOCKED = AccountBlocker::AUDIT_BLOCKED;
 
     public const AUDIT_UNBLOCKED = 'auth.account_unblocked';
 
@@ -33,7 +30,7 @@ class UserBlockCommand extends Command
     /** @var string */
     protected $description = 'Block an account and end all its access';
 
-    public function handle(): int
+    public function handle(AccountBlocker $blocker): int
     {
         $operator = self::operator((string) $this->option('operator-email'));
         if ($operator === null) {
@@ -56,24 +53,9 @@ class UserBlockCommand extends Command
             return self::FAILURE;
         }
 
-        $user->forceFill([
-            'blocked_at'     => $user->blocked_at ?? now(),
-            'blocked_reason' => Str::limit($reason, 255, ''),
-            'remember_token' => Str::random(60),
-        ])->save();
+        $ended = $blocker->block($user, $operator, $reason);
 
-        $tokens = $user->tokens()->delete();
-        $grants = PassportToken::query()->where('user_id', $user->getKey())->where('revoked', false)->update(['revoked' => true]);
-        $keys = ApiKey::query()->where('user_uuid', $user->uuid)->where('is_active', true)->update(['is_active' => false]);
-
-        self::audit($user, $operator, self::AUDIT_BLOCKED, [
-            'reason'          => $reason,
-            'tokens_deleted'  => $tokens,
-            'grants_revoked'  => $grants,
-            'api_keys_closed' => $keys,
-        ]);
-
-        $this->info("Blocked account #{$user->getKey()}. Tokens deleted: {$tokens}. MCP grants revoked: {$grants}. API keys closed: {$keys}.");
+        $this->info("Blocked account #{$user->getKey()}. Tokens deleted: {$ended['tokens_deleted']}. MCP grants revoked: {$ended['grants_revoked']}. API keys closed: {$ended['api_keys_closed']}.");
 
         return self::SUCCESS;
     }
@@ -90,14 +72,6 @@ class UserBlockCommand extends Command
      */
     public static function audit(User $user, User $operator, string $action, array $metadata): void
     {
-        $log = new AuditLog();
-        $log->user_uuid = $operator->uuid;
-        $log->action = $action;
-        $log->auditable_type = $user::class;
-        $log->auditable_id = (string) $user->getKey();
-        $log->new_values = ['blocked_at' => $user->blocked_at?->toIso8601String()];
-        $log->metadata = $metadata + ['operator_id' => $operator->getKey()];
-        $log->tags = 'auth,account-block';
-        $log->save();
+        AccountBlocker::audit($user, $operator, $action, $metadata);
     }
 }
