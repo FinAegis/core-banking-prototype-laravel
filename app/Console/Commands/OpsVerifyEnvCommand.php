@@ -11,6 +11,7 @@ use App\Domain\Sepa\Contracts\PayeeVerifier;
 use App\Domain\Sepa\Contracts\SepaScreening;
 use App\Domain\Sepa\Finventi\Rails\FinventiRails;
 use App\Domain\Sepa\Models\SepaSanctionsList;
+use App\Domain\Sepa\Screening\SanctionsListSources;
 use App\Domain\User\Values\UserRoles;
 use App\Domain\Wallet\Services\Send\SolanaSponsorSigner;
 use App\Domain\Wallet\Services\Send\UserOpProviders;
@@ -1098,36 +1099,73 @@ class OpsVerifyEnvCommand extends Command
     }
 
     /**
-     * SEPA_SCREENING_PROVIDER=eu needs an imported, recently checked list:
-     * without one, screening answers "unavailable" and every payment stops.
+     * SEPA_SCREENING_PROVIDER=eu needs every configured list imported and
+     * recently checked: without one, screening answers "unavailable" and
+     * every payment stops. Production needs all three lists (legal review of
+     * 2026-12-18, point M5).
      */
     private function checkEuSanctionsList(): void
     {
-        $list = SepaSanctionsList::active(SepaSanctionsList::SOURCE_EU);
-        if ($list === null) {
-            $this->add(self::CATEGORY_CONDITIONAL, 'sepa.screening', self::FAIL, 'No EU sanctions list has been imported yet, so every SEPA payment stops. Run php artisan sepa:sanctions-import.');
+        $configured = SanctionsListSources::configured();
+        $unknown = array_values(array_diff($configured, array_keys(SanctionsListSources::LISTS)));
+        if ($unknown !== []) {
+            $this->add(self::CATEGORY_CONDITIONAL, 'sepa.screening', self::FAIL, 'SEPA_SANCTIONS_LISTS names a list that does not exist: ' . implode(', ', $unknown) . '. The lists are eu, un and lt. Every SEPA payment stops until this is fixed.');
 
             return;
         }
 
-        $maxAge = max(1, (int) config('sepa.screening.eu.max_age_hours', 25));
-        $checked = $list->checked_at;
-        if ($checked === null || $checked->lt(now()->subHours($maxAge))) {
-            $this->add(self::CATEGORY_CONDITIONAL, 'sepa.screening', self::FAIL, sprintf(
-                'The EU sanctions list was last checked %s, more than %d hours ago, so every SEPA payment stops. Check the scheduled sepa:sanctions-import.',
-                $checked?->toDateTimeString() ?? 'never',
-                $maxAge,
-            ));
+        $problems = [];
+        $summaries = [];
+        foreach ($configured as $name) {
+            $title = SanctionsListSources::LISTS[$name]['title'];
+            $command = 'php artisan sepa:sanctions-import' . ($name === 'eu' ? '' : ' --list=' . $name);
+            $list = SepaSanctionsList::active(SanctionsListSources::LISTS[$name]['source']);
+            if ($list === null) {
+                $problems[] = 'No ' . $title . ' has been imported yet, so every SEPA payment stops. Run ' . $command . '.';
+
+                continue;
+            }
+            $maxAge = SanctionsListSources::maxAgeHours($name);
+            $checked = $list->checked_at;
+            if ($checked === null || $checked->lt(now()->subHours($maxAge))) {
+                $problems[] = sprintf(
+                    'The %s was last checked %s, more than %d hours ago, so every SEPA payment stops. Check the scheduled %s.',
+                    $title,
+                    $checked?->toDateTimeString() ?? 'never',
+                    $maxAge,
+                    $command,
+                );
+
+                continue;
+            }
+            $summaries[] = sprintf(
+                'the %s generated %s with %d subjects, last checked %s',
+                $title,
+                $list->generated_at?->toDateString() ?? 'at an unknown date',
+                $list->entity_count,
+                $checked->toDateTimeString(),
+            );
+        }
+
+        if ($configured === []) {
+            $problems[] = 'SEPA_SANCTIONS_LISTS names no list, so every SEPA payment stops. Set it to eu,un,lt.';
+        }
+        if ($problems !== []) {
+            $this->add(self::CATEGORY_CONDITIONAL, 'sepa.screening', self::FAIL, implode(' ', $problems));
 
             return;
         }
 
-        $this->add(self::CATEGORY_CONDITIONAL, 'sepa.screening', self::PASS, sprintf(
-            'The sanctions screening uses the EU consolidated list generated %s with %d subjects, last checked %s.',
-            $list->generated_at?->toDateString() ?? 'at an unknown date',
-            $list->entity_count,
-            $checked->toDateTimeString(),
-        ));
+        $summary = 'The sanctions screening uses ' . implode('; ', $summaries) . '.';
+        $left = array_values(array_diff(array_keys(SanctionsListSources::LISTS), $configured));
+        if ($left !== []) {
+            $text = 'SEPA_SANCTIONS_LISTS leaves out ' . implode(', ', $left) . '. The legal review of 18 December 2026 requires the European Union, United Nations and Financial Crime Investigation Service lists. ' . $summary;
+            $this->add(self::CATEGORY_CONDITIONAL, 'sepa.screening', $this->laravel->environment('production') ? self::FAIL : self::WARN, $text);
+
+            return;
+        }
+
+        $this->add(self::CATEGORY_CONDITIONAL, 'sepa.screening', self::PASS, $summary);
     }
 
     private function checkPrivacyProviders(): void
