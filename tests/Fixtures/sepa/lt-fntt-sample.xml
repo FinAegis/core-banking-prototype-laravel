@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made-up subjects in the format of the list of the Lithuanian Financial Crime Investigation Service. Nobody here is on a real list. -->
+<SanctionsList xmlns="urn:lt:fntt:sanctions-list:1" schemaVersion="1.0">
+  <Publication>
+    <PublicationId>FNTT-SL-2026-0901</PublicationId>
+    <Status>OFFICIAL</Status>
+    <DocumentType>FULL</DocumentType>
+    <SequenceNumber>1</SequenceNumber>
+    <PublicationDateTime>2026-11-24T17:30:00+02:00</PublicationDateTime>
+    <LastSubjectId>LTSL-900003</LastSubjectId>
+  </Publication>
+  <Subjects>
+    <Subject id="LTSL-900001" type="ENTITY" status="ACTIVE" listPosition="1">
+      <Names>
+        <Name type="PRIMARY">UAB „Pavyzdžių Prekyba“</Name>
+        <Name type="PLAIN_LATIN">UAB Pavyzdziu Prekyba</Name>
+      </Names>
+      <Identifiers>
+        <Identifier type="REGISTRATION_NUMBER" country="LT">999000001</Identifier>
+      </Identifiers>
+      <Sanctions>
+        <Measure>FUNDS</Measure>
+        <Measure>SHARES</Measure>
+        <LegalBasis>Council Regulation (EU) No 269/2014</LegalBasis>
+      </Sanctions>
+      <LastUpdated>2026-11-24</LastUpdated>
+    </Subject>
+    <Subject id="LTSL-900002" type="ENTITY" status="ACTIVE" listPosition="2">
+      <Names>
+        <Name type="PRIMARY">„Sample Logistics SIA“</Name>
+        <Name type="AKA">SIA „Sample Logistics“</Name>
+        <Name type="FKA" validTo="2025-01-31">Testa Freight SIA</Name>
+      </Names>
+      <Identifiers>
+        <Identifier type="REGISTRATION_NUMBER" country="LV">99900000002</Identifier>
+      </Identifiers>
+      <Sanctions>
+        <Measure>FUNDS</Measure>
+        <LegalBasis>Council Regulation (EC) No 765/2006</LegalBasis>
+      </Sanctions>
+      <LastUpdated>2026-12-01</LastUpdated>
+    </Subject>
+    <Subject id="LTSL-900003" type="ENTITY" status="REMOVED" listPosition="3">
+      <Names>
+        <Name type="PRIMARY">UAB „Buvusi Bendrove“</Name>
+      </Names>
+      <Sanctions>
+        <Measure>FUNDS</Measure>
+        <LegalBasis>Council Regulation (EU) No 269/2014</LegalBasis>
+      </Sanctions>
+      <LastUpdated>2026-12-05</LastUpdated>
+    </Subject>
+  </Subjects>
+</SanctionsList>

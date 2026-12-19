@@ -105,7 +105,7 @@ it('fails the EU list screening before the first import', function (): void {
         ->and($check['detail'])->toContain('sepa:sanctions-import');
 });
 
-it('fails the EU list screening when the list is stale, and passes a fresh one', function (): void {
+it('fails the EU list screening when the list is stale, and accepts a fresh one', function (): void {
     config([
         'sepa.enabled'                   => true,
         'sepa.transport'                 => 'simulator',
@@ -116,8 +116,10 @@ it('fails the EU list screening when the list is stale, and passes a fresh one',
     ]);
     app(App\Domain\Sepa\Screening\EuSanctionsListImporter::class)->importFile(base_path('tests/Fixtures/sepa/eu-fsf-sample.xml'));
 
+    // Only the European Union list is configured here (TestCase), which is
+    // a warning outside production.
     $fresh = sepaOpsCheck('sepa.screening');
-    expect($fresh['result'])->toBe('PASS')
+    expect($fresh['result'])->toBe('WARN')
         ->and($fresh['detail'])->toContain('2026-12-10');
 
     $this->travel(26)->hours();
@@ -374,4 +376,55 @@ it('fails Finventi account registration when SEPA does not run on Finventi', fun
 
     sepaFinventiConfig(['sepa.finventi.register_accounts' => true, 'sepa.transport' => 'centrolink']);
     expect(sepaOpsCheck('sepa.finventi.accounts')['result'])->toBe('FAIL');
+});
+
+describe('the deployment check of the three imported lists', function (): void {
+    beforeEach(function (): void {
+        config([
+            'sepa.enabled'                   => true,
+            'sepa.transport'                 => 'simulator',
+            'sepa.participant_bic'           => 'FINALT21XXX',
+            'sepa.bank_code'                 => '12345',
+            'sepa.screening.provider'        => 'eu',
+            'sepa.screening.lists'           => ['eu', 'un', 'lt'],
+            'sepa.screening.eu.min_entities' => 1,
+            'sepa.screening.un.min_entities' => 1,
+        ]);
+        app(App\Domain\Sepa\Screening\EuSanctionsListImporter::class)->importFile(base_path('tests/Fixtures/sepa/eu-fsf-sample.xml'));
+        app(App\Domain\Sepa\Screening\UnSanctionsListImporter::class)->importFile(base_path('tests/Fixtures/sepa/un-sc-sample.xml'));
+    });
+
+    it('fails while one list was never imported, and passes when all three are fresh', function (): void {
+        $missing = sepaOpsCheck('sepa.screening');
+        expect($missing['result'])->toBe('FAIL')
+            ->and($missing['detail'])->toContain('No list of the Financial Crime Investigation Service has been imported yet')
+            ->and($missing['detail'])->toContain('sepa:sanctions-import --list=lt');
+
+        app(App\Domain\Sepa\Screening\LtSanctionsListImporter::class)->importFile(base_path('tests/Fixtures/sepa/lt-fntt-sample.xml'));
+
+        $fresh = sepaOpsCheck('sepa.screening');
+        expect($fresh['result'])->toBe('PASS')
+            ->and($fresh['detail'])->toContain('European Union sanctions list')
+            ->and($fresh['detail'])->toContain('United Nations sanctions list')
+            ->and($fresh['detail'])->toContain('list of the Financial Crime Investigation Service');
+    });
+
+    it('fails an unknown list name', function (): void {
+        config(['sepa.screening.lists' => ['eu', 'un', 'xx']]);
+
+        $check = sepaOpsCheck('sepa.screening');
+        expect($check['result'])->toBe('FAIL')
+            ->and($check['detail'])->toContain('SEPA_SANCTIONS_LISTS names a list that does not exist: xx.');
+    });
+
+    it('fails in production when a list is left out, and only warns elsewhere', function (): void {
+        config(['sepa.screening.lists' => ['eu', 'un']]);
+
+        $elsewhere = sepaOpsCheck('sepa.screening');
+        expect($elsewhere['result'])->toBe('WARN')
+            ->and($elsewhere['detail'])->toContain('SEPA_SANCTIONS_LISTS leaves out lt');
+
+        $this->app['env'] = 'production';
+        expect(sepaOpsCheck('sepa.screening')['result'])->toBe('FAIL');
+    });
 });

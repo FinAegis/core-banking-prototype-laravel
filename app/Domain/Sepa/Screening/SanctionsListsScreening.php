@@ -11,17 +11,19 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Screens the other party of a SEPA payment against the EU consolidated
- * sanctions list that sepa:sanctions-import keeps up to date.
+ * Screens the other party of a SEPA payment, or a customer, against the
+ * imported sanctions lists that sepa:sanctions-import keeps up to date: the
+ * European Union list, the United Nations Security Council list and the list
+ * of the Financial Crime Investigation Service, as sepa.screening.lists says
+ * (legal review of 2026-12-18, point M5).
  *
- * It fails closed: with no active list, with a list not checked for
- * sepa.screening.eu.max_age_hours, or with a name that has no letters, the
- * answer is "unavailable", so ScreeningGate stops the payment.
+ * A hit on any list that is fresh is a hit. Otherwise it fails closed: with
+ * no list configured, with a list that is unknown, missing or not checked
+ * for its max_age_hours, or with a name that has no letters, the answer is
+ * "unavailable", so ScreeningGate stops the payment.
  */
-final class EuSanctionsScreening implements SepaScreening
+final class SanctionsListsScreening implements SepaScreening
 {
-    public const string LIST_NAME = 'EU consolidated sanctions list';
-
     private const int CACHE_SECONDS = 86400;
 
     public function __construct(private readonly SanctionsNameMatcher $matcher)
@@ -30,26 +32,52 @@ final class EuSanctionsScreening implements SepaScreening
 
     public function screen(ScreeningSubject $subject): ScreeningResult
     {
-        $list = SepaSanctionsList::active(SepaSanctionsList::SOURCE_EU);
-        $maxAge = max(1, (int) config('sepa.screening.eu.max_age_hours', 25));
-        if ($list === null || $list->checked_at === null || $list->checked_at->lt(now()->subHours($maxAge))) {
-            // Every SEPA payment stops now; tell the operator once an hour.
-            if (Cache::add('sepa:sanctions:eu:unavailable-logged', true, 3600)) {
-                Log::critical('SEPA: screening is unavailable because the EU sanctions list is missing or was not checked for too long, so every SEPA payment stops. Run php artisan sepa:sanctions-import.', [
-                    'last_checked'  => $list?->checked_at?->toDateTimeString(),
-                    'max_age_hours' => $maxAge,
-                ]);
+        $name = SanctionsNameNormaliser::normalise($subject->name);
+        if ($name === '') {
+            return ScreeningResult::unavailable();
+        }
+        $text = SanctionsNameNormaliser::normalise((string) $subject->remittanceInfo);
+
+        $lists = SanctionsListSources::configured();
+        $missing = $lists === [] ? ['none'] : [];
+        foreach ($lists as $list) {
+            $active = SanctionsListSources::fresh($list);
+            if ($active === null) {
+                $missing[] = $list;
+
+                continue;
+            }
+
+            $hit = $this->search($subject, $name, $text, SanctionsListSources::LISTS[$list], $this->names($list, $active->id, $active->global_file_id));
+            if ($hit !== null) {
+                return $hit;
+            }
+        }
+
+        if ($missing !== []) {
+            foreach ($missing as $list) {
+                // Every SEPA payment stops now; tell the operator once an hour.
+                if (Cache::add("sepa:sanctions:{$list}:unavailable-logged", true, 3600)) {
+                    Log::critical('SEPA: screening is unavailable because a sanctions list is missing or was not checked for too long, so every SEPA payment stops. Run php artisan sepa:sanctions-import.', [
+                        'list'          => $list,
+                        'last_checked'  => isset(SanctionsListSources::LISTS[$list]) ? SepaSanctionsList::active(SanctionsListSources::LISTS[$list]['source'])?->checked_at?->toDateTimeString() : null,
+                        'max_age_hours' => SanctionsListSources::maxAgeHours($list),
+                    ]);
+                }
             }
 
             return ScreeningResult::unavailable();
         }
 
-        $name = SanctionsNameNormaliser::normalise($subject->name);
-        if ($name === '') {
-            return ScreeningResult::unavailable();
-        }
+        return ScreeningResult::clear();
+    }
 
-        $names = $this->names($list->id, $list->global_file_id);
+    /**
+     * @param array{source: string, prefix: string, name: string, title: string} $list
+     * @param array{rows: list<array{0: string, 1: bool, 2: string, 3: bool, 4: ?string, 5: string}>, index: array<string, list<int>>, keys: array<string, list<int>>, lengths: array{index: array<int, list<string>>, keys: array<int, list<string>>}} $names
+     */
+    private function search(ScreeningSubject $subject, string $name, string $text, array $list, array $names): ?ScreeningResult
+    {
         foreach ($this->candidates($name, $names) as $i) {
             [$listed, $strong, $label, $person, $birthDates, $entityKey] = $names['rows'][$i];
             $cleared = in_array($entityKey, $subject->clearedKeys, true);
@@ -57,7 +85,7 @@ final class EuSanctionsScreening implements SepaScreening
                 continue;
             }
             if ($this->matcher->matches($name, $listed, $strong, $person)) {
-                return ScreeningResult::hit(self::LIST_NAME, $label, $entityKey);
+                return ScreeningResult::hit($list['name'], $label, $entityKey);
             }
         }
 
@@ -65,18 +93,17 @@ final class EuSanctionsScreening implements SepaScreening
         // A birth date says nothing about a name in the text, and an
         // operator's clearance of the payee's name does not cover it: each
         // text is decided on its own.
-        $text = SanctionsNameNormaliser::normalise((string) $subject->remittanceInfo);
         if ($text !== '') {
             $words = explode(' ', $text);
             foreach ($this->candidates($text, $names) as $i) {
                 [$listed, $strong, $label, $person, , $entityKey] = $names['rows'][$i];
                 if (SanctionsNameMatcher::inText($words, $listed, $strong, $person)) {
-                    return ScreeningResult::hit(self::LIST_NAME, $label, $entityKey, 'remittance');
+                    return ScreeningResult::hit($list['name'], $label, $entityKey, 'remittance');
                 }
             }
         }
 
-        return ScreeningResult::clear();
+        return null;
     }
 
     /**
@@ -142,15 +169,17 @@ final class EuSanctionsScreening implements SepaScreening
     }
 
     /**
-     * The active list's names, a word index and a key index, and the words
-     * of each index by length, cached per list.
+     * The names of the active version of a list, a word index and a key
+     * index, and the words of each index by length, cached per version.
      *
      * @return array{rows: list<array{0: string, 1: bool, 2: string, 3: bool, 4: ?string, 5: string}>, index: array<string, list<int>>, keys: array<string, list<int>>, lengths: array{index: array<int, list<string>>, keys: array<int, list<string>>}}
      */
-    private function names(int $listId, string $globalFileId): array
+    private function names(string $list, int $listId, string $globalFileId): array
     {
+        $prefix = SanctionsListSources::LISTS[$list]['prefix'];
+
         /** @var array{rows: list<array{0: string, 1: bool, 2: string, 3: bool, 4: ?string, 5: string}>, index: array<string, list<int>>, keys: array<string, list<int>>, lengths: array{index: array<int, list<string>>, keys: array<int, list<string>>}} $names */
-        $names = Cache::remember("sepa:sanctions:eu:v4:{$listId}:{$globalFileId}", self::CACHE_SECONDS, function () use ($listId): array {
+        $names = Cache::remember("sepa:sanctions:{$list}:v4:{$listId}:{$globalFileId}", self::CACHE_SECONDS, function () use ($listId, $prefix): array {
             $rows = [];
             $index = [];
             $keys = [];
@@ -159,7 +188,7 @@ final class EuSanctionsScreening implements SepaScreening
                 ->select(['id', 'entity_id', 'normalised', 'strong', 'whole_name', 'eu_reference', 'subject_type', 'birth_dates'])
                 ->toBase()
                 ->lazyById(5000)
-                ->each(function (object $row) use (&$rows, &$index, &$keys): void {
+                ->each(function (object $row) use (&$rows, &$index, &$keys, $prefix): void {
                     $reference = (string) ($row->eu_reference ?? '');
                     $normalised = (string) $row->normalised;
                     $position = count($rows);
@@ -169,7 +198,7 @@ final class EuSanctionsScreening implements SepaScreening
                         $reference !== '' ? "{$row->whole_name} ({$reference})" : (string) $row->whole_name,
                         $row->subject_type !== 'enterprise',
                         $row->birth_dates !== null ? (string) $row->birth_dates : null,
-                        'eu:' . $row->entity_id,
+                        $prefix . $row->entity_id,
                     ];
                     foreach (array_unique(explode(' ', $normalised)) as $word) {
                         if ($word !== '') {

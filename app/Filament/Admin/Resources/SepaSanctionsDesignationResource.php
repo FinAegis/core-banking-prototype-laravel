@@ -69,7 +69,9 @@ class SepaSanctionsDesignationResource extends Resource
                 Tables\Columns\TextColumn::make('subject_type')->label('Kind')
                     ->formatStateUsing(fn (string $state): string => $state === SepaSanctionsDesignation::PERSON ? 'person' : 'company'),
                 Tables\Columns\TextColumn::make('birth_dates')->label('Birth dates')->placeholder('—'),
-                Tables\Columns\TextColumn::make('reference')->label('Official Journal reference')->wrap()->limit(120),
+                Tables\Columns\TextColumn::make('source')->label('Published in')->wrap()
+                    ->formatStateUsing(fn (string $state): string => ucfirst(SepaSanctionsDesignation::SOURCES[$state] ?? $state)),
+                Tables\Columns\TextColumn::make('reference')->label('Reference')->wrap()->limit(120),
                 Tables\Columns\TextColumn::make('enterer.name')->label('Entered by')->placeholder('—'),
                 Tables\Columns\TextColumn::make('created_at')->label('Entered')->since()->sortable()
                     ->tooltip(fn (SepaSanctionsDesignation $record): string => $record->created_at?->format('Y-m-d H:i') ?? ''),
@@ -78,7 +80,7 @@ class SepaSanctionsDesignationResource extends Resource
             ])
             ->defaultSort('id', 'desc')
             ->emptyStateHeading('No designation entered by hand is in force.')
-            ->emptyStateDescription('Enter one when a new designation is published before the European Union list carries it.')
+            ->emptyStateDescription('Enter one when a new designation is published before an imported list carries it. Enter here also the people of the Lithuanian national list and of the terrorism list of the Financial Crime Investigation Service.')
             ->filters([
                 SelectFilter::make('state')
                     ->label('State')
@@ -115,14 +117,18 @@ class SepaSanctionsDesignationResource extends Resource
      */
     public static function retireText(SepaSanctionsDesignation $record): string
     {
-        $text = 'Screening stops checking this entry. Retire it once the European Union list carries the designation, or when it was entered by mistake.';
+        $text = 'Screening stops checking this entry. ' . match ($record->source) {
+            SepaSanctionsDesignation::OFFICIAL_JOURNAL => 'Retire it once the European Union list carries the designation, or when it was entered by mistake.',
+            SepaSanctionsDesignation::OTHER_LIST       => 'Retire it when the person is taken off that list, or when it was entered by mistake.',
+            default                                    => 'Retire it when the person is taken off the ' . (SepaSanctionsDesignation::SOURCES[$record->source] ?? 'list') . ', or when it was entered by mistake.',
+        };
         $held = ManualDesignations::customersWithHit($record);
         if ($held === 0) {
             return $text . ' No customer has a hit on this entry.';
         }
 
         return $text . ' ' . ($held === 1 ? '1 customer has a hit on this entry.' : "{$held} customers have a hit on this entry.")
-            . ' Each of them stays held until an operator decides the case. If the European Union list carries the same person, the next check opens a case for that list entry too.';
+            . ' Each of them stays held until an operator decides the case. If an imported list carries the same person, the next check opens a case for that list entry too.';
     }
 
     public static function attempt(callable $action): void

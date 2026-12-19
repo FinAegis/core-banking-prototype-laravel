@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use App\Domain\Sepa\Models\SepaScreeningClearance;
 use App\Domain\Sepa\Screening\EuSanctionsListImporter;
-use App\Domain\Sepa\Screening\EuSanctionsScreening;
+use App\Domain\Sepa\Screening\SanctionsListsScreening;
 use App\Domain\Sepa\Screening\ScreeningClearances;
 use App\Domain\Sepa\Screening\ScreeningResult;
 use App\Domain\Sepa\Screening\ScreeningSubject;
@@ -33,7 +33,7 @@ function clearancesOperator(): User
 it('marks the hit with the key of the list entry', function (): void {
     app(EuSanctionsListImporter::class)->importFile(base_path('tests/Fixtures/sepa/eu-fsf-sample.xml'));
 
-    $result = app(EuSanctionsScreening::class)->screen(new ScreeningSubject('incoming', 'Ivan Testovich Petrenko', 'DE89370400440532013000', 100, null));
+    $result = app(SanctionsListsScreening::class)->screen(new ScreeningSubject('incoming', 'Ivan Testovich Petrenko', 'DE89370400440532013000', 100, null));
 
     expect($result->entityKey)->toBe('eu:9001');
 
@@ -49,7 +49,7 @@ it('lets a subject pass whose only match was cleared', function (): void {
 
     $subject = new ScreeningSubject('incoming', 'Ivan Testovich Petrenko', 'DE89370400440532013000', 100, null, null, $clearances->keysFor($key));
 
-    expect(app(EuSanctionsScreening::class)->screen($subject)->outcome)->toBe(ScreeningResult::CLEAR);
+    expect(app(SanctionsListsScreening::class)->screen($subject)->outcome)->toBe(ScreeningResult::CLEAR);
 });
 
 it('still hits another list entry after one was cleared', function (): void {

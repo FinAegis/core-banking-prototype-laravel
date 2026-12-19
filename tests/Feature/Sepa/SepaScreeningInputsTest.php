@@ -11,7 +11,7 @@ use App\Domain\Sepa\Exceptions\SepaPaymentRefused;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Screening\EuSanctionsListImporter;
-use App\Domain\Sepa\Screening\EuSanctionsScreening;
+use App\Domain\Sepa\Screening\SanctionsListsScreening;
 use App\Domain\Sepa\Screening\ScreeningResult;
 use App\Domain\Sepa\Screening\ScreeningSubject;
 use App\Domain\Sepa\Services\IbanAllocator;
@@ -206,7 +206,7 @@ describe('the EU list', function (): void {
 
     function inputsEu(string $name, ?string $remittance = null): ScreeningResult
     {
-        return app(EuSanctionsScreening::class)->screen(new ScreeningSubject('outgoing', $name, INPUTS_IBAN_DE, 1250, $remittance));
+        return app(SanctionsListsScreening::class)->screen(new ScreeningSubject('outgoing', $name, INPUTS_IBAN_DE, 1250, $remittance));
     }
 
     it('finds a listed name written with a Lithuanian ending and an initial', function (): void {

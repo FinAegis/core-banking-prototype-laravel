@@ -253,7 +253,7 @@ describe('a designation entered by hand', function (): void {
         $pack = app(SanctionsReportPack::class)->build($report, $this->officer);
 
         expect($pack)->toContain('matched a designation that an operator entered by hand from the Official Journal.')
-            ->toContain('The entry was entered by hand from the Official Journal on 20 December 2026.')
+            ->toContain('The entry was entered by hand from the Official Journal of the European Union on 20 December 2026.')
             ->toContain('Council Implementing Regulation (EU) 2026/9999')
             ->and(str_contains($pack, 'Designation entered by hand list'))->toBeFalse()
             ->and(str_contains($pack, $designation->uuid))->toBeFalse();
@@ -344,7 +344,7 @@ describe('the admin page', function (): void {
         expect(SepaSanctionsDesignationResource::getPluralModelLabel())->toBe('sanctions designations entered by hand');
         Livewire::test(ListSepaSanctionsDesignations::class)
             ->assertSee('No designation entered by hand is in force.')
-            ->assertSee('Enter one when a new designation is published before the European Union list carries it.');
+            ->assertSee('Enter one when a new designation is published before an imported list carries it.');
     });
 
     it('shows the retire action only to a compliance officer', function (): void {

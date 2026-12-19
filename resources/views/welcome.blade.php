@@ -230,7 +230,7 @@
             <div class="mt-14 grid md:grid-cols-3 gap-px bg-slate-200 rounded-2xl overflow-hidden ring-1 ring-slate-200">
                 @foreach ([
                     ['title' => 'Send', 'desc' => 'Each customer account gets its own Lithuanian international bank account number (IBAN). Before a payment goes out, the customer sees whether the payee name matches the account.', 'items' => ['Ordinary and instant transfers', 'Payee name check before sending', 'An instant payment gets its answer within ten seconds']],
-                    ['title' => 'Screen', 'desc' => 'Customers are checked against a sanctions list every day. Ordinary payments are checked one by one. A hit stops the money until an operator decides.', 'items' => ['Daily check of every customer', 'Payments to a listed name are held', 'Money from a listed name is frozen']],
+                    ['title' => 'Screen', 'desc' => 'Customers are checked against the sanctions lists every day. Ordinary payments are checked one by one. A hit stops the money until an operator decides.', 'items' => ['Daily check of every customer', 'Payments to a listed name are held', 'Money from a listed name is frozen']],
                     ['title' => 'Reconcile', 'desc' => 'Every day the bank statement is compared with our own payments. Each difference opens a case for an operator.', 'items' => ['Returns and recalls', 'Daily statement check', 'Every step stored as an event']],
                 ] as $step)
                     <div class="bg-white p-8 lg:p-10">

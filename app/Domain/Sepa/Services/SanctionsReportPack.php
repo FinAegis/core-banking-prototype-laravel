@@ -17,6 +17,8 @@ use App\Domain\Sepa\Models\SepaSanctionsList;
 use App\Domain\Sepa\Models\SepaSanctionsName;
 use App\Domain\Sepa\Models\SepaSanctionsReport;
 use App\Domain\Sepa\Screening\ManualDesignations;
+use App\Domain\Sepa\Screening\SanctionsBirthDates;
+use App\Domain\Sepa\Screening\SanctionsListSources;
 use App\Domain\Sepa\Screening\VerifiedIdentities;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -245,23 +247,25 @@ final class SanctionsReportPack
         if (str_starts_with($entityKey, ManualDesignations::KEY_PREFIX)) {
             return ManualDesignations::describe(substr($entityKey, strlen(ManualDesignations::KEY_PREFIX)));
         }
-        if (! str_starts_with($entityKey, 'eu:')) {
+        $imported = SanctionsListSources::forEntityKey($entityKey);
+        if ($imported === null) {
             return [];
         }
-        $list = SepaSanctionsList::active(SepaSanctionsList::SOURCE_EU);
-        $rows = $list !== null ? SepaSanctionsName::query()->where('list_id', $list->id)->where('entity_id', substr($entityKey, 3))->get() : collect();
+        [$listName, $entityId] = $imported;
+        $list = SepaSanctionsList::active(SanctionsListSources::LISTS[$listName]['source']);
+        $rows = $list !== null ? SepaSanctionsName::query()->where('list_id', $list->id)->where('entity_id', $entityId)->get() : collect();
         if ($rows->isEmpty()) {
             return ['The entry is not on the list that is active now.'];
         }
 
         $first = $rows->firstOrFail();
         $lines = ['The names on the entry are ' . $rows->pluck('whole_name')->unique()->implode('; ') . '.'];
-        $birthDates = $rows->pluck('birth_dates')->filter()->map(fn ($dates): string => is_array($dates) ? implode(', ', $dates) : (string) $dates)->unique()->implode('; ');
-        if ($birthDates !== '') {
-            $lines[] = 'The birth dates on the entry are ' . $birthDates . '.';
+        $birthDates = $rows->pluck('birth_dates')->filter()->map(fn ($dates): string => is_array($dates) ? implode(',', $dates) : (string) $dates)->unique()->first();
+        if (is_string($birthDates) && $birthDates !== '') {
+            $lines[] = 'The birth dates on the entry are ' . SanctionsBirthDates::describe($birthDates) . '.';
         }
         if ($first->eu_reference !== null) {
-            $lines[] = 'The entry\'s reference in the regulation is ' . $first->eu_reference . '.';
+            $lines[] = ($listName === 'eu' ? 'The entry\'s reference in the regulation is ' : 'The entry\'s reference on the ' . SanctionsListSources::LISTS[$listName]['title'] . ' is ') . $first->eu_reference . '.';
         }
         $amended = $rows->pluck('amended_on')->filter()->max();
         if ($amended instanceof DateTimeInterface) {

@@ -24,6 +24,12 @@ class SepaSanctionsList extends Model
 {
     public const string SOURCE_EU = 'eu_fsf';
 
+    /** The United Nations Security Council consolidated list. */
+    public const string SOURCE_UN = 'un_sc';
+
+    /** The list of the Lithuanian Financial Crime Investigation Service. */
+    public const string SOURCE_LT = 'lt_fntt';
+
     /** Being written; a row left in this state means the import stopped. */
     public const string IMPORTING = 'importing';
 
