@@ -16,6 +16,7 @@ use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Models\SepaSanctionsList;
 use App\Domain\Sepa\Models\SepaSanctionsName;
 use App\Domain\Sepa\Models\SepaSanctionsReport;
+use App\Domain\Sepa\Screening\ManualDesignations;
 use App\Domain\Sepa\Screening\VerifiedIdentities;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -236,6 +237,9 @@ final class SanctionsReportPack
      */
     private function entry(string $entityKey): array
     {
+        if (str_starts_with($entityKey, ManualDesignations::KEY_PREFIX)) {
+            return ManualDesignations::describe(substr($entityKey, strlen(ManualDesignations::KEY_PREFIX)));
+        }
         if (! str_starts_with($entityKey, 'eu:')) {
             return [];
         }

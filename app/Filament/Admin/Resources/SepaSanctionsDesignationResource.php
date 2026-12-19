@@ -1,0 +1,124 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Filament\Admin\Resources;
+
+use App\Domain\Sepa\Exceptions\SepaOperatorRefused;
+use App\Domain\Sepa\Models\SepaSanctionsDesignation;
+use App\Domain\Sepa\Screening\ManualDesignations;
+use App\Domain\Sepa\Services\SepaApprovals;
+use App\Filament\Admin\Resources\SepaSanctionsDesignationResource\Pages;
+use App\Filament\Admin\Traits\RespectsModuleVisibility;
+use App\Models\User;
+use Filament\Forms\Components\Textarea;
+use Filament\Notifications\Notification;
+use Filament\Resources\Resource;
+use Filament\Tables;
+use Filament\Tables\Actions\Action;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Table;
+use Illuminate\Support\Facades\Auth;
+
+/**
+ * Sanctions designations entered by hand from the Official Journal (legal
+ * review of 2026-12-18, point M6). Any administrator enters one; only a
+ * compliance officer retires one. Hidden while SEPA is off.
+ */
+class SepaSanctionsDesignationResource extends Resource
+{
+    use RespectsModuleVisibility {
+        shouldRegisterNavigation as moduleShowsNavigation;
+    }
+
+    protected static ?string $model = SepaSanctionsDesignation::class;
+
+    protected static ?string $navigationIcon = 'heroicon-o-no-symbol';
+
+    protected static ?string $navigationGroup = 'Banking';
+
+    protected static ?string $navigationLabel = 'SEPA sanctions entered by hand';
+
+    protected static ?string $modelLabel = 'sanctions designation entered by hand';
+
+    protected static ?int $navigationSort = 44;
+
+    public static function canAccess(): bool
+    {
+        return (bool) config('sepa.enabled', false) && parent::canAccess();
+    }
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        return static::canAccess() && static::moduleShowsNavigation();
+    }
+
+    public static function canCreate(): bool
+    {
+        return false;
+    }
+
+    public static function table(Table $table): Table
+    {
+        return $table
+            ->columns([
+                Tables\Columns\TextColumn::make('names')->label('Names')->wrap()
+                    ->formatStateUsing(fn (SepaSanctionsDesignation $record): string => implode('; ', $record->names)),
+                Tables\Columns\TextColumn::make('subject_type')->label('Kind')
+                    ->formatStateUsing(fn (string $state): string => $state === SepaSanctionsDesignation::PERSON ? 'person' : 'company'),
+                Tables\Columns\TextColumn::make('birth_dates')->label('Birth dates')->placeholder('—'),
+                Tables\Columns\TextColumn::make('reference')->label('Official Journal reference')->wrap()->limit(120),
+                Tables\Columns\TextColumn::make('enterer.name')->label('Entered by')->placeholder('—'),
+                Tables\Columns\TextColumn::make('created_at')->label('Entered')->since()->sortable()
+                    ->tooltip(fn (SepaSanctionsDesignation $record): string => $record->created_at?->format('Y-m-d H:i') ?? ''),
+                Tables\Columns\TextColumn::make('retired_at')->label('Retired')->placeholder('in force')
+                    ->formatStateUsing(fn (SepaSanctionsDesignation $record): string => ($record->retired_at?->format('Y-m-d H:i') ?? '') . ($record->retire_note !== null ? '. ' . $record->retire_note : '')),
+            ])
+            ->defaultSort('id', 'desc')
+            ->filters([
+                SelectFilter::make('state')
+                    ->label('State')
+                    ->options(['active' => 'in force', 'retired' => 'retired'])
+                    ->default('active')
+                    ->query(fn ($query, array $data) => match ($data['value'] ?? null) {
+                        'active'  => $query->whereNull('retired_at'),
+                        'retired' => $query->whereNotNull('retired_at'),
+                        default   => $query,
+                    }),
+            ])
+            ->actions([
+                Action::make('retire')
+                    ->label('Retire')
+                    ->icon('heroicon-o-archive-box')
+                    ->color('danger')
+                    ->visible(fn (SepaSanctionsDesignation $record): bool => $record->retired_at === null
+                        && Auth::user() instanceof User
+                        && SepaApprovals::canApprove(Auth::user()))
+                    ->modalHeading('Retire this entry')
+                    ->modalDescription('Screening stops checking this entry. Retire it once the European Union list carries the designation, or when it was entered by mistake.')
+                    ->form([
+                        Textarea::make('note')->label('Why the entry is retired')->required()->maxLength(2000),
+                    ])
+                    ->action(fn (SepaSanctionsDesignation $record, array $data) => self::attempt(function () use ($record, $data): void {
+                        app(ManualDesignations::class)->retire($record, SepaPaymentResource::operator(), (string) $data['note']);
+                        Notification::make()->title('The entry is retired.')->success()->send();
+                    })),
+            ]);
+    }
+
+    public static function attempt(callable $action): void
+    {
+        try {
+            $action();
+        } catch (SepaOperatorRefused $e) {
+            Notification::make()->title($e->getMessage())->danger()->send();
+        }
+    }
+
+    public static function getPages(): array
+    {
+        return [
+            'index' => Pages\ListSepaSanctionsDesignations::route('/'),
+        ];
+    }
+}

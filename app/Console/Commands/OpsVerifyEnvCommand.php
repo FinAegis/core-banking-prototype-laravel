@@ -1110,7 +1110,7 @@ class OpsVerifyEnvCommand extends Command
             return;
         }
 
-        $maxAge = max(1, (int) config('sepa.screening.eu.max_age_hours', 48));
+        $maxAge = max(1, (int) config('sepa.screening.eu.max_age_hours', 25));
         $checked = $list->checked_at;
         if ($checked === null || $checked->lt(now()->subHours($maxAge))) {
             $this->add(self::CATEGORY_CONDITIONAL, 'sepa.screening', self::FAIL, sprintf(

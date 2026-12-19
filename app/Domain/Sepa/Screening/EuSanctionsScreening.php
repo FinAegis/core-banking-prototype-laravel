@@ -31,7 +31,7 @@ final class EuSanctionsScreening implements SepaScreening
     public function screen(ScreeningSubject $subject): ScreeningResult
     {
         $list = SepaSanctionsList::active(SepaSanctionsList::SOURCE_EU);
-        $maxAge = max(1, (int) config('sepa.screening.eu.max_age_hours', 48));
+        $maxAge = max(1, (int) config('sepa.screening.eu.max_age_hours', 25));
         if ($list === null || $list->checked_at === null || $list->checked_at->lt(now()->subHours($maxAge))) {
             // Every SEPA payment stops now; tell the operator once an hour.
             if (Cache::add('sepa:sanctions:eu:unavailable-logged', true, 3600)) {
