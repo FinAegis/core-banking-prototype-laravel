@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An instant payment to or from a bank outside the European Union is screened like an ordinary transfer. A hit refuses an outgoing one and freezes an incoming one. Within the EU nothing changes.
 - `SEPA_SCREENING_BLOCKED_COUNTRIES` lists countries under a restrictive measure. A payment to or from a bank there is held for an operator on every rail (SEPA, SWIFT, T2 and direct debits), and an outgoing instant one is refused. The IBAN, the BIC and a SWIFT creditor country all count.
 - A SEPA or SWIFT payment, a direct debit and the Finventi account registration name our customer by the verified name, the same one our payee check answers with. The registration waits for the identity check instead of sending the display name.
+- An operator's confirmation that a SEPA customer is the listed person now freezes the whole customer, not only SEPA. The customer is blocked as `user:block` does it. Their sign-in, tokens, API keys and MCP grants end, which stops wallet sends, conversions, card actions, exchange and transfers. Every account of the customer is frozen by staff, so nothing is paid out of it. Money sent to the customer is frozen for an operator, never sent back. A `customer_frozen` case lists the cards, wallet addresses and Bridge customer for the operator to freeze with the partners. Clearing the hit later does not lift the freeze. The operator unfreezes the accounts and runs `user:unblock`.
+- The freeze is applied again every five minutes (`sepa:scan-exceptions`) to every confirmed customer. That covers an account opened later, a freeze lifted without clearing the hit, and customers confirmed before this change. `user:unblock` refuses a customer whose hit is confirmed.
+- The card top-up and card withdrawal jobs move no money for a blocked account, whether `user:block` or a sanctions freeze blocked it. The money waits where it is.
+- A payment waiting for a second signature at Finventi is signed only while its payer is clear by the sanctions check.
+- Frozen incoming money (a SEPA credit, a received SWIFT or T2 payment, a held direct debit collection) is released only to a customer who is clear by the sanctions check at that moment.
+- The sanctions screening keeps its evidence after the customer is deleted. Each changed result, decision and freeze is kept in `sepa_customer_screening_events`. Each screening run is kept with its list version and counts in `sepa_screening_runs`. Cases and clearances carry the customer's id.
 
 ## [7.20.13] - 2026-12-18
 

@@ -40,6 +40,7 @@ final class SepaExceptionQueue
                 'uuid'            => (string) Str::uuid(),
                 'type'            => $type,
                 'sepa_payment_id' => $payment?->id,
+                'user_id'         => is_int($details['user_id'] ?? null) ? $details['user_id'] : $payment?->user_id,
                 'status'          => SepaException::OPEN,
                 'open_marker'     => true,
                 'details'         => $details,

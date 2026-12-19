@@ -234,6 +234,12 @@ class GdprService
         'websocket_subscriptions'      => self::EXCL_EPHEMERAL,
         'x402_monetized_endpoints'     => 'Platform x402 price list (route, method, price). created_by_user_id only records which administrator created the row; no personal data beyond that FK, which points at the anonymized users row after erasure.',
         'x402_spending_limits'         => 'x402 agent spending limits: amounts and counters per agent. user_id only scopes a limit to its owner when the caller has no team; no personal data beyond that FK, which points at the anonymized users row after erasure.',
+
+        // Sanctions screening evidence, kept for eight years after the
+        // account is deleted (legal review of 2026-12-18, point S5).
+        'sepa_customer_screening_events' => 'The history of a SEPA customer\'s sanctions-list checks: each changed result, each operator decision and the freeze, with the list entry and the list version. A compliance record kept for eight years under the sanctions and anti-money-laundering duties, so it is retained under Art. 17(3)(b) and kept after the account is deleted. It is not exported, because showing a customer a sanctions match before the authority decides could warn a listed person.',
+        'sepa_exceptions'                => 'The SEPA operator case queue: payments and customers an operator must look at (sanctions hits, freezes, returns), with the operator\'s notes. A compliance record retained under Art. 17(3)(b) and kept after the account is deleted. It is not exported, because it holds sanctions findings that could warn a listed person.',
+        'sepa_screening_clearances'      => 'Operator decisions that a name is not the listed person (the name, a keyed hash, the list entry, the reason and the operator). A compliance record kept for eight years under the sanctions duty, retained under Art. 17(3)(b) and kept after the account is deleted. It is not exported, because it shows which list entry a name was compared with.',
     ];
 
     /**

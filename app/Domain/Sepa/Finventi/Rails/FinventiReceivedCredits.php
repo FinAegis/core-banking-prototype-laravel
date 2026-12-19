@@ -184,8 +184,16 @@ final class FinventiReceivedCredits
         }
 
         $payment->refresh();
-        if (! self::isReceived($payment) || $payment->status !== SepaPaymentStatus::Frozen || $this->accountOf($payment) === null) {
+        $account = $this->accountOf($payment);
+        if (! self::isReceived($payment) || $payment->status !== SepaPaymentStatus::Frozen || $account === null) {
             throw new SepaOperatorRefused('This payment cannot be released in its current state.');
+        }
+
+        // Money is released only to a customer who is clear now (legal
+        // review of 2026-12-18, point M1).
+        $owner = User::query()->where('uuid', $account->user_uuid)->first();
+        if (! $owner instanceof User || $this->customers->status($owner) !== CustomerScreening::CLEAR) {
+            throw new SepaOperatorRefused('The payee is not cleared by the sanctions check now, so this payment cannot be released. Keep it frozen.');
         }
 
         $this->post(self::reference($payment), 'deposit', $payment, $payment->amount_cents, 'Payment from ' . mb_substr($payment->debtor_name, 0, 100));
@@ -290,22 +298,11 @@ final class FinventiReceivedCredits
      */
     private function verdict(SepaPayment $payment): array
     {
+        // The sanctions checks come first, as for incoming SEPA: money for a
+        // listed customer (whose accounts a confirmation froze) or from a
+        // listed payer is frozen, never sent back.
         $account = $this->accountOf($payment);
-        if (! $account instanceof Account) {
-            return ['decision' => 'return', 'reason' => 'AC01', 'info' => null];
-        }
-        if ($account->frozen) {
-            return ['decision' => 'return', 'reason' => 'AC06', 'info' => null];
-        }
-
-        // T2 settles in euro only; SWIFT in the currencies we offer for it.
-        $currencies = $payment->scheme === SepaScheme::T2 ? ['EUR'] : FinventiRails::swiftCurrencies();
-        $asset = in_array($payment->currency, $currencies, true) ? Asset::query()->where('code', $payment->currency)->first() : null;
-        if (! $asset instanceof Asset || $asset->precision !== (int) ($payment->metadata['received']['fraction_digits'] ?? 2)) {
-            return ['decision' => 'return', 'reason' => 'NARR', 'info' => 'The beneficiary account cannot receive this currency.'];
-        }
-
-        $owner = User::query()->where('uuid', $account->user_uuid)->first();
+        $owner = $account instanceof Account ? User::query()->where('uuid', $account->user_uuid)->first() : null;
         $customer = $owner instanceof User ? $this->customers->status($owner) : CustomerScreening::UNAVAILABLE;
         if ($customer === CustomerScreening::BLOCKED) {
             $payment->mergeMetadata(['sanctions_hit' => ['kind' => 'customer']]);
@@ -347,12 +344,26 @@ final class FinventiReceivedCredits
             return ['decision' => 'freeze', 'reason' => null, 'info' => null];
         }
 
-        if (! $result instanceof ScreeningResult || $result->outcome !== ScreeningResult::CLEAR || $customer !== CustomerScreening::CLEAR) {
-            $this->exceptions->openOnce('finventi_credit_unscreened', $payment, [
-                'note' => 'This received payment could not be screened yet, so it was not credited. sepa:finventi-rails-sync tries again.',
-            ]);
+        if (! $result instanceof ScreeningResult || $result->outcome !== ScreeningResult::CLEAR) {
+            return $this->unscreened($payment);
+        }
 
-            return ['decision' => 'wait', 'reason' => null, 'info' => null];
+        if (! $account instanceof Account) {
+            return ['decision' => 'return', 'reason' => 'AC01', 'info' => null];
+        }
+        if ($account->frozen) {
+            return ['decision' => 'return', 'reason' => 'AC06', 'info' => null];
+        }
+
+        // T2 settles in euro only; SWIFT in the currencies we offer for it.
+        $currencies = $payment->scheme === SepaScheme::T2 ? ['EUR'] : FinventiRails::swiftCurrencies();
+        $asset = in_array($payment->currency, $currencies, true) ? Asset::query()->where('code', $payment->currency)->first() : null;
+        if (! $asset instanceof Asset || $asset->precision !== (int) ($payment->metadata['received']['fraction_digits'] ?? 2)) {
+            return ['decision' => 'return', 'reason' => 'NARR', 'info' => 'The beneficiary account cannot receive this currency.'];
+        }
+
+        if ($customer !== CustomerScreening::CLEAR) {
+            return $this->unscreened($payment);
         }
 
         return ['decision' => 'credit', 'reason' => null, 'info' => null];
@@ -461,6 +472,18 @@ final class FinventiReceivedCredits
             legs: [new PostingLeg($account->uuid, $payment->currency, $delta, $kind, mb_substr($description, 0, 140))],
             metadata: ['sepa_payment' => $payment->uuid],
         ));
+    }
+
+    /**
+     * @return array{decision: string, reason: ?string, info: ?string}
+     */
+    private function unscreened(SepaPayment $payment): array
+    {
+        $this->exceptions->openOnce('finventi_credit_unscreened', $payment, [
+            'note' => 'This received payment could not be screened yet, so it was not credited. sepa:finventi-rails-sync tries again.',
+        ]);
+
+        return ['decision' => 'wait', 'reason' => null, 'info' => null];
     }
 
     private function accountOf(SepaPayment $payment): ?Account

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Domain\Sepa\Models\SepaCustomerScreening;
 use App\Models\User;
 use Illuminate\Console\Command;
 
@@ -33,6 +34,14 @@ class UserUnblockCommand extends Command
         $user = User::query()->whereRaw('LOWER(email) = ?', [strtolower(trim((string) $this->argument('email')))])->first();
         if (! $user instanceof User) {
             $this->error('No account has this email address.');
+
+            return self::FAILURE;
+        }
+
+        // A customer confirmed as a listed person stays blocked until the
+        // hit is cleared (the sanctions freeze puts the block back anyway).
+        if (SepaCustomerScreening::query()->where('user_id', $user->getKey())->whereNotNull('confirmed_at')->exists()) {
+            $this->error('This customer is confirmed as a listed person on the sanctions list. Clear the hit first with sepa:customer-hit, if it was a mistake.');
 
             return self::FAILURE;
         }

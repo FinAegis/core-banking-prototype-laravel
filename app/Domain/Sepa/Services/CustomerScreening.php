@@ -8,9 +8,11 @@ use App\Domain\Account\Models\Account;
 use App\Domain\Sepa\Exceptions\SepaOperatorRefused;
 use App\Domain\Sepa\Models\SepaAccountIban;
 use App\Domain\Sepa\Models\SepaCustomerScreening;
+use App\Domain\Sepa\Models\SepaCustomerScreeningEvent;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaSanctionsList;
 use App\Domain\Sepa\Models\SepaScreeningClearance;
+use App\Domain\Sepa\Models\SepaScreeningRun;
 use App\Domain\Sepa\Screening\SanctionsNameNormaliser;
 use App\Domain\Sepa\Screening\ScreeningClearances;
 use App\Domain\Sepa\Screening\ScreeningGate;
@@ -62,6 +64,7 @@ final class CustomerScreening
         private readonly ScreeningClearances $clearances,
         private readonly SepaExceptionQueue $exceptions,
         private readonly VerifiedIdentities $identities,
+        private readonly SanctionsFreeze $freeze,
     ) {
     }
 
@@ -191,6 +194,7 @@ final class CustomerScreening
         $wasHit = $row->exists && $row->status === SepaCustomerScreening::HIT;
         $confirmed = $row->exists && $row->confirmed_at !== null;
         $openCase = false;
+        $before = $row->exists ? [$row->status, $row->entity_key] : null;
 
         if ($confirmed) {
             // A confirmed customer keeps the hit that was confirmed, with its
@@ -230,6 +234,26 @@ final class CustomerScreening
         $row->subjects_hash = $hash;
         $row->checked_at = now();
         $row->save();
+
+        // The evidence: every change of the outcome or of the entry that hit,
+        // and a further hit on a confirmed customer (point S5).
+        if ($before !== [$row->status, $row->entity_key]) {
+            SepaCustomerScreeningEvent::record($user, $row->status, [
+                'entity_key'     => $row->entity_key,
+                'matched_name'   => $row->matched_name,
+                'list_name'      => $row->list_name,
+                'subject_source' => $row->subject_source,
+                'list_ref'       => $row->list_ref,
+            ]);
+        } elseif ($openCase && $confirmed) {
+            SepaCustomerScreeningEvent::record($user, SepaCustomerScreening::HIT, [
+                'entity_key'     => $result->entityKey,
+                'matched_name'   => $result->matchedName,
+                'list_name'      => $result->listName,
+                'subject_source' => $subject['source'] ?? null,
+                'list_ref'       => $row->list_ref,
+            ]);
+        }
 
         if ($openCase) {
             // Two checks of a first result can both find a new hit. The one
@@ -286,11 +310,12 @@ final class CustomerScreening
      *
      * @return array{clear: int, hit: int, unavailable: int}
      */
-    public function screenAll(): array
+    public function screenAll(string $trigger = 'daily'): array
     {
         $clear = 0;
         $hit = 0;
         $unavailable = 0;
+        $run = SepaScreeningRun::query()->create(['trigger' => $trigger, 'list_ref' => $this->listRef(), 'started_at' => now()]);
 
         $accounts = Account::query()->withoutGlobalScopes()
             ->whereIn('uuid', SepaAccountIban::query()->select('account_uuid'))
@@ -308,6 +333,8 @@ final class CustomerScreening
                 }
             }
         });
+
+        $run->forceFill(['clear' => $clear, 'hit' => $hit, 'unavailable' => $unavailable, 'finished_at' => now()])->save();
 
         return ['clear' => $clear, 'hit' => $hit, 'unavailable' => $unavailable];
     }
@@ -341,11 +368,18 @@ final class CustomerScreening
             : null;
 
         if ($decision === 'confirmed') {
-            $row->forceFill(['confirmed_at' => now()])->save();
+            $first = $row->confirmed_at === null;
+            $row->forceFill(['confirmed_at' => $row->confirmed_at ?? now()])->save();
             if ($case instanceof SepaException) {
                 $this->exceptions->note($case, 'Confirmed as the listed subject: ' . $note);
             }
             SepaExceptionQueue::audit($operator, 'sepa.customer_hit_confirmed', null, ['user_id' => $customer->id, 'entity_key' => $row->entity_key, 'note' => $note]);
+            if ($first) {
+                SepaCustomerScreeningEvent::record($customer, 'confirmed', ['entity_key' => $row->entity_key, 'matched_name' => $row->matched_name, 'list_name' => $row->list_name, 'list_ref' => $row->list_ref, 'operator_id' => $operator->id, 'note' => $note]);
+            }
+
+            // The whole customer is frozen, not only SEPA (point M1).
+            $this->freeze->apply($customer, $operator, $case);
 
             return self::BLOCKED;
         }
@@ -366,10 +400,20 @@ final class CustomerScreening
                 (string) $row->matched_name,
                 $note,
                 $operator,
+                $customer->id,
             );
         }
+        $wasConfirmed = $row->confirmed_at !== null;
         $row->forceFill(['confirmed_at' => null])->save();
         SepaExceptionQueue::audit($operator, 'sepa.customer_hit_cleared', null, ['user_id' => $customer->id, 'entity_key' => $row->entity_key, 'note' => $note]);
+        SepaCustomerScreeningEvent::record($customer, 'cleared', ['entity_key' => $row->entity_key, 'matched_name' => $row->matched_name, 'list_name' => $row->list_name, 'list_ref' => $row->list_ref, 'operator_id' => $operator->id, 'note' => $note]);
+        if ($wasConfirmed) {
+            // The freeze and the block stay until an operator lifts them.
+            $frozenCase = SepaException::query()->where('type', SanctionsFreeze::CASE_TYPE)->where('user_id', $customer->id)->where('status', SepaException::OPEN)->first();
+            if ($frozenCase instanceof SepaException) {
+                $this->exceptions->note($frozenCase, 'The confirmed hit was cleared on ' . now()->toDateString() . '. The freeze and the block stay until an operator lifts them. To lift them, unfreeze the accounts in the admin panel and run php artisan user:unblock.');
+            }
+        }
         if ($case instanceof SepaException) {
             $this->exceptions->resolve($case, $operator, $note);
         }

@@ -107,3 +107,9 @@ it('says that an instant payment with a bank outside the European Union is check
     expect($text)->toContain('outside the European Union')
         ->and($text)->not->toContain('Instant payments are not checked one by one');
 })->with(['/features/payment-rails', '/compliance']);
+
+it('says that a confirmed customer is frozen on every channel', function (string $path): void {
+    $text = sitePageText((string) $this->get($path)->assertOk()->getContent());
+
+    expect($text)->toContain('all of their accounts are frozen and their access is blocked');
+})->with(['/features/payment-rails', '/compliance']);

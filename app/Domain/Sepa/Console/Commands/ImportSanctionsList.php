@@ -64,7 +64,7 @@ final class ImportSanctionsList extends Command
         // Our own customers are checked right after every list change
         // (Regulation (EU) No 260/2012, Article 5d(1)).
         if ($outcome === 'imported' && (bool) config('sepa.enabled', false) && config('sepa.screening.provider') === 'eu') {
-            $counts = $customers->screenAll();
+            $counts = $customers->screenAll('list_import');
             $this->info(sprintf('Customers checked against the new list: %d clear, %d on the list, %d not checked.', $counts['clear'], $counts['hit'], $counts['unavailable']));
         }
 

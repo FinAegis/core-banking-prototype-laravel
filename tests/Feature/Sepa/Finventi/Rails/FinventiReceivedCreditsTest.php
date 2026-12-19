@@ -7,6 +7,7 @@ use App\Domain\Account\Models\Account;
 use App\Domain\Sepa\Enums\SepaDirection;
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Enums\SepaScheme;
+use App\Domain\Sepa\Exceptions\SepaOperatorRefused;
 use App\Domain\Sepa\Finventi\FinventiIds;
 use App\Domain\Sepa\Finventi\FinventiNotice;
 use App\Domain\Sepa\Finventi\FinventiStatusSync;
@@ -15,6 +16,7 @@ use App\Domain\Sepa\Finventi\Rails\FinventiReceivedCredits;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaFinventiTransaction;
 use App\Domain\Sepa\Models\SepaPayment;
+use App\Domain\Sepa\Services\CustomerScreening;
 use App\Domain\Sepa\Services\IbanAllocator;
 use App\Models\User;
 use Illuminate\Http\Client\Request;
@@ -296,4 +298,45 @@ it('marks a hit found in the purpose text of a received payment', function (): v
 
     expect(receivedRow()->status)->toBe(SepaPaymentStatus::Frozen)
         ->and(receivedRow()->metadata['sanctions_hit']['via'])->toBe('remittance');
+});
+
+it('releases a frozen payment only to a customer who is clear now', function (): void {
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                 => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v3/payments/9501' => Http::response(receivedDetails($this->iban, ['debtor' => ['name' => 'Sanctioned Person', 'account' => ['iban' => 'DE89370400440532013000']]])),
+    ]);
+    app(FinventiStatusSync::class)->apply(receivedNotice(9501, 'Completed'));
+    $operator = User::factory()->create();
+    $operator->assignRole('admin');
+    config(['sepa.screening.simulated_names' => ['SANCTIONED PERSON', 'ONA ONAITE']]);
+    app(CustomerScreening::class)->screen($this->user);
+
+    expect(fn () => app(FinventiReceivedCredits::class)->release(receivedRow(), $operator, 'The payer is another person.'))
+        ->toThrow(SepaOperatorRefused::class, 'not cleared by the sanctions check')
+        ->and(receivedBalance($this->account))->toBe(1000);
+
+    app(CustomerScreening::class)->decide($this->user, 'cleared', $operator, 'Another person: other birth date.');
+    app(FinventiReceivedCredits::class)->release(receivedRow(), $operator, 'The payer is another person.');
+
+    expect(receivedRow()->status)->toBe(SepaPaymentStatus::Credited)
+        ->and(receivedBalance($this->account))->toBe(251000);
+});
+
+it('freezes a payment for a confirmed listed customer whose accounts are frozen, never sending it back', function (): void {
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                 => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v3/payments/9501' => Http::response(receivedDetails($this->iban)),
+    ]);
+    $operator = User::factory()->create();
+    $operator->assignRole('admin');
+    config(['sepa.screening.simulated_names' => ['SANCTIONED PERSON', 'ONA ONAITE']]);
+    app(CustomerScreening::class)->screen($this->user);
+    app(CustomerScreening::class)->decide($this->user, 'confirmed', $operator, 'Same person as the listed one.');
+    expect($this->account->refresh()->frozen)->toBeTrue();
+
+    app(FinventiStatusSync::class)->apply(receivedNotice(9501, 'Completed'));
+
+    expect(receivedRow()->status)->toBe(SepaPaymentStatus::Frozen)
+        ->and(receivedBalance($this->account))->toBe(1000);
+    Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), '/returns'));
 });

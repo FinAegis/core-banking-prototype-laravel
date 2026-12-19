@@ -338,6 +338,13 @@ final class SepaOperatorActions
             throw new SepaOperatorRefused('This payment has no euro account to credit. Reject it instead.');
         }
 
+        // Money is released only to a customer who is clear now (legal
+        // review of 2026-12-18, point M1).
+        $payee = User::query()->where('uuid', $account->user_uuid)->first();
+        if (! $payee instanceof User || $this->customers->status($payee) !== CustomerScreening::CLEAR) {
+            throw new SepaOperatorRefused('The payee is not cleared by the sanctions check now, so this payment cannot be credited. Keep it frozen.');
+        }
+
         // The same reference as the automatic credit, so it books once.
         $this->ledger->post(new PostingRequest(
             reference: "sepa:in:{$payment->message_id}:{$payment->end_to_end_id}",

@@ -7,6 +7,7 @@ namespace App\Domain\CardIssuance\Jobs;
 use App\Domain\CardIssuance\Models\Cardholder;
 use App\Domain\CardIssuance\Models\CardWithdrawal;
 use App\Domain\CardIssuance\Providers\Lepo\LepoWithdrawalPipeline;
+use App\Models\User;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -67,6 +68,12 @@ final class AdvanceLepoWithdrawals implements ShouldQueue, ShouldBeUnique
 
         $holder = Cardholder::query()->where('provider', 'lepo')->where('issuer_cardholder_id', $this->lepoUserId)->first();
         if ($holder === null) {
+            return;
+        }
+
+        // No money is moved for a blocked account (user:block, or a
+        // customer frozen for sanctions); it waits where it is.
+        if (User::query()->find($holder->user_id)?->isBlocked() === true) {
             return;
         }
 

@@ -702,3 +702,15 @@ it('queues one job per Lepo user with work left from the scheduled run', functio
     Bus::assertDispatchedTimes(AdvanceLepoWithdrawals::class, 1);
     expect(app(LepoWithdrawalPipeline::class))->toBeInstanceOf(LepoWithdrawalPipeline::class)->and($w->status)->toBe('sending');
 });
+
+it('moves no money for a blocked account, such as a customer frozen for sanctions', function (): void {
+    $w = pwWithdrawal();
+    pwLepo();
+    User::query()->whereKey($w->user_id)->update(['blocked_at' => now(), 'blocked_reason' => 'sanctions: confirmed customer hit']);
+
+    $w = pwRun($w);
+
+    expect($w->status)->toBe('unloading')
+        ->and($w->unloaded_cents)->toBeNull();
+    Http::assertNothingSent();
+});

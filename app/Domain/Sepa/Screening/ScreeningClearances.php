@@ -73,7 +73,7 @@ final class ScreeningClearances
         return $revoked;
     }
 
-    public function add(string $kind, string $subjectKey, string $subjectName, string $entityKey, string $matchedName, string $reason, User $operator): SepaScreeningClearance
+    public function add(string $kind, string $subjectKey, string $subjectName, string $entityKey, string $matchedName, string $reason, User $operator, ?int $userId = null): SepaScreeningClearance
     {
         $existing = SepaScreeningClearance::query()
             ->where('subject_key', $subjectKey)
@@ -92,6 +92,7 @@ final class ScreeningClearances
             'matched_name' => mb_substr($matchedName, 0, 600),
             'reason'       => $reason,
             'cleared_by'   => $operator->id,
+            'user_id'      => $userId,
         ]);
     }
 }
