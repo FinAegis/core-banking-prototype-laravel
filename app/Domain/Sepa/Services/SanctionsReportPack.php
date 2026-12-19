@@ -25,6 +25,7 @@ use App\Domain\Sepa\Screening\VerifiedIdentities;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
+use Locale;
 
 /**
  * The evidence pack for a report to the authority (legal review of
@@ -285,7 +286,7 @@ final class SanctionsReportPack
 
     private static function country(string $code): string
     {
-        $name = class_exists(\Locale::class) ? \Locale::getDisplayRegion('-' . $code, 'en') : '';
+        $name = class_exists(Locale::class) ? Locale::getDisplayRegion('-' . $code, 'en') : '';
 
         return $name !== '' && $name !== $code ? $name : $code;
     }

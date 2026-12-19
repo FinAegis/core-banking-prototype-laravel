@@ -64,9 +64,12 @@ class SepaBusinessCustomerResource extends Resource
         return false;
     }
 
+    /**
+     * @return Builder<Team>
+     */
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->where('is_business_organization', true)->with('owner');
+        return Team::query()->where('is_business_organization', true)->with('owner');
     }
 
     public static function table(Table $table): Table

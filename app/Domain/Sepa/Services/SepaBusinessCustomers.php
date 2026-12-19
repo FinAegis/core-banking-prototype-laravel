@@ -65,7 +65,7 @@ final class SepaBusinessCustomers
      */
     public static function actingFor(User $user): Collection
     {
-        $joined = $user->teams()->where('is_business_organization', true)->get();
+        $joined = Team::query()->where('is_business_organization', true)->whereIn('id', $user->teams()->pluck('teams.id'))->get();
 
         return self::ownedBy($user)->concat($joined)->concat(self::withAccountsOf($user))->unique('id')->values();
     }
