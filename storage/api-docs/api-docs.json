@@ -42034,7 +42034,7 @@
                         "description": "The check result: {success, data: {result, suggested_name}}"
                     },
                     "403": {
-                        "description": "ERR_SEPA_015: the user has no completed identity check"
+                        "description": "ERR_SEPA_015: the user has no completed identity check. ERR_SEPA_016: the business details of the user are not checked yet"
                     },
                     "422": {
                         "description": "ERR_SEPA_001: the IBAN is not valid"
@@ -42074,7 +42074,7 @@
                         "description": "The account IBAN"
                     },
                     "403": {
-                        "description": "ERR_SEPA_015: the user has no completed identity check"
+                        "description": "ERR_SEPA_015: the user has no completed identity check. ERR_SEPA_016: the business details of the user are not checked yet"
                     },
                     "404": {
                         "description": "ERR_SEPA_006: the account was not found"
@@ -42196,7 +42196,7 @@
                         "description": "The payment"
                     },
                     "403": {
-                        "description": "ERR_SEPA_015: the user has no completed identity check"
+                        "description": "ERR_SEPA_015: the user has no completed identity check. ERR_SEPA_016: the business details of the user are not checked yet"
                     },
                     "404": {
                         "description": "ERR_SEPA_006: the account was not found"

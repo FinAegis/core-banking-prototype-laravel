@@ -162,3 +162,15 @@ it('says that money frozen after a confirmed match is released only with the aut
 
     expect($text)->toContain('Money that stays frozen after a confirmed match is released only with an authorisation from that service.');
 })->with(['/features/payment-rails', '/compliance']);
+
+it('says that a business customer is checked with the people who own, manage and represent it', function (string $path): void {
+    $text = sitePageText((string) $this->get($path)->assertOk()->getContent());
+
+    expect($text)->toContain('A business customer is checked by its company name and by the people who own, manage and represent it. A match on any of them holds the business.');
+})->with(['/features/payment-rails', '/compliance']);
+
+it('documents the refusal for a business whose details are not checked yet', function (): void {
+    $text = sitePageText((string) $this->get('/developers/api-docs')->assertOk()->getContent());
+
+    expect($text)->toContain('A business customer also needs company details that an operator has checked, with at least one beneficial owner or manager. Until then it gets 403 with the code ERR_SEPA_016.');
+});
