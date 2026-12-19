@@ -7,6 +7,7 @@ use App\Domain\Relayer\Enums\SupportedNetwork;
 use App\Domain\Relayer\Services\GasStationService;
 use App\Domain\Relayer\Services\SmartAccountService;
 use App\Domain\Relayer\Services\SponsorshipRequestValidator;
+use App\Domain\Sepa\Services\SanctionsWalletGuard;
 use App\Http\Controllers\Api\Relayer\MobileRelayerController;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -21,6 +22,9 @@ beforeEach(function (): void {
     // Sender ownership is covered by tests/Feature/Relayer/RelayerSubmitOwnershipTest.
     $this->senderCheck = Mockery::mock(SponsorshipRequestValidator::class);
     $this->senderCheck->shouldReceive('assertSenderOwnedOnEnabledNetwork')->andReturn(SupportedNetwork::POLYGON);
+    // The sanctions check is covered by tests/Feature/Sepa/SanctionsFreezeReachTest.
+    $this->sanctions = Mockery::mock(SanctionsWalletGuard::class);
+    $this->sanctions->shouldReceive('senderHeld')->andReturn(false);
 });
 
 function makeRelayerController($test): MobileRelayerController
@@ -30,6 +34,7 @@ function makeRelayerController($test): MobileRelayerController
         $test->smartAccountService,
         $test->bundler,
         $test->senderCheck,
+        $test->sanctions,
     );
 }
 

@@ -30,6 +30,7 @@ class MobileRelayerController extends Controller
         private readonly SmartAccountService $smartAccountService,
         private readonly BundlerInterface $bundler,
         private readonly SponsorshipRequestValidator $senderCheck,
+        private readonly SanctionsWalletGuard $sanctions,
         private readonly ?EthRpcClient $rpcClient = null,
     ) {
     }
@@ -370,7 +371,7 @@ class MobileRelayerController extends Controller
         // An operation built at prepare may carry our paymaster's signature, so
         // relaying it here would sponsor it: a sender whose sanctions
         // screening holds them is refused, as at the wallet submit.
-        if (app(SanctionsWalletGuard::class)->senderHeld($user)) {
+        if ($this->sanctions->senderHeld($user)) {
             return response()->json([
                 'success' => false,
                 'error'   => ['code' => SanctionsWalletGuard::SENDER_CODE, 'message' => SanctionsWalletGuard::SENDER_MESSAGE],

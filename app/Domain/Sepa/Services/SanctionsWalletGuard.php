@@ -22,7 +22,7 @@ use Throwable;
  * Incoming SEPA money for such a customer is frozen already. Only our own
  * tables are read. Neither answer names sanctions.
  */
-final class SanctionsWalletGuard
+class SanctionsWalletGuard
 {
     public const string CASE_TYPE = 'wallet_send_refused';
 
