@@ -120,11 +120,11 @@ it('fails the EU list screening when the list is stale, and passes a fresh one',
     expect($fresh['result'])->toBe('PASS')
         ->and($fresh['detail'])->toContain('2026-12-10');
 
-    $this->travel(49)->hours();
+    $this->travel(26)->hours();
 
     $stale = sepaOpsCheck('sepa.screening');
     expect($stale['result'])->toBe('FAIL')
-        ->and($stale['detail'])->toContain('48 hours');
+        ->and($stale['detail'])->toContain('25 hours');
 });
 
 it('fails the Finventi transport without its tenant and client secret', function (): void {

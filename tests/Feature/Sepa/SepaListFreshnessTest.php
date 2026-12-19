@@ -338,6 +338,15 @@ describe('the admin page', function (): void {
         expect(SepaSanctionsDesignation::query()->sole()->names)->toBe(['Ivan Newlisted Sidorov', 'Ivan Sidorov']);
     });
 
+    it('names the entries in plain words, and says what to do when there are none', function (): void {
+        $this->actingAs($this->admin);
+
+        expect(SepaSanctionsDesignationResource::getPluralModelLabel())->toBe('sanctions designations entered by hand');
+        Livewire::test(ListSepaSanctionsDesignations::class)
+            ->assertSee('No designation entered by hand is in force.')
+            ->assertSee('Enter one when a new designation is published before the European Union list carries it.');
+    });
+
     it('shows the retire action only to a compliance officer', function (): void {
         $designation = freshDesignation($this->admin);
 

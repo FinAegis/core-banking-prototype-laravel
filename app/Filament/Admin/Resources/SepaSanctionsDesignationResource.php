@@ -41,6 +41,8 @@ class SepaSanctionsDesignationResource extends Resource
 
     protected static ?string $modelLabel = 'sanctions designation entered by hand';
 
+    protected static ?string $pluralModelLabel = 'sanctions designations entered by hand';
+
     protected static ?int $navigationSort = 44;
 
     public static function canAccess(): bool
@@ -75,6 +77,8 @@ class SepaSanctionsDesignationResource extends Resource
                     ->formatStateUsing(fn (SepaSanctionsDesignation $record): string => ($record->retired_at?->format('Y-m-d H:i') ?? '') . ($record->retire_note !== null ? '. ' . $record->retire_note : '')),
             ])
             ->defaultSort('id', 'desc')
+            ->emptyStateHeading('No designation entered by hand is in force.')
+            ->emptyStateDescription('Enter one when a new designation is published before the European Union list carries it.')
             ->filters([
                 SelectFilter::make('state')
                     ->label('State')
