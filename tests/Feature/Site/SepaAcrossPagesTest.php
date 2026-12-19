@@ -149,6 +149,9 @@ it('says how a customer gets the records of their sanctions checks', function (s
 it('says that the sanctions list is imported every hour and that a new designation can be entered by hand', function (string $path): void {
     $text = sitePageText((string) $this->get($path)->assertOk()->getContent());
 
+    expect($text)->toContain('Adapters for the European Union, United Nations and Lithuanian lists are included and switched off by default.')
+        ->and($text)->not->toContain('An adapter for the European Union list is included');
+
     expect($text)->toContain('The sanctions lists of the European Union and of the United Nations Security Council are imported every hour. The list of the Financial Crime Investigation Service of companies that sanctioned persons own or control is imported every hour too. The person on call is alerted when an import fails.')
         ->and($text)->toContain('The Lithuanian national list and the terrorism list of that service are entered by hand, because they are not published as files.')
         ->and($text)->toContain('When the European Union puts a new person under sanctions, an operator can enter that person by hand on the same day. Every customer is then checked against that entry within a minute.');
