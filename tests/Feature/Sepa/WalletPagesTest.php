@@ -319,7 +319,7 @@ it('explains a rejection in words instead of a code', function (): void {
 
     $this->get("/wallet/sepa/payments/{$payment->uuid}")
         ->assertOk()
-        ->assertSee('The payment was stopped by the sanctions check.')
+        ->assertSee('The payment was stopped for legal reasons.')
         ->assertDontSee('RR04');
 });
 

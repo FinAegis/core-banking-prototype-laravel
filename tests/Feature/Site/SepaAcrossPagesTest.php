@@ -125,3 +125,10 @@ it('says that a cleared name is reviewed when its list entry changes and every y
 
     expect($text)->toContain('A name that an operator cleared is checked again when its list entry changes, and at least once a year.');
 })->with(['/features/payment-rails', '/compliance']);
+
+it('says what the customer is told while a check is open and when it takes longer', function (string $path): void {
+    $text = sitePageText((string) $this->get($path)->assertOk()->getContent());
+
+    expect($text)->toContain('While a check is open, the customer sees only that the payment is held for a compliance check.')
+        ->and($text)->toContain('When a check takes longer than three working days, the case is escalated and the customer is told.');
+})->with(['/features/payment-rails', '/compliance']);

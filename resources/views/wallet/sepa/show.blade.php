@@ -13,14 +13,26 @@
             <div class="bg-white dark:bg-gray-800 shadow-xl sm:rounded-lg p-6 lg:p-8">
                 <p class="text-sm text-gray-500 dark:text-gray-400">{{ $payment->scheme->label() }}</p>
                 <p class="mt-1 text-3xl font-semibold text-gray-900 dark:text-white">{{ bcdiv((string) $payment->amount_cents, '100', 2) }} {{ $payment->currency }}</p>
-                <p class="mt-2 text-lg text-gray-900 dark:text-white">{{ \App\Http\Controllers\Wallet\SepaWalletController::statusLabel(\App\Domain\Sepa\Support\SepaPaymentPresenter::publicStatus($payment)) }}</p>
+                <p class="mt-2 text-lg text-gray-900 dark:text-white">{{ \App\Http\Controllers\Wallet\SepaWalletController::paymentLabel($payment) }}</p>
                 @if ($open)
                     <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">This page updates itself every few seconds until the payment is finished.</p>
                 @endif
-                @if ($payment->status->value === 'frozen')
-                    <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">We received this payment and are holding it for a compliance check. It is not on your balance yet. We will add it to your balance if the check clears it.</p>
-                @elseif ($payment->status->value === 'held')
-                    <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">We are holding this payment for a compliance check, because the payee's name is similar to a name on a sanctions list. The money has left your balance. We send the payment if the check clears it, and otherwise the money comes back to you.</p>
+                {{-- While a check is open, no text names its reason (legal review point S1). --}}
+                @php($freezeNotice = $payment->status->value === 'frozen' ? (($payment->metadata['freeze_decision'] ?? [])['notice'] ?? null) : null)
+                @if ($freezeNotice === \App\Domain\Sepa\Services\SepaFreezeDecisions::NOTICE_SANCTIONS)
+                    <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">This payment is frozen under European Union sanctions law. It is not on your balance. You can ask the Financial Crime Investigation Service of the Republic of Lithuania for an authorisation to use this money. If you have a question, write to us at {{ config('brand.support_email') }}.</p>
+                @elseif ($freezeNotice === \App\Domain\Sepa\Services\SepaFreezeDecisions::NOTICE_LEGAL)
+                    <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">We are holding this payment for legal reasons. It is not on your balance. If you have a question, write to us at {{ config('brand.support_email') }}.</p>
+                @elseif (in_array($payment->status->value, ['frozen', 'held'], true))
+                    @if ($payment->status->value === 'frozen')
+                        <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">We received this payment and are holding it for a compliance check. It is not on your balance yet. We will add it to your balance if the check clears it.</p>
+                    @else
+                        <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">We are holding this payment for a compliance check. The money has left your balance. We send the payment if the check clears it, and otherwise the money comes back to you.</p>
+                    @endif
+                    <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">Most checks finish within three working days. If you have a question, write to us at {{ config('brand.support_email') }}.</p>
+                    @if (app(\App\Domain\Sepa\Services\HeldPaymentDeadlines::class)->takingLonger($payment))
+                        <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">The check is taking longer than usual. We are still working on it, and this page shows the result when it is finished.</p>
+                    @endif
                 @endif
                 @if ($payment->status->value === 'unknown')
                     <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">The payment system has not answered yet. We have asked it for the status. The money stays reserved until the answer comes.</p>

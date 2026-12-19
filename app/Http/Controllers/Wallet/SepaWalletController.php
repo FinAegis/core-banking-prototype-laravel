@@ -6,12 +6,14 @@ namespace App\Http\Controllers\Wallet;
 
 use App\Domain\Account\Models\Account;
 use App\Domain\Sepa\DataObjects\OutgoingPayment;
+use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Enums\SepaScheme;
 use App\Domain\Sepa\Exceptions\SepaPaymentRefused;
 use App\Domain\Sepa\Models\SepaEvent;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Payee\PayeeCheckGate;
 use App\Domain\Sepa\Services\IbanAllocator;
+use App\Domain\Sepa\Services\SepaFreezeDecisions;
 use App\Domain\Sepa\Services\SepaPaymentService;
 use App\Domain\Sepa\Support\SepaPaymentPresenter;
 use App\Domain\Sepa\Transport\SimulatorTransport;
@@ -60,8 +62,9 @@ final class SepaWalletController extends Controller
         'AB05' => 'The payment system did not answer in time.',
         'AB06' => 'The payment system did not answer in time.',
         'MS03' => 'The payment could not be checked in time.',
-        'RR04' => 'The payment was stopped by the sanctions check.',
-        'LEGL' => 'The payment was stopped by the sanctions check.',
+        // No reason beyond the legal one is given (legal review point S1).
+        'RR04' => 'The payment was stopped for legal reasons.',
+        'LEGL' => 'The payment was stopped for legal reasons.',
         'DUPL' => 'The payment was sent twice by mistake.',
         'CUST' => 'The customer asked for it.',
         'FOCR' => 'The payment was recalled.',
@@ -86,6 +89,25 @@ final class SepaWalletController extends Controller
     public static function statusLabel(string $status): string
     {
         return self::STATUS_LABELS[$status] ?? $status;
+    }
+
+    /**
+     * The label of a payment as it stands now. Frozen money that an operator
+     * confirmed is labelled by the message the operator chose.
+     */
+    public static function paymentLabel(SepaPayment $payment): string
+    {
+        if ($payment->status === SepaPaymentStatus::Frozen) {
+            $notice = ($payment->metadata['freeze_decision'] ?? [])['notice'] ?? null;
+            if ($notice === SepaFreezeDecisions::NOTICE_SANCTIONS) {
+                return 'Frozen under sanctions law';
+            }
+            if ($notice === SepaFreezeDecisions::NOTICE_LEGAL) {
+                return 'Held for legal reasons';
+            }
+        }
+
+        return self::statusLabel(SepaPaymentPresenter::publicStatus($payment));
     }
 
     public static function reason(?string $code): ?string

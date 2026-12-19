@@ -76,10 +76,13 @@ final class SepaExceptionQueue
         }
 
         // A sanctions case stays open while its money is held: it closes
-        // when the payment is released or rejected.
+        // when the payment is released or rejected, or when an operator
+        // confirms that frozen money stays frozen (SepaFreezeDecisions).
         if ($case->type === 'screening_hit') {
-            $status = $case->payment?->status;
-            if (in_array($status, [SepaPaymentStatus::Received, SepaPaymentStatus::Frozen, SepaPaymentStatus::Held], true)) {
+            $payment = $case->payment;
+            $status = $payment?->status;
+            $confirmed = $status === SepaPaymentStatus::Frozen && isset($payment->metadata['freeze_decision']);
+            if (! $confirmed && in_array($status, [SepaPaymentStatus::Received, SepaPaymentStatus::Frozen, SepaPaymentStatus::Held], true)) {
                 throw new SepaOperatorRefused('This sanctions case closes when its payment is released or rejected with sepa:decide.');
             }
         }

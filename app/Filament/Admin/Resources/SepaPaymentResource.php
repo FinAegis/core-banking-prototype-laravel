@@ -13,6 +13,7 @@ use App\Domain\Sepa\Finventi\FinventiSigning;
 use App\Domain\Sepa\Models\SepaEvent;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Services\SepaApprovals;
+use App\Domain\Sepa\Services\SepaFreezeDecisions;
 use App\Domain\Sepa\Services\SepaOperatorActions;
 use App\Domain\Sepa\Services\SepaPaymentService;
 use App\Domain\Sepa\Services\SepaRecallService;
@@ -20,6 +21,7 @@ use App\Filament\Admin\Resources\SepaPaymentResource\Pages;
 use App\Filament\Admin\Traits\RespectsModuleVisibility;
 use App\Models\User;
 use Closure;
+use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Form;
@@ -227,6 +229,35 @@ class SepaPaymentResource extends Resource
                         $decided
                             ? Notification::make()->title('The payment was decided.')->success()->send()
                             : Notification::make()->title('The payment changed while it was being decided. Look at it again.')->warning()->send();
+                    })),
+                Action::make('confirmFreeze')
+                    ->label(fn (SepaPayment $record): string => isset($record->metadata['freeze_decision']) ? 'Change the customer message' : 'Confirm the freeze')
+                    ->icon('heroicon-o-lock-closed')
+                    ->color('danger')
+                    ->visible(fn (SepaPayment $record): bool => $record->direction === SepaDirection::Incoming
+                        && $record->status === SepaPaymentStatus::Frozen
+                        && Auth::user() instanceof User
+                        && SepaApprovals::canApprove(Auth::user()))
+                    ->modalHeading('Confirm that this money stays frozen')
+                    ->modalDescription('Do this when the match is true. The money stays frozen, the case closes, and the customer sees the message you choose. Nothing is released.')
+                    ->fillForm(fn (SepaPayment $record): array => [
+                        // A change starts from the message chosen before, so
+                        // a neutral message is never switched back by accident.
+                        'notice' => ($record->metadata['freeze_decision'] ?? [])['notice'] ?? SepaFreezeDecisions::NOTICE_SANCTIONS,
+                    ])
+                    ->form([
+                        Radio::make('notice')
+                            ->label('What the customer is told')
+                            ->options(SepaFreezeDecisions::NOTICES)
+                            ->required(),
+                        Textarea::make('note')
+                            ->label('Why the match is true')
+                            ->required()
+                            ->maxLength(2000),
+                    ])
+                    ->action(fn (SepaPayment $record, array $data) => self::attempt(function () use ($record, $data): void {
+                        app(SepaFreezeDecisions::class)->confirm($record, self::operator(), (string) $data['note'], (string) $data['notice']);
+                        Notification::make()->title('The freeze is confirmed.')->success()->send();
                     })),
             ]);
     }
