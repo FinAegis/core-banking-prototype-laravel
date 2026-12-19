@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Domain\Sepa\Services;
 
+use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaWatchedPage;
 use DOMDocument;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -78,16 +80,25 @@ final class SanctionsPageWatch
             return 'unchanged';
         }
 
-        // One task per version of the table, so a page that switches between
-        // two versions pages the person on call only once for each.
-        $case = $this->queue->openOnceFor(self::CASE_TYPE, 'content_hash', $hash, [
-            'page'     => $page,
-            'title'    => $title,
-            'url'      => $url,
-            'text'     => mb_substr($text, 0, 4000),
-            'previous' => mb_substr((string) $previous, 0, 4000),
-        ]);
-        if ($case->wasRecentlyCreated) {
+        // One open task per version of the table, so a page that switches
+        // between two versions pages the person on call once for each. A
+        // version whose task was resolved earlier opens a new one, because
+        // the entries by hand may have been changed since.
+        $open = SepaException::query()
+            ->where('type', self::CASE_TYPE)
+            ->where('status', SepaException::OPEN)
+            ->whereNull('sepa_payment_id')
+            ->whereNested(fn (QueryBuilder $query) => $query->where('details->page', $page)->where('details->content_hash', $hash))
+            ->exists();
+        if (! $open) {
+            $this->queue->open(self::CASE_TYPE, null, [
+                'content_hash' => $hash,
+                'page'         => $page,
+                'title'        => $title,
+                'url'          => $url,
+                'text'         => mb_substr($text, 0, 4000),
+                'previous'     => mb_substr((string) $previous, 0, 4000),
+            ]);
             $this->onCall->page('The page of the ' . $title . ' changed. Check the page, and enter or retire the entries by hand so that they match it.', self::PAGE_PATH);
         }
 

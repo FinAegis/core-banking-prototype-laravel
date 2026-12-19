@@ -89,6 +89,20 @@ it('pages once for each version of a page that switches between two versions', f
         ->and(SepaException::query()->count())->toBe(2);
 });
 
+it('pages again when the page returns to a version whose task was already resolved', function (): void {
+    $one = watchPage('<tr><td>V-900</td></tr>');
+    $two = watchPage('<tr><td>V-900</td></tr><tr><td>V-901</td></tr>');
+    Http::fake(['fntt.example.test/*' => Http::sequence()->push($one)->push($two)->push($one)->push($two)]);
+
+    foreach (range(1, 4) as $run) {
+        $this->artisan('sepa:sanctions-watch')->assertSuccessful();
+        SepaException::query()->update(['status' => SepaException::RESOLVED]);
+    }
+
+    expect(watchPages())->toHaveCount(3)
+        ->and(SepaException::query()->count())->toBe(3);
+});
+
 it('pages once when the page cannot be read, and again after it worked in between', function (): void {
     Http::fake(['fntt.example.test/*' => Http::sequence()
         ->push(watchPage('<tr><td>V-900</td></tr>'))
