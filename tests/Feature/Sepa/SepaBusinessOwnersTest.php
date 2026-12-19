@@ -18,9 +18,12 @@ use App\Domain\Sepa\Services\SanctionsReportPack;
 use App\Domain\Sepa\Services\SepaAccessRequests;
 use App\Domain\Sepa\Services\SanctionsReports;
 use App\Domain\Sepa\Services\SepaIdentityCheck;
+use App\Filament\Admin\Resources\SepaBusinessCustomerResource\Pages\ListSepaBusinessCustomers;
 use App\Models\Team;
 use App\Models\User;
+use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Notification;
+use Livewire\Livewire;
 use Tests\Support\LedgerBalances;
 
 /*
@@ -234,4 +237,47 @@ it('says in the customer copy of the records that a person of the business was c
     $copy = json_decode($requests->customerCopy($request->refresh(), $dpo), true);
 
     expect($copy['screening']['name_checked'])->toBe('the name of a person of your business');
+});
+
+function sepaBusinessAdminPage(): void
+{
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+    Filament::setServingStatus(true);
+}
+
+it('lets an operator enter the company details on the admin page', function (): void {
+    [, $team] = sepaBusiness();
+    $plain = Team::factory()->create(['user_id' => User::factory()->create()->id, 'personal_team' => true, 'is_business_organization' => false]);
+    sepaBusinessAdminPage();
+    $this->actingAs($this->admin);
+
+    Livewire::test(ListSepaBusinessCustomers::class)
+        ->assertCanSeeTableRecords([$team])
+        ->assertCanNotSeeTableRecords([$plain])
+        ->callTableAction('details', $team, data: ['legal_name' => 'UAB Pavyzdys', 'registration_number' => '305123456', 'country' => 'Lithuania'])
+        ->assertNotified('Enter the country as its two-letter code, such as LT.')
+        ->callTableAction('details', $team, data: ['legal_name' => 'UAB Pavyzdys', 'registration_number' => '305123456', 'country' => 'LT'])
+        ->assertSee('UAB Pavyzdys');
+
+    expect(SepaBusinessCustomers::profile($team)?->country)->toBe('LT');
+});
+
+it('lets an operator add, check and remove the persons of a business on the admin page', function (): void {
+    [, $team] = sepaBusiness();
+    app(SepaBusinessCustomers::class)->saveDetails($this->admin, $team, 'UAB Pavyzdys', '305123456', 'LT');
+    sepaBusinessAdminPage();
+    $this->actingAs($this->admin);
+
+    Livewire::test(ListSepaBusinessCustomers::class)
+        ->callTableAction('add_person', $team, data: ['role' => SepaBusinessPerson::MANAGER, 'name' => 'Rasa Steponaviciute', 'birth_date' => '1980-02-03', 'ownership_percent' => null, 'country' => 'LT'])
+        ->callTableAction('checked', $team);
+
+    expect(SepaBusinessCustomers::ready($team))->toBeTrue();
+    $person = SepaBusinessPerson::query()->sole();
+
+    Livewire::test(ListSepaBusinessCustomers::class)
+        ->callTableAction('remove_person', $team, data: ['person' => $person->uuid]);
+
+    expect($person->refresh()->removed_at)->not->toBeNull()
+        ->and(SepaBusinessCustomers::ready($team))->toBeFalse();
 });
