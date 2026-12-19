@@ -24,6 +24,7 @@ final class DecidePayment extends Command
                             {payment : The payment uuid}
                             {outcome : settled or rejected for a sent payment; credited or rejected for a received one; frozen for a received sanctions hit; credited releases a frozen one; sent or rejected for a held one}
                             {--note= : What was checked with the payment system}
+                            {--authorisation= : The number of the authorisation from the authority, needed to release money whose freeze was confirmed}
                             {--operator-email= : The admin who decides}';
 
     protected $description = 'Decide a stuck or unknown SEPA payment';
@@ -54,10 +55,11 @@ final class DecidePayment extends Command
         // Releasing frozen money and sending a held payment are only requested
         // here: a second administrator approves them in the admin panel.
         $outcome = (string) $this->argument('outcome');
+        $authorisation = $this->option('authorisation') !== null ? (string) $this->option('authorisation') : null;
         $needs = SepaApprovals::forDecision($payment, $outcome);
         if ($needs !== null && SepaApprovals::required()) {
             try {
-                $approval = $approvals->request($needs, $payment, $note, $operator, SepaApprovals::VIA_CONSOLE);
+                $approval = $approvals->request($needs, $payment, $note, $operator, SepaApprovals::VIA_CONSOLE, $authorisation);
             } catch (SepaOperatorRefused $e) {
                 $this->error($e->getMessage());
 
@@ -69,7 +71,7 @@ final class DecidePayment extends Command
         }
 
         try {
-            $decided = $actions->decide($payment, $outcome, $operator, $note);
+            $decided = $actions->decide($payment, $outcome, $operator, $note, null, $authorisation);
         } catch (SepaOperatorRefused $e) {
             $this->error($e->getMessage());
 

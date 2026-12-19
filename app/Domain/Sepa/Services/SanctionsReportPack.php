@@ -295,16 +295,18 @@ final class SanctionsReportPack
             foreach ($audits as $audit) {
                 $metadata = (array) $audit->metadata;
                 $note = is_string($metadata['note'] ?? null) ? ' The note says: ' . $metadata['note'] : '';
+                $authorised = is_string($metadata['authorisation'] ?? null) ? ' It was released under the authority\'s authorisation ' . $metadata['authorisation'] . '.' : '';
                 $events[] = [$audit->created_at ?? now(), match ($audit->action) {
-                    'sepa.payment_decided'           => 'An operator decided ' . (self::OUTCOME_WORDS[is_string($metadata['outcome'] ?? null) ? $metadata['outcome'] : ''] ?? 'on the payment') . '.' . $note,
-                    'sepa.freeze_confirmed'          => 'An operator confirmed the freeze as a true match.' . $note,
-                    'sepa.approval_requested'        => 'An operator asked for a second approval.',
-                    'sepa.approval_approved'         => 'A second operator approved the request.',
-                    'sepa.approval_rejected'         => 'A second operator refused the request.',
-                    'sepa.sanctions_report_recorded' => 'The report to the authority was recorded.',
-                    'sepa.sanctions_report_closed'   => 'The report task was closed without a report.',
-                    'sepa.sanctions_report_pack'     => 'The evidence pack was prepared.',
-                    default                          => 'An operator acted on the payment.' . $note,
+                    'sepa.payment_decided'            => 'An operator decided ' . (self::OUTCOME_WORDS[is_string($metadata['outcome'] ?? null) ? $metadata['outcome'] : ''] ?? 'on the payment') . '.' . $authorised . $note,
+                    'sepa.finventi_received_released' => 'An operator released the money to the customer.' . $authorised . $note,
+                    'sepa.freeze_confirmed'           => 'An operator confirmed the freeze as a true match.' . $note,
+                    'sepa.approval_requested'         => 'An operator asked for a second approval.',
+                    'sepa.approval_approved'          => 'A second operator approved the request.',
+                    'sepa.approval_rejected'          => 'A second operator refused the request.',
+                    'sepa.sanctions_report_recorded'  => 'The report to the authority was recorded.',
+                    'sepa.sanctions_report_closed'    => 'The report task was closed without a report.',
+                    'sepa.sanctions_report_pack'      => 'The evidence pack was prepared.',
+                    default                           => 'An operator acted on the payment.' . $note,
                 }];
             }
         }

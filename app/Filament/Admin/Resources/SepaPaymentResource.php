@@ -24,6 +24,7 @@ use Closure;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\Section;
@@ -212,20 +213,27 @@ class SepaPaymentResource extends Resource
                             ->label('What was checked')
                             ->required()
                             ->maxLength(2000),
+                        TextInput::make('authorisation')
+                            ->label('The number of the authority\'s authorisation')
+                            ->helperText('This money was confirmed as frozen under sanctions law. It is released only with an authorisation from the Financial Crime Investigation Service.')
+                            ->visible(isset($record->metadata['freeze_decision']))
+                            ->required()
+                            ->maxLength(100),
                     ])
                     ->action(fn (SepaPayment $record, array $data) => self::attempt(function () use ($record, $data): void {
+                        $authorisation = isset($data['authorisation']) ? (string) $data['authorisation'] : null;
                         // Releasing frozen money and sending a held payment are
                         // only requested here; another administrator with the
                         // compliance officer role approves them.
                         $needs = SepaApprovals::forDecision($record, (string) $data['outcome']);
                         if ($needs !== null && SepaApprovals::required()) {
-                            app(SepaApprovals::class)->request($needs, $record, (string) $data['note'], self::operator(), SepaApprovals::VIA_PANEL);
+                            app(SepaApprovals::class)->request($needs, $record, (string) $data['note'], self::operator(), SepaApprovals::VIA_PANEL, $authorisation);
                             Notification::make()->title('The decision waits for a second approval.')->body(SepaApprovals::PENDING_TEXT)->success()->send();
 
                             return;
                         }
 
-                        $decided = app(SepaOperatorActions::class)->decide($record, (string) $data['outcome'], self::operator(), (string) $data['note']);
+                        $decided = app(SepaOperatorActions::class)->decide($record, (string) $data['outcome'], self::operator(), (string) $data['note'], null, $authorisation);
                         $decided
                             ? Notification::make()->title('The payment was decided.')->success()->send()
                             : Notification::make()->title('The payment changed while it was being decided. Look at it again.')->warning()->send();

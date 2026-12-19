@@ -118,8 +118,10 @@ final class SepaApprovals
 
     /**
      * Ask for a decision. The same open request is returned when it exists.
+     * Releasing money whose freeze was confirmed also needs the number of the
+     * authority's authorisation, which the approver then sees.
      */
-    public function request(string $action, SepaPayment|User|SepaScreeningClearance $subject, string $note, User $requester, string $via): SepaApproval
+    public function request(string $action, SepaPayment|User|SepaScreeningClearance $subject, string $note, User $requester, string $via, ?string $authorisation = null): SepaApproval
     {
         SepaExceptionQueue::assertAdmin($requester);
         $note = self::note($note);
@@ -139,6 +141,11 @@ final class SepaApprovals
             } . ' in its current state.');
         }
 
+        $context = self::context($action, $subject);
+        if ($action === self::RELEASE_FROZEN && $subject instanceof SepaPayment && isset($subject->metadata['freeze_decision'])) {
+            $context = ['authorisation' => SepaFreezeDecisions::authorisationNumber($authorisation)];
+        }
+
         $open = $this->open($action, $subject);
         if ($open instanceof SepaApproval) {
             return $open;
@@ -153,7 +160,7 @@ final class SepaApprovals
                 'clearance_id'     => $subject instanceof SepaScreeningClearance ? $subject->id : null,
                 'subject_key'      => self::subjectKey($subject),
                 'note'             => $note,
-                'context'          => self::context($action, $subject),
+                'context'          => $context,
                 'requested_by'     => $requester->id,
                 'requested_via'    => $via,
                 'confirmed_at'     => $via === self::VIA_PANEL ? now() : null,

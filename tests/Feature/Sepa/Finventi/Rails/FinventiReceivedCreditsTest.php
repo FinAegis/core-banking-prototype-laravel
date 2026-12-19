@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Domain\Account\Ledger\Models\LedgerPosting;
 use App\Domain\Account\Models\Account;
+use App\Domain\Compliance\Models\AuditLog;
 use App\Domain\Sepa\Enums\SepaDirection;
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Enums\SepaScheme;
@@ -18,6 +19,7 @@ use App\Domain\Sepa\Models\SepaFinventiTransaction;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Services\CustomerScreening;
 use App\Domain\Sepa\Services\IbanAllocator;
+use App\Domain\Sepa\Services\SepaFreezeDecisions;
 use App\Models\User;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -320,6 +322,32 @@ it('releases a frozen payment only to a customer who is clear now', function ():
 
     expect(receivedRow()->status)->toBe(SepaPaymentStatus::Credited)
         ->and(receivedBalance($this->account))->toBe(251000);
+});
+
+it('releases a frozen payment whose freeze was confirmed only with the number of the authority\'s authorisation', function (): void {
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                 => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v3/payments/9501' => Http::response(receivedDetails($this->iban, ['debtor' => ['name' => 'Sanctioned Person', 'account' => ['iban' => 'DE89370400440532013000']]])),
+    ]);
+    app(FinventiStatusSync::class)->apply(receivedNotice(9501, 'Completed'));
+    $officer = User::factory()->create(['email' => 'officer@example.test']);
+    $officer->assignRole('admin');
+    $officer->assignRole('compliance_officer');
+    app(SepaFreezeDecisions::class)->confirm(receivedRow(), $officer, 'The payer is the listed person.', SepaFreezeDecisions::NOTICE_SANCTIONS);
+
+    $this->artisan('sepa:finventi-rail-action', ['action' => 'release', 'payment' => receivedRow()->uuid, '--note' => 'Allowed.', '--operator-email' => 'officer@example.test'])
+        ->expectsOutputToContain('authorisation from the Financial Crime Investigation Service')
+        ->assertFailed();
+    expect(receivedRow()->status)->toBe(SepaPaymentStatus::Frozen)
+        ->and(receivedBalance($this->account))->toBe(1000);
+
+    $this->artisan('sepa:finventi-rail-action', ['action' => 'release', 'payment' => receivedRow()->uuid, '--note' => 'Allowed.', '--operator-email' => 'officer@example.test', '--authorisation' => 'FNTT-2026-30'])
+        ->assertSuccessful();
+
+    expect(receivedRow()->status)->toBe(SepaPaymentStatus::Credited)
+        ->and(receivedBalance($this->account))->toBe(251000)
+        ->and(receivedRow()->metadata['release_authorisation']['reference'] ?? null)->toBe('FNTT-2026-30')
+        ->and(((array) AuditLog::query()->where('action', 'sepa.finventi_received_released')->sole()->metadata)['authorisation'] ?? null)->toBe('FNTT-2026-30');
 });
 
 it('freezes a payment for a confirmed listed customer whose accounts are frozen, never sending it back', function (): void {
