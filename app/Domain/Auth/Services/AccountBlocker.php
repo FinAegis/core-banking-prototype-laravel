@@ -14,7 +14,8 @@ use Laravel\Passport\Token as PassportToken;
  * Blocks an account: it can no longer sign in or use its tokens, API keys,
  * MCP grants or web session (RefuseBlockedAccounts). All of them are also
  * ended now. The account and its data stay as they are; `user:unblock`
- * reverses the block. Each block writes an audit row.
+ * reverses the block. Each block writes an audit row. Without an operator
+ * the block was placed by the system (the sanctions freeze).
  */
 final class AccountBlocker
 {
@@ -23,7 +24,7 @@ final class AccountBlocker
     /**
      * @return array{tokens_deleted: int, grants_revoked: int, api_keys_closed: int}
      */
-    public function block(User $user, User $operator, string $reason): array
+    public function block(User $user, ?User $operator, string $reason): array
     {
         $user->forceFill([
             'blocked_at'     => $user->blocked_at ?? now(),
@@ -45,15 +46,15 @@ final class AccountBlocker
     /**
      * @param array<string, mixed> $metadata
      */
-    public static function audit(User $user, User $operator, string $action, array $metadata): void
+    public static function audit(User $user, ?User $operator, string $action, array $metadata): void
     {
         $log = new AuditLog();
-        $log->user_uuid = $operator->uuid;
+        $log->user_uuid = $operator?->uuid;
         $log->action = $action;
         $log->auditable_type = $user::class;
         $log->auditable_id = (string) $user->getKey();
         $log->new_values = ['blocked_at' => $user->blocked_at?->toIso8601String()];
-        $log->metadata = $metadata + ['operator_id' => $operator->getKey()];
+        $log->metadata = $metadata + ['operator_id' => $operator?->getKey()];
         $log->tags = 'auth,account-block';
         $log->save();
     }

@@ -11,6 +11,7 @@ use App\Domain\Sepa\Exceptions\SepaOperatorRefused;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaFinventiTransaction;
 use App\Domain\Sepa\Models\SepaPayment;
+use App\Domain\Sepa\Services\CustomerScreening;
 use App\Domain\Sepa\Services\SepaExceptionQueue;
 use App\Models\User;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -50,6 +51,7 @@ final class FinventiSigning
         private readonly FinventiClient $client,
         private readonly SepaExceptionQueue $exceptions,
         private readonly FinventiStatusSync $sync,
+        private readonly CustomerScreening $customers,
     ) {
     }
 
@@ -128,6 +130,13 @@ final class FinventiSigning
         }
         if (self::instantExpired($payment)) {
             throw new SepaOperatorRefused('The time limit of this instant payment has passed, so it is not signed any more. It is cancelled and refunded automatically.');
+        }
+
+        // The payer may have been listed while the payment waited (legal
+        // review of 2026-12-18, point M1).
+        $payer = $payment->user_id !== null ? User::query()->find($payment->user_id) : null;
+        if (! $payer instanceof User || $this->customers->status($payer) !== CustomerScreening::CLEAR) {
+            throw new SepaOperatorRefused('The payer is not cleared by the sanctions check now, so this payment cannot be signed. Cancel it, or keep it waiting.');
         }
 
         $transaction = $this->heldTransaction($payment);

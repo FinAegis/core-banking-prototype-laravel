@@ -9,6 +9,7 @@ use App\Domain\Account\Models\BlockchainAddress;
 use App\Domain\Auth\Services\AccountBlocker;
 use App\Domain\CardIssuance\Models\Card;
 use App\Domain\Compliance\Kyc\Models\BridgeCustomer;
+use App\Domain\Sepa\Models\SepaCustomerScreening;
 use App\Domain\Sepa\Models\SepaCustomerScreeningEvent;
 use App\Domain\Sepa\Models\SepaException;
 use App\Models\User;
@@ -40,8 +41,19 @@ final class SanctionsFreeze
     ) {
     }
 
-    public function apply(User $customer, User $operator, ?SepaException $hitCase): void
+    /**
+     * Without an operator the system applies it again (enforceAll).
+     */
+    public function apply(User $customer, ?User $operator, ?SepaException $hitCase): void
     {
+        // The block first: it ends every request at once, and the account
+        // loop below may take longer.
+        $blocked = false;
+        if (! $customer->isBlocked()) {
+            $this->blocker->block($customer, $operator, self::REASON_PREFIX . ' confirmed customer hit' . ($hitCase instanceof SepaException ? ', case ' . $hitCase->uuid : ''));
+            $blocked = true;
+        }
+
         $frozen = 0;
         $accounts = Account::query()->withoutGlobalScopes()->where('user_uuid', $customer->uuid)->get();
         foreach ($accounts as $account) {
@@ -49,12 +61,6 @@ final class SanctionsFreeze
                 $account->recordFreeze(byStaff: true);
                 $frozen++;
             }
-        }
-
-        $blocked = false;
-        if (! $customer->isBlocked()) {
-            $this->blocker->block($customer, $operator, self::REASON_PREFIX . ' confirmed customer hit' . ($hitCase instanceof SepaException ? ', case ' . $hitCase->uuid : ''));
-            $blocked = true;
         }
 
         $open = SepaException::query()->where('type', self::CASE_TYPE)->where('user_id', $customer->id)->where('status', SepaException::OPEN)->exists();
@@ -67,9 +73,32 @@ final class SanctionsFreeze
         }
 
         SepaCustomerScreeningEvent::record($customer, 'frozen', [
-            'operator_id' => $operator->id,
+            'operator_id' => $operator?->id,
             'note'        => "Accounts frozen: {$frozen}. Access blocked: " . ($blocked ? 'yes' : 'already') . '.',
         ]);
+    }
+
+    /**
+     * Apply the freeze again to every customer whose hit is confirmed: it
+     * completes a freeze that stopped halfway, freezes accounts opened
+     * since, puts back a freeze lifted without clearing the hit, and
+     * freezes customers confirmed before the freeze existed. It changes
+     * nothing while the freeze holds. Returns how many were checked.
+     */
+    public function enforceAll(): int
+    {
+        $checked = 0;
+        SepaCustomerScreening::query()->whereNotNull('confirmed_at')->orderBy('id')->chunkById(200, function ($rows) use (&$checked): void {
+            foreach ($rows as $row) {
+                $customer = User::query()->find($row->user_id);
+                if ($customer instanceof User) {
+                    $this->apply($customer, null, null);
+                    $checked++;
+                }
+            }
+        });
+
+        return $checked;
     }
 
     private function openCase(User $customer, int $frozen): void

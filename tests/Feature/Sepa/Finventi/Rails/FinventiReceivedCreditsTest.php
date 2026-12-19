@@ -321,3 +321,22 @@ it('releases a frozen payment only to a customer who is clear now', function ():
     expect(receivedRow()->status)->toBe(SepaPaymentStatus::Credited)
         ->and(receivedBalance($this->account))->toBe(251000);
 });
+
+it('freezes a payment for a confirmed listed customer whose accounts are frozen, never sending it back', function (): void {
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                 => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v3/payments/9501' => Http::response(receivedDetails($this->iban)),
+    ]);
+    $operator = User::factory()->create();
+    $operator->assignRole('admin');
+    config(['sepa.screening.simulated_names' => ['SANCTIONED PERSON', 'ONA ONAITE']]);
+    app(CustomerScreening::class)->screen($this->user);
+    app(CustomerScreening::class)->decide($this->user, 'confirmed', $operator, 'Same person as the listed one.');
+    expect($this->account->refresh()->frozen)->toBeTrue();
+
+    app(FinventiStatusSync::class)->apply(receivedNotice(9501, 'Completed'));
+
+    expect(receivedRow()->status)->toBe(SepaPaymentStatus::Frozen)
+        ->and(receivedBalance($this->account))->toBe(1000);
+    Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), '/returns'));
+});

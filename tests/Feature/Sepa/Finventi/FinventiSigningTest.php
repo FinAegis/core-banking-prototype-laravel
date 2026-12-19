@@ -209,3 +209,13 @@ it('signs an instant payment that is still within its time', function (): void {
 
     expect($payment->refresh()->metadata['signed_by'] ?? null)->toBe($this->admin->id);
 });
+
+it('refuses to sign a payment of a customer who is not clear by the sanctions check now', function (): void {
+    $payment = signingSend($this->user, $this->account);
+    config(['sepa.screening.simulated_names' => ['SANCTIONED PERSON', 'ONA ONAITE']]);
+    app(App\Domain\Sepa\Services\CustomerScreening::class)->screen($this->user);
+
+    expect(fn () => app(FinventiSigning::class)->sign($payment, $this->admin))
+        ->toThrow(SepaOperatorRefused::class, 'not cleared by the sanctions check');
+    Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), '/v1/transactions/signatures'));
+});

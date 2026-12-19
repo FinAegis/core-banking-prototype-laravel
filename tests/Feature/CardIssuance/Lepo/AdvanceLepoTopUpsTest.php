@@ -286,3 +286,16 @@ it('records a deposit in another currency for an operator without converting it'
 it('does not hold the user\'s other top-ups behind a deposit in another currency', function (): void {
     expect(LepoTopUpPipeline::UNCLEAR)->not->toContain('WRONG_CURRENCY')->not->toContain('BELOW_CONVERSION_MINIMUM');
 });
+
+it('moves no money for a blocked account, such as a customer frozen for sanctions', function (): void {
+    [$user, $holder, $account] = atHolder();
+    $topup = atTopUp(atCard($holder, $account));
+    $user->forceFill(['blocked_at' => now(), 'blocked_reason' => 'sanctions: confirmed customer hit'])->save();
+    atLepo([atDeposit(), atDeposit('dep-ext', 40.0)]);
+
+    (new AdvanceLepoTopUps('12345'))->handle();
+
+    expect($topup->fresh()?->status)->toBe($topup->status)
+        ->and(CardTopUp::query()->where('provider_deposit_id', 'dep-ext')->exists())->toBeFalse();
+    Http::assertNothingSent();
+});

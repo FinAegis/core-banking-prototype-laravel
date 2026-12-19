@@ -146,6 +146,63 @@ describe('confirming a customer hit', function (): void {
     });
 });
 
+describe('keeping the freeze in place', function (): void {
+    it('freezes and blocks a confirmed customer again when the freeze was lifted without clearing the hit', function (): void {
+        [$user, $euro] = freezeCustomer('Sanctioned Person');
+        $screening = app(CustomerScreening::class);
+        $screening->screen($user);
+        $screening->decide($user, 'confirmed', $this->admin, 'Same person as the listed one.');
+        $euro->refresh()->forceFill(['frozen' => false])->save();
+        $user->refresh()->forceFill(['blocked_at' => null, 'blocked_reason' => null])->save();
+
+        $this->artisan('sepa:scan-exceptions')->assertSuccessful();
+
+        expect($euro->refresh()->frozen)->toBeTrue()
+            ->and($user->refresh()->blocked_at)->not->toBeNull()
+            ->and(SepaException::query()->where('type', 'customer_frozen')->where('status', SepaException::OPEN)->count())->toBe(1);
+    });
+
+    it('freezes an account the confirmed customer got after the confirmation', function (): void {
+        [$user] = freezeCustomer('Sanctioned Person');
+        $screening = app(CustomerScreening::class);
+        $screening->screen($user);
+        $screening->decide($user, 'confirmed', $this->admin, 'Same person as the listed one.');
+        $late = Account::factory()->create(['user_uuid' => $user->uuid]);
+
+        $this->artisan('sepa:scan-exceptions')->assertSuccessful();
+
+        expect($late->refresh()->frozen)->toBeTrue();
+    });
+
+    it('freezes a customer who was confirmed before the freeze existed', function (): void {
+        [$user, $euro] = freezeCustomer('Sanctioned Person');
+        app(CustomerScreening::class)->screen($user);
+        SepaCustomerScreening::query()->where('user_id', $user->id)->update(['confirmed_at' => now()->subMonth()]);
+
+        $this->artisan('sepa:scan-exceptions')->assertSuccessful();
+
+        expect($euro->refresh()->frozen)->toBeTrue()
+            ->and($user->refresh()->blocked_at)->not->toBeNull()
+            ->and(SepaException::query()->where('type', 'customer_frozen')->count())->toBe(1)
+            ->and(SepaCustomerScreeningEvent::query()->where('user_id', $user->id)->where('event', 'frozen')->value('operator_id'))->toBeNull();
+    });
+
+    it('refuses user:unblock while the hit is confirmed', function (): void {
+        $this->admin->forceFill(['email' => 'ops-admin@example.test'])->save();
+        [$user] = freezeCustomer('Sanctioned Person');
+        $user->forceFill(['email' => 'listed@example.test'])->save();
+        $screening = app(CustomerScreening::class);
+        $screening->screen($user);
+        $screening->decide($user, 'confirmed', $this->admin, 'Same person as the listed one.');
+
+        $this->artisan('user:unblock', ['email' => 'listed@example.test', '--operator-email' => 'ops-admin@example.test'])
+            ->expectsOutputToContain('confirmed as a listed person')
+            ->assertFailed();
+
+        expect($user->refresh()->blocked_at)->not->toBeNull();
+    });
+});
+
 describe('the operator command', function (): void {
     it('says the customer is frozen, and that a later clearing leaves the freeze', function (): void {
         $this->admin->forceFill(['email' => 'ops-admin@example.test'])->save();
