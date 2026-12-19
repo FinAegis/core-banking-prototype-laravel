@@ -87,6 +87,11 @@ return [
         'budget_ms'       => 2000,
         'simulated_names' => ['SANCTIONED PERSON', 'BLOCKED COMPANY LTD'],
 
+        // A clearance is reviewed at least this often, and a case opens this
+        // many days before it is due (legal review of 2026-12-18, point M7).
+        'clearance_review_months'      => (int) env('SEPA_CLEARANCE_REVIEW_MONTHS', 12),
+        'clearance_review_notice_days' => (int) env('SEPA_CLEARANCE_REVIEW_NOTICE_DAYS', 30),
+
         // An instant payment is not screened one by one only when the other
         // bank is in the European Union (Regulation (EU) No 260/2012, Article
         // 5d(2); legal review of 2026-12-18, point M3). Every country we can

@@ -6,6 +6,7 @@ namespace App\Domain\Sepa\Console\Commands;
 
 use App\Domain\Sepa\Models\SepaSanctionsList;
 use App\Domain\Sepa\Screening\EuSanctionsListImporter;
+use App\Domain\Sepa\Services\ClearanceReview;
 use App\Domain\Sepa\Services\CustomerScreening;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
@@ -23,7 +24,7 @@ final class ImportSanctionsList extends Command
 
     protected $description = 'Import the EU consolidated sanctions list for SEPA screening';
 
-    public function handle(EuSanctionsListImporter $importer, CustomerScreening $customers): int
+    public function handle(EuSanctionsListImporter $importer, CustomerScreening $customers, ClearanceReview $review): int
     {
         $file = $this->option('file');
         $file = is_string($file) && $file !== '' ? $file : null;
@@ -64,6 +65,10 @@ final class ImportSanctionsList extends Command
         // Our own customers are checked right after every list change
         // (Regulation (EU) No 260/2012, Article 5d(1)).
         if ($outcome === 'imported' && (bool) config('sepa.enabled', false) && config('sepa.screening.provider') === 'eu') {
+            // Clearances whose list entry changed are suspended first, so the
+            // customers they covered are screened without them (point M7).
+            $reviewed = $review->run();
+            $this->info(sprintf('Clearances suspended for review: %d.', $reviewed['suspended']));
             $counts = $customers->screenAll('list_import');
             $this->info(sprintf('Customers checked against the new list: %d clear, %d on the list, %d not checked.', $counts['clear'], $counts['hit'], $counts['unavailable']));
         }

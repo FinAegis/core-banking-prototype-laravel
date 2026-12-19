@@ -474,6 +474,14 @@ Schedule::command('sepa:sanctions-import')
     ->onOneServer()
     ->description('Import the EU consolidated sanctions list (SEPA screening)');
 
+// SEPA clearances: suspended when their list entry changed or their yearly
+// review is overdue, with a case thirty days before (legal review point M7).
+Schedule::command('sepa:review-clearances')
+    ->dailyAt('02:15')
+    ->withoutOverlapping()
+    ->onOneServer()
+    ->description('Review the SEPA sanctions clearances');
+
 // SEPA customers: every customer with a SEPA IBAN is checked against the
 // sanctions list at least once a day (and after every changed EU list).
 Schedule::command('sepa:screen-customers')

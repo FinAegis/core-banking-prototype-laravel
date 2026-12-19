@@ -15,6 +15,8 @@ use App\Domain\Sepa\Finventi\Rails\FinventiSwiftPayments;
 use App\Domain\Sepa\Models\SepaApproval;
 use App\Domain\Sepa\Models\SepaCustomerScreening;
 use App\Domain\Sepa\Models\SepaPayment;
+use App\Domain\Sepa\Models\SepaScreeningClearance;
+use App\Domain\Sepa\Screening\ListEntryFingerprints;
 use App\Domain\User\Models\UserInvitation;
 use App\Models\User;
 use Illuminate\Contracts\Container\Container;
@@ -42,6 +44,8 @@ final class SepaApprovals
 
     public const string CLEAR_CUSTOMER_HIT = 'clear_customer_hit';
 
+    public const string RENEW_CLEARANCE = 'renew_clearance';
+
     public const string VIA_PANEL = 'panel';
 
     public const string VIA_CONSOLE = 'console';
@@ -53,6 +57,7 @@ final class SepaApprovals
         self::RELEASE_FROZEN     => 'Release frozen money',
         self::SEND_HELD          => 'Send a held payment',
         self::CLEAR_CUSTOMER_HIT => 'Clear a customer hit',
+        self::RENEW_CLEARANCE    => 'Renew a clearance',
     ];
 
     public const string PENDING_TEXT = 'Another administrator with the compliance officer role approves it in the admin panel, under SEPA approvals.';
@@ -95,7 +100,7 @@ final class SepaApprovals
      * the decision runs only from an approval that is running now for this
      * action and this subject.
      */
-    public static function assertApproved(?SepaApproval $approval, string $action, SepaPayment|User $subject): void
+    public static function assertApproved(?SepaApproval $approval, string $action, SepaPayment|User|SepaScreeningClearance $subject): void
     {
         if (! self::required()) {
             return;
@@ -113,7 +118,7 @@ final class SepaApprovals
     /**
      * Ask for a decision. The same open request is returned when it exists.
      */
-    public function request(string $action, SepaPayment|User $subject, string $note, User $requester, string $via): SepaApproval
+    public function request(string $action, SepaPayment|User|SepaScreeningClearance $subject, string $note, User $requester, string $via): SepaApproval
     {
         SepaExceptionQueue::assertAdmin($requester);
         $note = self::note($note);
@@ -121,7 +126,11 @@ final class SepaApprovals
             throw new SepaOperatorRefused('A request must come from the admin panel or the command line.');
         }
         if (! self::fits($action, $subject)) {
-            throw new SepaOperatorRefused('This decision does not fit the ' . ($subject instanceof User ? 'customer' : 'payment') . ' in its current state.');
+            throw new SepaOperatorRefused('This decision does not fit the ' . match (true) {
+                $subject instanceof User                   => 'customer',
+                $subject instanceof SepaScreeningClearance => 'clearance',
+                default                                    => 'payment',
+            } . ' in its current state.');
         }
 
         $open = $this->open($action, $subject);
@@ -135,6 +144,7 @@ final class SepaApprovals
                 'action'           => $action,
                 'sepa_payment_id'  => $subject instanceof SepaPayment ? $subject->id : null,
                 'customer_user_id' => $subject instanceof User ? $subject->id : null,
+                'clearance_id'     => $subject instanceof SepaScreeningClearance ? $subject->id : null,
                 'subject_key'      => self::subjectKey($subject),
                 'note'             => $note,
                 'context'          => self::context($action, $subject),
@@ -293,13 +303,27 @@ final class SepaApprovals
         $this->audit($operator, 'sepa.approval_closed_unfinished', $approval->refresh(), ['closed_by' => $operator->id, 'closing_note' => $note]);
     }
 
-    public static function subjectKey(SepaPayment|User $subject): string
+    public static function subjectKey(SepaPayment|User|SepaScreeningClearance $subject): string
     {
-        return ($subject instanceof User ? 'customer:' : 'payment:') . $subject->id;
+        return match (true) {
+            $subject instanceof User                   => 'customer:',
+            $subject instanceof SepaScreeningClearance => 'clearance:',
+            default                                    => 'payment:',
+        } . $subject->id;
     }
 
     private function execute(SepaApproval $approval, User $approver): bool
     {
+        if ($approval->action === self::RENEW_CLEARANCE) {
+            $clearance = SepaScreeningClearance::query()->find($approval->clearance_id);
+            if (! $clearance instanceof SepaScreeningClearance) {
+                throw new SepaOperatorRefused('The clearance of this request does not exist any more.');
+            }
+            $this->container->make(ClearanceReview::class)->renew($clearance, $approver, $approval->note, $approval);
+
+            return true;
+        }
+
         if ($approval->action === self::CLEAR_CUSTOMER_HIT) {
             $customer = User::query()->find($approval->customer_user_id);
             if (! $customer instanceof User) {
@@ -355,7 +379,7 @@ final class SepaApprovals
      */
     private function took(SepaApproval $approval, User $approver): bool
     {
-        if ($approval->action === self::CLEAR_CUSTOMER_HIT) {
+        if (in_array($approval->action, [self::CLEAR_CUSTOMER_HIT, self::RENEW_CLEARANCE], true)) {
             return true;
         }
 
@@ -380,8 +404,15 @@ final class SepaApprovals
     /**
      * @return array<string, mixed>|null
      */
-    private static function context(string $action, SepaPayment|User $subject): ?array
+    private static function context(string $action, SepaPayment|User|SepaScreeningClearance $subject): ?array
     {
+        // A renewal approves the version of the entry the operator reviewed.
+        if ($action === self::RENEW_CLEARANCE && $subject instanceof SepaScreeningClearance) {
+            return [
+                'fingerprint'       => (new ListEntryFingerprints())->for($subject->entity_key),
+                'suspension_reason' => $subject->suspension_reason,
+            ];
+        }
         if ($action !== self::CLEAR_CUSTOMER_HIT || ! $subject instanceof User) {
             return null;
         }
@@ -409,8 +440,11 @@ final class SepaApprovals
             ->exists();
     }
 
-    private static function fits(string $action, SepaPayment|User $subject): bool
+    private static function fits(string $action, SepaPayment|User|SepaScreeningClearance $subject): bool
     {
+        if ($action === self::RENEW_CLEARANCE || $subject instanceof SepaScreeningClearance) {
+            return $action === self::RENEW_CLEARANCE && $subject instanceof SepaScreeningClearance && $subject->revoked_at === null;
+        }
         if ($action === self::CLEAR_CUSTOMER_HIT) {
             if (! $subject instanceof User) {
                 return false;
@@ -444,7 +478,7 @@ final class SepaApprovals
         return self::forDecision($subject, $outcome) === $action && in_array($outcome, SepaOperatorActions::outcomesFor($subject), true);
     }
 
-    private function open(string $action, SepaPayment|User $subject): ?SepaApproval
+    private function open(string $action, SepaPayment|User|SepaScreeningClearance $subject): ?SepaApproval
     {
         return SepaApproval::query()
             ->where('action', $action)
@@ -472,6 +506,7 @@ final class SepaApprovals
             'approval'         => $approval->uuid,
             'approval_action'  => $approval->action,
             'customer_user_id' => $approval->customer_user_id,
+            'clearance_id'     => $approval->clearance_id,
             'requested_by'     => $approval->requested_by,
             'requested_via'    => $approval->requested_via,
             'decided_by'       => $approval->decided_by,
