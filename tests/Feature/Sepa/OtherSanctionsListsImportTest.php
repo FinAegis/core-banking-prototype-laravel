@@ -80,7 +80,7 @@ describe('the United Nations list', function () {
 
         $changed = otherListCopy('un-sc-sample.xml', fn (string $xml): string => str_replace('OLGA', 'OLGA MARIA', $xml));
         expect($importer->importFile($changed))->toBe('imported')
-            ->and(SepaSanctionsList::active(SepaSanctionsList::SOURCE_UN)?->id)->not->toBe($first?->id);
+            ->and(SepaSanctionsList::active(SepaSanctionsList::SOURCE_UN)?->id)->not->toBe($first->id);
     });
 
     it('refuses a file that is not the list, is cut off or holds too few entries, and keeps the active list', function () {
