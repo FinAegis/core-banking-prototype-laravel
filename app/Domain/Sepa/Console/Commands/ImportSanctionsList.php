@@ -6,6 +6,9 @@ namespace App\Domain\Sepa\Console\Commands;
 
 use App\Domain\Sepa\Models\SepaSanctionsList;
 use App\Domain\Sepa\Screening\EuSanctionsListImporter;
+use App\Domain\Sepa\Screening\LtSanctionsListImporter;
+use App\Domain\Sepa\Screening\SanctionsListSources;
+use App\Domain\Sepa\Screening\UnSanctionsListImporter;
 use App\Domain\Sepa\Services\ClearanceReview;
 use App\Domain\Sepa\Services\CustomerScreening;
 use App\Domain\Sepa\Services\SanctionsReports;
@@ -16,34 +19,55 @@ use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * Imports the EU consolidated sanctions list for SEPA screening. On the
- * schedule it runs only while SEPA is on with SEPA_SCREENING_PROVIDER=eu;
- * --file imports a downloaded copy at any time.
+ * Imports the sanctions lists for SEPA screening: the European Union list,
+ * the United Nations Security Council list and the list of the Financial
+ * Crime Investigation Service (sepa.screening.lists). On the schedule it runs
+ * only while SEPA is on with SEPA_SCREENING_PROVIDER=eu; --file imports a
+ * downloaded copy of one list at any time. A list that fails does not stop
+ * the others, and each one pages the person on call on its own.
  */
 final class ImportSanctionsList extends Command
 {
-    protected $signature = 'sepa:sanctions-import {--file= : Import this downloaded file instead of the configured address}';
+    protected $signature = 'sepa:sanctions-import
+                            {--list= : Import only this list: eu, un or lt (every configured list when left out)}
+                            {--file= : Import this downloaded file of one list (the --list option, or the European Union list)}';
 
-    protected $description = 'Import the EU consolidated sanctions list for SEPA screening';
+    protected $description = 'Import the sanctions lists for SEPA screening';
 
-    /** Set while scheduled imports fail, so the person on call is paged once. */
+    /** Set while scheduled imports of the European Union list fail, so the person on call is paged once. */
     public const string FAILING_KEY = 'sepa:sanctions-import:failing';
 
-    /** Set once the person on call was told that the list is too old. */
+    /** Set once the person on call was told that the European Union list is too old. */
     public const string STALE_KEY = 'sepa:sanctions-import:stale';
 
     private const string PAGE_PATH = 'admin/sepa-exceptions';
 
-    private const string WHAT_TO_DO = ' Run the command sepa:sanctions-import on the server. If the download keeps failing, import a downloaded copy of the file with the --file option of that command.';
+    /** Who publishes each list, for the summary after an import. */
+    private const array PUBLISHERS = [
+        'eu' => 'European Commission, EU consolidated list of financial sanctions',
+        'un' => 'United Nations Security Council, consolidated sanctions list',
+        'lt' => 'Financial Crime Investigation Service of Lithuania, list of companies controlled by sanctioned persons',
+    ];
 
-    public function handle(EuSanctionsListImporter $importer, CustomerScreening $customers, ClearanceReview $review, SepaOnCall $onCall): int
+    public function handle(CustomerScreening $customers, ClearanceReview $review, SepaOnCall $onCall): int
     {
         $file = $this->option('file');
         $file = is_string($file) && $file !== '' ? $file : null;
+        $only = $this->option('list');
+        $only = is_string($only) && $only !== '' ? strtolower($only) : null;
+        if ($only !== null && ! isset(SanctionsListSources::LISTS[$only])) {
+            $this->error('There is no sanctions list called ' . $only . '. The lists are eu, un and lt.');
+
+            return self::FAILURE;
+        }
 
         if ($file === null && (! (bool) config('sepa.enabled', false) || config('sepa.screening.provider') !== 'eu')) {
             return self::SUCCESS;
         }
+
+        $lists = $file !== null || $only !== null
+            ? [$only ?? 'eu']
+            : array_values(array_filter(SanctionsListSources::configured(), fn (string $list): bool => isset(SanctionsListSources::LISTS[$list])));
 
         $lock = Cache::lock('sepa:sanctions-import', 900);
         if (! $lock->get()) {
@@ -52,80 +76,123 @@ final class ImportSanctionsList extends Command
             return self::FAILURE;
         }
 
+        $imported = false;
+        $failed = false;
         try {
-            $outcome = $file !== null ? $importer->importFile($file) : $importer->importFromUrl();
-        } catch (Throwable $e) {
-            Log::critical('SEPA: the EU sanctions list import failed. The active list stays; after 25 hours without a successful check every SEPA payment stops.', [
-                'error' => mb_substr($e->getMessage(), 0, 300),
-            ]);
-            if ($file === null) {
-                $this->page($onCall);
+            foreach ($lists as $list) {
+                $outcome = $this->import($list, $file, $onCall);
+                $failed = $failed || $outcome === null;
+                $imported = $imported || $outcome === 'imported';
             }
-            $this->error($e->getMessage());
-
-            return self::FAILURE;
         } finally {
             $lock->release();
         }
 
-        if (Cache::pull(self::FAILING_KEY) !== null) {
-            Log::info('SEPA: the EU sanctions list import works again.');
-        }
-        Cache::forget(self::STALE_KEY);
-
-        $list = SepaSanctionsList::active(SepaSanctionsList::SOURCE_EU);
-        $this->info(sprintf(
-            '%s. The active list holds %d subjects and %d names, generated %s. Source: European Commission, EU consolidated list of financial sanctions.',
-            $outcome === 'imported' ? 'The new list is active' : 'The list has not changed',
-            $list === null ? 0 : $list->entity_count,
-            $list === null ? 0 : $list->name_count,
-            $list?->generated_at?->toDateTimeString() ?? 'at an unknown time',
-        ));
-
         // Our own customers are checked right after every list change
         // (Regulation (EU) No 260/2012, Article 5d(1)).
-        if ($outcome === 'imported' && (bool) config('sepa.enabled', false) && config('sepa.screening.provider') === 'eu') {
+        if ($imported && (bool) config('sepa.enabled', false) && config('sepa.screening.provider') === 'eu') {
             // Clearances whose list entry changed are suspended first, so the
             // customers they covered are screened without them (point M7).
             $reviewed = $review->run();
             $this->info(sprintf('%d clearances were suspended for review, because their list entry changed.', $reviewed['suspended']));
             $counts = $customers->screenAll('list_import');
-            $this->info(sprintf('Customers checked against the new list: %d clear, %d on the list, %d not checked.', $counts['clear'], $counts['hit'], $counts['unavailable']));
+            $this->info(sprintf('Customers checked against the new lists: %d clear, %d on a list, %d not checked.', $counts['clear'], $counts['hit'], $counts['unavailable']));
         }
 
-        return self::SUCCESS;
+        return $failed ? self::FAILURE : self::SUCCESS;
+    }
+
+    public static function failingKey(string $list): string
+    {
+        return $list === 'eu' ? self::FAILING_KEY : self::FAILING_KEY . ':' . $list;
+    }
+
+    public static function staleKey(string $list): string
+    {
+        return $list === 'eu' ? self::STALE_KEY : self::STALE_KEY . ':' . $list;
     }
 
     /**
-     * Page the person on call at the first failed import (legal review of
-     * 2026-12-18, point M6), and once more when the list becomes too old to
-     * use. A page that could not be sent is tried at the next failure.
+     * @return string|null "imported", "unchanged", or null when the import failed
      */
-    private function page(SepaOnCall $onCall): void
+    private function import(string $list, ?string $file, SepaOnCall $onCall): ?string
     {
-        $list = SepaSanctionsList::active(SepaSanctionsList::SOURCE_EU);
-        $maxAge = max(1, (int) config('sepa.screening.eu.max_age_hours', 25));
-        $checked = $list?->checked_at;
+        $title = SanctionsListSources::LISTS[$list]['title'];
+        $importer = match ($list) {
+            'un'    => $this->laravel->make(UnSanctionsListImporter::class),
+            'lt'    => $this->laravel->make(LtSanctionsListImporter::class),
+            default => $this->laravel->make(EuSanctionsListImporter::class),
+        };
+
+        try {
+            $outcome = $file !== null ? $importer->importFile($file) : $importer->importFromUrl();
+        } catch (Throwable $e) {
+            Log::critical("SEPA: the import of the {$title} failed. The active list stays; after 25 hours without a successful check every SEPA payment stops.", [
+                'list'  => $list,
+                'error' => mb_substr($e->getMessage(), 0, 300),
+            ]);
+            if ($file === null) {
+                $this->page($list, $onCall);
+            }
+            $this->error($e->getMessage());
+
+            return null;
+        }
+
+        if (Cache::pull(self::failingKey($list)) !== null) {
+            Log::info("SEPA: the import of the {$title} works again.");
+        }
+        Cache::forget(self::staleKey($list));
+
+        $active = SepaSanctionsList::active(SanctionsListSources::LISTS[$list]['source']);
+        $this->info(sprintf(
+            '%s. The active list holds %d subjects and %d names, generated %s. Source: %s.',
+            $outcome === 'imported' ? 'The new version of the ' . $title . ' is active' : 'The ' . $title . ' has not changed',
+            $active === null ? 0 : $active->entity_count,
+            $active === null ? 0 : $active->name_count,
+            $active?->generated_at?->toDateTimeString() ?? 'at an unknown time',
+            self::PUBLISHERS[$list],
+        ));
+
+        return $outcome;
+    }
+
+    /**
+     * Page the person on call at the first failed import of a list (legal
+     * review of 2026-12-18, point M6), and once more when the list becomes
+     * too old to use. A page that could not be sent is tried at the next
+     * failure.
+     */
+    private function page(string $list, SepaOnCall $onCall): void
+    {
+        $title = SanctionsListSources::LISTS[$list]['title'];
+        $active = SepaSanctionsList::active(SanctionsListSources::LISTS[$list]['source']);
+        $maxAge = SanctionsListSources::maxAgeHours($list);
+        $checked = $active?->checked_at;
+        $failing = self::failingKey($list);
+        $stale = self::staleKey($list);
 
         if ($checked !== null && $checked->gte(now()->subHours($maxAge))) {
-            if (Cache::add(self::FAILING_KEY, true, now()->addDays(3))) {
-                $text = 'The import of the European Union sanctions list failed. Screening goes on with the list checked on ' . SanctionsReports::when($checked)
+            if (Cache::add($failing, true, now()->addDays(3))) {
+                $text = 'The import of the ' . $title . ' failed. Screening goes on with the list checked on ' . SanctionsReports::when($checked)
                     . '. The import is tried again every hour. If no import works by ' . SanctionsReports::when($checked->copy()->addHours($maxAge)) . ', every SEPA payment stops.';
                 if (! $onCall->page($text, self::PAGE_PATH)) {
-                    Cache::forget(self::FAILING_KEY);
+                    Cache::forget($failing);
                 }
             }
 
             return;
         }
 
-        Cache::put(self::FAILING_KEY, true, now()->addDays(3));
-        if (Cache::add(self::STALE_KEY, true, now()->addDays(3))) {
-            $text = ($list === null
-                ? 'There is no European Union sanctions list to screen against, so every SEPA payment stops.'
-                : 'The European Union sanctions list is too old to use, so every SEPA payment stops.') . self::WHAT_TO_DO;
+        Cache::put($failing, true, now()->addDays(3));
+        if (Cache::add($stale, true, now()->addDays(3))) {
+            $text = ($active === null
+                ? 'There is no ' . $title . ' to screen against, so every SEPA payment stops.'
+                : 'The ' . $title . ' is too old to use, so every SEPA payment stops.')
+                . ' Run the command sepa:sanctions-import' . ($list === 'eu' ? '' : ' --list=' . $list) . ' on the server.'
+                . ' If the download keeps failing, import a downloaded copy of the file with the --file option of that command.';
             if (! $onCall->page($text, self::PAGE_PATH)) {
-                Cache::forget(self::STALE_KEY);
+                Cache::forget($stale);
             }
         }
     }

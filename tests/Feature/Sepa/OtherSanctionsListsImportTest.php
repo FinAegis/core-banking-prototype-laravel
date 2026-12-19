@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 use App\Domain\Sepa\Models\SepaSanctionsList;
 use App\Domain\Sepa\Models\SepaSanctionsName;
+use App\Domain\Sepa\Models\SepaScreeningRun;
 use App\Domain\Sepa\Screening\LtSanctionsListImporter;
 use App\Domain\Sepa\Screening\UnSanctionsListImporter;
+use App\Notifications\SepaOnCallPage;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
 
 /*
  * The United Nations Security Council list and the list of the Lithuanian
@@ -147,5 +150,102 @@ describe('the list of the Financial Crime Investigation Service', function () {
         Http::fake(['fntt.lrv.lt/*' => Http::response('<a href="https://elsewhere.example.invalid/fntt-sanctions-list_FULL.xml">XML</a>')]);
 
         expect(fn () => app(LtSanctionsListImporter::class)->importFromUrl())->toThrow(RuntimeException::class, 'no link');
+    });
+});
+
+describe('the import command', function () {
+    beforeEach(function () {
+        config([
+            'sepa.enabled'                   => true,
+            'sepa.screening.provider'        => 'eu',
+            'sepa.screening.lists'           => ['eu', 'un', 'lt'],
+            'sepa.screening.eu.min_entities' => 1,
+            'sepa.screening.eu.url'          => 'https://lists.example.test/eu.xml',
+            'sepa.screening.un.url'          => 'https://lists.example.test/un.xml',
+            'sepa.screening.lt.url'          => 'https://lists.example.test/lt.xml',
+            'sepa.on_call.email'             => 'oncall@example.test',
+        ]);
+        Notification::fake();
+    });
+
+    /** @return list<string> */
+    function importPages(): array
+    {
+        $texts = [];
+        try {
+            Notification::assertSentOnDemand(SepaOnCallPage::class, function (SepaOnCallPage $page) use (&$texts): bool {
+                $texts[] = $page->text;
+
+                return true;
+            });
+        } catch (PHPUnit\Framework\AssertionFailedError) {
+            return [];
+        }
+
+        return $texts;
+    }
+
+    function fakeLists(int $unStatus = 200): void
+    {
+        Http::fake([
+            'lists.example.test/eu.xml' => Http::response((string) file_get_contents(base_path('tests/Fixtures/sepa/eu-fsf-sample.xml'))),
+            'lists.example.test/un.xml' => Http::response($unStatus === 200 ? (string) file_get_contents(base_path('tests/Fixtures/sepa/un-sc-sample.xml')) : '', $unStatus),
+            'lists.example.test/lt.xml' => Http::response((string) file_get_contents(base_path('tests/Fixtures/sepa/lt-fntt-sample.xml'))),
+        ]);
+    }
+
+    it('imports every configured list and checks the customers once', function () {
+        fakeLists();
+
+        $this->artisan('sepa:sanctions-import')->assertSuccessful();
+
+        expect(SepaSanctionsList::active(SepaSanctionsList::SOURCE_EU))->not->toBeNull()
+            ->and(SepaSanctionsList::active(SepaSanctionsList::SOURCE_UN))->not->toBeNull()
+            ->and(SepaSanctionsList::active(SepaSanctionsList::SOURCE_LT))->not->toBeNull()
+            ->and(SepaScreeningRun::query()->where('trigger', 'list_import')->count())->toBe(1);
+
+        $this->artisan('sepa:sanctions-import')->assertSuccessful();
+        expect(SepaScreeningRun::query()->where('trigger', 'list_import')->count())->toBe(1);
+    });
+
+    it('imports the other lists when one fails, and pages the person on call about that one', function () {
+        fakeLists(503);
+
+        $this->artisan('sepa:sanctions-import')->assertFailed();
+        $this->artisan('sepa:sanctions-import')->assertFailed();
+
+        $pages = importPages();
+        expect(SepaSanctionsList::active(SepaSanctionsList::SOURCE_EU))->not->toBeNull()
+            ->and(SepaSanctionsList::active(SepaSanctionsList::SOURCE_LT))->not->toBeNull()
+            ->and($pages)->toHaveCount(1)
+            ->and($pages[0])->toContain('There is no United Nations sanctions list to screen against, so every SEPA payment stops.')
+            ->and($pages[0])->toContain('Run the command sepa:sanctions-import --list=un on the server.');
+    });
+
+    it('pages once per list when a list fails while it can still be used', function () {
+        // Fakes add up and the first match wins, so one fake answers both runs.
+        Http::fake([
+            'lists.example.test/eu.xml' => Http::response((string) file_get_contents(base_path('tests/Fixtures/sepa/eu-fsf-sample.xml'))),
+            'lists.example.test/un.xml' => Http::sequence()->push((string) file_get_contents(base_path('tests/Fixtures/sepa/un-sc-sample.xml')))->push('', 503),
+            'lists.example.test/lt.xml' => Http::response((string) file_get_contents(base_path('tests/Fixtures/sepa/lt-fntt-sample.xml'))),
+        ]);
+        $this->artisan('sepa:sanctions-import')->assertSuccessful();
+
+        $this->artisan('sepa:sanctions-import')->assertFailed();
+
+        $pages = importPages();
+        expect($pages)->toHaveCount(1)
+            ->and($pages[0])->toContain('The import of the United Nations sanctions list failed.');
+    });
+
+    it('imports a downloaded copy of one list', function () {
+        $this->artisan('sepa:sanctions-import', ['--list' => 'un', '--file' => base_path('tests/Fixtures/sepa/un-sc-sample.xml')])->assertSuccessful();
+
+        expect(SepaSanctionsList::active(SepaSanctionsList::SOURCE_UN))->not->toBeNull()
+            ->and(SepaSanctionsList::active(SepaSanctionsList::SOURCE_EU))->toBeNull();
+    });
+
+    it('refuses an unknown list', function () {
+        $this->artisan('sepa:sanctions-import', ['--list' => 'xx'])->assertFailed();
     });
 });
