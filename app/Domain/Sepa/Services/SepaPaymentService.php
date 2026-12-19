@@ -258,7 +258,7 @@ final class SepaPaymentService
             ));
 
             if ($result->outcome === ScreeningResult::HIT) {
-                $hit = ['list' => $result->listName, 'matched_name' => $result->matchedName, 'entity_key' => $result->entityKey, 'kind' => 'counterparty', 'via' => $result->via];
+                $hit = ['list' => $result->listName, 'matched_name' => $result->matchedName, 'entity_key' => $result->entityKey, 'kind' => 'counterparty', 'via' => $result->via, 'fingerprint' => $this->clearances->fingerprintOf($result->entityKey)];
             } elseif ($result->outcome !== ScreeningResult::CLEAR) {
                 throw new SepaPaymentRefused('ERR_SEPA_011');
             }

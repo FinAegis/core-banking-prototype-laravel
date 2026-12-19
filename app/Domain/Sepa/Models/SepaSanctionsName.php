@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $normalised
  * @property bool $strong
  * @property string|null $birth_dates SanctionsBirthDates tokens of the subject
+ * @property \Illuminate\Support\Carbon|null $amended_on the date of the entry's last amendment
  */
 class SepaSanctionsName extends Model
 {
@@ -36,6 +37,6 @@ class SepaSanctionsName extends Model
 
     protected function casts(): array
     {
-        return ['strong' => 'boolean'];
+        return ['strong' => 'boolean', 'amended_on' => 'date'];
     }
 }

@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $action
  * @property int|null $sepa_payment_id
  * @property int|null $customer_user_id
+ * @property int|null $clearance_id
  * @property string $subject_key
  * @property string $note
  * @property array<string, mixed>|null $context
@@ -33,6 +34,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property \Illuminate\Support\Carbon $updated_at
  * @property-read SepaPayment|null $payment
  * @property-read User|null $customer
+ * @property-read SepaScreeningClearance|null $clearance
  * @property-read User|null $requester
  * @property-read User|null $decider
  */
@@ -68,6 +70,14 @@ class SepaApproval extends Model
     public function payment(): BelongsTo
     {
         return $this->belongsTo(SepaPayment::class, 'sepa_payment_id');
+    }
+
+    /**
+     * @return BelongsTo<SepaScreeningClearance, $this>
+     */
+    public function clearance(): BelongsTo
+    {
+        return $this->belongsTo(SepaScreeningClearance::class, 'clearance_id');
     }
 
     /**

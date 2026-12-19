@@ -9,6 +9,7 @@ use App\Domain\Sepa\Exceptions\SepaPaymentRefused;
 use App\Domain\Sepa\Exceptions\TransportException;
 use App\Domain\Sepa\Models\SepaApproval;
 use App\Domain\Sepa\Models\SepaPayment;
+use App\Domain\Sepa\Models\SepaScreeningClearance;
 use App\Domain\Sepa\Services\SepaApprovals;
 use App\Filament\Admin\Resources\SepaApprovalResource\Pages;
 use App\Filament\Admin\Traits\RespectsModuleVisibility;
@@ -206,6 +207,9 @@ class SepaApprovalResource extends Resource
     {
         if ($record->payment instanceof SepaPayment) {
             return 'Payment ' . mb_substr($record->payment->uuid, 0, 8) . ', ' . SepaPaymentResource::amount($record->payment);
+        }
+        if ($record->clearance instanceof SepaScreeningClearance) {
+            return 'Clearance of ' . $record->clearance->subject_name . ' for list entry ' . $record->clearance->entity_key;
         }
         if ($record->customer instanceof User) {
             $entry = $record->context['entity_key'] ?? null;

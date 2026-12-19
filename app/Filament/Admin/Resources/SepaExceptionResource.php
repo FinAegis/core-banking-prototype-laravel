@@ -7,6 +7,9 @@ namespace App\Filament\Admin\Resources;
 use App\Domain\Sepa\Enums\SepaScheme;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaPayment;
+use App\Domain\Sepa\Models\SepaScreeningClearance;
+use App\Domain\Sepa\Services\ClearanceReview;
+use App\Domain\Sepa\Services\SepaApprovals;
 use App\Domain\Sepa\Services\SepaExceptionQueue;
 use App\Domain\Sepa\Services\SepaOperatorActions;
 use App\Domain\Sepa\Services\SepaRecallService;
@@ -156,6 +159,31 @@ class SepaExceptionResource extends Resource
                         $sent
                             ? Notification::make()->title('The answer was sent and the case is resolved.')->success()->send()
                             : Notification::make()->title('The answer could not be sent. The case note has the error.')->danger()->send();
+                    })),
+                Action::make('renew_clearance')
+                    ->label('Renew clearance')
+                    ->icon('heroicon-o-arrow-path')
+                    ->visible(fn (SepaException $record): bool => $open($record)
+                        && in_array($record->type, [ClearanceReview::CASE_SUSPENDED, ClearanceReview::CASE_DUE], true))
+                    ->modalDescription('Renew the clearance only after comparing the person with the list entry as it stands now. Another administrator with the compliance officer role approves the renewal.')
+                    ->form([
+                        Textarea::make('note')->label('What you compared, and why it is still another person')->required()->maxLength(2000),
+                    ])
+                    ->action(fn (SepaException $record, array $data) => SepaPaymentResource::attempt(function () use ($record, $data): void {
+                        $clearance = SepaScreeningClearance::query()->find((int) ($record->details['clearance_id'] ?? 0));
+                        if (! $clearance instanceof SepaScreeningClearance) {
+                            Notification::make()->title('The clearance of this case does not exist any more.')->danger()->send();
+
+                            return;
+                        }
+                        if (SepaApprovals::required()) {
+                            app(SepaApprovals::class)->request(SepaApprovals::RENEW_CLEARANCE, $clearance, (string) $data['note'], SepaPaymentResource::operator(), SepaApprovals::VIA_PANEL);
+                            Notification::make()->title('The renewal waits for a second approval.')->body(SepaApprovals::PENDING_TEXT)->success()->send();
+
+                            return;
+                        }
+                        app(ClearanceReview::class)->renew($clearance, SepaPaymentResource::operator(), (string) $data['note']);
+                        Notification::make()->title('The clearance is renewed.')->success()->send();
                     })),
             ]);
     }

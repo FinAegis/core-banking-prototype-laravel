@@ -119,3 +119,9 @@ it('says that sending a held payment or releasing frozen money takes two people'
 
     expect($text)->toContain('a second person with the compliance officer role approves it');
 })->with(['/features/payment-rails', '/compliance']);
+
+it('says that a cleared name is reviewed when its list entry changes and every year', function (string $path): void {
+    $text = sitePageText((string) $this->get($path)->assertOk()->getContent());
+
+    expect($text)->toContain('A name that an operator cleared is checked again when its list entry changes, and at least once a year.');
+})->with(['/features/payment-rails', '/compliance']);

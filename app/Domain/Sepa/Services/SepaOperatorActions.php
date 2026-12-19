@@ -291,6 +291,8 @@ final class SepaOperatorActions
                 (string) ($hit['matched_name'] ?? ''),
                 $note,
                 $operator,
+                null,
+                is_string($hit['fingerprint'] ?? null) ? $hit['fingerprint'] : null,
             );
         }
 

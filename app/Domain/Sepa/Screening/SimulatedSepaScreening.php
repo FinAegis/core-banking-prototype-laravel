@@ -37,7 +37,7 @@ final class SimulatedSepaScreening implements SepaScreening
         return ScreeningResult::clear();
     }
 
-    private static function normalise(string $name): string
+    public static function normalise(string $name): string
     {
         $ascii = strtoupper(Str::ascii($name));
         $words = preg_replace('/[^A-Z0-9]+/', ' ', $ascii) ?? '';

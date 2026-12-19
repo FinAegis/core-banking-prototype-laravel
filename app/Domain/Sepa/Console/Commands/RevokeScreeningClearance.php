@@ -30,7 +30,7 @@ final class RevokeScreeningClearance extends Command
     {
         if ((bool) $this->option('list')) {
             $this->table(
-                ['Id', 'Kind', 'Name', 'List entry', 'Matched name', 'Cleared at'],
+                ['Id', 'Kind', 'Name', 'List entry', 'Matched name', 'Cleared at', 'Review due', 'In force'],
                 SepaScreeningClearance::query()->whereNull('revoked_at')->orderBy('id')->get()
                     ->map(fn (SepaScreeningClearance $entry): array => [
                         $entry->id,
@@ -39,6 +39,8 @@ final class RevokeScreeningClearance extends Command
                         $entry->entity_key,
                         $entry->matched_name,
                         $entry->created_at?->toDateTimeString(),
+                        $entry->review_due_at?->toDateString(),
+                        $entry->suspended_at === null ? 'yes' : 'suspended (' . str_replace('_', ' ', (string) $entry->suspension_reason) . ')',
                     ])->all(),
             );
 
