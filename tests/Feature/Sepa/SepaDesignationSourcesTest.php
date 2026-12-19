@@ -60,9 +60,9 @@ it('tells when to retire an entry by the list it comes from', function (): void 
     $national = sourceEntry($this->admin);
     $journal = app(ManualDesignations::class)->add($this->admin, SepaSanctionsDesignation::PERSON, ['Jonas Pavyzdinis'], null, 'OJ L 2026/1', null);
 
-    expect(SepaSanctionsDesignationResource::retireText($national))
-        ->toContain('Retire it when the person is taken off the Lithuanian national sanctions list, or when it was entered by mistake.')
-        ->not->toContain('European Union')
+    $nationalText = SepaSanctionsDesignationResource::retireText($national);
+    expect($nationalText)->toContain('Retire it when the person is taken off the Lithuanian national sanctions list, or when it was entered by mistake.')
+        ->and(str_contains($nationalText, 'European Union'))->toBeFalse()
         ->and(SepaSanctionsDesignationResource::retireText($journal))
         ->toContain('Retire it once the European Union list carries the designation, or when it was entered by mistake.');
 });

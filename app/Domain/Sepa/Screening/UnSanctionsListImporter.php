@@ -166,21 +166,19 @@ final class UnSanctionsListImporter
         $birthDates = $person ? self::birthDates($entry) : null;
         $amendedOn = self::lastUpdate($entry);
         $rows = [];
-        $seen = [];
         foreach ($names as [$field, $fieldStrong]) {
             foreach (self::variants($field, $fieldStrong) as [$whole, $compared, $strong]) {
                 $normalised = SanctionsNameNormaliser::normalise($compared);
                 if ($normalised === '') {
                     continue;
                 }
-                if (isset($seen[$normalised])) {
+                if (isset($rows[$normalised])) {
                     // The same name met again as a strong name counts as strong.
-                    $rows[$seen[$normalised]]['strong'] = $rows[$seen[$normalised]]['strong'] || $strong;
+                    $rows[$normalised]['strong'] = $rows[$normalised]['strong'] || $strong;
 
                     continue;
                 }
-                $seen[$normalised] = count($rows);
-                $rows[] = [
+                $rows[$normalised] = [
                     'entity_id'    => mb_substr($id, 0, 50),
                     'eu_reference' => $reference !== '' ? mb_substr($reference, 0, 50) : null,
                     'subject_type' => $person ? 'person' : 'enterprise',
@@ -193,7 +191,7 @@ final class UnSanctionsListImporter
             }
         }
 
-        return $rows;
+        return array_values($rows);
     }
 
     /**

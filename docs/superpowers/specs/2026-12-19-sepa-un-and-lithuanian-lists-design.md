@@ -82,3 +82,20 @@ Each imported list has its own paging state. A failed import and a list that bec
 
 - The names of the new classes, and how much of the European Union importer moves into the shared store.
 - The exact words of the page texts and of the admin help, following the plain-language rules.
+
+## After the final review
+
+A fresh review of the whole branch on 2026-12-19 found these, and each is fixed with a test.
+
+- The reference a customer's result is stored with names all three lists and the entries by hand. It is longer than the old column of 80 characters, so MySQL would have refused every customer check. The column now holds 190 characters, like the reference on the screening events, and a test on a real database stores such a reference.
+- The United Nations list joins several names with a semicolon and adds acronyms in brackets. Each part is now a name of its own, also without the brackets, and the acronym is a weak name that hits only when the words are the same.
+- The Lithuanian list writes the Latvian and Estonian legal forms (SIA, AS, OU) and the words "prekybos namai", which the name normaliser keeps. Each name is now also stored without them.
+- The version id of the United Nations and Lithuanian lists no longer depends on the order of the entries, and a row that cannot be encoded stops the import.
+- The terrorism list page opens a new task when it returns to a version whose task was already resolved. Only an open task of the same version stops a second one.
+- The evidence pack and the entries by hand write birth dates in words. The advice on retiring an entry by hand depends on the list it comes from. The import and page check outputs are plain sentences, and the import says when nothing was imported because screening against the lists is off.
+
+Left for later, as they change nothing a customer or the authority relies on today:
+
+- The Lithuanian importer and the page check follow redirects to any host, and the size limit is checked after the download. The Service's own pages do not redirect today.
+- A one-word listed company of seven letters or more (UAB „Valientė“) also hits inside a longer payee name, such as a person called Valiente. The common-word list was tuned on the European Union list only.
+- A clearance on a list entry without an amendment date gets no fingerprint, so its yearly review is skipped. Every entry of the current Lithuanian file has a date.
