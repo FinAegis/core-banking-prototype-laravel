@@ -113,7 +113,7 @@ final class SanctionsFreeze
             'note'             => 'This customer is confirmed as a listed person. Their accounts here are frozen and their access is blocked. '
                 . 'Freeze their cards at the card provider and their Bridge customer as well. '
                 . 'The customer holds the money in their own wallet addresses. We no longer prepare or sponsor their sends. '
-                . 'Report the freeze as the reporting procedure requires. '
+                . 'Record the report to the authority on the customer\'s task under SEPA sanctions reports. '
                 . 'To lift it after a proven mistake, clear the hit with sepa:customer-hit. Then unfreeze the accounts in the admin panel and run php artisan user:unblock.',
         ]);
     }

@@ -10,6 +10,7 @@ use App\Domain\Sepa\Enums\SepaScheme;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Services\HeldPaymentDeadlines;
 use App\Domain\Sepa\Services\SanctionsFreeze;
+use App\Domain\Sepa\Services\SanctionsReports;
 use App\Domain\Sepa\Services\SepaExceptionQueue;
 use App\Domain\Sepa\Services\SepaPaymentService;
 use App\Domain\Sepa\Services\SepaReconciliationService;
@@ -36,7 +37,7 @@ final class ScanExceptions extends Command
 
     protected $description = 'Scan SEPA payments for the operator exception queue';
 
-    public function handle(SepaPaymentService $payments, SepaExceptionQueue $queue, SepaReconciliationService $reconciliation, SanctionsFreeze $freeze, HeldPaymentDeadlines $deadlines): int
+    public function handle(SepaPaymentService $payments, SepaExceptionQueue $queue, SepaReconciliationService $reconciliation, SanctionsFreeze $freeze, HeldPaymentDeadlines $deadlines, SanctionsReports $reports): int
     {
         if (! (bool) config('sepa.enabled', false)) {
             return self::SUCCESS;
@@ -99,6 +100,10 @@ final class ScanExceptions extends Command
         // A check that waits too long is escalated, and the customer is told
         // (legal review point S2). The held cases above are open by now.
         $deadlines->run();
+
+        // Every sanctions hold gets a report task with its due time, and
+        // the on-call person is paged (legal review points M4 and S7).
+        $reports->run();
 
         return self::SUCCESS;
     }

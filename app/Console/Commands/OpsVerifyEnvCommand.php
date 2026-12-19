@@ -566,6 +566,7 @@ class OpsVerifyEnvCommand extends Command
         $this->checkSepaProviders();
         $this->checkSepaIdentity();
         $this->checkSepaFourEyes();
+        $this->checkSepaOnCall();
         $this->checkFinventiRails();
         $this->checkPimlicoBundlerUrl();
         $this->checkUserOpProviders();
@@ -951,6 +952,28 @@ class OpsVerifyEnvCommand extends Command
      * Releasing frozen money, sending a held payment and clearing a customer
      * hit need a second administrator (legal review of 2026-12-18, point M8).
      */
+    /**
+     * A new customer hit and the report deadlines page the on-call person
+     * (legal review of 2026-12-18, point S7). Without the address, the page
+     * reaches only the critical log.
+     */
+    private function checkSepaOnCall(): void
+    {
+        if (! (bool) config('sepa.enabled', false)) {
+            $this->add(self::CATEGORY_CONDITIONAL, 'sepa.on_call', self::SKIP, 'SEPA payments are off (SEPA_ENABLED=false).');
+
+            return;
+        }
+
+        if ($this->configString('sepa.on_call.email') !== '') {
+            $this->add(self::CATEGORY_CONDITIONAL, 'sepa.on_call', self::PASS, 'A new sanctions hit and the report deadlines page the on-call address.');
+
+            return;
+        }
+
+        $this->add(self::CATEGORY_CONDITIONAL, 'sepa.on_call', self::WARN, 'SEPA_ON_CALL_EMAIL is empty, so a new sanctions hit and a report deadline reach only the critical log. Set it to the address that your paging tool turns into an alert.');
+    }
+
     private function checkSepaFourEyes(): void
     {
         if (! (bool) config('sepa.enabled', false)) {

@@ -244,6 +244,9 @@ class GdprService
         // Second approvals of SEPA decisions (legal review of 2026-12-18,
         // point M8).
         'sepa_approvals' => 'Requests for a second approval of a SEPA decision that releases money or clears a customer, with who asked, who approved or refused, and their notes. A compliance record retained under Art. 17(3)(b) and kept after the account is deleted. It is not exported, because it holds sanctions findings that could warn a listed person.',
+        // Report tasks for sanctions holds (legal review of 2026-12-18,
+        // point M4).
+        'sepa_sanctions_reports' => 'Tasks to report a sanctions hold to the Financial Crime Investigation Service, with the amounts held, the due time, the authority\'s reference and the notes. A compliance record retained under Art. 17(3)(b) and kept after the account is deleted. It is not exported, because it holds sanctions findings that could warn a listed person.',
     ];
 
     /**
