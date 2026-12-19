@@ -12,14 +12,17 @@ use App\Domain\Compliance\Kyc\Models\BridgeCustomer;
 use App\Domain\Sepa\Models\SepaCustomerScreening;
 use App\Domain\Sepa\Models\SepaCustomerScreeningEvent;
 use App\Domain\Sepa\Models\SepaException;
+use App\Models\Team;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Collection;
 
 /**
  * Freezes a customer whom an operator confirmed as a listed person, on every
  * channel we run (legal review of 2026-12-18, point M1):
  *
  * - every account is frozen by staff, so the ledger refuses every posting
- *   but a deposit: incoming money still lands and stays;
+ *   but a deposit: incoming money still lands and stays. That is every
+ *   account of the customer and of every team they own (accounts());
  * - the user is blocked (AccountBlocker), which ends every sign-in, token,
  *   API key and MCP grant. That stops the wallet sends we prepare and
  *   sponsor, conversions, card actions, exchange and transfers.
@@ -54,14 +57,8 @@ final class SanctionsFreeze
             $blocked = true;
         }
 
-        // The customer's own accounts, and every account of a business the
-        // customer owns, whoever of its members opened it (point M5).
         $frozen = 0;
-        $businesses = SepaBusinessCustomers::ownedBy($customer)->pluck('id');
-        $accounts = Account::query()->withoutGlobalScopes()
-            ->where(fn ($query) => $query->where('user_uuid', $customer->uuid)->orWhereIn('team_id', $businesses))
-            ->get();
-        foreach ($accounts as $account) {
+        foreach (self::accounts($customer) as $account) {
             if (! $account->frozen || $account->frozen_by_owner) {
                 $account->recordFreeze(byStaff: true);
                 $frozen++;
@@ -81,6 +78,26 @@ final class SanctionsFreeze
             'operator_id' => $operator?->id,
             'note'        => "Accounts frozen: {$frozen}. Access blocked: " . ($blocked ? 'yes' : 'already') . '.',
         ]);
+    }
+
+    /**
+     * The accounts the freeze covers: the customer's own, and every account
+     * of every team the customer owns, whoever of its members holds it
+     * (point M5, and the owner's decision of 2026-12-19 on teams the customer
+     * controls). Owning the team is the control the app gives: team roles
+     * give no access to another member's account, and a member's own
+     * accounts are held in their name.
+     *
+     * @return Collection<int, Account>
+     */
+    public static function accounts(User $customer): Collection
+    {
+        $teams = Team::query()->where('user_id', $customer->id)->pluck('id');
+
+        return Account::query()->withoutGlobalScopes()
+            ->where(fn ($query) => $query->where('user_uuid', $customer->uuid)->orWhereIn('team_id', $teams))
+            ->orderBy('id')
+            ->get();
     }
 
     /**
@@ -108,6 +125,7 @@ final class SanctionsFreeze
 
     private function openCase(User $customer, int $frozen): void
     {
+        $memberOf = $customer->teams()->where('teams.user_id', '!=', $customer->id)->count();
         $this->exceptions->open(self::CASE_TYPE, null, [
             'user_id'          => $customer->id,
             'user_uuid'        => $customer->uuid,
@@ -115,7 +133,13 @@ final class SanctionsFreeze
             'cards'            => Card::query()->where('user_id', $customer->id)->count(),
             'wallet_addresses' => BlockchainAddress::query()->where('user_uuid', $customer->uuid)->count(),
             'bridge_customer'  => BridgeCustomer::query()->where('user_id', $customer->id)->exists(),
+            'member_of_teams'  => $memberOf,
             'note'             => 'This customer is confirmed as a listed person. Their accounts here are frozen and their access is blocked. '
+                . 'The accounts of every team they own are frozen as well. '
+                . ($memberOf > 0
+                    ? "The customer is also a member of teams of other owners: {$memberOf}. Only the accounts held in the customer's name are frozen there. "
+                        . 'If the customer owns, manages or represents one of those businesses, enter them on the SEPA business customers page. '
+                    : '')
                 . 'Freeze their cards at the card provider and their Bridge customer as well. '
                 . 'The customer holds the money in their own wallet addresses. We no longer prepare or sponsor their sends. '
                 . 'Record the report to the authority on the customer\'s task under SEPA sanctions reports. '
