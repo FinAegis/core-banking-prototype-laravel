@@ -22,6 +22,7 @@ use App\Domain\Sepa\Screening\ScreeningResult;
 use App\Domain\Sepa\Screening\ScreeningSubject;
 use App\Domain\Sepa\Screening\VerifiedIdentities;
 use App\Domain\Sepa\Screening\VerifiedIdentity;
+use App\Models\Team;
 use App\Models\User;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -340,7 +341,8 @@ final class CustomerScreening
     }
 
     /**
-     * Check every customer who has a SEPA IBAN.
+     * Check every customer who has a SEPA IBAN, and the owner of every
+     * business with a SEPA IBAN, whoever of its members holds it.
      *
      * @return array{clear: int, hit: int, unavailable: int}
      */
@@ -352,10 +354,13 @@ final class CustomerScreening
         $run = SepaScreeningRun::query()->create(['trigger' => $trigger, 'list_ref' => $this->listRef(), 'started_at' => now()]);
 
         $accounts = Account::query()->withoutGlobalScopes()
-            ->whereIn('uuid', SepaAccountIban::query()->select('account_uuid'))
-            ->select('user_uuid');
+            ->whereIn('uuid', SepaAccountIban::query()->select('account_uuid'));
+        $owners = Team::query()->where('is_business_organization', true)
+            ->whereIn('id', (clone $accounts)->whereNotNull('team_id')->select('team_id'))
+            ->select('user_id');
 
-        User::query()->whereIn('uuid', $accounts)->orderBy('id')->chunkById(200, function ($users) use (&$clear, &$hit, &$unavailable): void {
+        User::query()->where(fn ($query) => $query->whereIn('uuid', (clone $accounts)->select('user_uuid'))->orWhereIn('id', $owners))
+            ->orderBy('id')->chunkById(200, function ($users) use (&$clear, &$hit, &$unavailable): void {
             foreach ($users as $user) {
                 $row = $this->screen($user);
                 if ($row->confirmed_at !== null || $row->status === SepaCustomerScreening::HIT) {

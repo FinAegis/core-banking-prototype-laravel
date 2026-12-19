@@ -281,3 +281,17 @@ it('lets an operator add, check and remove the persons of a business on the admi
     expect($person->refresh()->removed_at)->not->toBeNull()
         ->and(SepaBusinessCustomers::ready($team))->toBeFalse();
 });
+
+it('screens the owner every day when only a member holds the SEPA account of the business', function (): void {
+    $owner = User::factory()->create(['name' => 'Rasa Steponaviciute']);
+    $team = Team::factory()->create(['user_id' => $owner->id, 'personal_team' => true, 'is_business_organization' => true]);
+    $member = User::factory()->create(['current_team_id' => $team->id]);
+    $team->users()->attach($member, ['role' => 'editor']);
+    app(IbanAllocator::class)->forAccount(Account::factory()->create(['user_uuid' => $member->uuid, 'team_id' => $team->id]));
+    sepaBusinessDetails($this->admin, $team, 'UAB Pavyzdys', [[SepaBusinessPerson::BENEFICIAL_OWNER, 'Listed Owner', '1961-05-06']]);
+    SepaCustomerScreening::query()->delete();
+
+    $this->artisan('sepa:screen-customers')->assertSuccessful();
+
+    expect(SepaCustomerScreening::query()->where('user_id', $owner->id)->value('status'))->toBe(SepaCustomerScreening::HIT);
+});
