@@ -50,7 +50,7 @@ final class EuSanctionsScreening implements SepaScreening
         }
 
         $names = $this->names($list->id, $list->global_file_id);
-        foreach ($this->candidates($name, $names['index']) as $i) {
+        foreach ($this->candidates($name, $names) as $i) {
             [$listed, $strong, $label, $person, $birthDates, $entityKey] = $names['rows'][$i];
             $cleared = in_array($entityKey, $subject->clearedKeys, true);
             if ($cleared || ($person && SanctionsBirthDates::excludes($birthDates, $subject->birthDate))) {
@@ -58,6 +58,19 @@ final class EuSanctionsScreening implements SepaScreening
             }
             if ($this->matcher->matches($name, $listed, $strong, $person)) {
                 return ScreeningResult::hit(self::LIST_NAME, $label, $entityKey);
+            }
+        }
+
+        // The payment purpose text (legal review of 2026-12-18, point M9).
+        // A birth date says nothing about a name in the text.
+        $text = SanctionsNameNormaliser::normalise((string) $subject->remittanceInfo);
+        if ($text !== '') {
+            $words = explode(' ', $text);
+            foreach ($this->candidates($text, $names) as $i) {
+                [$listed, $strong, $label, , , $entityKey] = $names['rows'][$i];
+                if (! in_array($entityKey, $subject->clearedKeys, true) && SanctionsNameMatcher::inText($words, $listed, $strong)) {
+                    return ScreeningResult::hit(self::LIST_NAME, $label, $entityKey, 'remittance');
+                }
             }
         }
 
@@ -69,27 +82,43 @@ final class EuSanctionsScreening implements SepaScreening
      * word close to one of its words, in list order. Every matching rule
      * needs such a word, so the other names cannot hit. The test for "close"
      * is looser than SanctionsNameMatcher::alike(), so the 85% rule still
-     * sees names whose words are each a little different.
+     * sees names whose words are each a little different. Words are also
+     * compared by their keys (stem without a Lithuanian ending, then the
+     * transliteration key), so PUTINAS finds PUTIN and LAWROW finds LAVROV.
      *
-     * @param array<string, list<int>> $index
+     * @param array{rows: list<array{0: string, 1: bool, 2: string, 3: bool, 4: ?string, 5: string}>, index: array<string, list<int>>, keys: array<string, list<int>>, lengths: array{index: array<int, list<string>>, keys: array<int, list<string>>}} $names
      *
      * @return list<int>
      */
-    private function candidates(string $name, array $index): array
+    private function candidates(string $name, array $names): array
     {
         $found = [];
         foreach (array_unique(explode(' ', $name)) as $word) {
             if ($word === '') {
                 continue;
             }
-            $length = strlen($word);
-            foreach ($index as $listedWord => $rows) {
-                $listedWord = (string) $listedWord;
-                if ($listedWord !== $word && ! self::close($word, $listedWord, $length)) {
+            $key = SanctionsNameMatcher::key($word);
+            foreach ([[$word, 'index'], [$key, 'keys']] as [$needle, $kind]) {
+                foreach ($names[$kind][$needle] ?? [] as $row) {
+                    $found[$row] = true;
+                }
+
+                // Close words differ by two letters at most in length, so
+                // only those lengths are read. Words without letters (dates,
+                // invoice numbers) are found only when they are equal.
+                $length = strlen($needle);
+                if ($length < 3 || ! preg_match('/[A-Z]/', $needle)) {
                     continue;
                 }
-                foreach ($rows as $row) {
-                    $found[$row] = true;
+                for ($other = $length - 2; $other <= $length + 2; $other++) {
+                    foreach ($names['lengths'][$kind][$other] ?? [] as $listedWord) {
+                        if ($listedWord === $needle || ! self::close($needle, $listedWord, $length)) {
+                            continue;
+                        }
+                        foreach ($names[$kind][$listedWord] as $row) {
+                            $found[$row] = true;
+                        }
+                    }
                 }
             }
         }
@@ -111,22 +140,24 @@ final class EuSanctionsScreening implements SepaScreening
     }
 
     /**
-     * The active list's names and a word index, cached per list.
+     * The active list's names, a word index and a key index, and the words
+     * of each index by length, cached per list.
      *
-     * @return array{rows: list<array{0: string, 1: bool, 2: string, 3: bool, 4: ?string, 5: string}>, index: array<string, list<int>>}
+     * @return array{rows: list<array{0: string, 1: bool, 2: string, 3: bool, 4: ?string, 5: string}>, index: array<string, list<int>>, keys: array<string, list<int>>, lengths: array{index: array<int, list<string>>, keys: array<int, list<string>>}}
      */
     private function names(int $listId, string $globalFileId): array
     {
-        /** @var array{rows: list<array{0: string, 1: bool, 2: string, 3: bool, 4: ?string, 5: string}>, index: array<string, list<int>>} $names */
-        $names = Cache::remember("sepa:sanctions:eu:v2:{$listId}:{$globalFileId}", self::CACHE_SECONDS, function () use ($listId): array {
+        /** @var array{rows: list<array{0: string, 1: bool, 2: string, 3: bool, 4: ?string, 5: string}>, index: array<string, list<int>>, keys: array<string, list<int>>, lengths: array{index: array<int, list<string>>, keys: array<int, list<string>>}} $names */
+        $names = Cache::remember("sepa:sanctions:eu:v4:{$listId}:{$globalFileId}", self::CACHE_SECONDS, function () use ($listId): array {
             $rows = [];
             $index = [];
+            $keys = [];
             SepaSanctionsName::query()
                 ->where('list_id', $listId)
                 ->select(['id', 'entity_id', 'normalised', 'strong', 'whole_name', 'eu_reference', 'subject_type', 'birth_dates'])
                 ->toBase()
                 ->lazyById(5000)
-                ->each(function (object $row) use (&$rows, &$index): void {
+                ->each(function (object $row) use (&$rows, &$index, &$keys): void {
                     $reference = (string) ($row->eu_reference ?? '');
                     $normalised = (string) $row->normalised;
                     $position = count($rows);
@@ -141,11 +172,19 @@ final class EuSanctionsScreening implements SepaScreening
                     foreach (array_unique(explode(' ', $normalised)) as $word) {
                         if ($word !== '') {
                             $index[$word][] = $position;
+                            $keys[SanctionsNameMatcher::key($word)][] = $position;
                         }
                     }
                 });
 
-            return ['rows' => $rows, 'index' => $index];
+            $lengths = ['index' => [], 'keys' => []];
+            foreach (['index' => $index, 'keys' => $keys] as $kind => $words) {
+                foreach (array_keys($words) as $word) {
+                    $lengths[$kind][strlen((string) $word)][] = (string) $word;
+                }
+            }
+
+            return ['rows' => $rows, 'index' => $index, 'keys' => $keys, 'lengths' => $lengths];
         });
 
         return $names;

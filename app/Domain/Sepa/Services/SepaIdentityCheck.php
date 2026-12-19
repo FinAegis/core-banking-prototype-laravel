@@ -33,6 +33,16 @@ final class SepaIdentityCheck
         return $user->hasCompletedKyc() && $this->identities->forUser($user) !== null;
     }
 
+    /**
+     * The name a payment gives for this customer: the verified first and
+     * last name, or the display name when there is no identity check (the
+     * demo). It is the name our payee check answers with, too.
+     */
+    public function holderName(User $user): string
+    {
+        return mb_substr($this->identities->forUser($user)?->holderName() ?? trim((string) $user->name), 0, 140);
+    }
+
     public function assertPassed(User $user): void
     {
         if (! $this->passed($user)) {

@@ -24,6 +24,7 @@ use App\Domain\Sepa\Enums\SepaScheme;
 use App\Domain\Sepa\Exceptions\TransportException;
 use App\Domain\Sepa\Models\SepaCustomerScreening;
 use App\Domain\Sepa\Models\SepaPayment;
+use App\Domain\Sepa\Screening\CounterpartyCountry;
 use App\Domain\Sepa\Screening\ScreeningClearances;
 use App\Domain\Sepa\Screening\ScreeningGate;
 use App\Domain\Sepa\Screening\ScreeningResult;
@@ -163,15 +164,22 @@ final class SepaInboundHandler implements InboundMessageSink
         // never settles, so it is rejected even on a hit.
         //
         // Our customer is checked first (their stored daily result). The
-        // other party of an ordinary transfer is then checked one by one; that
-        // of an instant payment is not: its own bank checks it (Regulation
-        // (EU) No 260/2012, Article 5d(2)).
+        // other party and the purpose text are then checked one by one, except
+        // for an instant payment from a bank in the European Union: its own
+        // bank checks it (Regulation (EU) No 260/2012, Article 5d(2); legal
+        // review of 2026-12-18, point M3). A bank in a blocked country counts
+        // as a hit whatever the names (point M9). The bank's country is the
+        // debtor IBAN's: the message we store names no debtor bank.
         $hit = self::sanctionsHit($payment);
         $unavailable = false;
         if ($hit === null && $account instanceof Account) {
             [$hit, $unavailable] = $this->screenCustomer($account);
         }
-        if ($hit === null && ! $unavailable && $payment->scheme !== SepaScheme::SctInst) {
+        $country = CounterpartyCountry::of($payment->debtor_iban, null);
+        if ($hit === null && ! $unavailable && CounterpartyCountry::blocked($country)) {
+            $hit = CounterpartyCountry::measureHit($country);
+        }
+        if ($hit === null && ! $unavailable && ($payment->scheme !== SepaScheme::SctInst || ! CounterpartyCountry::instantScreeningBanned($country))) {
             $screened = $this->screening->check(new ScreeningSubject(
                 'incoming',
                 $payment->debtor_name,
@@ -182,7 +190,7 @@ final class SepaInboundHandler implements InboundMessageSink
                 $this->clearances->keysFor(ScreeningClearances::counterpartyKey($payment->debtor_iban, $payment->debtor_name)),
             ));
             if ($screened->outcome === ScreeningResult::HIT) {
-                $hit = ['list' => $screened->listName, 'matched_name' => $screened->matchedName, 'entity_key' => $screened->entityKey, 'kind' => 'counterparty'];
+                $hit = ['list' => $screened->listName, 'matched_name' => $screened->matchedName, 'entity_key' => $screened->entityKey, 'kind' => 'counterparty', 'via' => $screened->via];
             }
             $unavailable = $screened->outcome === ScreeningResult::UNAVAILABLE;
         }
@@ -313,6 +321,7 @@ final class SepaInboundHandler implements InboundMessageSink
             'list'         => $hit['list'] ?? null,
             'matched_name' => $hit['matched_name'] ?? null,
             'kind'         => $hit['kind'] ?? 'counterparty',
+            'via'          => $hit['via'] ?? null,
         ]);
 
         // An ordinary transfer is already in settlement: it is frozen, then

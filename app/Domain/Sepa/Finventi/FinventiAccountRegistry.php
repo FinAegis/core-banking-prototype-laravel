@@ -9,6 +9,7 @@ use App\Domain\Sepa\Models\SepaAccountIban;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaFinventiAccount;
 use App\Domain\Sepa\Services\SepaExceptionQueue;
+use App\Domain\Sepa\Services\SepaIdentityCheck;
 use App\Models\User;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -39,6 +40,7 @@ final class FinventiAccountRegistry
     public function __construct(
         private readonly FinventiClient $client,
         private readonly SepaExceptionQueue $exceptions,
+        private readonly SepaIdentityCheck $identity,
     ) {
     }
 
@@ -219,9 +221,11 @@ final class FinventiAccountRegistry
     {
         $account = Account::query()->withoutGlobalScopes()->where('uuid', $row->account_uuid)->first();
         $user = $account instanceof Account ? User::query()->where('uuid', $account->user_uuid)->first() : null;
-        $name = $user instanceof User ? trim((string) $user->name) : '';
+        // The verified name, as on the payments; the display name only
+        // when there is no identity check (the demo).
+        $name = $user instanceof User ? trim($this->identity->holderName($user)) : '';
 
-        return $name === '' ? null : mb_substr($name, 0, 140);
+        return $name === '' ? null : $name;
     }
 
     private function existing(string $iban): ?int

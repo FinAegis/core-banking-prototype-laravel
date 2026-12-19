@@ -129,7 +129,7 @@ final class FinventiSwiftPayments
                 'user_id'         => $user->id,
                 'amount_cents'    => $minor,
                 'currency'        => $currency,
-                'debtor_name'     => mb_substr((string) $user->name, 0, 140),
+                'debtor_name'     => $this->identity->holderName($user),
                 'debtor_iban'     => $this->ibans->forAccount($account)->value(),
                 'creditor_name'   => $creditor['name'],
                 'creditor_iban'   => $creditor['account'],

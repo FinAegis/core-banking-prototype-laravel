@@ -148,7 +148,7 @@ final class FinventiDirectDebitCollections
                 'currency'        => 'EUR',
                 'debtor_name'     => mb_substr($debtorName, 0, 140),
                 'debtor_iban'     => $debtorIban->value(),
-                'creditor_name'   => mb_substr((string) $user->name, 0, 140),
+                'creditor_name'   => $this->identity->holderName($user),
                 'creditor_iban'   => $this->ibans->forAccount($account)->value(),
                 'creditor_bic'    => null,
                 'remittance_info' => $remittance !== '' ? mb_substr($remittance, 0, 140) : null,

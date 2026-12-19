@@ -80,6 +80,25 @@ return [
         'budget_ms'       => 2000,
         'simulated_names' => ['SANCTIONED PERSON', 'BLOCKED COMPANY LTD'],
 
+        // An instant payment is not screened one by one only when the other
+        // bank is in the European Union (Regulation (EU) No 260/2012, Article
+        // 5d(2); legal review of 2026-12-18, point M3). The bank's country is
+        // the one in its BIC, otherwise the IBAN's. Norway, Iceland and
+        // Liechtenstein are screened until the institution's lawyer decides.
+        'instant_ban_countries' => [
+            'AT', 'BE', 'BG', 'CY', 'CZ', 'DE', 'DK', 'EE', 'ES', 'FI', 'FR', 'GR', 'HR', 'HU',
+            'IE', 'IT', 'LT', 'LU', 'LV', 'MT', 'NL', 'PL', 'PT', 'RO', 'SE', 'SI', 'SK',
+        ],
+
+        // Countries under a country measure: a payment with a bank there is
+        // held (ordinary), refused (instant, outgoing) or frozen (incoming)
+        // for an operator, whatever the names. Comma separated, empty by
+        // default.
+        'blocked_countries' => array_values(array_filter(array_map(
+            static fn (string $code): string => strtoupper(trim($code)),
+            explode(',', (string) env('SEPA_SCREENING_BLOCKED_COUNTRIES', '')),
+        ))),
+
         // provider "eu": the EU consolidated sanctions list (Financial
         // Sanctions Files, published by the European Commission), imported by
         // sepa:sanctions-import every three hours. The token in the default

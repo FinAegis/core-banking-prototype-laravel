@@ -143,3 +143,54 @@ it('keeps the one-word company rule to strong company names', function () {
     expect($matcher->matches('PETROVSKY TRADING', 'PETROVSKY', true, true))->toBeFalse()
         ->and($matcher->matches('SBERBANK RUSSIA', 'SBERBANK', false, false))->toBeFalse();
 });
+
+it('treats a word and the same word with a Lithuanian ending as alike', function (string $a, string $b, bool $alike) {
+    expect(SanctionsNameMatcher::alike($a, $b))->toBe($alike)
+        ->and(SanctionsNameMatcher::alike($b, $a))->toBe($alike);
+})->with([
+    ['PUTIN', 'PUTINAS', true],
+    ['VLADIMIR', 'VLADIMIRAS', true],
+    ['LAVROV', 'LAVROVAS', true],
+    ['KAZLAUSKAS', 'KAZLAUSKIENE', true],
+    ['SERGEJ', 'SERGEJUS', true],
+    ['ZAKHAROV', 'ZAKHAROVIENE', true],
+    ['ZAKHAROV', 'ZAKHAROVAITE', true],
+    ['LIN', 'LINAS', false],
+]);
+
+it('treats two spellings with the same transliteration key as alike', function (string $a, string $b) {
+    expect(SanctionsNameMatcher::alike($a, $b))->toBeTrue();
+})->with([
+    ['LAWROW', 'LAVROV'],
+    ['SCHOIGU', 'SHOIGU'],
+    ['ZACHAROVA', 'ZAKHAROVA'],
+    ['JEWGENIJ', 'YEVGENIY'],
+    ['ALEKSANDR', 'ALEXANDER'],
+    ['PHILIPP', 'FILIP'],
+]);
+
+it('finds an initial and a surname, but not an initial alone or another surname', function () {
+    $matcher = new SanctionsNameMatcher();
+
+    expect($matcher->matches('V PUTIN', 'VLADIMIR VLADIMIROVICH PUTIN', true))->toBeTrue()
+        ->and($matcher->matches('PUTIN V', 'VLADIMIR VLADIMIROVICH PUTIN', true))->toBeTrue()
+        ->and($matcher->matches('A PUTIN', 'VLADIMIR VLADIMIROVICH PUTIN', true))->toBeFalse()
+        ->and($matcher->matches('V PETRENKO', 'VLADIMIR VLADIMIROVICH PUTIN', true))->toBeFalse()
+        ->and($matcher->matches('V PUTIN', 'VLADIMIR VLADIMIROVICH PUTIN', true, false))->toBeFalse()
+        ->and($matcher->matches('V LI', 'VANG LI', true))->toBeFalse();
+});
+
+it('finds a listed name in a purpose text only as whole, consecutive, distinctive words', function (string $text, string $listed, bool $strong, bool $found) {
+    expect(SanctionsNameMatcher::inText(explode(' ', SanctionsNameNormaliser::normalise($text)), $listed, $strong))->toBe($found);
+})->with([
+    'in order'                   => ['Loan for Ivan Petrenko, part 2', 'IVAN PETRENKO', true, true],
+    'a two-word name reversed'   => ['From Petrenko Ivan', 'IVAN PETRENKO', true, true],
+    'with Lithuanian endings'    => ['Už Ivaną Petrenką', 'IVAN PETRENKO', true, false],
+    'Lithuanian nominative'      => ['Skola Ivanas Petrenkas', 'IVAN PETRENKO', true, true],
+    'words apart'                => ['Ivan sent Petrenko the invoice', 'IVAN PETRENKO', true, false],
+    'a weak name'                => ['Loan for Ivan Petrenko', 'IVAN PETRENKO', false, false],
+    'a distinctive company word' => ['Leasing via Sberbank', 'SBERBANK', true, true],
+    'a common company word'      => ['Mercury delivery', 'MERCURY', true, false],
+    'a short company word'       => ['Signal box', 'SIGNAL', true, false],
+    'only initials'              => ['E S invoice', 'E S', true, false],
+]);
