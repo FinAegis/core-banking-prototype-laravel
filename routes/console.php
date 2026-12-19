@@ -465,15 +465,25 @@ Schedule::command('sepa:simulator-statement')
     ->description('Send the CENTROlink simulator statement and reconcile it (SEPA demo)')
     ->withoutOverlapping();
 
-// SEPA screening: import the EU consolidated sanctions list every hour.
-// Returns at once unless SEPA_ENABLED=true with SEPA_SCREENING_PROVIDER=eu.
-// The first failed import pages the person on call, and a list not checked
-// for 25 hours stops payments (legal review of 2026-12-18, point M6).
+// SEPA screening: import the sanctions lists every hour (the European Union,
+// United Nations and Financial Crime Investigation Service lists). Returns at
+// once unless SEPA_ENABLED=true with SEPA_SCREENING_PROVIDER=eu. The first
+// failed import of a list pages the person on call, and a list not checked
+// for 25 hours stops payments (legal review of 2026-12-18, points M5 and M6).
 Schedule::command('sepa:sanctions-import')
     ->hourly()
     ->withoutOverlapping()
     ->onOneServer()
-    ->description('Import the EU consolidated sanctions list (SEPA screening)');
+    ->description('Import the sanctions lists (SEPA screening)');
+
+// SEPA screening: the terrorism list of the Financial Crime Investigation
+// Service exists only as a table on a web page, so its people are entered by
+// hand. A change of the table opens a task and pages the person on call.
+Schedule::command('sepa:sanctions-watch')
+    ->hourlyAt(30)
+    ->withoutOverlapping()
+    ->onOneServer()
+    ->description('Check the sanctions list pages whose people are entered by hand');
 
 // SEPA clearances: suspended when their list entry changed or their yearly
 // review is overdue, with a case thirty days before (legal review point M7).

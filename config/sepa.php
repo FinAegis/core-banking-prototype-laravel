@@ -192,6 +192,16 @@ return [
             'max_bytes'       => 10485760,
             'timeout_seconds' => 60,
         ],
+
+        // Lists that exist only as a table on a web page. Their people are
+        // entered by hand; sepa:sanctions-watch reads the table every hour
+        // and opens a task when it changes.
+        'watched_pages' => [
+            'fntt_terrorism' => [
+                'url'   => (string) env('SEPA_FNTT_TERRORISM_PAGE_URL', 'https://fntt.lrv.lt/lt/tarptautines-finansines-sankcijos/JT-STR-1373-sarasas/'),
+                'title' => 'terrorism list of the Financial Crime Investigation Service',
+            ],
+        ],
     ],
 
     'simulator' => [
