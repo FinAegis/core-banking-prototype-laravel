@@ -121,7 +121,7 @@ class SepaAccessRequestResource extends Resource
                     ->color('success')
                     ->visible($isSecond)
                     ->modalHeading('Agree to the proposed decision')
-                    ->modalDescription(fn (SepaAccessRequest $record): string => 'The proposed decision is: ' . (SepaAccessRequest::OUTCOMES[(string) $record->outcome] ?? '') . '. The reason given is: ' . $record->proposal_note)
+                    ->modalDescription(fn (SepaAccessRequest $record): string => 'The data protection officer proposes to ' . lcfirst(SepaAccessRequest::OUTCOMES[(string) $record->outcome] ?? 'decide') . '. Their reason follows. ' . $record->proposal_note)
                     ->form([
                         Textarea::make('note')->label('Note')->maxLength(2000),
                     ])
