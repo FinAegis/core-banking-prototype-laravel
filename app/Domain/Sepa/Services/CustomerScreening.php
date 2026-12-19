@@ -22,6 +22,7 @@ use App\Domain\Sepa\Screening\ScreeningResult;
 use App\Domain\Sepa\Screening\ScreeningSubject;
 use App\Domain\Sepa\Screening\VerifiedIdentities;
 use App\Domain\Sepa\Screening\VerifiedIdentity;
+use App\Models\Team;
 use App\Models\User;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -61,6 +62,12 @@ final class CustomerScreening
 
     public const string SOURCE_DISPLAY = 'display';
 
+    /** The legal name of a business the customer owns. */
+    public const string SOURCE_BUSINESS = 'business';
+
+    /** A beneficial owner, manager or representative of that business. */
+    public const string SOURCE_BUSINESS_PERSON = 'business_person';
+
     public function __construct(
         private readonly ScreeningGate $gate,
         private readonly ScreeningClearances $clearances,
@@ -71,9 +78,61 @@ final class CustomerScreening
     }
 
     /**
-     * Whether this customer may send and receive SEPA money now.
+     * Whether this customer may send and receive SEPA money now. A member
+     * of a business also gets the status of the business's owner, when the
+     * member holds a SEPA account of that business: that money is the
+     * business's money (point M5). A block wins over an unavailable answer.
      */
     public function status(User $user): string
+    {
+        $status = $this->ownStatus($user);
+        if ($status === self::BLOCKED) {
+            return $status;
+        }
+        foreach (SepaBusinessCustomers::withAccountsOf($user) as $team) {
+            $owner = User::query()->find($team->user_id);
+            $business = $owner instanceof User ? $this->ownStatus($owner) : self::UNAVAILABLE;
+            if ($business === self::BLOCKED) {
+                return $business;
+            }
+            if ($business === self::UNAVAILABLE) {
+                $status = self::UNAVAILABLE;
+            }
+        }
+
+        return $status;
+    }
+
+    /**
+     * The stored screening that blocks this user, read without screening
+     * anyone: the user's own, or that of the owner of a business in which
+     * the user holds a SEPA account (point M5). A confirmed one comes first,
+     * the earliest of them; then a hit. Null when none blocks.
+     */
+    public static function blockingRow(User $user): ?SepaCustomerScreening
+    {
+        $ids = SepaBusinessCustomers::withAccountsOf($user)->pluck('user_id')->push($user->id)->unique()->values()->all();
+        $rows = SepaCustomerScreening::query()->whereIn('user_id', $ids)->get();
+        $confirmed = $rows->whereNotNull('confirmed_at')->sortBy(fn (SepaCustomerScreening $row): int => (int) $row->confirmed_at?->getTimestamp())->first();
+        if ($confirmed instanceof SepaCustomerScreening) {
+            return $confirmed;
+        }
+        $own = $rows->first(fn (SepaCustomerScreening $row): bool => $row->user_id === $user->id && $row->status === SepaCustomerScreening::HIT);
+
+        return $own ?? $rows->first(fn (SepaCustomerScreening $row): bool => $row->status === SepaCustomerScreening::HIT);
+    }
+
+    /**
+     * The allow-list key of one screened subject.
+     *
+     * @param array{name: string, birth_date: ?string, scope?: string} $subject
+     */
+    private static function subjectKey(User $user, array $subject): string
+    {
+        return ScreeningClearances::customerKey($user, $subject['name'], $subject['birth_date'], $subject['scope'] ?? null);
+    }
+
+    private function ownStatus(User $user): string
     {
         $row = SepaCustomerScreening::query()->where('user_id', $user->id)->first();
         if ($row instanceof SepaCustomerScreening && $row->confirmed_at !== null) {
@@ -108,7 +167,7 @@ final class CustomerScreening
                 0,
                 null,
                 $subject['birth_date'],
-                $this->clearances->keysFor(ScreeningClearances::customerKey($user, $subject['name'], $subject['birth_date'])),
+                $this->clearances->keysFor(self::subjectKey($user, $subject)),
             ));
             if ($answer->outcome === ScreeningResult::HIT) {
                 $result = $answer;
@@ -140,9 +199,10 @@ final class CustomerScreening
      * birth date first, then the display name without one, unless it is the
      * same name or has nothing to screen (no letters or digits). A customer
      * without an identity check is screened on the display name only; an
-     * empty one answers unavailable.
+     * empty one answers unavailable. A customer who owns a business is then
+     * screened with the company and its persons (SepaBusinessCustomers).
      *
-     * @return list<array{source: string, name: string, birth_date: ?string}>
+     * @return list<array{source: string, name: string, birth_date: ?string, business?: string, role?: ?string, scope?: string}>
      */
     private static function subjects(User $user, ?VerifiedIdentity $identity): array
     {
@@ -161,7 +221,7 @@ final class CustomerScreening
             $subjects[] = ['source' => self::SOURCE_DISPLAY, 'name' => $display, 'birth_date' => null];
         }
 
-        return $subjects;
+        return [...$subjects, ...SepaBusinessCustomers::subjects($user)];
     }
 
     /**
@@ -170,12 +230,12 @@ final class CustomerScreening
      * also when the change fired no event (an identity check withdrawn by a
      * bulk update, a rename without an IBAN).
      *
-     * @param list<array{source: string, name: string, birth_date: ?string}> $subjects
+     * @param list<array{source: string, name: string, birth_date: ?string, business?: string, role?: ?string, scope?: string}> $subjects
      */
     private static function subjectsHash(User $user, array $subjects): string
     {
         return hash('sha256', implode('|', array_map(
-            fn (array $subject): string => ScreeningClearances::customerKey($user, $subject['name'], $subject['birth_date']),
+            fn (array $subject): string => self::subjectKey($user, $subject),
             $subjects,
         )));
     }
@@ -189,7 +249,7 @@ final class CustomerScreening
      * decision clears exactly that name. Another name that hits the same
      * entry then gets a case of its own after the decision.
      *
-     * @param array{source: string, name: string, birth_date: ?string}|null $subject the subject that hit
+     * @param array{source: string, name: string, birth_date: ?string, business?: string, role?: ?string, scope?: string}|null $subject the subject that hit
      */
     private function store(SepaCustomerScreening $row, User $user, ScreeningResult $result, ?array $subject, string $hash): SepaCustomerScreening
     {
@@ -216,7 +276,7 @@ final class CustomerScreening
                 $row->matched_name = $result->matchedName !== null ? mb_substr($result->matchedName, 0, 600) : null;
                 $row->list_name = $result->listName !== null ? mb_substr($result->listName, 0, 100) : null;
                 $row->subject_source = $subject['source'] ?? null;
-                $row->subject_key = $subject !== null ? ScreeningClearances::customerKey($user, $subject['name'], $subject['birth_date']) : null;
+                $row->subject_key = $subject !== null ? self::subjectKey($user, $subject) : null;
                 $row->entity_fingerprint = $this->clearances->fingerprintOf($result->entityKey);
             }
         } elseif ($result->outcome === ScreeningResult::CLEAR && $wasHit && $this->caseOpen($row)) {
@@ -273,7 +333,7 @@ final class CustomerScreening
                 'list'                => $result->listName,
                 'matched_name'        => $result->matchedName,
                 'entity_key'          => $result->entityKey,
-            ]);
+            ] + (isset($subject['business']) ? ['business' => $subject['business'], 'business_role' => $subject['role'] ?? null] : []));
             if (! $confirmed) {
                 $row->case_uuid = $case->uuid;
                 $row->save();
@@ -310,7 +370,8 @@ final class CustomerScreening
     }
 
     /**
-     * Check every customer who has a SEPA IBAN.
+     * Check every customer who has a SEPA IBAN, and the owner of every
+     * business with a SEPA IBAN, whoever of its members holds it.
      *
      * @return array{clear: int, hit: int, unavailable: int}
      */
@@ -322,10 +383,16 @@ final class CustomerScreening
         $run = SepaScreeningRun::query()->create(['trigger' => $trigger, 'list_ref' => $this->listRef(), 'started_at' => now()]);
 
         $accounts = Account::query()->withoutGlobalScopes()
-            ->whereIn('uuid', SepaAccountIban::query()->select('account_uuid'))
-            ->select('user_uuid');
+            ->whereIn('uuid', SepaAccountIban::query()->select('account_uuid'));
+        $owners = Team::query()->where('is_business_organization', true)
+            ->whereIn('id', (clone $accounts)->whereNotNull('team_id')->select('team_id'))
+            ->select('user_id');
 
-        User::query()->whereIn('uuid', $accounts)->orderBy('id')->chunkById(200, function ($users) use (&$clear, &$hit, &$unavailable): void {
+        $customers = User::query()
+            ->where(fn ($query) => $query->whereIn('uuid', (clone $accounts)->select('user_uuid'))->orWhereIn('id', $owners))
+            ->orderBy('id');
+
+        $customers->chunkById(200, function ($users) use (&$clear, &$hit, &$unavailable): void {
             foreach ($users as $user) {
                 $row = $this->screen($user);
                 if ($row->confirmed_at !== null || $row->status === SepaCustomerScreening::HIT) {
@@ -451,7 +518,7 @@ final class CustomerScreening
                 // No open case to read the name from: one of the names the
                 // customer is screened on now may still be the one that hit.
                 foreach (self::subjects($customer, $this->identities->forUser($customer)) as $subject) {
-                    if (hash_equals($row->subject_key, ScreeningClearances::customerKey($customer, $subject['name'], $subject['birth_date']))) {
+                    if (hash_equals($row->subject_key, self::subjectKey($customer, $subject))) {
                         $name = $subject['name'];
                         break;
                     }
@@ -513,7 +580,7 @@ final class CustomerScreening
                 $identities = $this->identities->forUsers($users);
                 foreach ($users as $user) {
                     foreach (self::subjects($user, $identities[(string) $user->uuid] ?? null) as $subject) {
-                        if (hash_equals($clearance->subject_key, ScreeningClearances::customerKey($user, $subject['name'], $subject['birth_date']))) {
+                        if (hash_equals($clearance->subject_key, self::subjectKey($user, $subject))) {
                             $found = $user;
 
                             return false;

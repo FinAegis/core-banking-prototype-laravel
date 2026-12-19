@@ -315,7 +315,15 @@ final class FinventiReceivedCredits
         $owner = $account instanceof Account ? User::query()->where('uuid', $account->user_uuid)->first() : null;
         $customer = $owner instanceof User ? $this->customers->status($owner) : CustomerScreening::UNAVAILABLE;
         if ($customer === CustomerScreening::BLOCKED) {
-            $payment->mergeMetadata(['sanctions_hit' => ['kind' => 'customer']]);
+            // The row that blocks: the holder's own, or that of the owner of
+            // the holder's business (point M5).
+            $row = $owner instanceof User ? CustomerScreening::blockingRow($owner) : null;
+            $hit = [
+                'list'         => $row?->list_name,
+                'matched_name' => $row?->matched_name,
+                'entity_key'   => $row?->entity_key,
+            ] + ($row !== null && $owner instanceof User && $row->user_id !== $owner->id ? ['business_owner_id' => $row->user_id] : []);
+            $payment->mergeMetadata(['sanctions_hit' => ['kind' => 'customer'] + $hit]);
             // The authority must be told without delay when a frozen account
             // receives money (legal review point M4). The case opens the
             // report task.
@@ -328,7 +336,7 @@ final class FinventiReceivedCredits
                 'amount'       => $payment->amount_cents . ' minor units of ' . $payment->currency,
                 'kind'         => 'customer',
                 'note'         => 'Money arrived for a customer who is confirmed as a listed person. It stays frozen. Its report task is under SEPA sanctions reports.',
-            ]);
+            ] + $hit);
 
             return ['decision' => 'freeze', 'reason' => null, 'info' => null];
         }

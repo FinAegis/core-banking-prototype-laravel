@@ -178,8 +178,11 @@ final class SanctionsReports
         if ($case->type === CustomerScreening::CASE_TYPE) {
             $kind = SepaSanctionsReport::KIND_CUSTOMER_HIT;
         } elseif ($userId !== null) {
-            $confirmed = SepaCustomerScreening::query()->where('user_id', $userId)->value('confirmed_at');
-            if ($confirmed !== null && CarbonImmutable::parse((string) $confirmed)->lte($started)) {
+            // Confirmed before the money came: the holder, or the owner of
+            // the holder's business (point M5).
+            $holder = User::query()->find($userId);
+            $confirmed = $holder instanceof User ? CustomerScreening::blockingRow($holder)?->confirmed_at : null;
+            if ($confirmed !== null && CarbonImmutable::instance($confirmed)->lte($started)) {
                 $kind = SepaSanctionsReport::KIND_FROZEN_CREDIT;
             }
         }
@@ -294,7 +297,12 @@ final class SanctionsReports
         if (! $user instanceof User) {
             return [];
         }
-        $accounts = Account::query()->withoutGlobalScopes()->where('user_uuid', $user->uuid)->orderBy('id')->pluck('uuid')->map(fn ($uuid): string => (string) $uuid)->all();
+        // The customer's accounts and every account of a business they own
+        // (point M5), as SanctionsFreeze freezes them.
+        $businesses = SepaBusinessCustomers::ownedBy($user)->pluck('id');
+        $accounts = Account::query()->withoutGlobalScopes()
+            ->where(fn ($query) => $query->where('user_uuid', $user->uuid)->orWhereIn('team_id', $businesses))
+            ->orderBy('id')->pluck('uuid')->map(fn ($uuid): string => (string) $uuid)->all();
         $rows = AccountBalance::query()->whereIn('account_uuid', $accounts)->orderBy('account_uuid')->orderBy('asset_code')->get();
         $precision = Asset::query()->whereIn('code', $rows->pluck('asset_code')->unique()->all())->pluck('precision', 'code');
 

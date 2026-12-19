@@ -191,3 +191,28 @@ describe('the wallet pages', function (): void {
             ->assertSee(route('wallet.index'));
     });
 });
+
+it('keeps SEPA closed to a business until an operator has checked who owns and runs it', function (): void {
+    idReqVerify($this->user);
+    $team = App\Models\Team::factory()->create(['user_id' => $this->user->id, 'personal_team' => true, 'is_business_organization' => true]);
+    $this->account->forceFill(['team_id' => $team->id])->save();
+
+    $this->getJson('/api/v1/sepa/account?account_uuid=' . $this->account->uuid)
+        ->assertStatus(403)
+        ->assertJsonPath('error.code', 'ERR_SEPA_016');
+    $this->postJson('/api/v1/sepa/payments', idReqPayment($this->account->uuid), ['Idempotency-Key' => 'id-req-pay-0016'])
+        ->assertStatus(403)
+        ->assertJsonPath('error.code', 'ERR_SEPA_016');
+    $this->actingAs($this->user)->get('/wallet/sepa')->assertStatus(403)
+        ->assertSee('SEPA payments open after we check your business')
+        ->assertSee(route('support.contact'));
+
+    $admin = User::factory()->create();
+    $admin->assignRole('admin');
+    $business = app(App\Domain\Sepa\Services\SepaBusinessCustomers::class);
+    $business->saveDetails($admin, $team, 'UAB Onos Prekyba', '305000111', 'LT');
+    $business->addPerson($admin, $team, App\Domain\Sepa\Models\SepaBusinessPerson::BENEFICIAL_OWNER, 'Ona Onaitė', null, '100', 'LT');
+    $business->markChecked($admin, $team);
+
+    $this->getJson('/api/v1/sepa/account?account_uuid=' . $this->account->uuid)->assertOk();
+});

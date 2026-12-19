@@ -22,7 +22,6 @@ use App\Domain\Sepa\Enums\SepaDirection;
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Enums\SepaScheme;
 use App\Domain\Sepa\Exceptions\TransportException;
-use App\Domain\Sepa\Models\SepaCustomerScreening;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Screening\CounterpartyCountry;
 use App\Domain\Sepa\Screening\ScreeningClearances;
@@ -278,14 +277,16 @@ final class SepaInboundHandler implements InboundMessageSink
 
         $status = $this->customers->status($owner);
         if ($status === CustomerScreening::BLOCKED) {
-            $row = SepaCustomerScreening::query()->where('user_id', $owner->id)->first();
+            // The row that blocks: the holder's own, or that of the owner of
+            // the holder's business (point M5).
+            $row = CustomerScreening::blockingRow($owner);
 
             return [[
                 'list'         => $row?->list_name,
                 'matched_name' => $row?->matched_name,
                 'entity_key'   => $row?->entity_key,
                 'kind'         => 'customer',
-            ], false];
+            ] + ($row !== null && $row->user_id !== $owner->id ? ['business_owner_id' => $row->user_id] : []), false];
         }
 
         return [null, $status !== CustomerScreening::CLEAR];
@@ -327,7 +328,10 @@ final class SepaInboundHandler implements InboundMessageSink
             'matched_name' => $hit['matched_name'] ?? null,
             'kind'         => $hit['kind'] ?? 'counterparty',
             'via'          => $hit['via'] ?? null,
-        ]);
+        ] + array_filter([
+            'entity_key'        => $hit['entity_key'] ?? null,
+            'business_owner_id' => $hit['business_owner_id'] ?? null,
+        ], fn ($value): bool => $value !== null));
 
         // An ordinary transfer is already in settlement: it is frozen, then
         // accepted, and an answer that fails is sent again from its own case.

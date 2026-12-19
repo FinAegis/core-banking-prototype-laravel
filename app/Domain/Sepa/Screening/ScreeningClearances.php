@@ -49,9 +49,20 @@ final class ScreeningClearances
     /** The stored name of the subject keeps at most this many characters. */
     public const int SUBJECT_NAME_LENGTH = 200;
 
-    public static function customerKey(User $user, string $name, ?string $birthDate): string
+    /**
+     * The key of one name a customer is screened on. A business subject adds
+     * its scope (the business or the person), so that clearing one name
+     * never covers another subject that happens to have the same name.
+     * Without a scope the key is the one used before businesses existed.
+     */
+    public static function customerKey(User $user, string $name, ?string $birthDate, ?string $scope = null): string
     {
-        return hash('sha256', implode('|', [self::CUSTOMER, (string) $user->id, SanctionsNameNormaliser::normalise($name), $birthDate ?? '']));
+        $parts = [self::CUSTOMER, (string) $user->id, SanctionsNameNormaliser::normalise($name), $birthDate ?? ''];
+        if ($scope !== null) {
+            $parts[] = $scope;
+        }
+
+        return hash('sha256', implode('|', $parts));
     }
 
     public static function counterpartyKey(string $iban, string $name): string

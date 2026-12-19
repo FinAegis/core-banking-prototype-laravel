@@ -9,6 +9,8 @@ use App\Domain\Compliance\Models\AuditLog;
 use App\Domain\Sepa\Enums\SepaDirection;
 use App\Domain\Sepa\Enums\SepaScheme;
 use App\Domain\Sepa\Models\SepaAccountIban;
+use App\Domain\Sepa\Models\SepaBusinessPerson;
+use App\Domain\Sepa\Models\SepaBusinessProfile;
 use App\Domain\Sepa\Models\SepaCustomerScreening;
 use App\Domain\Sepa\Models\SepaCustomerScreeningEvent;
 use App\Domain\Sepa\Models\SepaException;
@@ -20,9 +22,11 @@ use App\Domain\Sepa\Screening\ManualDesignations;
 use App\Domain\Sepa\Screening\SanctionsBirthDates;
 use App\Domain\Sepa\Screening\SanctionsListSources;
 use App\Domain\Sepa\Screening\VerifiedIdentities;
+use App\Models\Team;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
+use Locale;
 
 /**
  * The evidence pack for a report to the authority (legal review of
@@ -108,13 +112,16 @@ final class SanctionsReportPack
         } else {
             $lines[] = 'No customer of ours is linked to this hold.';
         }
+        if ($customer instanceof User) {
+            $lines = [...$lines, ...$this->businesses($customer, $details)];
+        }
 
         $lines = [...$lines, '', '## The list entry', ''];
         $entityKey = $this->entityKey($details, $payment, $report);
         $matched = $details['matched_name'] ?? (is_array($payment?->metadata['screening_hit'] ?? null) ? ($payment->metadata['screening_hit']['matched_name'] ?? null) : null);
         $list = $details['list'] ?? null;
         if ($entityKey !== null && str_starts_with($entityKey, ManualDesignations::KEY_PREFIX)) {
-            $lines[] = 'The name ' . (is_string($matched) ? $matched : 'that hit') . ' matched a designation that an operator entered by hand from the Official Journal.';
+            $lines[] = 'The name ' . (is_string($matched) ? $matched : 'that hit') . ' matched a designation that an operator entered by hand.';
             $lines = [...$lines, ...$this->entry($entityKey)];
         } else {
             $lines[] = 'The name ' . (is_string($matched) ? $matched : 'that hit') . ' matched an entry of the ' . (is_string($list) ? $list : 'sanctions') . ' list.';
@@ -235,6 +242,95 @@ final class SanctionsReportPack
         }
 
         return null;
+    }
+
+    /**
+     * The businesses the customer owns, with every person screened with
+     * them, and which of them hit; then the businesses of other owners in
+     * which the customer holds an account (point M5).
+     *
+     * @param array<string, mixed> $details the hit case's details
+     *
+     * @return list<string>
+     */
+    private function businesses(User $customer, array $details): array
+    {
+        $lines = [];
+        foreach (SepaBusinessCustomers::ownedBy($customer) as $team) {
+            $profile = SepaBusinessCustomers::profile($team);
+            if (! $profile instanceof SepaBusinessProfile) {
+                continue;
+            }
+            $lines[] = 'The customer owns the business ' . $profile->legal_name
+                . ($profile->registration_number !== null ? ', with the registration number ' . $profile->registration_number : '')
+                . ($profile->country !== null ? ', registered in ' . self::country($profile->country) : '') . '.';
+            $lines = [...$lines, ...$this->persons($profile), ...$this->businessIbans($team, $customer)];
+        }
+        if (is_string($details['business'] ?? null)) {
+            $lines[] = is_string($details['business_role'] ?? null)
+                ? 'The name that hit is ' . (is_string($details['name'] ?? null) ? $details['name'] : 'a name') . ', the '
+                    . $details['business_role'] . ' of ' . $details['business']
+                    . (is_string($details['birth_date'] ?? null) ? ', born on ' . SanctionsBirthDates::describe($details['birth_date']) : '') . '.'
+                : 'The name that hit is the company name ' . $details['business'] . '.';
+        }
+
+        foreach (SepaBusinessCustomers::withAccountsOf($customer) as $team) {
+            $owner = User::query()->find($team->user_id);
+            $profile = SepaBusinessCustomers::profile($team);
+            $lines[] = 'The customer holds an account of the business ' . ($profile instanceof SepaBusinessProfile ? $profile->legal_name : $team->name) . '.';
+            if ($owner instanceof User) {
+                $lines[] = ($details['business_owner_id'] ?? null) === $owner->id
+                    ? 'The owner of the business, ' . $owner->name . ', is the customer that matched the list. Their customer number is ' . $owner->uuid . '.'
+                    : 'The owner of the business is ' . $owner->name . ', with the customer number ' . $owner->uuid . '.';
+            }
+            if ($profile instanceof SepaBusinessProfile) {
+                $lines = [...$lines, ...$this->persons($profile)];
+            }
+        }
+
+        return $lines === [] ? [] : ['', '## The business', '', ...$lines];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function persons(SepaBusinessProfile $profile): array
+    {
+        $persons = SepaBusinessCustomers::personsInForce($profile);
+        if ($persons->isEmpty()) {
+            return [];
+        }
+        $lines = ['The persons of the business screened with its owner are these.'];
+        foreach ($persons as $person) {
+            $lines[] = '- ' . $person->name . ', the ' . (SepaBusinessPerson::ROLES[$person->role] ?? $person->role)
+                . ($person->shareInWords() !== null ? ' with a ' . $person->shareInWords() . ' share' : '')
+                . ($person->birth_date !== null ? ', born on ' . SanctionsBirthDates::describe($person->birth_date) : '') . '.';
+        }
+
+        return $lines;
+    }
+
+    /**
+     * The IBANs of the business's accounts that its members hold; the
+     * owner's own are listed with the customer.
+     *
+     * @return list<string>
+     */
+    private function businessIbans(Team $team, User $owner): array
+    {
+        $accounts = Account::query()->withoutGlobalScopes()->where('team_id', $team->id)->where('user_uuid', '!=', $owner->uuid)
+            ->pluck('uuid')->map(fn ($uuid): string => (string) $uuid)->all();
+
+        return array_values(SepaAccountIban::query()->whereIn('account_uuid', $accounts)->whereNotNull('iban')->orderBy('account_uuid')->get()
+            ->map(fn (SepaAccountIban $row): string => 'The account ' . $row->account_uuid . ' of the business, held by one of its members, has the IBAN ' . $row->iban . '.')
+            ->all());
+    }
+
+    private static function country(string $code): string
+    {
+        $name = class_exists(Locale::class) ? Locale::getDisplayRegion('-' . $code, 'en') : '';
+
+        return $name !== '' && $name !== $code ? $name : $code;
     }
 
     /**

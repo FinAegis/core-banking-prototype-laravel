@@ -36,7 +36,7 @@ final class PayeeCheckController extends Controller
         )),
     )]
     #[OA\Response(response: 200, description: 'The check result: {success, data: {result, suggested_name}}')]
-    #[OA\Response(response: 403, description: 'ERR_SEPA_015: the user has no completed identity check')]
+    #[OA\Response(response: 403, description: 'ERR_SEPA_015: the user has no completed identity check. ERR_SEPA_016: the business details of the user are not checked yet')]
     #[OA\Response(response: 422, description: 'ERR_SEPA_001: the IBAN is not valid')]
     #[OA\Response(response: 429, description: 'More than 10 checks in a minute or 100 in a day')]
     public function store(Request $request): JsonResponse
