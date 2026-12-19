@@ -17,6 +17,7 @@ use App\Domain\Pricing\Services\TopUpFeeSwitch;
 use App\Domain\Relayer\Contracts\WalletBalanceProviderInterface;
 use App\Domain\Relayer\Enums\SupportedNetwork;
 use App\Domain\Relayer\Services\SmartAccountService;
+use App\Domain\Sepa\Services\SanctionsWalletGuard;
 use App\Domain\Wallet\Constants\SolanaCacheKeys;
 use App\Domain\Wallet\Constants\SolanaTokens;
 use App\Domain\Wallet\Exceptions\AddressOwnershipUnavailableException;
@@ -764,9 +765,9 @@ class MobileWalletController extends Controller
     #[OA\Response(response: 201, description: 'Unsigned payload ready')]
     #[OA\Response(response: 409, description: 'Idempotency conflict')]
     #[OA\Response(response: 429, description: 'Daily send limit reached (SEND_DAILY_LIMIT_REACHED), sends paused platform-wide (SEND_TEMPORARILY_UNAVAILABLE), or the daily allowance for opening Solana receiver token accounts is used up (NEW_RECEIVER_LIMIT_REACHED)')]
-    #[OA\Response(response: 422, description: 'Validation / address / asset / amount / network error')]
+    #[OA\Response(response: 422, description: 'Validation / address / asset / amount / network error, SEND_NOT_AVAILABLE when sends are not available on this account right now, or RECIPIENT_NOT_AVAILABLE when sends to this address are not available')]
     #[OA\Response(response: 401, description: 'Unauthorized')]
-    public function prepareTransaction(Request $request, TopUpFeeForSend $topUpFees, TopUpFeeSwitch $feeSwitch): JsonResponse
+    public function prepareTransaction(Request $request, TopUpFeeForSend $topUpFees, TopUpFeeSwitch $feeSwitch, SanctionsWalletGuard $sanctions): JsonResponse
     {
         // Canonical field name is snake_case (`quote_id`) to match the rest of
         // the API. camelCase (`quoteId`) is still accepted for compatibility
@@ -796,6 +797,14 @@ class MobileWalletController extends Controller
         $recipient = (string) $validated['to'];
         $amount = (string) $validated['amount'];
         $quoteId = (string) $validated['quote_id'];
+
+        // We pay the fee of every send, so a send by or to a customer whose
+        // sanctions screening holds them is refused before anything is
+        // reserved (owner decision 2026-12-19).
+        $refused = $this->sanctionsRefusal($sanctions, $user, $networkKey, $recipient, $assetSymbol, $amount);
+        if ($refused !== null) {
+            return $refused;
+        }
 
         // Every send is sponsored, so dust (address poisoning, or wasting the
         // sponsor's fees) is refused before anything is reserved. A malformed
@@ -995,8 +1004,8 @@ class MobileWalletController extends Controller
     )]
     #[OA\Response(response: 201, description: '{success, data: {intentId, payload, record, estimated_receive, min_receive}}')]
     #[OA\Response(response: 409, description: 'CONVERSION_CHANGED or IDEMPOTENCY_CONFLICT')]
-    #[OA\Response(response: 422, description: 'CONVERSION_PRICE_TOO_LOW, INVALID_PERMIT or PREPARE_FAILED')]
-    public function prepareConversion(Request $request, PusdConversion $conversions): JsonResponse
+    #[OA\Response(response: 422, description: 'CONVERSION_PRICE_TOO_LOW, INVALID_PERMIT, PREPARE_FAILED or SEND_NOT_AVAILABLE')]
+    public function prepareConversion(Request $request, PusdConversion $conversions, SanctionsWalletGuard $sanctions): JsonResponse
     {
         $validated = $request->validate([
             'conversion_id'    => ['required', 'string', 'max:64'],
@@ -1008,6 +1017,11 @@ class MobileWalletController extends Controller
         $user = $request->user();
         if (! $user instanceof \App\Models\User) {
             return response()->json(['error' => 'Unauthorized'], 401);
+        }
+
+        // A conversion is a sponsored operation too.
+        if ($sanctions->senderHeld($user)) {
+            return $this->senderNotAvailable();
         }
 
         $budget = new SponsorshipBudget($this->sponsorshipCostTracker);
@@ -1077,7 +1091,7 @@ class MobileWalletController extends Controller
     #[OA\Response(response: 200, description: 'Submitted (or already submitted)')]
     #[OA\Response(response: 404, description: 'Intent not found for this user')]
     #[OA\Response(response: 409, description: 'Another submit for this intent is still running (SUBMIT_IN_PROGRESS); poll the intent instead')]
-    #[OA\Response(response: 422, description: 'Bad signature / state')]
+    #[OA\Response(response: 422, description: 'Bad signature / state, or SEND_NOT_AVAILABLE / RECIPIENT_NOT_AVAILABLE (the send is marked failed and not broadcast)')]
     #[OA\Response(response: 429, description: 'Platform-wide daily sponsorship ceiling reached (SEND_TEMPORARILY_UNAVAILABLE); the intent stays pending')]
     #[OA\Response(response: 401, description: 'Unauthorized')]
     public function submitTransaction(Request $request): JsonResponse
@@ -1126,7 +1140,7 @@ class MobileWalletController extends Controller
             // Another submit may have finished between the lookup and the lock.
             $record->refresh();
 
-            return $this->submitUnderLock($record, (string) $validated['signature']);
+            return $this->submitUnderLock($record, (string) $validated['signature'], $user);
         } finally {
             $lock->release();
         }
@@ -1136,8 +1150,25 @@ class MobileWalletController extends Controller
      * Broadcast a prepared send. Runs while the caller holds the intent's
      * submit lock.
      */
-    private function submitUnderLock(WalletSendRecord $record, string $signature): JsonResponse
+    private function submitUnderLock(WalletSendRecord $record, string $signature, \App\Models\User $user): JsonResponse
     {
+        // The screening may have changed since prepare: check again before
+        // the platform pays for the broadcast. A refused send never goes out.
+        if ($record->status === WalletSendRecord::STATUS_PENDING) {
+            $refused = $this->sanctionsRefusal(app(SanctionsWalletGuard::class), $user, (string) $record->network, (string) $record->recipient_address, (string) $record->asset, (string) $record->amount);
+            if ($refused !== null) {
+                $error = $refused->getData(true)['error'] ?? [];
+                $record->forceFill([
+                    'status'        => WalletSendRecord::STATUS_FAILED,
+                    'error_code'    => is_array($error) ? (string) ($error['code'] ?? '') : '',
+                    'error_message' => is_array($error) ? (string) ($error['message'] ?? '') : '',
+                    'failed_at'     => now(),
+                ])->save();
+
+                return $refused;
+            }
+        }
+
         // The shared global sponsorship unit is taken here, right before the
         // platform broadcasts (and pays for) the send — not at prepare, where
         // abandoned intents from throwaway accounts could drain it for
@@ -1316,6 +1347,33 @@ class MobileWalletController extends Controller
             $e instanceof InvalidSendStateException    => 'INVALID_SEND_STATE',
             default                                    => 'WALLET_SEND_ERROR',
         };
+    }
+
+    /**
+     * The refusal for a send by or to a customer whose sanctions screening
+     * holds them, or null. The texts never name sanctions.
+     */
+    private function sanctionsRefusal(SanctionsWalletGuard $sanctions, \App\Models\User $user, string $network, string $recipient, string $asset, string $amount): ?JsonResponse
+    {
+        if ($sanctions->senderHeld($user)) {
+            return $this->senderNotAvailable();
+        }
+        if ($sanctions->recipientHeld($user, $network, $recipient, ['network' => $network, 'asset' => $asset, 'amount' => $amount])) {
+            return response()->json([
+                'success' => false,
+                'error'   => ['code' => SanctionsWalletGuard::RECIPIENT_CODE, 'message' => SanctionsWalletGuard::RECIPIENT_MESSAGE],
+            ], 422);
+        }
+
+        return null;
+    }
+
+    private function senderNotAvailable(): JsonResponse
+    {
+        return response()->json([
+            'success' => false,
+            'error'   => ['code' => SanctionsWalletGuard::SENDER_CODE, 'message' => SanctionsWalletGuard::SENDER_MESSAGE],
+        ], 422);
     }
 
     /**

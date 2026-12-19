@@ -139,7 +139,7 @@ Zelta is the hosted non-custodial wallet built on FinAegis. These endpoints serv
 | POST | `/api/v1/wallet/transactions/submit` | Accept the signed transaction |
 | GET | `/api/v1/wallet/transactions/by-intent/{intentId}` | Look up a send by its intent |
 
-Prepare takes an `Idempotency-Key` HTTP header. Submit is matched to its send by `intent_id`. A send whose result is unclear after a timeout stays submitted until the chain settles it. A second submit of the same send while the first is still running gets `409 SUBMIT_IN_PROGRESS`. Sponsored sends are capped per user and per day, and a capped request gets `429 SEND_DAILY_LIMIT_REACHED`. Ethereum mainnet sends are off by default (`WALLET_SEND_EVM_NETWORKS=polygon,base,arbitrum`), and a disabled network gets `422 NETWORK_DISABLED`.
+Prepare takes an `Idempotency-Key` HTTP header. Submit is matched to its send by `intent_id`. A send whose result is unclear after a timeout stays submitted until the chain settles it. A second submit of the same send while the first is still running gets `409 SUBMIT_IN_PROGRESS`. Sponsored sends are capped per user and per day, and a capped request gets `429 SEND_DAILY_LIMIT_REACHED`. Ethereum mainnet sends are off by default (`WALLET_SEND_EVM_NETWORKS=polygon,base,arbitrum`), and a disabled network gets `422 NETWORK_DISABLED`. A sender whose sanctions check holds them gets `422 SEND_NOT_AVAILABLE`, and a send to an address of such a customer gets `422 RECIPIENT_NOT_AVAILABLE`.
 
 ### Bank ramp, subscriptions and cards
 

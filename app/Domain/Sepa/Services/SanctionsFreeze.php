@@ -13,13 +13,15 @@ use App\Domain\Sepa\Models\SepaCustomerScreening;
 use App\Domain\Sepa\Models\SepaCustomerScreeningEvent;
 use App\Domain\Sepa\Models\SepaException;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Collection;
 
 /**
  * Freezes a customer whom an operator confirmed as a listed person, on every
  * channel we run (legal review of 2026-12-18, point M1):
  *
  * - every account is frozen by staff, so the ledger refuses every posting
- *   but a deposit: incoming money still lands and stays;
+ *   but a deposit: incoming money still lands and stays. That is every
+ *   account of the customer and of every business they own (accounts());
  * - the user is blocked (AccountBlocker), which ends every sign-in, token,
  *   API key and MCP grant. That stops the wallet sends we prepare and
  *   sponsor, conversions, card actions, exchange and transfers.
@@ -54,14 +56,8 @@ final class SanctionsFreeze
             $blocked = true;
         }
 
-        // The customer's own accounts, and every account of a business the
-        // customer owns, whoever of its members opened it (point M5).
         $frozen = 0;
-        $businesses = SepaBusinessCustomers::ownedBy($customer)->pluck('id');
-        $accounts = Account::query()->withoutGlobalScopes()
-            ->where(fn ($query) => $query->where('user_uuid', $customer->uuid)->orWhereIn('team_id', $businesses))
-            ->get();
-        foreach ($accounts as $account) {
+        foreach (self::accounts($customer) as $account) {
             if (! $account->frozen || $account->frozen_by_owner) {
                 $account->recordFreeze(byStaff: true);
                 $frozen++;
@@ -81,6 +77,27 @@ final class SanctionsFreeze
             'operator_id' => $operator?->id,
             'note'        => "Accounts frozen: {$frozen}. Access blocked: " . ($blocked ? 'yes' : 'already') . '.',
         ]);
+    }
+
+    /**
+     * The accounts the freeze covers: the customer's own, and every account
+     * of every business organisation the customer owns, whoever of its
+     * members holds it (point M5). Those are the accounts the customer
+     * controls in the app (owner decision 2026-12-19): the owner of a
+     * business creates its members. A team that is not a business
+     * organisation is left out, because its owner cannot move the money of
+     * its members, who sign in with their own credentials.
+     *
+     * @return Collection<int, Account>
+     */
+    public static function accounts(User $customer): Collection
+    {
+        $businesses = SepaBusinessCustomers::ownedBy($customer)->pluck('id');
+
+        return Account::query()->withoutGlobalScopes()
+            ->where(fn ($query) => $query->where('user_uuid', $customer->uuid)->orWhereIn('team_id', $businesses))
+            ->orderBy('id')
+            ->get();
     }
 
     /**
@@ -108,14 +125,21 @@ final class SanctionsFreeze
 
     private function openCase(User $customer, int $frozen): void
     {
+        $memberOf = $customer->teams()->where('teams.user_id', '!=', $customer->id)->where('teams.is_business_organization', true)->count();
         $this->exceptions->open(self::CASE_TYPE, null, [
-            'user_id'          => $customer->id,
-            'user_uuid'        => $customer->uuid,
-            'accounts_frozen'  => $frozen,
-            'cards'            => Card::query()->where('user_id', $customer->id)->count(),
-            'wallet_addresses' => BlockchainAddress::query()->where('user_uuid', $customer->uuid)->count(),
-            'bridge_customer'  => BridgeCustomer::query()->where('user_id', $customer->id)->exists(),
-            'note'             => 'This customer is confirmed as a listed person. Their accounts here are frozen and their access is blocked. '
+            'user_id'              => $customer->id,
+            'user_uuid'            => $customer->uuid,
+            'accounts_frozen'      => $frozen,
+            'cards'                => Card::query()->where('user_id', $customer->id)->count(),
+            'wallet_addresses'     => BlockchainAddress::query()->where('user_uuid', $customer->uuid)->count(),
+            'bridge_customer'      => BridgeCustomer::query()->where('user_id', $customer->id)->exists(),
+            'member_of_businesses' => $memberOf,
+            'note'                 => 'This customer is confirmed as a listed person. Their accounts here are frozen and their access is blocked. '
+                . 'The accounts of every business they own are frozen as well. '
+                . ($memberOf > 0
+                    ? "The customer is also a member of businesses of other owners: {$memberOf}. Only the accounts held in the customer's name are frozen there. "
+                        . 'If the customer owns, manages or represents one of those businesses, enter them as a person of it on the SEPA business customers page. '
+                    : '')
                 . 'Freeze their cards at the card provider and their Bridge customer as well. '
                 . 'The customer holds the money in their own wallet addresses. We no longer prepare or sponsor their sends. '
                 . 'Record the report to the authority on the customer\'s task under SEPA sanctions reports. '

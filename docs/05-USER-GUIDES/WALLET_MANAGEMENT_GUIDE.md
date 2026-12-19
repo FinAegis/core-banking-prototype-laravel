@@ -198,6 +198,8 @@ A send can stay submitted while the network decides. Since v7.18.0 the app waits
 - `422 NETWORK_DISABLED` means the network is turned off for sends, as Ethereum mainnet is by default.
 - `429 SEND_DAILY_LIMIT_REACHED` means the person used today's sponsored sends. The counter resets at 00:00 UTC.
 - `429 SEND_TEMPORARILY_UNAVAILABLE` means the platform-wide daily limit was reached.
+- `422 SEND_NOT_AVAILABLE` means the sender's sanctions check is open or confirmed. Do not tell the person why. Pass the case to the compliance officer.
+- `422 RECIPIENT_NOT_AVAILABLE` means the address belongs to a customer whose sanctions check is open or confirmed. A `wallet_send_refused` case is open in the SEPA exception queue. Do not tell the sender why.
 
 ### A balance does not show
 
