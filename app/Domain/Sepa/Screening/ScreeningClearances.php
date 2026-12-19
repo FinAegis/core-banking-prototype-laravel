@@ -30,6 +30,8 @@ final class ScreeningClearances
 
     public const string SUSPENDED_YEARLY_REVIEW = 'yearly_review';
 
+    public const string OFF_THE_LIST = 'The list entry of this clearance is not on the sanctions list now, so there is nothing to compare it with. Wait for the next list, or revoke the clearance.';
+
     public function __construct(
         private readonly ListEntryFingerprints $fingerprints,
     ) {
@@ -94,7 +96,22 @@ final class ScreeningClearances
         return $revoked;
     }
 
-    public function add(string $kind, string $subjectKey, string $subjectName, string $entityKey, string $matchedName, string $reason, User $operator, ?int $userId = null): SepaScreeningClearance
+    /**
+     * The fingerprint of a list entry now, to keep with a hit, so that the
+     * clearance of that hit is made for the version the operator compared.
+     */
+    public function fingerprintOf(?string $entityKey): ?string
+    {
+        return $entityKey === null ? null : $this->fingerprints->for($entityKey);
+    }
+
+    /**
+     * @param string|null $hitFingerprint the fingerprint kept with the hit
+     *                                    (fingerprintOf at screening). Null
+     *                                    for a hit kept before fingerprints
+     *                                    were: the entry as it stands now.
+     */
+    public function add(string $kind, string $subjectKey, string $subjectName, string $entityKey, string $matchedName, string $reason, User $operator, ?int $userId = null, ?string $hitFingerprint = null): SepaScreeningClearance
     {
         $existing = SepaScreeningClearance::query()
             ->where('subject_key', $subjectKey)
@@ -115,8 +132,9 @@ final class ScreeningClearances
             'reason'       => $reason,
             'cleared_by'   => $operator->id,
             'user_id'      => $userId,
-            // The version of the entry the operator compared the subject with.
-            'entity_fingerprint' => $this->fingerprints->for($entityKey),
+            // The version of the entry that hit, which the operator compared.
+            // When the entry changed since, the next review suspends it.
+            'entity_fingerprint' => $hitFingerprint ?? $this->fingerprints->for($entityKey),
             'review_due_at'      => now()->addMonths(self::reviewMonths()),
         ]);
     }
@@ -163,8 +181,13 @@ final class ScreeningClearances
         SepaApprovals::assertApproved($approval, SepaApprovals::RENEW_CLEARANCE, $clearance);
 
         $fingerprint = $this->fingerprints->for($clearance->entity_key);
-        $reviewed = $approval?->context['fingerprint'] ?? $fingerprint;
-        if ($fingerprint !== $reviewed) {
+        if ($fingerprint === null) {
+            throw new SepaOperatorRefused(self::OFF_THE_LIST);
+        }
+        // With the second approval, the version the requester reviewed must
+        // be the version now. A request that does not say counts as changed.
+        $context = $approval !== null ? (array) $approval->context : null;
+        if ($context !== null && (! array_key_exists('fingerprint', $context) || $context['fingerprint'] !== $fingerprint)) {
             throw new SepaOperatorRefused('The list entry has changed since the request. Review the clearance again and ask again.');
         }
 
@@ -176,5 +199,15 @@ final class ScreeningClearances
             'reviewed_by'        => $operator->id,
             'review_due_at'      => now()->addMonths(self::reviewMonths()),
         ])->save();
+
+        // A new list may have become active while this ran, after the review
+        // of that list passed over this clearance because it was suspended.
+        // Looking again after the save closes that gap: a changed entry
+        // suspends the clearance again.
+        if ($this->fingerprints->for($clearance->entity_key) !== $fingerprint) {
+            $this->suspend($clearance, self::SUSPENDED_ENTRY_CHANGED);
+
+            throw new SepaOperatorRefused('The list entry changed while the clearance was being renewed, so it stays suspended. Review it again and ask again.');
+        }
     }
 }

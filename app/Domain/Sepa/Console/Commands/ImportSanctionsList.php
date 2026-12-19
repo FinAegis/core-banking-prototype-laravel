@@ -68,7 +68,7 @@ final class ImportSanctionsList extends Command
             // Clearances whose list entry changed are suspended first, so the
             // customers they covered are screened without them (point M7).
             $reviewed = $review->run();
-            $this->info(sprintf('Clearances suspended for review: %d.', $reviewed['suspended']));
+            $this->info(sprintf('%d clearances were suspended for review, because their list entry changed.', $reviewed['suspended']));
             $counts = $customers->screenAll('list_import');
             $this->info(sprintf('Customers checked against the new list: %d clear, %d on the list, %d not checked.', $counts['clear'], $counts['hit'], $counts['unavailable']));
         }

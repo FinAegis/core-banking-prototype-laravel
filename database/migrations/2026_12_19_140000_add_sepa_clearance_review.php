@@ -15,6 +15,13 @@ return new class () extends Migration {
         Schema::table('sepa_sanctions_names', function (Blueprint $table): void {
             // The latest publication date among the entry's regulations.
             $table->date('amended_on')->nullable();
+            $table->index(['list_id', 'entity_id']);
+        });
+
+        Schema::table('sepa_customer_screenings', function (Blueprint $table): void {
+            // The version of the list entry that hit, so a clearance is made
+            // for the version the operator compared.
+            $table->string('entity_fingerprint', 64)->nullable();
         });
 
         Schema::table('sepa_screening_clearances', function (Blueprint $table): void {
@@ -31,10 +38,11 @@ return new class () extends Migration {
         });
 
         // A clearance made before this change is due a year after it was made.
-        DB::table('sepa_screening_clearances')->whereNull('review_due_at')->orderBy('id')->chunkById(500, function ($rows): void {
+        $months = max(1, (int) config('sepa.screening.clearance_review_months', 12));
+        DB::table('sepa_screening_clearances')->whereNull('review_due_at')->orderBy('id')->chunkById(500, function ($rows) use ($months): void {
             foreach ($rows as $row) {
                 DB::table('sepa_screening_clearances')->where('id', $row->id)->update([
-                    'review_due_at' => Illuminate\Support\Carbon::parse((string) ($row->created_at ?? now()))->addMonths(12),
+                    'review_due_at' => Illuminate\Support\Carbon::parse((string) ($row->created_at ?? now()))->addMonths($months),
                 ]);
             }
         });
@@ -51,7 +59,11 @@ return new class () extends Migration {
             $table->dropIndex(['suspended_at']);
             $table->dropColumn(['entity_fingerprint', 'review_due_at', 'suspended_at', 'suspension_reason', 'reviewed_at', 'reviewed_by']);
         });
+        Schema::table('sepa_customer_screenings', function (Blueprint $table): void {
+            $table->dropColumn('entity_fingerprint');
+        });
         Schema::table('sepa_sanctions_names', function (Blueprint $table): void {
+            $table->dropIndex(['list_id', 'entity_id']);
             $table->dropColumn('amended_on');
         });
     }

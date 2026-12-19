@@ -231,6 +231,8 @@ final class FinventiSwiftPayments
                     is_array($hit) ? (string) ($hit['matched_name'] ?? '') : '',
                     $note,
                     $operator,
+                    null,
+                    is_array($hit) && is_string($hit['fingerprint'] ?? null) ? $hit['fingerprint'] : null,
                 );
             }
             SepaExceptionQueue::audit($operator, 'sepa.finventi_swift_held_sent', $payment, ['note' => $note]);
@@ -706,7 +708,7 @@ final class FinventiSwiftPayments
         }
 
         if ($result->outcome === ScreeningResult::HIT) {
-            return ['list' => $result->listName, 'matched_name' => $result->matchedName, 'entity_key' => $result->entityKey, 'kind' => 'counterparty', 'via' => $result->via];
+            return ['list' => $result->listName, 'matched_name' => $result->matchedName, 'entity_key' => $result->entityKey, 'kind' => 'counterparty', 'via' => $result->via, 'fingerprint' => $this->clearances->fingerprintOf($result->entityKey)];
         }
 
         if ($result->outcome !== ScreeningResult::CLEAR) {

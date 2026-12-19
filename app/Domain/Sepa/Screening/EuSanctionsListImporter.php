@@ -93,7 +93,9 @@ final class EuSanctionsListImporter
         }
 
         $active = SepaSanctionsList::active(SepaSanctionsList::SOURCE_EU);
-        if ($active !== null && $active->global_file_id === $header['global_file_id']) {
+        // A list imported before amendment dates were kept is read again
+        // once, so its entries get them (ListEntryFingerprints).
+        if ($active !== null && $active->global_file_id === $header['global_file_id'] && ListEntryFingerprints::listHasAmendmentDates($active->id)) {
             $active->forceFill(['checked_at' => now()])->save();
 
             return 'unchanged';

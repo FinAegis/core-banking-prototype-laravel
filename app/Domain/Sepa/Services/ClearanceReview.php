@@ -6,6 +6,7 @@ namespace App\Domain\Sepa\Services;
 
 use App\Domain\Sepa\Models\SepaApproval;
 use App\Domain\Sepa\Models\SepaCustomerScreening;
+use App\Domain\Sepa\Models\SepaCustomerScreeningEvent;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaScreeningClearance;
 use App\Domain\Sepa\Screening\ListEntryFingerprints;
@@ -127,14 +128,27 @@ final class ClearanceReview
         );
 
         // The hit that the suspension brought back is decided by the
-        // renewal: it is the same customer and the same list entry. An open
-        // hit case keeps a hit even after a clean check, so it is closed.
+        // renewal only when it is the same name of the same customer on the
+        // same list entry. An open hit case keeps a hit even after a clean
+        // check, so that case is closed, with the evidence record that a
+        // decision on the case writes too. A hit case about another name
+        // stays open for its own decision.
         if ($clearance->kind === ScreeningClearances::CUSTOMER && $clearance->user_id !== null) {
             $row = SepaCustomerScreening::query()->where('user_id', $clearance->user_id)->first();
-            if ($row instanceof SepaCustomerScreening && $row->confirmed_at === null && $row->entity_key === $clearance->entity_key && $row->case_uuid !== null) {
+            $customer = User::query()->find($clearance->user_id);
+            $sameHit = $row instanceof SepaCustomerScreening && $customer instanceof User && $row->confirmed_at === null && $row->case_uuid !== null
+                && $row->entity_key === $clearance->entity_key && $row->subject_key === $clearance->subject_key;
+            if ($sameHit) {
                 $case = SepaException::query()->where('uuid', $row->case_uuid)->where('status', SepaException::OPEN)->first();
-                if ($case instanceof SepaException) {
-                    $this->exceptions->resolve($case, $operator, 'The clearance for this list entry was renewed after review. ' . $note);
+                if ($case instanceof SepaException && $this->exceptions->resolve($case, $operator, 'The clearance for this list entry was renewed after review. ' . $note)) {
+                    SepaCustomerScreeningEvent::record($customer, 'cleared', [
+                        'entity_key'   => $row->entity_key,
+                        'matched_name' => $row->matched_name,
+                        'list_name'    => $row->list_name,
+                        'list_ref'     => $row->list_ref,
+                        'operator_id'  => $operator->id,
+                        'note'         => 'The clearance was renewed after review. ' . $note,
+                    ]);
                 }
             }
         }

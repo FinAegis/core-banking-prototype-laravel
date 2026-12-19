@@ -51,7 +51,7 @@ A clearance says that a customer or another party is not the person behind one l
   - with `sepa:renew-clearance {id}`.
 
   The approval page names the clearance (`sepa_approvals.clearance_id`). The request keeps the fingerprint the operator reviewed. It is refused at approval if the entry changed again. After renewal, the open review cases of that clearance are resolved. The customer's open hit case for the same list entry is resolved too, because the renewal decides it. Then the customer is screened again.
-- **An entry that left the list.** Its clearance is not suspended, because nothing can hit it. If the entry comes back changed, its fingerprint differs and the clearance is suspended then.
+- **An entry that left the list.** Its clearance is not suspended, because nothing can hit it. If the entry comes back changed, its fingerprint differs and the clearance is suspended then. A renewal cannot be asked for while the entry is off the list.
 - **Settings.** `SEPA_CLEARANCE_REVIEW_MONTHS` defaults to 12. `SEPA_CLEARANCE_REVIEW_NOTICE_DAYS` defaults to 30.
 
 ## Testing
@@ -61,3 +61,15 @@ A clearance says that a customer or another party is not the person behind one l
 - The review notice opens once. The overdue review suspends.
 - Renewing needs two people. It is refused when the entry changed after the request. It lifts the suspension, and the customer is clear again.
 - The importer stores the latest amendment date.
+
+## After the final review
+
+The final review found five problems. Each one now has a test that failed first.
+
+- **Every clearance would have been suspended after deploy.** The lists already imported have no amendment dates, and the first list with dates would have changed every fingerprint. A list without amendment dates now gives no fingerprints. The importer reads such a list again, even when its file id is the same, so the dates arrive without a change of fingerprint.
+- **A renewal could close a hit case about another name.** It now closes the customer's open hit case only when the case is about the same name and the same list entry. It writes the same evidence record as a decision on the case.
+- **A clearance took the entry as it stood at the decision.** The entry may have changed between the hit and the decision. The fingerprint is now kept with the hit, on the payment's hit record and on the customer's screening row, and the clearance is made for that version. The next review suspends it if the entry moved on.
+- **A request without a fingerprint skipped the change check.** A renewal cannot be asked for while the entry is off the list. A request that does not say which version was reviewed is refused at approval.
+- **A renewal and a new list could cross.** After saving, the renewal reads the fingerprint again. When the entry changed meanwhile, the clearance is suspended again and the approval fails with a message.
+
+The fingerprint now uses the names as screening compares them, with whether each one hits on its own. A correction of letter case or accents alone does not suspend a clearance, and a name that starts to hit on its own does.

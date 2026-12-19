@@ -17,6 +17,7 @@ use App\Domain\Sepa\Models\SepaCustomerScreening;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Models\SepaScreeningClearance;
 use App\Domain\Sepa\Screening\ListEntryFingerprints;
+use App\Domain\Sepa\Screening\ScreeningClearances;
 use App\Domain\User\Models\UserInvitation;
 use App\Models\User;
 use Illuminate\Contracts\Container\Container;
@@ -124,6 +125,11 @@ final class SepaApprovals
         $note = self::note($note);
         if (! in_array($via, [self::VIA_PANEL, self::VIA_CONSOLE], true)) {
             throw new SepaOperatorRefused('A request must come from the admin panel or the command line.');
+        }
+        // A renewal approves one version of the list entry. Without the
+        // entry on the list there is no version to approve.
+        if ($action === self::RENEW_CLEARANCE && $subject instanceof SepaScreeningClearance && (new ListEntryFingerprints())->for($subject->entity_key) === null) {
+            throw new SepaOperatorRefused(ScreeningClearances::OFF_THE_LIST);
         }
         if (! self::fits($action, $subject)) {
             throw new SepaOperatorRefused('This decision does not fit the ' . match (true) {

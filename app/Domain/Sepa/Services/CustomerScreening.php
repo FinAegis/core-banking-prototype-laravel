@@ -216,6 +216,7 @@ final class CustomerScreening
                 $row->list_name = $result->listName !== null ? mb_substr($result->listName, 0, 100) : null;
                 $row->subject_source = $subject['source'] ?? null;
                 $row->subject_key = $subject !== null ? ScreeningClearances::customerKey($user, $subject['name'], $subject['birth_date']) : null;
+                $row->entity_fingerprint = $this->clearances->fingerprintOf($result->entityKey);
             }
         } elseif ($result->outcome === ScreeningResult::CLEAR && $wasHit && $this->caseOpen($row)) {
             // An undecided hit stays until an operator decides it, even when
@@ -227,6 +228,7 @@ final class CustomerScreening
             $row->list_name = null;
             $row->subject_source = null;
             $row->subject_key = null;
+            $row->entity_fingerprint = null;
         } elseif (! $wasHit) {
             $row->status = SepaCustomerScreening::UNAVAILABLE;
         }
@@ -406,6 +408,7 @@ final class CustomerScreening
                 $note,
                 $operator,
                 $customer->id,
+                $row->entity_fingerprint,
             );
         }
         $wasConfirmed = $row->confirmed_at !== null;

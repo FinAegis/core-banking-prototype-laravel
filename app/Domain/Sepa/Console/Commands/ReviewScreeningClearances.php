@@ -27,7 +27,7 @@ final class ReviewScreeningClearances extends Command
 
         $counts = $review->run();
         $this->info(sprintf(
-            'Clearances reviewed. Suspended: %d. Due for review soon: %d. Fingerprints recorded for older clearances: %d.',
+            'The clearances were reviewed. %d were suspended, %d are due for review soon, and %d older ones got the fingerprint of their list entry.',
             $counts['suspended'],
             $counts['due'],
             $counts['fingerprinted'],
