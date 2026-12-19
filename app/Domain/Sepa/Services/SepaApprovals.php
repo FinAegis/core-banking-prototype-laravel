@@ -1,0 +1,346 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Sepa\Services;
+
+use App\Domain\Sepa\Enums\SepaDirection;
+use App\Domain\Sepa\Enums\SepaPaymentStatus;
+use App\Domain\Sepa\Enums\SepaScheme;
+use App\Domain\Sepa\Exceptions\SepaOperatorRefused;
+use App\Domain\Sepa\Exceptions\SepaPaymentRefused;
+use App\Domain\Sepa\Finventi\Rails\FinventiDirectDebitCollections;
+use App\Domain\Sepa\Finventi\Rails\FinventiReceivedCredits;
+use App\Domain\Sepa\Finventi\Rails\FinventiSwiftPayments;
+use App\Domain\Sepa\Models\SepaApproval;
+use App\Domain\Sepa\Models\SepaCustomerScreening;
+use App\Domain\Sepa\Models\SepaPayment;
+use App\Models\User;
+use Illuminate\Contracts\Container\Container;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Str;
+use Throwable;
+
+/**
+ * A second approval for the SEPA decisions that release money (legal review
+ * of 2026-12-18, point M8): releasing frozen incoming money, sending a held
+ * outgoing payment and clearing a customer hit. Clearing a payee or a
+ * customer stores a clearance, so creating a clearance is covered too.
+ *
+ * One administrator requests the decision (in the admin panel or on the
+ * command line). Another administrator who also holds the compliance officer
+ * role approves it in the admin panel, and only then it runs, with the
+ * approver as the operator. The services refuse these decisions without an
+ * approval that is running (assertApproved), so no entry point acts alone.
+ */
+final class SepaApprovals
+{
+    public const string RELEASE_FROZEN = 'release_frozen';
+
+    public const string SEND_HELD = 'send_held';
+
+    public const string CLEAR_CUSTOMER_HIT = 'clear_customer_hit';
+
+    public const string VIA_PANEL = 'panel';
+
+    public const string VIA_CONSOLE = 'console';
+
+    public const string APPROVER_ROLE = 'compliance_officer';
+
+    /** @var array<string, string> */
+    public const array LABELS = [
+        self::RELEASE_FROZEN     => 'Release frozen money',
+        self::SEND_HELD          => 'Send a held payment',
+        self::CLEAR_CUSTOMER_HIT => 'Clear a customer hit',
+    ];
+
+    public const string PENDING_TEXT = 'Another administrator with the compliance officer role approves it in the admin panel, under SEPA approvals.';
+
+    public function __construct(
+        private readonly Container $container,
+    ) {
+    }
+
+    public static function required(): bool
+    {
+        return (bool) config('sepa.four_eyes_required', true);
+    }
+
+    /**
+     * The approval a decision on a payment needs, or null when one
+     * administrator may take it alone.
+     */
+    public static function forDecision(SepaPayment $payment, string $outcome): ?string
+    {
+        return match (true) {
+            $outcome === 'credited' && $payment->status === SepaPaymentStatus::Frozen => self::RELEASE_FROZEN,
+            $outcome === 'sent' && $payment->status === SepaPaymentStatus::Held       => self::SEND_HELD,
+            default                                                                   => null,
+        };
+    }
+
+    public static function canApprove(User $user): bool
+    {
+        return $user->hasRole('admin') && $user->hasRole(self::APPROVER_ROLE);
+    }
+
+    /**
+     * The guard inside the services: while the second approval is required,
+     * the decision runs only from an approval that is running now for this
+     * action and this subject.
+     */
+    public static function assertApproved(?SepaApproval $approval, string $action, SepaPayment|User $subject): void
+    {
+        if (! self::required()) {
+            return;
+        }
+
+        $running = $approval instanceof SepaApproval
+            && $approval->status === SepaApproval::EXECUTING
+            && $approval->action === $action
+            && $approval->subject_key === self::subjectKey($subject);
+        if (! $running) {
+            throw new SepaOperatorRefused('This decision needs a second approval. Request it, and ' . lcfirst(self::PENDING_TEXT));
+        }
+    }
+
+    /**
+     * Ask for a decision. The same open request is returned when it exists.
+     */
+    public function request(string $action, SepaPayment|User $subject, string $note, User $requester, string $via): SepaApproval
+    {
+        SepaExceptionQueue::assertAdmin($requester);
+        $note = self::note($note);
+        if (! in_array($via, [self::VIA_PANEL, self::VIA_CONSOLE], true)) {
+            throw new SepaOperatorRefused('Unknown channel.');
+        }
+        if (! self::fits($action, $subject)) {
+            throw new SepaOperatorRefused('This decision does not fit the ' . ($subject instanceof User ? 'customer' : 'payment') . ' in its current state.');
+        }
+
+        $open = $this->open($action, $subject);
+        if ($open instanceof SepaApproval) {
+            return $open;
+        }
+
+        try {
+            $approval = SepaApproval::query()->create([
+                'uuid'             => (string) Str::uuid(),
+                'action'           => $action,
+                'sepa_payment_id'  => $subject instanceof SepaPayment ? $subject->id : null,
+                'customer_user_id' => $subject instanceof User ? $subject->id : null,
+                'subject_key'      => self::subjectKey($subject),
+                'note'             => $note,
+                'requested_by'     => $requester->id,
+                'requested_via'    => $via,
+                'status'           => SepaApproval::PENDING,
+                'pending_marker'   => true,
+            ]);
+        } catch (UniqueConstraintViolationException) {
+            // Another request for the same decision was made at this moment.
+            $open = $this->open($action, $subject);
+            if (! $open instanceof SepaApproval) {
+                throw new SepaOperatorRefused('The request could not be stored. Try again.');
+            }
+
+            return $open;
+        }
+
+        $this->audit($requester, 'sepa.approval_requested', $approval);
+
+        return $approval;
+    }
+
+    /**
+     * Approve a request: the decision runs now, with the approver as the
+     * operator. A refusal by the service is kept on the request and thrown.
+     */
+    public function approve(SepaApproval $approval, User $approver, string $note): void
+    {
+        SepaExceptionQueue::assertAdmin($approver);
+        if ($approver->id === $approval->requested_by) {
+            throw new SepaOperatorRefused('The request must be approved by another administrator, not by the one who made it.');
+        }
+        if (! self::canApprove($approver)) {
+            throw new SepaOperatorRefused('Only an administrator with the compliance officer role can approve this decision.');
+        }
+        $note = self::note($note);
+
+        $claimed = SepaApproval::query()
+            ->whereKey($approval->id)
+            ->where('status', SepaApproval::PENDING)
+            ->update([
+                'status'        => SepaApproval::EXECUTING,
+                'decided_by'    => $approver->id,
+                'decision_note' => $note,
+                'decided_at'    => now(),
+            ]);
+        if ($claimed !== 1) {
+            throw new SepaOperatorRefused('This request was already decided.');
+        }
+        $approval->refresh();
+
+        try {
+            $done = $this->execute($approval, $approver);
+            if (! $done) {
+                throw new SepaOperatorRefused('The payment changed while it was being decided. Look at it again.');
+            }
+        } catch (Throwable $e) {
+            $message = $e instanceof SepaOperatorRefused || $e instanceof SepaPaymentRefused
+                ? $e->getMessage()
+                : 'Unexpected error: ' . $e::class . '. Look at the payment again before you request it again.';
+            $approval->forceFill(['status' => SepaApproval::FAILED, 'pending_marker' => null, 'error' => mb_substr($message, 0, 2000)])->save();
+            $this->audit($approver, 'sepa.approval_failed', $approval, ['error' => $message]);
+
+            throw $e;
+        }
+
+        $approval->forceFill(['status' => SepaApproval::APPROVED, 'pending_marker' => null])->save();
+        $this->audit($approver, 'sepa.approval_approved', $approval);
+    }
+
+    /**
+     * Refuse a request, or withdraw one's own. Nothing moves.
+     */
+    public function reject(SepaApproval $approval, User $operator, string $note): void
+    {
+        SepaExceptionQueue::assertAdmin($operator);
+        if ($operator->id !== $approval->requested_by && ! self::canApprove($operator)) {
+            throw new SepaOperatorRefused('Only the administrator who made the request, or one with the compliance officer role, can refuse it.');
+        }
+        $note = self::note($note);
+
+        $rejected = SepaApproval::query()
+            ->whereKey($approval->id)
+            ->where('status', SepaApproval::PENDING)
+            ->update([
+                'status'         => SepaApproval::REJECTED,
+                'pending_marker' => null,
+                'decided_by'     => $operator->id,
+                'decision_note'  => $note,
+                'decided_at'     => now(),
+            ]);
+        if ($rejected !== 1) {
+            throw new SepaOperatorRefused('This request was already decided.');
+        }
+
+        $this->audit($operator, 'sepa.approval_rejected', $approval->refresh());
+    }
+
+    public static function subjectKey(SepaPayment|User $subject): string
+    {
+        return ($subject instanceof User ? 'customer:' : 'payment:') . $subject->id;
+    }
+
+    private function execute(SepaApproval $approval, User $approver): bool
+    {
+        if ($approval->action === self::CLEAR_CUSTOMER_HIT) {
+            $customer = User::query()->find($approval->customer_user_id);
+            if (! $customer instanceof User) {
+                throw new SepaOperatorRefused('The customer of this request does not exist any more.');
+            }
+            $this->container->make(CustomerScreening::class)->decide($customer, 'cleared', $approver, $approval->note, $approval);
+
+            return true;
+        }
+
+        $payment = SepaPayment::query()->find($approval->sepa_payment_id);
+        if (! $payment instanceof SepaPayment) {
+            throw new SepaOperatorRefused('The payment of this request does not exist any more.');
+        }
+
+        if ($approval->action === self::SEND_HELD) {
+            if ($payment->scheme === SepaScheme::Swift) {
+                $this->container->make(FinventiSwiftPayments::class)->decideHeld($payment, 'sent', $approver, $approval->note, $approval);
+
+                return true;
+            }
+
+            return $this->container->make(SepaOperatorActions::class)->decide($payment, 'sent', $approver, $approval->note, $approval);
+        }
+
+        if (FinventiDirectDebitCollections::isCollection($payment)) {
+            $this->container->make(FinventiDirectDebitCollections::class)->release($payment, $approver, $approval->note, $approval);
+
+            return true;
+        }
+        if (FinventiReceivedCredits::isReceived($payment)) {
+            $this->container->make(FinventiReceivedCredits::class)->release($payment, $approver, $approval->note, $approval);
+
+            return true;
+        }
+
+        return $this->container->make(SepaOperatorActions::class)->decide($payment, 'credited', $approver, $approval->note, $approval);
+    }
+
+    private static function fits(string $action, SepaPayment|User $subject): bool
+    {
+        if ($action === self::CLEAR_CUSTOMER_HIT) {
+            if (! $subject instanceof User) {
+                return false;
+            }
+            $row = SepaCustomerScreening::query()->where('user_id', $subject->id)->first();
+
+            return $row instanceof SepaCustomerScreening && ($row->status === SepaCustomerScreening::HIT || $row->confirmed_at !== null);
+        }
+
+        if (! $subject instanceof SepaPayment) {
+            return false;
+        }
+
+        // The same routing as execute(): each kind of payment has its own
+        // service and its own state in which it can be released or sent.
+        if (FinventiDirectDebitCollections::isCollection($subject)) {
+            $hold = $subject->metadata['credit_hold'] ?? null;
+
+            return $action === self::RELEASE_FROZEN && $subject->status === SepaPaymentStatus::Settled
+                && is_array($hold) && ($hold['released_by'] ?? null) === null;
+        }
+        if (FinventiReceivedCredits::isReceived($subject)) {
+            return $action === self::RELEASE_FROZEN && $subject->status === SepaPaymentStatus::Frozen;
+        }
+        if ($subject->scheme === SepaScheme::Swift && $subject->direction === SepaDirection::Outgoing) {
+            return $action === self::SEND_HELD && $subject->status === SepaPaymentStatus::Held;
+        }
+
+        $outcome = $action === self::RELEASE_FROZEN ? 'credited' : 'sent';
+
+        return self::forDecision($subject, $outcome) === $action && in_array($outcome, SepaOperatorActions::outcomesFor($subject), true);
+    }
+
+    private function open(string $action, SepaPayment|User $subject): ?SepaApproval
+    {
+        return SepaApproval::query()
+            ->where('action', $action)
+            ->where('subject_key', self::subjectKey($subject))
+            ->whereIn('status', [SepaApproval::PENDING, SepaApproval::EXECUTING])
+            ->first();
+    }
+
+    private static function note(string $note): string
+    {
+        $note = trim($note);
+        if ($note === '' || mb_strlen($note) > 2000) {
+            throw new SepaOperatorRefused('A note of up to 2000 characters must say what was checked.');
+        }
+
+        return $note;
+    }
+
+    /**
+     * @param array<string, mixed> $extra
+     */
+    private function audit(User $operator, string $event, SepaApproval $approval, array $extra = []): void
+    {
+        SepaExceptionQueue::audit($operator, $event, $approval->sepa_payment_id !== null ? SepaPayment::query()->find($approval->sepa_payment_id) : null, [
+            'approval'         => $approval->uuid,
+            'approval_action'  => $approval->action,
+            'customer_user_id' => $approval->customer_user_id,
+            'requested_by'     => $approval->requested_by,
+            'requested_via'    => $approval->requested_via,
+            'decided_by'       => $approval->decided_by,
+            'note'             => $approval->note,
+            'decision_note'    => $approval->decision_note,
+        ] + $extra);
+    }
+}

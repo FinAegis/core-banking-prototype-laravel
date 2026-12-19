@@ -7,6 +7,7 @@ namespace App\Domain\Sepa\Services;
 use App\Domain\Account\Models\Account;
 use App\Domain\Sepa\Exceptions\SepaOperatorRefused;
 use App\Domain\Sepa\Models\SepaAccountIban;
+use App\Domain\Sepa\Models\SepaApproval;
 use App\Domain\Sepa\Models\SepaCustomerScreening;
 use App\Domain\Sepa\Models\SepaCustomerScreeningEvent;
 use App\Domain\Sepa\Models\SepaException;
@@ -346,7 +347,7 @@ final class CustomerScreening
      * customer is the listed one and stays blocked; the case stays open for
      * the report to the authority.
      */
-    public function decide(User $customer, string $decision, User $operator, string $note): string
+    public function decide(User $customer, string $decision, User $operator, string $note, ?SepaApproval $approval = null): string
     {
         SepaExceptionQueue::assertAdmin($operator);
 
@@ -361,6 +362,10 @@ final class CustomerScreening
         $row = SepaCustomerScreening::query()->where('user_id', $customer->id)->first();
         if (! $row instanceof SepaCustomerScreening || ($row->status !== SepaCustomerScreening::HIT && $row->confirmed_at === null)) {
             throw new SepaOperatorRefused('This customer has no sanctions hit to decide.');
+        }
+        if ($decision === 'cleared') {
+            // Clearing a hit needs a second approval (point M8).
+            SepaApprovals::assertApproved($approval, SepaApprovals::CLEAR_CUSTOMER_HIT, $customer);
         }
 
         $case = $row->case_uuid !== null

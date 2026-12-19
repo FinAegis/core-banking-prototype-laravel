@@ -111,3 +111,27 @@ it('rejects a collection Finventi does not have', function (): void {
     expect($payment->refresh()->status)->toBe(SepaPaymentStatus::Rejected)
         ->and(Account::query()->where('uuid', $this->account->uuid)->firstOrFail()->getBalance('EUR'))->toBe(0);
 });
+
+it('only requests a release while four eyes are on, and the approval credits it once', function (): void {
+    config(['sepa.four_eyes_required' => true]);
+    $checker = User::factory()->create();
+    $checker->assignRole('admin');
+    $checker->assignRole('compliance_officer');
+    $details = FinventiTestKit::payment(['id' => 9602, 'scheme' => 'SWIFT', 'direction' => 'INBOUND', 'status' => 'COMPLETED', 'settlementAmount' => 5000, 'settlementCurrency' => 'USD', 'settlementCurrencyFractionDigits' => 2,
+        'debtor'                              => ['name' => 'Sanctioned Person', 'account' => ['iban' => 'DE89370400440532013000']], 'creditor' => ['name' => 'Ona', 'account' => ['iban' => $this->iban]]]);
+    Http::fake([FinventiTestKit::TOKEN_URL => FinventiTestKit::token(), FinventiTestKit::API . '/v3/payments/9602' => Http::response($details)]);
+    app(FinventiStatusSync::class)->apply(FinventiNotice::fromPayment($details));
+    $payment = SepaPayment::query()->where('message_id', FinventiIds::railMessageId('FNVX', 9602))->firstOrFail();
+
+    $this->artisan('sepa:finventi-rail-action', ['action' => 'release', 'payment' => $payment->uuid, '--note' => 'Another person, cleared by compliance.', '--operator-email' => 'ops@example.test'])
+        ->expectsOutputToContain('approves it in the admin panel')
+        ->assertSuccessful();
+    expect($payment->refresh()->status)->toBe(SepaPaymentStatus::Frozen);
+    expect(fn () => app(App\Domain\Sepa\Finventi\Rails\FinventiReceivedCredits::class)->release($payment, $checker, 'Directly.'))
+        ->toThrow(App\Domain\Sepa\Exceptions\SepaOperatorRefused::class, 'second approval');
+
+    app(App\Domain\Sepa\Services\SepaApprovals::class)->approve(App\Domain\Sepa\Models\SepaApproval::query()->sole(), $checker, 'Agreed.');
+
+    expect($payment->refresh()->status)->toBe(SepaPaymentStatus::Credited)
+        ->and(Account::query()->where('uuid', $this->account->uuid)->firstOrFail()->getBalance('USD'))->toBe(5000);
+});

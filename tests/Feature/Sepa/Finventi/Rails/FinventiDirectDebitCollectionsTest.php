@@ -248,6 +248,34 @@ it('freezes the money of a collection whose debtor was listed before settlement,
         ->and(LedgerPosting::query()->where('reference', "finventi:sdd:{$payment->uuid}")->count())->toBe(1);
 });
 
+it('releases the frozen money of a collection only after a second approval while four eyes are on', function (): void {
+    config(['sepa.four_eyes_required' => true]);
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                       => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v1/createSepaDDPayment' => Http::response(sddCreated()),
+        FinventiTestKit::API . '/v3/payments/7001'       => Http::response(sddDetails()),
+    ]);
+    $payment = sddCollect($this->user, $this->account);
+    config(['sepa.screening.simulated_names' => ['SANCTIONED PERSON', 'BLOCKED COMPANY LTD', 'HANS MUSTER']]);
+    app(FinventiStatusSync::class)->apply(FinventiNotice::fromWebhook(FinventiTestKit::notification(['trx_id' => 7001, 'direction' => 'INBOUND', 'method' => 'SDD', 'amount' => 4999])));
+    $this->artisan('sepa:finventi-rails-sync')->assertSuccessful();
+    $maker = User::factory()->create();
+    $maker->assignRole('admin');
+    $checker = User::factory()->create();
+    $checker->assignRole('admin');
+    $checker->assignRole('compliance_officer');
+
+    expect(fn () => app(FinventiDirectDebitCollections::class)->release($payment->refresh(), $checker, 'Directly.'))
+        ->toThrow(SepaOperatorRefused::class, 'second approval');
+
+    $approval = app(App\Domain\Sepa\Services\SepaApprovals::class)->request(App\Domain\Sepa\Services\SepaApprovals::RELEASE_FROZEN, $payment->refresh(), 'Another person: birth dates differ.', $maker, 'panel');
+    app(App\Domain\Sepa\Services\SepaApprovals::class)->approve($approval, $checker, 'Agreed.');
+    app(FinventiDirectDebitCollections::class)->finishBookings($payment->refresh());
+
+    expect(sddBalance($this->account))->toBe(5999)
+        ->and($payment->refresh()->metadata['credit_hold']['released_by'])->toBe($checker->id);
+});
+
 it('does not credit a settled collection to a frozen account, and opens a case', function (): void {
     Http::fake([
         FinventiTestKit::TOKEN_URL                       => FinventiTestKit::token(),
