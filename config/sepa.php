@@ -69,6 +69,26 @@ return [
         'check_alert_working_days'    => (int) env('SEPA_CHECK_ALERT_WORKING_DAYS', 3),
     ],
 
+    // Report tasks for sanctions holds (legal review of 2026-12-18, point
+    // M4). A task is due at the end of this many Lithuanian working days
+    // after the day the hold started; money for a customer already confirmed
+    // as listed gets the second number. A task closes by itself when the
+    // check found no match and the money was released, unless
+    // close_when_cleared is false (then every hold needs a decision).
+    'reports' => [
+        'due_working_days'        => (int) env('SEPA_REPORT_DUE_WORKING_DAYS', 2),
+        'credit_due_working_days' => (int) env('SEPA_REPORT_CREDIT_DUE_WORKING_DAYS', 1),
+        'close_when_cleared'      => (bool) env('SEPA_REPORT_CLOSE_WHEN_CLEARED', true),
+    ],
+
+    // The on-call person (legal review point S7): a new customer hit, money
+    // for a frozen customer and a report deadline page this address, which
+    // the institution's paging tool turns into an alert. The critical log
+    // gets the same line.
+    'on_call' => [
+        'email' => (string) env('SEPA_ON_CALL_EMAIL', ''),
+    ],
+
     // Verification of Payee: the payee's name is checked against the IBAN
     // before a payment is sent. A result other than a match needs the
     // customer's confirmation (payee_check_accepted). simulated = the demo

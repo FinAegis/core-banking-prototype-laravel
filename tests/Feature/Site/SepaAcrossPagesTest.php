@@ -132,3 +132,10 @@ it('says what the customer is told while a check is open and when it takes longe
     expect($text)->toContain('While a check is open, the customer sees only that the payment is held for a compliance check.')
         ->and($text)->toContain('When a check takes longer than three working days, the case is escalated and the customer is told.');
 })->with(['/features/payment-rails', '/compliance']);
+
+it('says that every sanctions hold gets a report task and that a customer match alerts the person on call', function (string $path): void {
+    $text = sitePageText((string) $this->get($path)->assertOk()->getContent());
+
+    expect($text)->toContain('Every payment or customer held for a sanctions check gets a task to report it to the Financial Crime Investigation Service within two working days.')
+        ->and($text)->toContain('When a customer matches the sanctions list, the person on call is alerted at once.');
+})->with(['/features/payment-rails', '/compliance']);

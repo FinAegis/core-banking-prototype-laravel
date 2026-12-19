@@ -52,7 +52,7 @@ use Throwable;
  */
 final class SepaInboundHandler implements InboundMessageSink
 {
-    private const string FROZEN_NOTE = 'The payment is frozen and is not on the customer\'s balance. Report it to the authority. Release it only after clearance (sepa:decide credited); never send it back without the authority\'s permission.';
+    private const string FROZEN_NOTE = 'The payment is frozen and is not on the customer\'s balance. Its report task is under SEPA sanctions reports. Release it only after clearance (sepa:decide credited); never send it back without the authority\'s permission.';
 
     public function __construct(
         private readonly MessageParser $parser,
@@ -345,7 +345,7 @@ final class SepaInboundHandler implements InboundMessageSink
             // Our acceptance never left: the system rejects the payment after
             // its time limit and the money never reaches us.
             $payment->moveTo(SepaPaymentStatus::Rejected, ['reason_code' => 'RR04', 'rejected_at' => now()]);
-            $this->exceptions->note($case, 'Our acceptance was not sent, so the payment did not reach us. Report the attempt to the authority.');
+            $this->exceptions->note($case, 'Our acceptance was not sent, so the payment did not reach us. Report the attempt to the authority on its task under SEPA sanctions reports.');
         } elseif ($sent === true) {
             $payment->moveTo(SepaPaymentStatus::Frozen, ['settled_at' => now()]);
             $this->exceptions->note($case, self::FROZEN_NOTE);
