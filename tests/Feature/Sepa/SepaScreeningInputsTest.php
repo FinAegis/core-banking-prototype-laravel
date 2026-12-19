@@ -107,14 +107,27 @@ describe('instant payments', function (): void {
             ->and(SepaException::query()->count())->toBe(0);
     });
 
-    it('takes the bank country from the BIC before the IBAN', function (): void {
+    it('screens when either the BIC or the IBAN names a bank outside the European Union', function (): void {
         // A German IBAN at a Swiss bank is screened.
         expect(fn () => inputsSend($this->user, $this->account, 'Sanctioned Person', INPUTS_IBAN_DE, SepaScheme::SctInst, 'UBSWCHZH80A'))
             ->toThrow(SepaPaymentRefused::class);
 
-        // A Swiss IBAN at a German bank is not.
-        $payment = inputsSend($this->user, $this->account, 'Sanctioned Person', INPUTS_IBAN_CH, SepaScheme::SctInst, 'COBADEFFXXX');
-        expect($payment->status)->not->toBe(SepaPaymentStatus::Held);
+        // A Swiss IBAN with a German BIC typed in is screened too: the
+        // payer chooses the BIC, so it cannot lower the check.
+        expect(fn () => inputsSend($this->user, $this->account, 'Sanctioned Person', INPUTS_IBAN_CH, SepaScheme::SctInst, 'cobadeffxxx'))
+            ->toThrow(SepaPaymentRefused::class);
+        expect(SepaException::query()->where('type', 'instant_screening_refused')->count())->toBe(2);
+    });
+
+    it('holds a payment when either the BIC or the IBAN names a blocked country', function (): void {
+        config(['sepa.screening.blocked_countries' => ['CH']]);
+
+        $payment = inputsSend($this->user, $this->account, 'Hans Muster', INPUTS_IBAN_CH, SepaScheme::Sct, 'COBADEFFXXX');
+        expect($payment->status)->toBe(SepaPaymentStatus::Held)
+            ->and($payment->metadata['screening_hit']['matched_name'])->toBe('CH');
+
+        $other = inputsSend($this->user, $this->account, 'Hans Muster', INPUTS_IBAN_DE, SepaScheme::Sct, 'UBSWCHZH80A');
+        expect($other->status)->toBe(SepaPaymentStatus::Held);
     });
 
     it('freezes an incoming instant payment from a listed name at a bank outside the European Union', function (): void {
@@ -239,5 +252,41 @@ describe('the payer name', function (): void {
         $payment = inputsSend($this->user, $this->account, 'Hans Muster', INPUTS_IBAN_DE, SepaScheme::Sct);
 
         expect($payment->debtor_name)->toBe('Ona Onaite');
+    });
+});
+
+describe('after the final review', function (): void {
+    it('stores no clearance when an operator sends a payment held for its purpose text', function (): void {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $payment = inputsSend($this->user, $this->account, 'Hans Muster', INPUTS_IBAN_DE, SepaScheme::Sct, null, 'Loan for Sanctioned Person');
+
+        expect(app(App\Domain\Sepa\Services\SepaOperatorActions::class)->decide($payment, 'sent', $admin, 'A family loan, checked with the customer.'))->toBeTrue();
+
+        expect(App\Domain\Sepa\Models\SepaScreeningClearance::query()->count())->toBe(0);
+        $again = inputsSend($this->user, $this->account, 'Hans Muster', INPUTS_IBAN_DE, SepaScheme::Sct, null, 'Loan for Sanctioned Person');
+        expect($again->status)->toBe(SepaPaymentStatus::Held);
+    });
+
+    it('screens an incoming instant payment from a payer bank outside the European Union, even with an EU IBAN', function (): void {
+        config(['sepa.simulator.counterparty_bic' => 'UBSWCHZH80A']);
+        $payment = inputsReceive($this->account, 'Sanctioned Person', INPUTS_IBAN_DE, SepaScheme::SctInst);
+
+        expect($payment->status)->toBe(SepaPaymentStatus::Frozen);
+    });
+
+    it('reads a BIC with digits in its bank code', function (): void {
+        expect(App\Domain\Sepa\Screening\CounterpartyCountry::of(INPUTS_IBAN_DE, 'AB1CCHZZ'))->toBe(['DE', 'CH']);
+    });
+
+    it('freezes an incoming payment from a blocked country even while our customer cannot be screened', function (): void {
+        config(['sepa.screening.blocked_countries' => ['CH']]);
+        App\Domain\Sepa\Models\SepaCustomerScreening::query()->delete();
+        config(['sepa.screening.provider' => 'eu']);
+
+        $payment = inputsReceive($this->account, 'Hans Muster', INPUTS_IBAN_CH, SepaScheme::Sct);
+
+        expect($payment->status)->toBe(SepaPaymentStatus::Frozen)
+            ->and($payment->metadata['sanctions_hit']['list'] ?? null)->toBe('Country measure');
     });
 });

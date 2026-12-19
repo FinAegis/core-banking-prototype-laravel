@@ -175,11 +175,16 @@ final class SepaInboundHandler implements InboundMessageSink
         if ($hit === null && $account instanceof Account) {
             [$hit, $unavailable] = $this->screenCustomer($account);
         }
-        $country = CounterpartyCountry::of($payment->debtor_iban, null);
-        if ($hit === null && ! $unavailable && CounterpartyCountry::blocked($country)) {
-            $hit = CounterpartyCountry::measureHit($country);
+        // The payer's bank: the IBAN, and the BIC of the bank that sent it.
+        // A blocked country needs no list, so it counts even when our
+        // customer cannot be screened now.
+        $bic = $payment->metadata['instructing_agent_bic'] ?? null;
+        $countries = CounterpartyCountry::of($payment->debtor_iban, is_string($bic) ? $bic : null);
+        $blocked = CounterpartyCountry::blocked($countries);
+        if ($hit === null && $blocked !== null) {
+            $hit = CounterpartyCountry::measureHit($blocked);
         }
-        if ($hit === null && ! $unavailable && ($payment->scheme !== SepaScheme::SctInst || ! CounterpartyCountry::instantScreeningBanned($country))) {
+        if ($hit === null && ! $unavailable && ($payment->scheme !== SepaScheme::SctInst || ! CounterpartyCountry::instantScreeningBanned($countries))) {
             $screened = $this->screening->check(new ScreeningSubject(
                 'incoming',
                 $payment->debtor_name,

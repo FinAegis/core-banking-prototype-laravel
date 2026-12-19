@@ -269,9 +269,11 @@ final class SepaOperatorActions
         }
 
         // The match was false: clear this payee (IBAN and name) for the list
-        // entry that hit, so the next payment to them is not held.
+        // entry that hit, so the next payment to them is not held. Only a hit
+        // on the payee's name is cleared; one in the purpose text is decided
+        // payment by payment.
         $hit = $payment->metadata['screening_hit'] ?? null;
-        $entityKey = is_array($hit) && is_string($hit['entity_key'] ?? null) ? $hit['entity_key'] : null;
+        $entityKey = is_array($hit) && is_string($hit['entity_key'] ?? null) && ($hit['via'] ?? 'name') === 'name' ? $hit['entity_key'] : null;
         if ($entityKey !== null) {
             $this->clearances->add(
                 ScreeningClearances::COUNTERPARTY,

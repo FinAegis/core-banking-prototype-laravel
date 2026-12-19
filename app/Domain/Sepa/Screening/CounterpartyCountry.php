@@ -13,31 +13,66 @@ final class CounterpartyCountry
     public const string MEASURE_LIST = 'Country measure';
 
     /**
-     * The country in the BIC (letters 5 and 6) when there is a valid one,
-     * otherwise the IBAN's country.
+     * The countries of the other party's bank that we can read: the IBAN's
+     * (when the account is an IBAN), the BIC's (letters 5 and 6; the first
+     * four may hold digits) and a country given on its own (SWIFT). The
+     * payer types the BIC and the country, so every one counts: none of them
+     * can lower the check.
+     *
+     * @return list<string>
      */
-    public static function of(string $iban, ?string $bic): string
+    public static function of(?string $account, ?string $bic, ?string $country = null): array
     {
+        $countries = [];
+        $account = strtoupper((string) preg_replace('/\s+/', '', (string) $account));
+        if (preg_match('/^([A-Z]{2})[0-9]{2}[A-Z0-9]{8,30}$/', $account, $match) === 1) {
+            $countries[] = $match[1];
+        }
         $bic = strtoupper(trim((string) $bic));
-        if (preg_match('/^[A-Z]{4}([A-Z]{2})[A-Z0-9]{2}([A-Z0-9]{3})?$/', $bic, $match) === 1) {
-            return $match[1];
+        if (preg_match('/^[A-Z0-9]{4}([A-Z]{2})[A-Z0-9]{2}([A-Z0-9]{3})?$/', $bic, $match) === 1) {
+            $countries[] = $match[1];
+        }
+        $country = strtoupper(trim((string) $country));
+        if (preg_match('/^[A-Z]{2}$/', $country) === 1) {
+            $countries[] = $country;
         }
 
-        return strtoupper(substr(trim($iban), 0, 2));
+        return array_values(array_unique($countries));
     }
 
     /**
-     * Whether an instant payment with a bank in this country may not be
-     * screened one by one: both banks are in the European Union.
+     * Whether an instant payment may not be screened one by one: every
+     * country of the other bank is in the European Union, so both banks are.
+     *
+     * @param list<string> $countries
      */
-    public static function instantScreeningBanned(string $country): bool
+    public static function instantScreeningBanned(array $countries): bool
     {
-        return in_array($country, (array) config('sepa.screening.instant_ban_countries', []), true);
+        $eu = (array) config('sepa.screening.instant_ban_countries', []);
+        foreach ($countries as $country) {
+            if (! in_array($country, $eu, true)) {
+                return false;
+            }
+        }
+
+        return $countries !== [];
     }
 
-    public static function blocked(string $country): bool
+    /**
+     * The first of the other bank's countries that is under a measure.
+     *
+     * @param list<string> $countries
+     */
+    public static function blocked(array $countries): ?string
     {
-        return in_array($country, (array) config('sepa.screening.blocked_countries', []), true);
+        $blocked = (array) config('sepa.screening.blocked_countries', []);
+        foreach ($countries as $country) {
+            if (in_array($country, $blocked, true)) {
+                return $country;
+            }
+        }
+
+        return null;
     }
 
     /**

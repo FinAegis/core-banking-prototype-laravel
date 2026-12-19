@@ -237,13 +237,14 @@ final class SepaPaymentService
     private function screenCreditor(User $user, Account $account, OutgoingPayment $request, Iban $creditorIban, int $cents): ?array
     {
         $instant = $request->scheme === SepaScheme::SctInst;
-        $country = CounterpartyCountry::of($creditorIban->value(), $request->creditorBic);
+        $countries = CounterpartyCountry::of($creditorIban->value(), $request->creditorBic);
+        $blocked = CounterpartyCountry::blocked($countries);
         $name = mb_substr(trim($request->creditorName), 0, 140);
 
         $hit = null;
-        if (CounterpartyCountry::blocked($country)) {
-            $hit = CounterpartyCountry::measureHit($country);
-        } elseif ($instant && CounterpartyCountry::instantScreeningBanned($country)) {
+        if ($blocked !== null) {
+            $hit = CounterpartyCountry::measureHit($blocked);
+        } elseif ($instant && CounterpartyCountry::instantScreeningBanned($countries)) {
             return null;
         } else {
             $result = $this->screening->check(new ScreeningSubject(
@@ -271,7 +272,7 @@ final class SepaPaymentService
                 'name'            => $name,
                 'iban'            => $creditorIban->value(),
                 'bic'             => $request->creditorBic,
-                'country'         => $country,
+                'country'         => implode(',', $countries),
                 'amount'          => bcdiv((string) $cents, '100', 2),
                 'remittance_info' => $request->remittanceInfo !== null ? mb_substr($request->remittanceInfo, 0, 140) : null,
                 'list'            => $hit['list'] ?? null,

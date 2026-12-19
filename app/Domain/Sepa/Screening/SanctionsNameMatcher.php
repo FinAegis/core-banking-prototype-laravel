@@ -80,6 +80,9 @@ final class SanctionsNameMatcher
     private const array COMPANY_FORM_WORDS = [
         'PUBLIC', 'JOINT', 'STOCK', 'COMPANY', 'CLOSED', 'OPEN', 'LIABILITY', 'LIMITED', 'OF', 'THE', 'AND',
         'SOCIETY', 'TYPE', 'FEDERAL', 'STATE', 'UNITARY', 'ENTERPRISE', 'GROUP', 'HOLDING', 'INTERNATIONAL',
+        // Russian legal forms written out in Latin letters.
+        'OBSHCHESTVO', 'OGRANICHENNOI', 'OGRANICHENNOY', 'OTVETSTVENNOSTYU', 'AKTSIONERNOE', 'AKTSIONERNOYE',
+        'PUBLICHNOE', 'PUBLICHNOYE', 'ZAKRYTOE', 'ZAKRYTOYE', 'OTKRYTOE', 'OTKRYTOYE',
     ];
 
     /**
@@ -184,36 +187,71 @@ final class SanctionsNameMatcher
 
     /**
      * Whether a listed name stands in a payment's purpose text (legal review
-     * of 2026-12-18, point M9). Only strong names count. A name of two or
-     * more words hits when its words stand in the text one after another,
-     * each alike, in the listed order (a two-word name also reversed). A
-     * one-word name hits only when it is distinctive (seven letters or more,
-     * not a common or legal-form word) and the same word stands in the text.
+     * of 2026-12-18, point M9). Only strong names count, and words count
+     * only when they stand next to each other, each alike.
+     *
+     * - The whole listed name, in the listed order.
+     * - A person: the first and the last listed word, in either order (the
+     *   middle name left out), or the first name's initial and the surname
+     *   of five letters or more, in either order.
+     * - A company: its words without the legal form. A single word left
+     *   hits only when it is distinctive (seven letters or more, not a
+     *   common word) and the same word stands in the text.
      *
      * @param list<string> $text the normalised words of the text, in order
      */
-    public static function inText(array $text, string $listed, bool $strong): bool
+    public static function inText(array $text, string $listed, bool $strong, bool $person): bool
     {
         $words = array_values(array_filter(explode(' ', $listed), static fn (string $word): bool => $word !== ''));
         if (! $strong || $text === [] || $words === []) {
             return false;
         }
 
-        if (count($words) === 1) {
-            $word = $words[0];
-
-            return strlen($word) >= self::MIN_COMPANY_WORD_LETTERS
-                && ctype_alpha($word)
-                && ! in_array($word, self::COMMON_COMPANY_WORDS, true)
-                && ! in_array($word, self::COMPANY_FORM_WORDS, true)
-                && in_array($word, $text, true);
+        $core = $person ? $words : array_values(array_filter(
+            array_diff($words, self::COMPANY_FORM_WORDS),
+            static fn (string $word): bool => strlen($word) > 1,
+        ));
+        if (count($core) === 1) {
+            return self::distinctive($core[0]) && in_array($core[0], $text, true);
         }
 
-        if (! self::significant(self::withoutInitials($words))) {
+        if (self::significant(self::withoutInitials($words)) && self::sequenceIn($words, $text)) {
+            return true;
+        }
+
+        if (! $person) {
+            return self::significant($core) && self::sequenceIn($core, $text);
+        }
+
+        $first = $words[0];
+        $last = $words[count($words) - 1];
+        $pairInText = self::sequenceIn([$first, $last], $text) || self::sequenceIn([$last, $first], $text);
+        if ($pairInText && self::significant(self::withoutInitials([$first, $last]))) {
+            return true;
+        }
+
+        if (strlen($last) < self::MIN_SURNAME_LETTERS) {
             return false;
         }
+        for ($i = 0; $i + 1 < count($text); $i++) {
+            [$a, $b] = [$text[$i], $text[$i + 1]];
+            if (($a === $first[0] && self::alike($b, $last)) || ($b === $first[0] && self::alike($a, $last))) {
+                return true;
+            }
+        }
 
-        return self::sequenceIn($words, $text) || (count($words) === 2 && self::sequenceIn(array_reverse($words), $text));
+        return false;
+    }
+
+    /**
+     * A single word that is rare enough to stand for a company on its own.
+     */
+    private static function distinctive(string $word): bool
+    {
+        return strlen($word) >= self::MIN_COMPANY_WORD_LETTERS
+            && ctype_alpha($word)
+            && ! in_array($word, self::COMMON_COMPANY_WORDS, true)
+            && ! in_array($word, self::COMPANY_FORM_WORDS, true);
     }
 
     /**

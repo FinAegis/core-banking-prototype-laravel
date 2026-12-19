@@ -82,8 +82,9 @@ return [
 
         // An instant payment is not screened one by one only when the other
         // bank is in the European Union (Regulation (EU) No 260/2012, Article
-        // 5d(2); legal review of 2026-12-18, point M3). The bank's country is
-        // the one in its BIC, otherwise the IBAN's. Norway, Iceland and
+        // 5d(2); legal review of 2026-12-18, point M3). Every country we can
+        // read for that bank counts: the IBAN's and the BIC's (and, incoming,
+        // the BIC of the bank that sent it). Norway, Iceland and
         // Liechtenstein are screened until the institution's lawyer decides.
         'instant_ban_countries' => [
             'AT', 'BE', 'BG', 'CY', 'CZ', 'DE', 'DK', 'EE', 'ES', 'FI', 'FR', 'GR', 'HR', 'HU',
@@ -92,7 +93,8 @@ return [
 
         // Countries under a country measure: a payment with a bank there is
         // held (ordinary), refused (instant, outgoing) or frozen (incoming)
-        // for an operator, whatever the names. Comma separated, empty by
+        // for an operator, whatever the names, on every rail (SEPA, SWIFT,
+        // T2, direct debits; ScreeningGate). Comma separated, empty by
         // default.
         'blocked_countries' => array_values(array_filter(array_map(
             static fn (string $code): string => strtoupper(trim($code)),

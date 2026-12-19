@@ -269,3 +269,31 @@ it('keeps the UETR of a received T2 payment, and of a received SWIFT payment', f
     'T2'    => ['T2', 't2'],
     'SWIFT' => ['SWIFT', 'swift'],
 ]);
+
+it('freezes a payment from a bank in a blocked country whatever the names, and marks why', function (): void {
+    config(['sepa.screening.blocked_countries' => ['RU']]);
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                 => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v3/payments/9501' => Http::response(receivedDetails($this->iban, ['debtor' => ['name' => 'Payer Inc', 'account' => ['otherAccount' => ['id' => '40702810000000001234']], 'agent' => ['bic' => 'SABRRUMMXXX']]])),
+    ]);
+
+    app(FinventiStatusSync::class)->apply(receivedNotice(9501, 'Completed'));
+
+    $case = SepaException::query()->where('type', 'screening_hit')->sole();
+    expect(receivedRow()->status)->toBe(SepaPaymentStatus::Frozen)
+        ->and(receivedRow()->metadata['sanctions_hit']['list'])->toBe('Country measure')
+        ->and($case->details['via'])->toBe('country');
+    Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), '/returns'));
+});
+
+it('marks a hit found in the purpose text of a received payment', function (): void {
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                 => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v3/payments/9501' => Http::response(receivedDetails($this->iban, ['purpose' => 'On behalf of Sanctioned Person'])),
+    ]);
+
+    app(FinventiStatusSync::class)->apply(receivedNotice(9501, 'Completed'));
+
+    expect(receivedRow()->status)->toBe(SepaPaymentStatus::Frozen)
+        ->and(receivedRow()->metadata['sanctions_hit']['via'])->toBe('remittance');
+});

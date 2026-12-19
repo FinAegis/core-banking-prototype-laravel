@@ -62,13 +62,15 @@ final class EuSanctionsScreening implements SepaScreening
         }
 
         // The payment purpose text (legal review of 2026-12-18, point M9).
-        // A birth date says nothing about a name in the text.
+        // A birth date says nothing about a name in the text, and an
+        // operator's clearance of the payee's name does not cover it: each
+        // text is decided on its own.
         $text = SanctionsNameNormaliser::normalise((string) $subject->remittanceInfo);
         if ($text !== '') {
             $words = explode(' ', $text);
             foreach ($this->candidates($text, $names) as $i) {
-                [$listed, $strong, $label, , , $entityKey] = $names['rows'][$i];
-                if (! in_array($entityKey, $subject->clearedKeys, true) && SanctionsNameMatcher::inText($words, $listed, $strong)) {
+                [$listed, $strong, $label, $person, , $entityKey] = $names['rows'][$i];
+                if (SanctionsNameMatcher::inText($words, $listed, $strong, $person)) {
                     return ScreeningResult::hit(self::LIST_NAME, $label, $entityKey, 'remittance');
                 }
             }

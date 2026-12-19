@@ -186,3 +186,14 @@ it('tries refused registrations again when the operator asks', function (): void
 
     expect(SepaFinventiAccount::query()->value('status'))->toBe('registered');
 });
+
+it('waits with the registration until the holder has a verified name, and never sends the display name', function (): void {
+    config(['sepa.identity_check_required' => true, 'demo.mode' => false]);
+    Http::fake([FinventiTestKit::API . '/account-service/v2/accounts' => Http::response(registeredAccount($this->iban, $this->account->uuid), 201)]);
+
+    $this->artisan('sepa:finventi-sync')->assertSuccessful();
+
+    expect(accountCreateCalls())->toBe([])
+        ->and(SepaFinventiAccount::query()->firstOrFail()->status)->toBe(SepaFinventiAccount::PENDING)
+        ->and(SepaException::query()->count())->toBe(0);
+});

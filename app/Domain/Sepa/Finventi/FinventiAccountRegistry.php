@@ -132,7 +132,13 @@ final class FinventiAccountRegistry
             return $registration->status;
         }
 
-        $name = $this->holderName($row);
+        $holder = $this->holder($row);
+        $name = $holder instanceof User ? $this->identity->verifiedName($holder) : null;
+        if ($name === null && $holder instanceof User && $this->identity->required()) {
+            // Never the display name: the holder's IBAN waits for their
+            // identity check, and nothing is sent until then.
+            return SepaFinventiAccount::PENDING;
+        }
         if ($name === null) {
             return $this->fail($registration, 'The account holder has no name to register.');
         }
@@ -217,15 +223,16 @@ final class FinventiAccountRegistry
         }
     }
 
-    private function holderName(SepaAccountIban $row): ?string
+    /**
+     * The account holder. Their verified name is registered, as on the
+     * payments; the display name only where no identity check is required
+     * (the demo).
+     */
+    private function holder(SepaAccountIban $row): ?User
     {
         $account = Account::query()->withoutGlobalScopes()->where('uuid', $row->account_uuid)->first();
-        $user = $account instanceof Account ? User::query()->where('uuid', $account->user_uuid)->first() : null;
-        // The verified name, as on the payments; the display name only
-        // when there is no identity check (the demo).
-        $name = $user instanceof User ? trim($this->identity->holderName($user)) : '';
 
-        return $name === '' ? null : $name;
+        return $account instanceof Account ? User::query()->where('uuid', $account->user_uuid)->first() : null;
     }
 
     private function existing(string $iban): ?int

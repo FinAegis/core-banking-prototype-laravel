@@ -180,17 +180,31 @@ it('finds an initial and a surname, but not an initial alone or another surname'
         ->and($matcher->matches('V LI', 'VANG LI', true))->toBeFalse();
 });
 
-it('finds a listed name in a purpose text only as whole, consecutive, distinctive words', function (string $text, string $listed, bool $strong, bool $found) {
-    expect(SanctionsNameMatcher::inText(explode(' ', SanctionsNameNormaliser::normalise($text)), $listed, $strong))->toBe($found);
+it('finds a listed name in a purpose text only as whole, consecutive, distinctive words', function (string $text, string $listed, bool $strong, bool $found, bool $person = true) {
+    expect(SanctionsNameMatcher::inText(explode(' ', SanctionsNameNormaliser::normalise($text)), SanctionsNameNormaliser::normalise($listed), $strong, $person))->toBe($found);
 })->with([
-    'in order'                   => ['Loan for Ivan Petrenko, part 2', 'IVAN PETRENKO', true, true],
-    'a two-word name reversed'   => ['From Petrenko Ivan', 'IVAN PETRENKO', true, true],
-    'with Lithuanian endings'    => ['Už Ivaną Petrenką', 'IVAN PETRENKO', true, false],
-    'Lithuanian nominative'      => ['Skola Ivanas Petrenkas', 'IVAN PETRENKO', true, true],
-    'words apart'                => ['Ivan sent Petrenko the invoice', 'IVAN PETRENKO', true, false],
-    'a weak name'                => ['Loan for Ivan Petrenko', 'IVAN PETRENKO', false, false],
-    'a distinctive company word' => ['Leasing via Sberbank', 'SBERBANK', true, true],
-    'a common company word'      => ['Mercury delivery', 'MERCURY', true, false],
-    'a short company word'       => ['Signal box', 'SIGNAL', true, false],
-    'only initials'              => ['E S invoice', 'E S', true, false],
+    'a person without the middle name'    => ['Gift for Vladimir Putin', 'VLADIMIR VLADIMIROVICH PUTIN', true, true],
+    'surname first, with the middle name' => ['Putin Vladimir Vladimirovich', 'VLADIMIR VLADIMIROVICH PUTIN', true, true],
+    'surname first, no middle name'       => ['Putin Vladimir', 'VLADIMIR VLADIMIROVICH PUTIN', true, true],
+    'an initial and the surname'          => ['Payment to V. Putin', 'VLADIMIR VLADIMIROVICH PUTIN', true, true],
+    'the surname and an initial'          => ['Putin V. loan', 'VLADIMIR VLADIMIROVICH PUTIN', true, true],
+    'another initial'                     => ['A. Putin loan', 'VLADIMIR VLADIMIROVICH PUTIN', true, false],
+    'first and last name apart'           => ['Vladimir paid Putin', 'VLADIMIR VLADIMIROVICH PUTIN', true, false],
+    'only the first name'                 => ['Vladimir rent', 'VLADIMIR VLADIMIROVICH PUTIN', true, false],
+    'a short surname with an initial'     => ['K Lin', 'KANG LIN', true, false],
+    'a company without its legal form'    => ['Invoice Romashka Trading 2026', 'OBSHCHESTVO S OGRANICHENNOI OTVETSTVENNOSTYU ROMASHKA TRADING', true, true, false],
+    'a company form spelled out'          => ['Paid to Kalashnikov', 'AKTSIONERNOE OBSHCHESTVO KALASHNIKOV', true, true, false],
+    'a company in its listed form'        => ['Invoice JSC Kalashnikov Concern', 'JOINT STOCK COMPANY KALASHNIKOV CONCERN', true, true, false],
+    'a company core of one word'          => ['Leasing from Kalashnikov', 'JOINT STOCK COMPANY KALASHNIKOV', true, true, false],
+    'first and last words of a company'   => ['Romashka invoice', 'OOO ROMASHKA TRADING', true, false, false],
+    'in order'                            => ['Loan for Ivan Petrenko, part 2', 'IVAN PETRENKO', true, true],
+    'a two-word name reversed'            => ['From Petrenko Ivan', 'IVAN PETRENKO', true, true],
+    'with Lithuanian endings'             => ['Už Ivaną Petrenką', 'IVAN PETRENKO', true, false],
+    'Lithuanian nominative'               => ['Skola Ivanas Petrenkas', 'IVAN PETRENKO', true, true],
+    'words apart'                         => ['Ivan sent Petrenko the invoice', 'IVAN PETRENKO', true, false],
+    'a weak name'                         => ['Loan for Ivan Petrenko', 'IVAN PETRENKO', false, false],
+    'a distinctive company word'          => ['Leasing via Sberbank', 'SBERBANK', true, true],
+    'a common company word'               => ['Mercury delivery', 'MERCURY', true, false],
+    'a short company word'                => ['Signal box', 'SIGNAL', true, false],
+    'only initials'                       => ['E S invoice', 'E S', true, false],
 ]);

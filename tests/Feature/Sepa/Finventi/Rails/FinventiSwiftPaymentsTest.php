@@ -362,3 +362,44 @@ it('refuses a transfer from a customer without a completed identity check', func
         ->and(SepaPayment::query()->count())->toBe(0)
         ->and(App\Domain\Sepa\Models\SepaAccountIban::query()->count())->toBe(0);
 });
+
+it('holds a transfer to a bank in a blocked country whatever the names, and stores no clearance when it is sent', function (array $overrides): void {
+    config(['sepa.screening.blocked_countries' => ['RU']]);
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                      => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v2/transactions/swift' => Http::response(['transactionId' => 9001, 'status' => 'Created']),
+    ]);
+    $operator = User::factory()->create();
+    $operator->assignRole('admin');
+
+    $held = swiftSend($this->user, $this->account, $overrides);
+
+    expect($held->status)->toBe(SepaPaymentStatus::Held)
+        ->and($held->metadata['screening_hit']['list'])->toBe('Country measure')
+        ->and($held->metadata['screening_hit']['entity_key'])->toBeNull();
+    Http::assertNotSent(fn (Request $request): bool => str_ends_with($request->url(), '/v2/transactions/swift'));
+
+    app(FinventiSwiftPayments::class)->decideHeld($held, 'sent', $operator, 'Humanitarian payment, licence checked.');
+    expect(App\Domain\Sepa\Models\SepaScreeningClearance::query()->count())->toBe(0);
+})->with([
+    'the creditor country' => [['creditorName' => 'Romashka Trading', 'creditorAccount' => '40702810000000001234', 'creditorBic' => 'SABRRUMM', 'creditorCountry' => 'RU', 'creditorTown' => 'Moscow']],
+    'only the BIC'         => [['creditorName' => 'Romashka Trading', 'creditorAccount' => '40702810000000001234', 'creditorBic' => 'SABRRUMMXXX', 'creditorCountry' => 'GB']],
+]);
+
+it('marks a hit found in the purpose text, and stores no clearance when it is sent', function (): void {
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                      => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v2/transactions/swift' => Http::response(['transactionId' => 9001, 'status' => 'Created']),
+    ]);
+    $operator = User::factory()->create();
+    $operator->assignRole('admin');
+
+    $held = swiftSend($this->user, $this->account, ['remittanceInfo' => 'For Sanctioned Person']);
+    $case = SepaException::query()->where('type', 'screening_hit')->where('sepa_payment_id', $held->id)->sole();
+    expect($held->status)->toBe(SepaPaymentStatus::Held)
+        ->and($held->metadata['screening_hit']['via'])->toBe('remittance')
+        ->and($case->details['via'])->toBe('remittance');
+
+    app(FinventiSwiftPayments::class)->decideHeld($held, 'sent', $operator, 'A namesake, checked with the customer.');
+    expect(App\Domain\Sepa\Models\SepaScreeningClearance::query()->count())->toBe(0);
+});
