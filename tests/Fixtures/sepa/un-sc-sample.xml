@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made-up subjects in the format of the United Nations Security Council Consolidated List. Nobody here is on a real list. -->
+<CONSOLIDATED_LIST xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://scsanctions.un.org/resources/xml/sc-sanctions.xsd" dateGenerated="2026-12-19T00:00:03.414Z">
+  <INDIVIDUALS>
+    <INDIVIDUAL>
+      <DATAID>7000001</DATAID>
+      <VERSIONNUM>1</VERSIONNUM>
+      <FIRST_NAME>KARIM </FIRST_NAME>
+      <SECOND_NAME>TESTANI</SECOND_NAME>
+      <THIRD_NAME>na</THIRD_NAME>
+      <UN_LIST_TYPE>Al-Qaida</UN_LIST_TYPE>
+      <REFERENCE_NUMBER>QDi.901 </REFERENCE_NUMBER>
+      <LISTED_ON>2003-06-27</LISTED_ON>
+      <NAME_ORIGINAL_SCRIPT>كريم تستاني</NAME_ORIGINAL_SCRIPT>
+      <COMMENTS1/>
+      <LIST_TYPE>
+        <VALUE>UN List</VALUE>
+      </LIST_TYPE>
+      <LAST_DAY_UPDATED>
+        <VALUE>2011-12-13</VALUE>
+        <VALUE/>
+        <VALUE>2020-11-24</VALUE>
+      </LAST_DAY_UPDATED>
+      <INDIVIDUAL_ALIAS>
+        <QUALITY>Good</QUALITY>
+        <ALIAS_NAME>Karim Abdul Testani</ALIAS_NAME>
+      </INDIVIDUAL_ALIAS>
+      <INDIVIDUAL_ALIAS>
+        <QUALITY>Low</QUALITY>
+        <ALIAS_NAME>Abu Testa</ALIAS_NAME>
+      </INDIVIDUAL_ALIAS>
+      <INDIVIDUAL_ALIAS>
+        <QUALITY/>
+        <ALIAS_NAME/>
+      </INDIVIDUAL_ALIAS>
+      <INDIVIDUAL_DATE_OF_BIRTH>
+        <TYPE_OF_DATE>EXACT</TYPE_OF_DATE>
+        <DATE>1966-07-01</DATE>
+      </INDIVIDUAL_DATE_OF_BIRTH>
+      <INDIVIDUAL_DATE_OF_BIRTH>
+        <TYPE_OF_DATE>APPROXIMATELY</TYPE_OF_DATE>
+        <YEAR>1968</YEAR>
+      </INDIVIDUAL_DATE_OF_BIRTH>
+      <SORT_KEY/>
+      <SORT_KEY_LAST_MOD/>
+    </INDIVIDUAL>
+    <INDIVIDUAL>
+      <DATAID>7000002</DATAID>
+      <VERSIONNUM>1</VERSIONNUM>
+      <FIRST_NAME>OLGA</FIRST_NAME>
+      <SECOND_NAME>EXAMPLOVA</SECOND_NAME>
+      <UN_LIST_TYPE>DPRK</UN_LIST_TYPE>
+      <REFERENCE_NUMBER>KPi.902</REFERENCE_NUMBER>
+      <LISTED_ON>2016-03-02</LISTED_ON>
+      <LIST_TYPE>
+        <VALUE>UN List</VALUE>
+      </LIST_TYPE>
+      <LAST_DAY_UPDATED>
+        <VALUE/>
+      </LAST_DAY_UPDATED>
+      <INDIVIDUAL_ALIAS>
+        <QUALITY/>
+        <ALIAS_NAME/>
+      </INDIVIDUAL_ALIAS>
+      <INDIVIDUAL_DATE_OF_BIRTH>
+        <TYPE_OF_DATE>BETWEEN</TYPE_OF_DATE>
+        <FROM_YEAR>1970</FROM_YEAR>
+        <TO_YEAR>1972</TO_YEAR>
+      </INDIVIDUAL_DATE_OF_BIRTH>
+      <SORT_KEY/>
+      <SORT_KEY_LAST_MOD/>
+    </INDIVIDUAL>
+    <INDIVIDUAL>
+      <DATAID>7000003</DATAID>
+      <VERSIONNUM>1</VERSIONNUM>
+      <FIRST_NAME>HASSAN</FIRST_NAME>
+      <SECOND_NAME>SAMPLEWALA</SECOND_NAME>
+      <UN_LIST_TYPE>Taliban</UN_LIST_TYPE>
+      <REFERENCE_NUMBER>TAi.903</REFERENCE_NUMBER>
+      <LISTED_ON>2001-01-25</LISTED_ON>
+      <LIST_TYPE>
+        <VALUE>UN List</VALUE>
+      </LIST_TYPE>
+      <INDIVIDUAL_ALIAS>
+        <QUALITY/>
+        <ALIAS_NAME/>
+      </INDIVIDUAL_ALIAS>
+      <INDIVIDUAL_DATE_OF_BIRTH>
+        <NOTE>24/06/1340 (Hijri Calendar)</NOTE>
+      </INDIVIDUAL_DATE_OF_BIRTH>
+      <SORT_KEY/>
+      <SORT_KEY_LAST_MOD/>
+    </INDIVIDUAL>
+  </INDIVIDUALS>
+  <ENTITIES>
+    <ENTITY>
+      <DATAID>7100001</DATAID>
+      <VERSIONNUM>1</VERSIONNUM>
+      <FIRST_NAME>EXAMPLE TRADING NETWORK</FIRST_NAME>
+      <UN_LIST_TYPE>Al-Qaida</UN_LIST_TYPE>
+      <REFERENCE_NUMBER>QDe.901</REFERENCE_NUMBER>
+      <LISTED_ON>2001-10-06</LISTED_ON>
+      <COMMENTS1>Made-up entity.</COMMENTS1>
+      <LIST_TYPE>
+        <VALUE>UN List</VALUE>
+      </LIST_TYPE>
+      <LAST_DAY_UPDATED>
+        <VALUE>2009-03-05</VALUE>
+      </LAST_DAY_UPDATED>
+      <ENTITY_ALIAS>
+        <QUALITY>a.k.a.</QUALITY>
+        <ALIAS_NAME>ETN</ALIAS_NAME>
+      </ENTITY_ALIAS>
+      <ENTITY_ALIAS>
+        <QUALITY>f.k.a.</QUALITY>
+        <ALIAS_NAME>Old Example Traders</ALIAS_NAME>
+      </ENTITY_ALIAS>
+      <ENTITY_ADDRESS>
+        <COUNTRY>Nowhere</COUNTRY>
+      </ENTITY_ADDRESS>
+      <SORT_KEY/>
+      <SORT_KEY_LAST_MOD/>
+    </ENTITY>
+  </ENTITIES>
+</CONSOLIDATED_LIST>

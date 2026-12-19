@@ -160,6 +160,38 @@ return [
             'max_bytes'       => 209715200,
             'timeout_seconds' => 120,
         ],
+
+        // The imported lists provider "eu" screens against (legal review of
+        // 2026-12-18, point M5): "eu" the European Union list, "un" the
+        // United Nations Security Council list, "lt" the list of companies
+        // that sanctioned persons own or control, published by the
+        // Lithuanian Financial Crime Investigation Service. Each one fails
+        // closed on its own, with the same max_age_hours rule as the EU list.
+        // ops:verify-env fails in production when one of them is left out.
+        'lists' => array_values(array_filter(array_map(
+            static fn (string $name): string => strtolower(trim($name)),
+            explode(',', (string) env('SEPA_SANCTIONS_LISTS', 'eu,un,lt')),
+        ))),
+
+        'un' => [
+            // Empty = UnSanctionsListImporter::DEFAULT_URL, the public link.
+            'url'             => (string) env('SEPA_UN_SANCTIONS_URL', ''),
+            'max_age_hours'   => 25,
+            'min_entities'    => 500,
+            'max_bytes'       => 52428800,
+            'timeout_seconds' => 120,
+        ],
+
+        'lt' => [
+            // The file's address changes with every upload, so it is read
+            // from the service's list page unless url is set.
+            'url'             => (string) env('SEPA_LT_SANCTIONS_URL', ''),
+            'page_url'        => (string) env('SEPA_LT_SANCTIONS_PAGE_URL', ''),
+            'max_age_hours'   => 25,
+            'min_entities'    => 1,
+            'max_bytes'       => 10485760,
+            'timeout_seconds' => 60,
+        ],
     ],
 
     'simulator' => [

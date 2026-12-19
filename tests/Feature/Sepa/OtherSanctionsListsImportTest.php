@@ -1,0 +1,151 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Domain\Sepa\Models\SepaSanctionsList;
+use App\Domain\Sepa\Models\SepaSanctionsName;
+use App\Domain\Sepa\Screening\LtSanctionsListImporter;
+use App\Domain\Sepa\Screening\UnSanctionsListImporter;
+use Illuminate\Support\Facades\Http;
+
+/*
+ * The United Nations Security Council list and the list of the Lithuanian
+ * Financial Crime Investigation Service are imported like the European
+ * Union list: a new version becomes active only after the whole file was
+ * read, and a broken download never replaces the active list (legal review
+ * of 2026-12-18, point M5).
+ */
+
+function otherListCopy(string $fixture, callable $change): string
+{
+    $path = tempnam(sys_get_temp_dir(), 'sepalist');
+    file_put_contents($path, (string) $change((string) file_get_contents(base_path("tests/Fixtures/sepa/{$fixture}"))));
+
+    return $path;
+}
+
+beforeEach(function () {
+    config(['cache.default' => 'array', 'sepa.screening.un.min_entities' => 1]);
+});
+
+describe('the United Nations list', function () {
+    it('imports people and entities with their names, references and dates', function () {
+        expect(app(UnSanctionsListImporter::class)->importFile(base_path('tests/Fixtures/sepa/un-sc-sample.xml')))->toBe('imported');
+
+        $list = SepaSanctionsList::active(SepaSanctionsList::SOURCE_UN);
+        assert($list instanceof SepaSanctionsList);
+        expect($list->entity_count)->toBe(4)
+            ->and($list->generated_at?->toDateString())->toBe('2026-12-19')
+            ->and($list->checked_at)->not->toBeNull();
+
+        $names = SepaSanctionsName::query()->where('list_id', $list->id)->where('entity_id', '7000001')->get()->keyBy('whole_name');
+        expect($names->keys()->sort()->values()->all())->toBe(['Abu Testa', 'KARIM TESTANI', 'Karim Abdul Testani', 'كريم تستاني'])
+            ->and($names['KARIM TESTANI']->strong)->toBeTrue()
+            ->and($names['KARIM TESTANI']->eu_reference)->toBe('QDi.901')
+            ->and($names['KARIM TESTANI']->subject_type)->toBe('person')
+            ->and($names['KARIM TESTANI']->birth_dates)->toBe('1966-07-01,~1968')
+            ->and($names['KARIM TESTANI']->amended_on?->toDateString())->toBe('2020-11-24')
+            ->and($names['Karim Abdul Testani']->strong)->toBeTrue()
+            ->and($names['Abu Testa']->strong)->toBeFalse()
+            ->and($names['كريم تستاني']->strong)->toBeFalse();
+
+        $olga = SepaSanctionsName::query()->where('list_id', $list->id)->where('entity_id', '7000002')->sole();
+        expect($olga->birth_dates)->toBe('1970..1972')
+            ->and($olga->amended_on?->toDateString())->toBe('2016-03-02');
+
+        expect(SepaSanctionsName::query()->where('list_id', $list->id)->where('entity_id', '7000003')->value('birth_dates'))->toBe('?');
+
+        $entity = SepaSanctionsName::query()->where('list_id', $list->id)->where('entity_id', '7100001')->get()->keyBy('whole_name');
+        expect($entity->keys()->sort()->values()->all())->toBe(['ETN', 'EXAMPLE TRADING NETWORK', 'Old Example Traders'])
+            ->and($entity['EXAMPLE TRADING NETWORK']->subject_type)->toBe('enterprise')
+            ->and($entity['Old Example Traders']->strong)->toBeTrue();
+    });
+
+    it('keeps the version when only the date of the file changed', function () {
+        $importer = app(UnSanctionsListImporter::class);
+        $importer->importFile(base_path('tests/Fixtures/sepa/un-sc-sample.xml'));
+        $first = SepaSanctionsList::active(SepaSanctionsList::SOURCE_UN);
+        $this->travel(2)->hours();
+
+        $next = otherListCopy('un-sc-sample.xml', fn (string $xml): string => str_replace('2026-12-19T00:00:03.414Z', '2026-12-20T00:00:02.000Z', $xml));
+        expect($importer->importFile($next))->toBe('unchanged');
+
+        $active = SepaSanctionsList::active(SepaSanctionsList::SOURCE_UN);
+        expect($active?->id)->toBe($first?->id)
+            ->and($active?->checked_at?->gt($first?->checked_at))->toBeTrue();
+
+        $changed = otherListCopy('un-sc-sample.xml', fn (string $xml): string => str_replace('OLGA', 'OLGA MARIA', $xml));
+        expect($importer->importFile($changed))->toBe('imported')
+            ->and(SepaSanctionsList::active(SepaSanctionsList::SOURCE_UN)?->id)->not->toBe($first?->id);
+    });
+
+    it('refuses a file that is not the list, is cut off or holds too few entries, and keeps the active list', function () {
+        $importer = app(UnSanctionsListImporter::class);
+        $importer->importFile(base_path('tests/Fixtures/sepa/un-sc-sample.xml'));
+        $active = SepaSanctionsList::active(SepaSanctionsList::SOURCE_UN);
+
+        $wrong = otherListCopy('eu-fsf-sample.xml', fn (string $xml): string => $xml);
+        expect(fn () => $importer->importFile($wrong))->toThrow(RuntimeException::class, 'not the United Nations');
+
+        $cut = otherListCopy('un-sc-sample.xml', fn (string $xml): string => substr($xml, 0, (int) strpos($xml, '<ENTITIES>')));
+        expect(fn () => $importer->importFile($cut))->toThrow(RuntimeException::class, 'broken or incomplete');
+
+        config(['sepa.screening.un.min_entities' => 500]);
+        expect(fn () => $importer->importFile(base_path('tests/Fixtures/sepa/un-sc-sample.xml')))->toThrow(RuntimeException::class, 'too few');
+
+        expect(SepaSanctionsList::active(SepaSanctionsList::SOURCE_UN)?->id)->toBe($active?->id);
+    });
+
+    it('downloads the file from the configured address', function () {
+        config(['sepa.screening.un.url' => 'https://lists.example.invalid/un.xml']);
+        Http::fake(['lists.example.invalid/*' => Http::response((string) file_get_contents(base_path('tests/Fixtures/sepa/un-sc-sample.xml')))]);
+
+        expect(app(UnSanctionsListImporter::class)->importFromUrl())->toBe('imported');
+    });
+});
+
+describe('the list of the Financial Crime Investigation Service', function () {
+    it('imports the companies with all their names and skips a removed one', function () {
+        expect(app(LtSanctionsListImporter::class)->importFile(base_path('tests/Fixtures/sepa/lt-fntt-sample.xml')))->toBe('imported');
+
+        $list = SepaSanctionsList::active(SepaSanctionsList::SOURCE_LT);
+        assert($list instanceof SepaSanctionsList);
+        expect($list->entity_count)->toBe(2)
+            ->and($list->generated_at?->toIso8601String())->toBe('2026-11-24T15:30:00+00:00');
+
+        $names = SepaSanctionsName::query()->where('list_id', $list->id)->orderBy('id')->get();
+        expect($names->pluck('entity_id')->unique()->values()->all())->toBe(['LTSL-900001', 'LTSL-900002'])
+            ->and($names->every(fn (SepaSanctionsName $name): bool => $name->strong && $name->subject_type === 'enterprise'))->toBeTrue()
+            ->and($names->pluck('normalised')->unique()->sort()->values()->all())->toBe(['PAVYZDZIU PREKYBA', 'SAMPLE LOGISTICS SIA', 'SIA SAMPLE LOGISTICS', 'TESTA FREIGHT SIA'])
+            ->and($names->firstWhere('entity_id', 'LTSL-900002')?->amended_on?->toDateString())->toBe('2026-12-01')
+            ->and($names->firstWhere('entity_id', 'LTSL-900002')?->eu_reference)->toBe('LTSL-900002');
+    });
+
+    it('refuses a publication that is not official or not full', function (string $from, string $to, string $message) {
+        $file = otherListCopy('lt-fntt-sample.xml', fn (string $xml): string => str_replace($from, $to, $xml));
+
+        expect(fn () => app(LtSanctionsListImporter::class)->importFile($file))->toThrow(RuntimeException::class, $message);
+    })->with([
+        'a draft'  => ['<Status>OFFICIAL</Status>', '<Status>DRAFT</Status>', 'not an official'],
+        'a change' => ['<DocumentType>FULL</DocumentType>', '<DocumentType>DELTA</DocumentType>', 'not the full list'],
+        'no list'  => ['urn:lt:fntt:sanctions-list:1', 'urn:example:other', 'not the list of the Financial Crime Investigation Service'],
+    ]);
+
+    it('finds the file through the link on the list page of the service', function () {
+        config(['sepa.screening.lt.url' => '', 'sepa.screening.lt.page_url' => 'https://fntt.lrv.lt/lt/tarptautines-finansines-sankcijos/sankcionuotu-asmenu-sarasas/']);
+        Http::fake([
+            'fntt.lrv.lt/lt/*'     => Http::response('<html><body><a href="/public/canonical/1/1446/fntt-sanctions-list_FULL.csv">CSV</a> <a href="/public/canonical/1/1447/fntt-sanctions-list_FULL.xml">XML</a></body></html>'),
+            'fntt.lrv.lt/public/*' => Http::response((string) file_get_contents(base_path('tests/Fixtures/sepa/lt-fntt-sample.xml'))),
+        ]);
+
+        expect(app(LtSanctionsListImporter::class)->importFromUrl())->toBe('imported');
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://fntt.lrv.lt/public/canonical/1/1447/fntt-sanctions-list_FULL.xml');
+    });
+
+    it('does not follow a link to another website', function () {
+        config(['sepa.screening.lt.url' => '', 'sepa.screening.lt.page_url' => 'https://fntt.lrv.lt/lt/list/']);
+        Http::fake(['fntt.lrv.lt/*' => Http::response('<a href="https://elsewhere.example.invalid/fntt-sanctions-list_FULL.xml">XML</a>')]);
+
+        expect(fn () => app(LtSanctionsListImporter::class)->importFromUrl())->toThrow(RuntimeException::class, 'no link');
+    });
+});
