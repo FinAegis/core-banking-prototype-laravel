@@ -121,7 +121,7 @@ describe('a release of money whose freeze was confirmed', function (): void {
         $payment->mergeMetadata(['freeze_decision' => ['notice' => SepaFreezeDecisions::NOTICE_SANCTIONS, 'decided_by' => $this->checker->id, 'decided_at' => now()->toIso8601String()]]);
 
         expect(fn () => app(SepaApprovals::class)->approve($approval, $this->checker, 'Approved.'))
-            ->toThrow(SepaOperatorRefused::class, 'authorisation from the Financial Crime Investigation Service');
+            ->toThrow(SepaOperatorRefused::class, 'This request has no number of the authority\'s authorisation, so it cannot be approved. Refuse it, and ask again with the number.');
 
         expect($payment->refresh()->status)->toBe(SepaPaymentStatus::Frozen)
             ->and(authBalance($this->account))->toBe(10000)
@@ -140,6 +140,18 @@ describe('a release of money whose freeze was confirmed', function (): void {
 
         expect($payment->refresh()->status)->toBe(SepaPaymentStatus::Credited)
             ->and($payment->metadata['release_authorisation']['reference'] ?? null)->toBe('FNTT-2026-18');
+    });
+
+    it('refuses a new number while a request with another number waits, so the approver never records the old one', function (): void {
+        $payment = authConfirmed($this->account, $this->checker);
+        $first = app(SepaApprovals::class)->request(SepaApprovals::RELEASE_FROZEN, $payment, 'Allowed.', $this->maker, SepaApprovals::VIA_PANEL, 'FNTT-2026-71');
+
+        expect(fn () => app(SepaApprovals::class)->request(SepaApprovals::RELEASE_FROZEN, $payment, 'Allowed.', $this->maker, SepaApprovals::VIA_PANEL, 'FNTT-2026-17'))
+            ->toThrow(SepaOperatorRefused::class, 'Withdraw that request under SEPA approvals, then ask again.');
+
+        $again = app(SepaApprovals::class)->request(SepaApprovals::RELEASE_FROZEN, $payment, 'Allowed.', $this->maker, SepaApprovals::VIA_PANEL, 'FNTT-2026-71');
+        expect($again->id)->toBe($first->id)
+            ->and(SepaApproval::query()->count())->toBe(1);
     });
 
     it('refuses a number longer than 100 characters', function (): void {

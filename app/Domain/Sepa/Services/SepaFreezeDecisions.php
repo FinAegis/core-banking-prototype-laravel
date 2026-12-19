@@ -57,9 +57,17 @@ final class SepaFreezeDecisions
         if (! isset($payment->metadata['freeze_decision'])) {
             return null;
         }
-        $reference = $approval instanceof SepaApproval ? ($approval->context['authorisation'] ?? null) : $given;
+        if ($approval instanceof SepaApproval) {
+            // The approver cannot add a number; the requester asks again.
+            $reference = $approval->context['authorisation'] ?? null;
+            if (! is_string($reference) || trim($reference) === '') {
+                throw new SepaOperatorRefused('This request has no number of the authority\'s authorisation, so it cannot be approved. Refuse it, and ask again with the number.');
+            }
 
-        return self::authorisationNumber(is_string($reference) ? $reference : null);
+            return self::authorisationNumber($reference);
+        }
+
+        return self::authorisationNumber($given);
     }
 
     public static function authorisationNumber(?string $reference): string

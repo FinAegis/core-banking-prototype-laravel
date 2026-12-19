@@ -32,3 +32,15 @@ A release of money whose freeze was confirmed needs the number of the authority'
 ## Left to the builder
 
 The wording of the texts, the field label and the length limit of the number (100 characters, like the report reference of step 4a).
+
+## After the final review
+
+A fresh reviewer found no path that credits money whose freeze was confirmed without the number while the second approval is on. Two findings were fixed, each with a test that failed first.
+
+- **A new number could be dropped.** When a request was already open, asking again with another number returned the old request, so the approver would have recorded the old number. Asking again with another number is now refused until the open request is withdrawn.
+- **The approver was told to enter a number.** A request without a number now fails at approval with a text the approver can act on: refuse it, and ask again with the number.
+
+Left for later:
+- **Direct debit collections.** A collection held because the debtor matched the list cannot be confirmed as frozen yet, so its release asks for no number. Confirming a collection needs its own customer texts. This must be done before direct debit collections are switched on.
+- **The second approval off.** A release and a freeze confirmation that run at the same moment can still cross. Production requires the second approval, and the environment check fails without it.
+- **A SWIFT or T2 release that lost a race** still writes its audit row. This can only happen with the second approval off.
