@@ -58,3 +58,22 @@ Approach 1 gives the required effect with the paths that already passed review. 
 - The daily screening also checks the owner of a business when only a member holds its SEPA account. Without it the owner would be checked only when a payment happens.
 - The evidence pack writes the country of registration as a name (Lithuania), and the share of ownership without trailing zeros (60 percent).
 - An entry by hand no longer says it came from the Official Journal in the evidence pack, because since step 5c it may come from another list.
+
+## After the final review
+
+Fixed, each with a test that failed first:
+
+- Money that arrives at a member's account after the owner of the business was confirmed now gets the one-day report deadline of a frozen account, like money for the confirmed customer. The case keeps the list entry of the owner's hit and the owner's id, on the SEPA and the Finventi paths. The evidence pack says which business the account belongs to and that its owner matched the list.
+- Any change to the details of a checked business (company details, a person added or removed) clears the check. SEPA closes until an operator marks the details as checked again.
+- The share of ownership must be a plain number with at most two decimals. A value such as 1e2 no longer reaches the bcmath functions.
+- A cleared name of the owner no longer covers a person of the business with the same name. The allow-list key of a business subject carries the business or the person, and the keys of the identity and display names stay as they were.
+- The evidence pack of the owner lists the IBANs of business accounts that members hold.
+
+Calls on what the reviewer set aside:
+
+- An instant payment may wait for the owner's screening after a list change. The daily screening now checks owners too, so this happens only right after a list change. If it is too slow, an instant payment may time out and be refused, which is the safe side.
+- The record copy of an owner may show the name of a person of the business who hit. The owner gave us those names, and the data protection officer and a compliance officer decide each copy together.
+
+Deferred:
+
+- Incoming money to a business whose details are not checked yet is screened only on the owner's own names. Every new IBAN is behind the identity check, so this concerns only IBANs given out before this change. Before SEPA goes live, check that no business account has an IBAN without checked details.

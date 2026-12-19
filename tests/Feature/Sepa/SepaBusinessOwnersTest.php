@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use App\Domain\Account\Models\Account;
 use App\Domain\Asset\Models\Asset;
+use App\Domain\Sepa\Enums\SepaScheme;
+use App\Domain\Sepa\Exceptions\SepaOperatorRefused;
 use App\Domain\Sepa\Models\SepaAccessRequest;
 use App\Domain\Sepa\Models\SepaBusinessPerson;
 use App\Domain\Sepa\Models\SepaCustomerScreening;
@@ -18,6 +20,8 @@ use App\Domain\Sepa\Services\SanctionsReports;
 use App\Domain\Sepa\Services\SepaAccessRequests;
 use App\Domain\Sepa\Services\SepaBusinessCustomers;
 use App\Domain\Sepa\Services\SepaIdentityCheck;
+use App\Domain\Sepa\Transport\SimulatorTransport;
+use App\Domain\Sepa\ValueObjects\Iban;
 use App\Filament\Admin\Resources\SepaBusinessCustomerResource\Pages\ListSepaBusinessCustomers;
 use App\Models\Team;
 use App\Models\User;
@@ -148,6 +152,9 @@ it('keeps SEPA closed to a business until an operator has checked its details', 
     expect($check->businessReady($owner))->toBeFalse();
 
     $business->addPerson($this->admin, $team, SepaBusinessPerson::BENEFICIAL_OWNER, 'Rasa Steponaviciute', '1980-02-03', '100', 'LT');
+    expect($check->businessReady($owner))->toBeFalse();
+
+    $business->markChecked($this->admin, $team);
     expect($check->businessReady($owner))->toBeTrue()
         ->and($check->businessReady(User::factory()->create()))->toBeTrue();
 });
@@ -184,6 +191,8 @@ it('describes the business and the person who hit in the evidence pack', functio
         [SepaBusinessPerson::MANAGER, 'Rasa Steponaviciute', '1980-02-03'],
         [SepaBusinessPerson::BENEFICIAL_OWNER, 'Listed Owner', '1961-05-06'],
     ]);
+    $member = User::factory()->create(['current_team_id' => $team->id]);
+    $memberIban = app(IbanAllocator::class)->forAccount(Account::factory()->create(['user_uuid' => $member->uuid, 'team_id' => $team->id]));
     app(CustomerScreening::class)->screen($owner);
     $this->artisan('sepa:scan-exceptions')->assertSuccessful();
     $officer = User::factory()->create();
@@ -194,7 +203,9 @@ it('describes the business and the person who hit in the evidence pack', functio
 
     expect($pack)->toContain('The customer owns the business UAB Pavyzdys, with the registration number 305123456, registered in Lithuania.')
         ->toContain('The name that hit is Listed Owner, the beneficial owner of UAB Pavyzdys, born on 6 May 1961.')
+        ->toContain('The persons of the business screened with its owner are these.')
         ->toContain('Rasa Steponaviciute, the manager, born on 3 February 1980.')
+        ->toContain('held by one of its members, has the IBAN ' . $memberIban->value() . '.')
         ->toContain('Listed Owner, the beneficial owner with a 60 percent share, born on 6 May 1961.');
 });
 
@@ -310,4 +321,73 @@ it('says in the evidence pack when the company name itself hit', function (): vo
 
     expect($pack)->toContain('The name that hit is the company name UAB Listed Trading.')
         ->and(str_contains($pack, 'the company name of'))->toBeFalse();
+});
+
+it('treats money for a member account of a confirmed business like money for the confirmed customer', function (): void {
+    Notification::fake();
+    [$owner, $team] = sepaBusiness();
+    sepaBusinessDetails($this->admin, $team, 'UAB Pavyzdys', [[SepaBusinessPerson::BENEFICIAL_OWNER, 'Listed Owner', '1961-05-06']]);
+    $member = User::factory()->create(['name' => 'Jonas Jonaitis', 'current_team_id' => $team->id]);
+    $team->users()->attach($member, ['role' => 'editor']);
+    $memberAccount = Account::factory()->create(['user_uuid' => $member->uuid, 'team_id' => $team->id]);
+    $iban = app(IbanAllocator::class)->forAccount($memberAccount);
+    $officer = User::factory()->create();
+    $officer->assignRole('admin');
+    $officer->assignRole('compliance_officer');
+    app(CustomerScreening::class)->screen($owner);
+    app(CustomerScreening::class)->decide($owner, 'confirmed', $officer, 'The owner is the listed person.');
+    $this->artisan('sepa:scan-exceptions')->assertSuccessful();
+
+    app(SimulatorTransport::class)->deliverIncoming('Some Payer', Iban::fromString('DE89370400440532013000'), $iban, '30.00', null, SepaScheme::Sct);
+    app(SimulatorTransport::class)->runCycle();
+    $this->artisan('sepa:scan-exceptions')->assertSuccessful();
+
+    $credit = SepaSanctionsReport::query()->where('kind', SepaSanctionsReport::KIND_FROZEN_CREDIT)->sole();
+    $pack = app(SanctionsReportPack::class)->build($credit, $officer);
+
+    expect($pack)->toContain('LISTED OWNER')
+        ->toContain('The customer holds an account of the business UAB Pavyzdys.')
+        ->toContain('The owner of the business, ' . $owner->name . ', is the customer that matched the list. Their customer number is ' . $owner->uuid . '.')
+        ->toContain('has the IBAN ' . $iban->value());
+});
+
+it('asks for a new check after the details of a checked business change', function (): void {
+    [, $team] = sepaBusiness();
+    sepaBusinessDetails($this->admin, $team, 'UAB Pavyzdys', [[SepaBusinessPerson::MANAGER, 'Rasa Steponaviciute', '1980-02-03']]);
+    expect(SepaBusinessCustomers::ready($team))->toBeTrue();
+    $business = app(SepaBusinessCustomers::class);
+
+    $business->saveDetails($this->admin, $team, 'UAB Kitas Pavadinimas', '305123456', 'LT');
+    expect(SepaBusinessCustomers::ready($team))->toBeFalse();
+
+    $business->markChecked($this->admin, $team);
+    $business->addPerson($this->admin, $team, SepaBusinessPerson::REPRESENTATIVE, 'Jonas Jonaitis', null, null, 'LT');
+    expect(SepaBusinessCustomers::ready($team))->toBeFalse();
+
+    $business->markChecked($this->admin, $team);
+    $business->removePerson($this->admin, SepaBusinessPerson::query()->where('name', 'Jonas Jonaitis')->sole());
+    expect(SepaBusinessCustomers::ready($team))->toBeFalse();
+});
+
+it('refuses a share of ownership that is not a plain number', function (string $share): void {
+    [, $team] = sepaBusiness();
+    app(SepaBusinessCustomers::class)->saveDetails($this->admin, $team, 'UAB Pavyzdys', null, 'LT');
+
+    expect(fn () => app(SepaBusinessCustomers::class)->addPerson($this->admin, $team, SepaBusinessPerson::BENEFICIAL_OWNER, 'Rasa Steponaviciute', null, $share, 'LT'))
+        ->toThrow(SepaOperatorRefused::class, 'Enter the share of ownership as a number above 0 and up to 100.');
+})->with(['1e2', ' 0x1A', '101', '0', '-5', '12.345']);
+
+it('does not let a cleared name of the owner cover a person of the business with the same name', function (): void {
+    config(['sepa.screening.simulated_names' => ['IVAN PETROV']]);
+    [$owner, $team] = sepaBusiness('Ivan Petrov');
+    $screening = app(CustomerScreening::class);
+    expect($screening->screen($owner)->status)->toBe(SepaCustomerScreening::HIT);
+    $screening->decide($owner, 'cleared', $this->admin, 'The customer is not the listed person.');
+    expect($screening->status($owner))->toBe(CustomerScreening::CLEAR);
+
+    app(SepaBusinessCustomers::class)->saveDetails($this->admin, $team, 'UAB Pavyzdys', null, 'LT');
+    app(SepaBusinessCustomers::class)->addPerson($this->admin, $team, SepaBusinessPerson::MANAGER, 'Ivan Petrov', null, null, 'RU');
+
+    expect(SepaCustomerScreening::query()->where('user_id', $owner->id)->value('status'))->toBe(SepaCustomerScreening::HIT)
+        ->and(SepaCustomerScreening::query()->where('user_id', $owner->id)->value('subject_source'))->toBe(CustomerScreening::SOURCE_BUSINESS_PERSON);
 });

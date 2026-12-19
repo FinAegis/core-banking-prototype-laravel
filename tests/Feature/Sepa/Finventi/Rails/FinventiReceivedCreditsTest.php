@@ -388,3 +388,32 @@ it('opens a sanctions case for money that arrives for a confirmed listed custome
         ->and(SepaException::query()->where('sepa_payment_id', $payment->id)->where('type', 'screening_hit')->count())->toBe(1)
         ->and(App\Domain\Sepa\Models\SepaSanctionsReport::query()->where('sepa_payment_id', $payment->id)->value('kind'))->toBe('frozen_account_credit');
 });
+
+it('treats money for a member account of a confirmed business like money for the confirmed customer', function (): void {
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                 => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v3/payments/9501' => Http::response(receivedDetails($this->iban)),
+    ]);
+    $operator = User::factory()->create();
+    $operator->assignRole('admin');
+    $owner = User::factory()->create(['name' => 'Rasa Steponaviciute']);
+    $team = App\Models\Team::factory()->create(['user_id' => $owner->id, 'personal_team' => true, 'is_business_organization' => true]);
+    $team->users()->attach($this->user, ['role' => 'editor']);
+    $this->account->forceFill(['team_id' => $team->id])->save();
+    config(['sepa.screening.simulated_names' => ['LISTED OWNER']]);
+    $business = app(App\Domain\Sepa\Services\SepaBusinessCustomers::class);
+    $business->saveDetails($operator, $team, 'UAB Pavyzdys', '305123456', 'LT');
+    $business->addPerson($operator, $team, App\Domain\Sepa\Models\SepaBusinessPerson::BENEFICIAL_OWNER, 'Listed Owner', '1961-05-06', '100', 'LT');
+    app(CustomerScreening::class)->screen($owner);
+    app(CustomerScreening::class)->decide($owner, 'confirmed', $operator, 'The owner is the listed person.');
+
+    app(FinventiStatusSync::class)->apply(receivedNotice(9501, 'Completed'));
+    $this->artisan('sepa:scan-exceptions')->assertSuccessful();
+
+    $payment = receivedRow();
+    $case = SepaException::query()->where('sepa_payment_id', $payment->id)->where('type', 'screening_hit')->sole();
+    expect($payment->status)->toBe(SepaPaymentStatus::Frozen)
+        ->and($case->details['matched_name'] ?? null)->toBe('LISTED OWNER')
+        ->and($case->details['business_owner_id'] ?? null)->toBe($owner->id)
+        ->and(App\Domain\Sepa\Models\SepaSanctionsReport::query()->where('sepa_payment_id', $payment->id)->value('kind'))->toBe('frozen_account_credit');
+});

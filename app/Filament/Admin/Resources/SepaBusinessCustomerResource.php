@@ -122,7 +122,7 @@ class SepaBusinessCustomerResource extends Resource
                     ])
                     ->action(fn (Team $record, array $data) => SepaSanctionsDesignationResource::attempt(function () use ($record, $data): void {
                         app(SepaBusinessCustomers::class)->saveDetails(SepaPaymentResource::operator(), $record, (string) $data['legal_name'], self::text($data['registration_number'] ?? null), self::text($data['country'] ?? null));
-                        Notification::make()->title('The company details are saved. The owner was screened again.')->success()->send();
+                        Notification::make()->title('The company details are saved. The owner was screened again. Mark the details as checked again after you compare them with the documents.')->success()->send();
                     })),
                 Action::make('add_person')
                     ->label('Add a person')
@@ -147,7 +147,7 @@ class SepaBusinessCustomerResource extends Resource
                             self::text($data['ownership_percent'] ?? null),
                             self::text($data['country'] ?? null),
                         );
-                        Notification::make()->title('The person is added. The owner was screened again.')->success()->send();
+                        Notification::make()->title('The person is added. The owner was screened again. Mark the details as checked again after you compare them with the documents.')->success()->send();
                     })),
                 Action::make('remove_person')
                     ->label('Remove a person')
@@ -164,7 +164,7 @@ class SepaBusinessCustomerResource extends Resource
                         $person = $profile?->persons()->where('uuid', (string) $data['person'])->first();
                         if ($person instanceof SepaBusinessPerson) {
                             app(SepaBusinessCustomers::class)->removePerson(SepaPaymentResource::operator(), $person);
-                            Notification::make()->title('The person is removed. The owner was screened again.')->success()->send();
+                            Notification::make()->title('The person is removed. The owner was screened again. Mark the details as checked again after you compare them with the documents.')->success()->send();
                         }
                     })),
                 Action::make('checked')
@@ -174,7 +174,7 @@ class SepaBusinessCustomerResource extends Resource
                     ->visible(fn (Team $record): bool => SepaBusinessCustomers::profile($record) instanceof SepaBusinessProfile)
                     ->requiresConfirmation()
                     ->modalHeading('Mark the details as checked')
-                    ->modalDescription('Confirm that you compared the details with the company register and the documents of the business. SEPA opens for the business once a beneficial owner or a manager is entered.')
+                    ->modalDescription('Confirm that you compared the details with the company register and the documents of the business. SEPA opens for the business once a beneficial owner or a manager is entered. Every later change to the details needs a new check.')
                     ->action(fn (Team $record) => SepaSanctionsDesignationResource::attempt(function () use ($record): void {
                         app(SepaBusinessCustomers::class)->markChecked(SepaPaymentResource::operator(), $record);
                         Notification::make()->title(SepaBusinessCustomers::ready($record)

@@ -112,7 +112,10 @@ final class SepaBusinessCustomers
      * The names screened for the businesses this user owns: each company's
      * legal name, then its persons in force with their birth dates.
      *
-     * @return list<array{source: string, name: string, birth_date: ?string, business: string, role: ?string}>
+     * The scope keeps a cleared name of the owner from covering a person of
+     * the business with the same name (ScreeningClearances::customerKey).
+     *
+     * @return list<array{source: string, name: string, birth_date: ?string, business: string, role: ?string, scope: string}>
      */
     public static function subjects(User $user): array
     {
@@ -122,7 +125,14 @@ final class SepaBusinessCustomers
             if (! $profile instanceof SepaBusinessProfile) {
                 continue;
             }
-            $subjects[] = ['source' => CustomerScreening::SOURCE_BUSINESS, 'name' => $profile->legal_name, 'birth_date' => null, 'business' => $profile->legal_name, 'role' => null];
+            $subjects[] = [
+                'source'     => CustomerScreening::SOURCE_BUSINESS,
+                'name'       => $profile->legal_name,
+                'birth_date' => null,
+                'business'   => $profile->legal_name,
+                'role'       => null,
+                'scope'      => 'business:' . $team->id,
+            ];
             foreach (self::personsInForce($profile) as $person) {
                 $subjects[] = [
                     'source'     => CustomerScreening::SOURCE_BUSINESS_PERSON,
@@ -130,6 +140,7 @@ final class SepaBusinessCustomers
                     'birth_date' => $person->birth_date,
                     'business'   => $profile->legal_name,
                     'role'       => SepaBusinessPerson::ROLES[$person->role] ?? $person->role,
+                    'scope'      => 'person:' . $person->uuid,
                 ];
             }
         }
@@ -151,7 +162,9 @@ final class SepaBusinessCustomers
         $country = self::country($country);
 
         $profile = SepaBusinessProfile::query()->firstOrNew(['team_id' => $team->id]);
-        $profile->fill(['legal_name' => $legalName, 'registration_number' => $registrationNumber, 'country' => $country])->save();
+        // Changed details need a new check.
+        $profile->fill(['legal_name' => $legalName, 'registration_number' => $registrationNumber, 'country' => $country])
+            ->forceFill(['checked_at' => null, 'checked_by' => null])->save();
         SepaExceptionQueue::audit($operator, 'sepa.business_details_saved', null, [
             'team_id'             => $team->id,
             'legal_name'          => $legalName,
@@ -191,6 +204,7 @@ final class SepaBusinessCustomers
             'country'           => $country,
             'entered_by'        => $operator->id,
         ]);
+        $profile->forceFill(['checked_at' => null, 'checked_by' => null])->save();
         SepaExceptionQueue::audit($operator, 'sepa.business_person_added', null, [
             'team_id'     => $team->id,
             'person_uuid' => $person->uuid,
@@ -210,6 +224,7 @@ final class SepaBusinessCustomers
             throw new SepaOperatorRefused('This person was already removed.');
         }
         $person->forceFill(['removed_at' => now(), 'removed_by' => $operator->id])->save();
+        $person->profile?->forceFill(['checked_at' => null, 'checked_by' => null])->save();
         $team = Team::query()->find($person->profile?->team_id);
         SepaExceptionQueue::audit($operator, 'sepa.business_person_removed', null, [
             'team_id'     => $team?->id,
@@ -284,7 +299,9 @@ final class SepaBusinessCustomers
         if ($percent === '') {
             return null;
         }
-        if (! is_numeric($percent) || bccomp($percent, '0', 2) <= 0 || bccomp($percent, '100', 2) > 0) {
+        // A plain number only: is_numeric() alone lets 1e2 through, which
+        // bcmath refuses with an error.
+        if (preg_match('/^\d{1,3}(\.\d{1,2})?$/', $percent) !== 1 || ! is_numeric($percent) || bccomp($percent, '0', 2) <= 0 || bccomp($percent, '100', 2) > 0) {
             throw new SepaOperatorRefused('Enter the share of ownership as a number above 0 and up to 100.');
         }
 

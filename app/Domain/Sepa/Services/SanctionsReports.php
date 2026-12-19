@@ -178,8 +178,11 @@ final class SanctionsReports
         if ($case->type === CustomerScreening::CASE_TYPE) {
             $kind = SepaSanctionsReport::KIND_CUSTOMER_HIT;
         } elseif ($userId !== null) {
-            $confirmed = SepaCustomerScreening::query()->where('user_id', $userId)->value('confirmed_at');
-            if ($confirmed !== null && CarbonImmutable::parse((string) $confirmed)->lte($started)) {
+            // Confirmed before the money came: the holder, or the owner of
+            // the holder's business (point M5).
+            $holder = User::query()->find($userId);
+            $confirmed = $holder instanceof User ? CustomerScreening::blockingRow($holder)?->confirmed_at : null;
+            if ($confirmed !== null && CarbonImmutable::instance($confirmed)->lte($started)) {
                 $kind = SepaSanctionsReport::KIND_FROZEN_CREDIT;
             }
         }
