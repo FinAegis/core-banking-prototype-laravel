@@ -247,6 +247,9 @@ class GdprService
         // Report tasks for sanctions holds (legal review of 2026-12-18,
         // point M4).
         'sepa_sanctions_reports' => 'Tasks to report a sanctions hold to the Financial Crime Investigation Service, with the amounts held, the due time, the authority\'s reference and the notes. A compliance record retained under Art. 17(3)(b) and kept after the account is deleted. It is not exported, because it holds sanctions findings that could warn a listed person.',
+        // Requests for SEPA screening records (legal review of 2026-12-18,
+        // point S6).
+        'sepa_access_requests' => 'Customer requests for their sanctions screening records, with the decision of the data protection officer and a compliance officer and their notes. A compliance record retained under Art. 17(3)(b) and (e) and kept after the account is deleted. It is not exported, because it holds sanctions findings; the request is answered by the data protection officer.',
     ];
 
     /**
@@ -304,7 +307,7 @@ class GdprService
             'gdpr,compliance,data-export'
         );
 
-        return [
+        $export = [
             'user'            => $this->getUserData($user),
             'accounts'        => $this->getAccountData($user),
             'transactions'    => $this->getTransactionData($user),
@@ -320,6 +323,21 @@ class GdprService
             'cards'           => $this->getCardData($user),
             'sepa_payments'   => $this->getSepaPaymentData($user),
         ];
+
+        // Sanctions screening records are left out (see the excluded-tables
+        // map), and the export says so: a customer can ask the data
+        // protection officer for them, and each request is decided on its
+        // own (legal review of 2026-12-18, point S6). Only while SEPA is on,
+        // because only then are such records kept.
+        if ((bool) config('sepa.enabled', false)) {
+            $export['not_included'] = [
+                'This export does not include the records we keep to check customers against sanctions lists.',
+                'To ask for them, write to our data protection officer at ' . (string) config('compliance-certification.gdpr.dpo_email') . '.',
+                'We decide each such request separately.',
+            ];
+        }
+
+        return $export;
     }
 
     /**

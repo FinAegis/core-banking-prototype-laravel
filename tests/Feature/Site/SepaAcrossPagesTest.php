@@ -140,6 +140,12 @@ it('says that every sanctions hold gets a report task and that a customer match 
         ->and($text)->toContain('When a customer matches the sanctions list, the person on call is alerted at once.');
 })->with(['/features/payment-rails', '/compliance']);
 
+it('says how a customer gets the records of their sanctions checks', function (string $path): void {
+    $text = sitePageText((string) $this->get($path)->assertOk()->getContent());
+
+    expect($text)->toContain('A customer can ask the data protection officer for the records of their sanctions checks. The data protection officer and a compliance officer decide each request together.');
+})->with(['/features/payment-rails', '/compliance']);
+
 it('says that the sanctions list is imported every hour and that a new designation can be entered by hand', function (string $path): void {
     $text = sitePageText((string) $this->get($path)->assertOk()->getContent());
 

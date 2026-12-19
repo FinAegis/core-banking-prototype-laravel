@@ -16,7 +16,7 @@ class UserPromoteCommand extends Command
      */
     protected $signature = 'user:promote
                             {email : Email of the user to promote}
-                            {--role=admin : Role to assign (admin, super_admin, compliance_officer)}';
+                            {--role=admin : Role to assign (admin, super_admin, compliance_officer, data_protection_officer)}';
 
     /**
      * @var string
@@ -30,7 +30,9 @@ class UserPromoteCommand extends Command
 
         // compliance_officer: together with admin, it lets a second person
         // approve SEPA decisions that release money (SepaApprovals).
-        $allowedRoles = ['admin', 'super_admin', 'compliance_officer'];
+        // data_protection_officer: answers requests for SEPA screening
+        // records (SepaAccessRequests).
+        $allowedRoles = ['admin', 'super_admin', 'compliance_officer', 'data_protection_officer'];
         if (! in_array($roleName, $allowedRoles, true)) {
             $this->error("Invalid role: {$roleName}. Allowed: " . implode(', ', $allowedRoles));
 

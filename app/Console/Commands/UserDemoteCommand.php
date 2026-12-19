@@ -16,7 +16,7 @@ class UserDemoteCommand extends Command
      */
     protected $signature = 'user:demote
                             {email : Email of the user to demote}
-                            {--role=admin : Role to remove (a staff role, e.g. admin, super_admin, compliance_officer)}';
+                            {--role=admin : Role to remove (a staff role, e.g. admin, super_admin, compliance_officer, data_protection_officer)}';
 
     /**
      * @var string
