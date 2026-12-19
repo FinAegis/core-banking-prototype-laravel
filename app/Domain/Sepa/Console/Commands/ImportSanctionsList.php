@@ -44,9 +44,9 @@ final class ImportSanctionsList extends Command
 
     /** Who publishes each list, for the summary after an import. */
     private const array PUBLISHERS = [
-        'eu' => 'European Commission, EU consolidated list of financial sanctions',
-        'un' => 'United Nations Security Council, consolidated sanctions list',
-        'lt' => 'Financial Crime Investigation Service of Lithuania, list of companies controlled by sanctioned persons',
+        'eu' => 'The European Commission publishes it as the consolidated list of financial sanctions of the European Union.',
+        'un' => 'The United Nations Security Council publishes it as its consolidated sanctions list.',
+        'lt' => 'The Financial Crime Investigation Service of Lithuania publishes it as its list of companies that sanctioned persons own or control.',
     ];
 
     public function handle(CustomerScreening $customers, ClearanceReview $review, SepaOnCall $onCall): int
@@ -62,6 +62,8 @@ final class ImportSanctionsList extends Command
         }
 
         if ($file === null && (! (bool) config('sepa.enabled', false) || config('sepa.screening.provider') !== 'eu')) {
+            $this->info('No list was imported, because SEPA screening against the sanctions lists is off. The --file option imports a downloaded copy anyway.');
+
             return self::SUCCESS;
         }
 
@@ -146,7 +148,7 @@ final class ImportSanctionsList extends Command
 
         $active = SepaSanctionsList::active(SanctionsListSources::LISTS[$list]['source']);
         $this->info(sprintf(
-            '%s. The active list holds %d subjects and %d names, generated %s. Source: %s.',
+            '%s. The active list holds %d subjects and %d names, generated %s. %s',
             $outcome === 'imported' ? 'The new version of the ' . $title . ' is active' : 'The ' . $title . ' has not changed',
             $active === null ? 0 : $active->entity_count,
             $active === null ? 0 : $active->name_count,

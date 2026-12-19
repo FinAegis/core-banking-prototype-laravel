@@ -8,6 +8,7 @@ use App\Domain\Sepa\Models\SepaSanctionsDesignation;
 use App\Domain\Sepa\Screening\ManualDesignations;
 use App\Domain\Sepa\Screening\ScreeningResult;
 use App\Domain\Sepa\Screening\ScreeningSubject;
+use App\Filament\Admin\Resources\SepaSanctionsDesignationResource;
 use App\Filament\Admin\Resources\SepaSanctionsDesignationResource\Pages\ListSepaSanctionsDesignations;
 use App\Models\User;
 use Filament\Facades\Filament;
@@ -51,7 +52,19 @@ it('says in the evidence lines where the entry was published', function (): void
 
     expect(ManualDesignations::describe($entry->uuid))
         ->toContain('The entry was entered by hand from the Lithuanian national sanctions list on ' . now()->setTimezone('Europe/Vilnius')->format('j F Y') . '.')
-        ->toContain('The reference of the designation is Government Resolution No. 770 of 14 October 2026.');
+        ->toContain('The reference of the designation is Government Resolution No. 770 of 14 October 2026.')
+        ->toContain('The birth dates on the entry are 21 April 1964.');
+});
+
+it('tells when to retire an entry by the list it comes from', function (): void {
+    $national = sourceEntry($this->admin);
+    $journal = app(ManualDesignations::class)->add($this->admin, SepaSanctionsDesignation::PERSON, ['Jonas Pavyzdinis'], null, 'OJ L 2026/1', null);
+
+    expect(SepaSanctionsDesignationResource::retireText($national))
+        ->toContain('Retire it when the person is taken off the Lithuanian national sanctions list, or when it was entered by mistake.')
+        ->not->toContain('European Union')
+        ->and(SepaSanctionsDesignationResource::retireText($journal))
+        ->toContain('Retire it once the European Union list carries the designation, or when it was entered by mistake.');
 });
 
 it('refuses an unknown list', function (): void {

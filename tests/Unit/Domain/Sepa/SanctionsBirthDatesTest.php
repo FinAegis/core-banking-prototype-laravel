@@ -59,3 +59,10 @@ it('rules nothing out with a birth date from another calendar', function (): voi
         ->and(SanctionsBirthDates::excludes(SanctionsBirthDates::fromElements([$gregorian, $islamic]), '1990-01-01'))->toBeFalse()
         ->and(SanctionsBirthDates::excludes(SanctionsBirthDates::fromElements([$gregorian]), '1990-01-01'))->toBeTrue();
 });
+
+it('writes the birth dates out in words', function (): void {
+    expect(SanctionsBirthDates::describe('1966-07-01,~1968,1970..1972,~1980..1982,1985-03,?'))
+        ->toBe('1 July 1966, about 1968, between 1970 and 1972, roughly between 1980 and 1982, March 1985 and a date that cannot be read')
+        ->and(SanctionsBirthDates::describe('1966-07-01'))->toBe('1 July 1966')
+        ->and(SanctionsBirthDates::describe('~1968,?'))->toBe('about 1968 and a date that cannot be read');
+});

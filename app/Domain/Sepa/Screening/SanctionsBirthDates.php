@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Sepa\Screening;
 
 use DOMElement;
+use Illuminate\Support\Carbon;
 
 /**
  * The birth dates of a listed person, kept as comma-separated tokens:
@@ -35,6 +36,48 @@ final class SanctionsBirthDates
         }
 
         return $tokens === [] ? null : mb_substr(implode(',', array_keys($tokens)), 0, 1000);
+    }
+
+    /**
+     * The tokens written out in words for people, such as "1 July 1966,
+     * about 1968 and between 1970 and 1972".
+     */
+    public static function describe(string $tokens): string
+    {
+        $words = [];
+        foreach (explode(',', $tokens) as $token) {
+            $token = trim($token);
+            if ($token !== '') {
+                $words[] = self::inWords($token);
+            }
+        }
+        if (count($words) < 2) {
+            return $words[0] ?? '';
+        }
+        $last = array_pop($words);
+
+        return implode(', ', $words) . ' and ' . $last;
+    }
+
+    private static function inWords(string $token): string
+    {
+        $about = str_starts_with($token, '~') ? 'about ' : '';
+        $token = ltrim($token, '~');
+
+        if (preg_match('/^(\d{4})\.\.(\d{4})$/', $token, $range) === 1) {
+            return ($about !== '' ? 'roughly between ' : 'between ') . $range[1] . ' and ' . $range[2];
+        }
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $token, $day) === 1 && checkdate((int) $day[2], (int) $day[3], (int) $day[1])) {
+            return $about . Carbon::createFromDate((int) $day[1], (int) $day[2], (int) $day[3])->format('j F Y');
+        }
+        if (preg_match('/^(\d{4})-(\d{2})$/', $token, $month) === 1 && checkdate((int) $month[2], 1, (int) $month[1])) {
+            return $about . Carbon::createFromDate((int) $month[1], (int) $month[2], 1)->format('F Y');
+        }
+        if (preg_match('/^\d{4}$/', $token) === 1) {
+            return $about . $token;
+        }
+
+        return 'a date that cannot be read';
     }
 
     /**

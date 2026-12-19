@@ -243,7 +243,7 @@ final class ManualDesignations
             'The names on the entry are ' . implode('; ', $designation->names) . '.',
         ];
         if ($designation->birth_dates !== null) {
-            $lines[] = 'The birth dates on the entry are ' . str_replace(',', ', ', $designation->birth_dates) . '.';
+            $lines[] = 'The birth dates on the entry are ' . SanctionsBirthDates::describe($designation->birth_dates) . '.';
         }
         $lines[] = ($designation->source === SepaSanctionsDesignation::OFFICIAL_JOURNAL ? 'The Official Journal reference is ' : 'The reference of the designation is ') . $designation->reference . '.';
         if ($designation->retired_at !== null) {

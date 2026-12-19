@@ -26,13 +26,15 @@ final class WatchSanctionsPages extends Command
 
         $failed = false;
         foreach ((array) config('sepa.screening.watched_pages', []) as $page => $settings) {
-            $outcome = $watch->check((string) $page, is_array($settings) ? $settings : []);
+            $settings = is_array($settings) ? $settings : [];
+            $outcome = $watch->check((string) $page, $settings);
             $failed = $failed || $outcome === 'failed';
+            $name = 'The page of the ' . (string) ($settings['title'] ?? 'sanctions list');
             $this->info(match ($outcome) {
-                'first'     => "The page {$page} was read for the first time.",
-                'unchanged' => "The page {$page} has not changed.",
-                'changed'   => "The page {$page} changed. A task was opened and the person on call was paged.",
-                default     => "The page {$page} could not be read.",
+                'first'     => "{$name} was read for the first time.",
+                'unchanged' => "{$name} has not changed.",
+                'changed'   => "{$name} changed. A task was opened and the person on call was paged.",
+                default     => "{$name} could not be read.",
             });
         }
 

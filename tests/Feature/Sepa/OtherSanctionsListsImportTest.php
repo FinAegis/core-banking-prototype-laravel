@@ -240,6 +240,16 @@ describe('the import command', function () {
         return $texts;
     }
 
+    it('says that nothing was imported while screening against the lists is off', function () {
+        config(['sepa.enabled' => false]);
+        Http::fake();
+
+        $this->artisan('sepa:sanctions-import', ['--list' => 'un'])
+            ->expectsOutputToContain('No list was imported, because SEPA screening against the sanctions lists is off.')
+            ->assertSuccessful();
+        Http::assertNothingSent();
+    });
+
     function fakeLists(int $unStatus = 200): void
     {
         Http::fake([
@@ -252,7 +262,9 @@ describe('the import command', function () {
     it('imports every configured list and checks the customers once', function () {
         fakeLists();
 
-        $this->artisan('sepa:sanctions-import')->assertSuccessful();
+        $this->artisan('sepa:sanctions-import')
+            ->expectsOutputToContain('The United Nations Security Council publishes it as its consolidated sanctions list.')
+            ->assertSuccessful();
 
         expect(SepaSanctionsList::active(SepaSanctionsList::SOURCE_EU))->not->toBeNull()
             ->and(SepaSanctionsList::active(SepaSanctionsList::SOURCE_UN))->not->toBeNull()

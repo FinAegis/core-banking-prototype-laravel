@@ -117,14 +117,18 @@ class SepaSanctionsDesignationResource extends Resource
      */
     public static function retireText(SepaSanctionsDesignation $record): string
     {
-        $text = 'Screening stops checking this entry. Retire it once the European Union list carries the designation, or when it was entered by mistake.';
+        $text = 'Screening stops checking this entry. ' . match ($record->source) {
+            SepaSanctionsDesignation::OFFICIAL_JOURNAL => 'Retire it once the European Union list carries the designation, or when it was entered by mistake.',
+            SepaSanctionsDesignation::OTHER_LIST       => 'Retire it when the person is taken off that list, or when it was entered by mistake.',
+            default                                    => 'Retire it when the person is taken off the ' . (SepaSanctionsDesignation::SOURCES[$record->source] ?? 'list') . ', or when it was entered by mistake.',
+        };
         $held = ManualDesignations::customersWithHit($record);
         if ($held === 0) {
             return $text . ' No customer has a hit on this entry.';
         }
 
         return $text . ' ' . ($held === 1 ? '1 customer has a hit on this entry.' : "{$held} customers have a hit on this entry.")
-            . ' Each of them stays held until an operator decides the case. If the European Union list carries the same person, the next check opens a case for that list entry too.';
+            . ' Each of them stays held until an operator decides the case. If an imported list carries the same person, the next check opens a case for that list entry too.';
     }
 
     public static function attempt(callable $action): void

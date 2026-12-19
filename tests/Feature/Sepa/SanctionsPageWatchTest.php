@@ -59,8 +59,8 @@ it('stores the table at the first check and opens a task with a page when it cha
         ->push(watchPage('<tr><td>2026-11-06</td><td>V-900</td><td>JONAS PAVYZDYS</td></tr><tr><td>2026-12-19</td><td>V-901</td><td>PETRAS PAVYZDYS</td></tr>'))
         ->push(watchPage('<tr><td>2026-11-06</td><td>V-900</td><td>JONAS PAVYZDYS</td></tr><tr><td>2026-12-19</td><td>V-901</td><td>PETRAS PAVYZDYS</td></tr>'))]);
 
-    $this->artisan('sepa:sanctions-watch')->assertSuccessful();
-    $this->artisan('sepa:sanctions-watch')->assertSuccessful();
+    $this->artisan('sepa:sanctions-watch')->expectsOutputToContain('The page of the terrorism list of the Financial Crime Investigation Service was read for the first time.')->assertSuccessful();
+    $this->artisan('sepa:sanctions-watch')->expectsOutputToContain('The page of the terrorism list of the Financial Crime Investigation Service has not changed.')->assertSuccessful();
     expect(SepaException::query()->count())->toBe(0)->and(watchPages())->toBe([]);
 
     $this->artisan('sepa:sanctions-watch')->assertSuccessful();

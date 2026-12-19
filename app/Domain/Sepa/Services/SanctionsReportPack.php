@@ -17,6 +17,7 @@ use App\Domain\Sepa\Models\SepaSanctionsList;
 use App\Domain\Sepa\Models\SepaSanctionsName;
 use App\Domain\Sepa\Models\SepaSanctionsReport;
 use App\Domain\Sepa\Screening\ManualDesignations;
+use App\Domain\Sepa\Screening\SanctionsBirthDates;
 use App\Domain\Sepa\Screening\SanctionsListSources;
 use App\Domain\Sepa\Screening\VerifiedIdentities;
 use App\Models\User;
@@ -259,9 +260,9 @@ final class SanctionsReportPack
 
         $first = $rows->firstOrFail();
         $lines = ['The names on the entry are ' . $rows->pluck('whole_name')->unique()->implode('; ') . '.'];
-        $birthDates = $rows->pluck('birth_dates')->filter()->map(fn ($dates): string => is_array($dates) ? implode(', ', $dates) : (string) $dates)->unique()->implode('; ');
-        if ($birthDates !== '') {
-            $lines[] = 'The birth dates on the entry are ' . $birthDates . '.';
+        $birthDates = $rows->pluck('birth_dates')->filter()->map(fn ($dates): string => is_array($dates) ? implode(',', $dates) : (string) $dates)->unique()->first();
+        if (is_string($birthDates) && $birthDates !== '') {
+            $lines[] = 'The birth dates on the entry are ' . SanctionsBirthDates::describe($birthDates) . '.';
         }
         if ($first->eu_reference !== null) {
             $lines[] = ($listName === 'eu' ? 'The entry\'s reference in the regulation is ' : 'The entry\'s reference on the ' . SanctionsListSources::LISTS[$listName]['title'] . ' is ') . $first->eu_reference . '.';

@@ -145,5 +145,6 @@ it('describes an entry of the United Nations list in the evidence pack', functio
 
     expect($pack)->toContain('United Nations Security Council consolidated list')
         ->toContain('The entry\'s reference on the United Nations sanctions list is QDi.901.')
-        ->toContain('The names on the entry are KARIM TESTANI; كريم تستاني; Karim Abdul Testani; Abu Testa.');
+        ->toContain('The names on the entry are KARIM TESTANI; كريم تستاني; Karim Abdul Testani; Abu Testa.')
+        ->toContain('The birth dates on the entry are 1 July 1966 and about 1968.');
 });
