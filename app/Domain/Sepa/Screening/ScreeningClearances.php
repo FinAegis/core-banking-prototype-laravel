@@ -13,8 +13,9 @@ use App\Models\User;
  * when each decision is documented and looked at again when the list or the
  * subject changes. So an entry covers:
  *
- * - one subject: a customer by id, name and birth date, or another party by
- *   IBAN and name. A changed name or birth date is a new subject.
+ * - one subject: a customer by id, screened name and verified birth date,
+ *   or another party by IBAN and name. A changed name or birth date is a
+ *   new subject.
  * - one list entry (entity key). Another entry, even of the same name, hits.
  */
 final class ScreeningClearances
@@ -26,9 +27,9 @@ final class ScreeningClearances
     /** The stored name of the subject keeps at most this many characters. */
     public const int SUBJECT_NAME_LENGTH = 200;
 
-    public static function customerKey(User $user, ?string $birthDate): string
+    public static function customerKey(User $user, string $name, ?string $birthDate): string
     {
-        return hash('sha256', implode('|', [self::CUSTOMER, (string) $user->id, SanctionsNameNormaliser::normalise((string) $user->name), $birthDate ?? '']));
+        return hash('sha256', implode('|', [self::CUSTOMER, (string) $user->id, SanctionsNameNormaliser::normalise($name), $birthDate ?? '']));
     }
 
     public static function counterpartyKey(string $iban, string $name): string

@@ -20,6 +20,15 @@ declare(strict_types=1);
 return [
     'enabled' => (bool) env('SEPA_ENABLED', false),
 
+    // SEPA only for customers with a completed identity check (legal review
+    // of 2026-12-18). The demo is exempt. Keep it on in production; the test
+    // suite turns it off (tests/TestCase.php) and tests both sides.
+    'identity_check_required' => (bool) env('SEPA_REQUIRE_IDENTITY_CHECK', true),
+
+    // The identity check providers whose results SEPA trusts: their names
+    // and birth dates come from a checked document. Comma separated.
+    'identity_providers' => array_values(array_filter(array_map('trim', explode(',', (string) env('SEPA_IDENTITY_PROVIDERS', 'ondato'))))),
+
     // simulator | centrolink | finventi
     'transport' => (string) env('SEPA_TRANSPORT', 'simulator'),
 

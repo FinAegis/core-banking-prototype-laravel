@@ -17,6 +17,9 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $entity_key
  * @property string|null $matched_name
  * @property string|null $list_name
+ * @property string|null $subject_source identity or display: which name hit
+ * @property string|null $subject_key the clearance key of the name that hit
+ * @property string|null $subjects_hash the names and birth date screened
  * @property string|null $case_uuid
  * @property Carbon|null $confirmed_at
  * @property Carbon|null $checked_at

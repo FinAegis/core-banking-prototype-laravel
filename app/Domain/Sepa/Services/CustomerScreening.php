@@ -16,19 +16,22 @@ use App\Domain\Sepa\Screening\ScreeningClearances;
 use App\Domain\Sepa\Screening\ScreeningGate;
 use App\Domain\Sepa\Screening\ScreeningResult;
 use App\Domain\Sepa\Screening\ScreeningSubject;
-use App\Domain\User\Models\UserProfile;
+use App\Domain\Sepa\Screening\VerifiedIdentities;
+use App\Domain\Sepa\Screening\VerifiedIdentity;
 use App\Models\User;
-use DateTimeInterface;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Database\UniqueConstraintViolationException;
-use Illuminate\Support\Facades\Log;
-use Throwable;
 
 /**
  * Checks our own SEPA customers against the sanctions list. A provider that
  * offers instant payments must do so right after every list change and at
  * least once a day, and may then not check the payer or the payee of an
  * instant payment one by one (Regulation (EU) No 260/2012, Article 5d).
+ *
+ * Two names are screened (legal review of 2026-12-18): the name and birth
+ * date from the customer's latest completed identity check, and the display
+ * name, which the customer can change and so may be an alias, without a
+ * birth date. A birth date nobody verified never rules out a listed person.
  *
  * The result is stored per customer. A listed customer is blocked: no SEPA
  * payment leaves their account and incoming money is frozen, until an
@@ -50,10 +53,15 @@ final class CustomerScreening
 
     public const string CASE_TYPE = 'customer_screening_hit';
 
+    public const string SOURCE_IDENTITY = 'identity';
+
+    public const string SOURCE_DISPLAY = 'display';
+
     public function __construct(
         private readonly ScreeningGate $gate,
         private readonly ScreeningClearances $clearances,
         private readonly SepaExceptionQueue $exceptions,
+        private readonly VerifiedIdentities $identities,
     ) {
     }
 
@@ -67,7 +75,7 @@ final class CustomerScreening
             return self::BLOCKED;
         }
 
-        if (! $row instanceof SepaCustomerScreening || ! $this->fresh($row)) {
+        if (! $row instanceof SepaCustomerScreening || ! $this->fresh($row, $user)) {
             $row = $this->screen($user);
         }
 
@@ -83,36 +91,102 @@ final class CustomerScreening
      */
     public function screen(User $user): SepaCustomerScreening
     {
-        $birthDate = self::birthDate($user);
-        $key = ScreeningClearances::customerKey($user, $birthDate);
-        $result = $this->gate->check(new ScreeningSubject(
-            'customer',
-            mb_substr(trim((string) $user->name), 0, 140),
-            '',
-            0,
-            null,
-            $birthDate,
-            $this->clearances->keysFor($key),
-        ));
+        $result = ScreeningResult::clear();
+        $hitSubject = null;
+        $unavailable = false;
+        $subjects = self::subjects($user, $this->identities->forUser($user));
+        foreach ($subjects as $subject) {
+            $answer = $this->gate->check(new ScreeningSubject(
+                'customer',
+                mb_substr($subject['name'], 0, 140),
+                '',
+                0,
+                null,
+                $subject['birth_date'],
+                $this->clearances->keysFor(ScreeningClearances::customerKey($user, $subject['name'], $subject['birth_date'])),
+            ));
+            if ($answer->outcome === ScreeningResult::HIT) {
+                $result = $answer;
+                $hitSubject = $subject;
+                break;
+            }
+            $unavailable = $unavailable || $answer->outcome !== ScreeningResult::CLEAR;
+        }
+        if ($hitSubject === null && $unavailable) {
+            $result = ScreeningResult::unavailable();
+        }
 
         $row = SepaCustomerScreening::query()->firstOrNew(['user_id' => $user->id]);
+        $hash = self::subjectsHash($user, $subjects);
 
         try {
-            return $this->store($row, $user, $result, $birthDate);
+            return $this->store($row, $user, $result, $hitSubject, $hash);
         } catch (UniqueConstraintViolationException) {
             // Another check stored this customer's first result meanwhile;
             // this result is applied to that row.
             $row = SepaCustomerScreening::query()->where('user_id', $user->id)->firstOrFail();
 
-            return $this->store($row, $user, $result, $birthDate);
+            return $this->store($row, $user, $result, $hitSubject, $hash);
         }
+    }
+
+    /**
+     * The names screened for a customer: the verified identity with its
+     * birth date first, then the display name without one, unless it is the
+     * same name or has nothing to screen (no letters or digits). A customer
+     * without an identity check is screened on the display name only; an
+     * empty one answers unavailable.
+     *
+     * @return list<array{source: string, name: string, birth_date: ?string}>
+     */
+    private static function subjects(User $user, ?VerifiedIdentity $identity): array
+    {
+        $subjects = [];
+        if ($identity instanceof VerifiedIdentity) {
+            $subjects[] = ['source' => self::SOURCE_IDENTITY, 'name' => $identity->fullName(), 'birth_date' => $identity->birthDate];
+        }
+
+        // The whole name: the clearance key holds all of it, the screening
+        // reads its first 140 characters.
+        $display = trim((string) $user->name);
+        $normal = SanctionsNameNormaliser::normalise($display);
+        $skip = $identity instanceof VerifiedIdentity
+            && ($normal === '' || $normal === SanctionsNameNormaliser::normalise($identity->fullName()));
+        if (! $skip) {
+            $subjects[] = ['source' => self::SOURCE_DISPLAY, 'name' => $display, 'birth_date' => null];
+        }
+
+        return $subjects;
+    }
+
+    /**
+     * A fingerprint of the names and birth dates screened. A stored result
+     * whose fingerprint differs from the customer's current one is stale,
+     * also when the change fired no event (an identity check withdrawn by a
+     * bulk update, a rename without an IBAN).
+     *
+     * @param list<array{source: string, name: string, birth_date: ?string}> $subjects
+     */
+    private static function subjectsHash(User $user, array $subjects): string
+    {
+        return hash('sha256', implode('|', array_map(
+            fn (array $subject): string => ScreeningClearances::customerKey($user, $subject['name'], $subject['birth_date']),
+            $subjects,
+        )));
     }
 
     /**
      * Store one result. The row is saved before a case is opened, so a
      * first save that loses a race opens no case of its own.
+     *
+     * While a case is open for the stored hit, the row keeps the name that
+     * case shows: the operator decides on what the case shows, and a
+     * decision clears exactly that name. Another name that hits the same
+     * entry then gets a case of its own after the decision.
+     *
+     * @param array{source: string, name: string, birth_date: ?string}|null $subject the subject that hit
      */
-    private function store(SepaCustomerScreening $row, User $user, ScreeningResult $result, ?string $birthDate): SepaCustomerScreening
+    private function store(SepaCustomerScreening $row, User $user, ScreeningResult $result, ?array $subject, string $hash): SepaCustomerScreening
     {
         $wasHit = $row->exists && $row->status === SepaCustomerScreening::HIT;
         $confirmed = $row->exists && $row->confirmed_at !== null;
@@ -127,11 +201,17 @@ final class CustomerScreening
                 && $result->entityKey !== $row->entity_key
                 && ! $this->hadCaseFor($user, $result->entityKey);
         } elseif ($result->outcome === ScreeningResult::HIT) {
-            $openCase = ! $wasHit || $row->entity_key !== $result->entityKey || $row->case_uuid === null;
+            // A decided (or missing) case is no case: a hit that remains
+            // after a decision, for example on the other name, opens a new one.
+            $openCase = ! $wasHit || $row->entity_key !== $result->entityKey || ! $this->caseOpen($row);
             $row->status = SepaCustomerScreening::HIT;
-            $row->entity_key = $result->entityKey;
-            $row->matched_name = $result->matchedName !== null ? mb_substr($result->matchedName, 0, 600) : null;
-            $row->list_name = $result->listName !== null ? mb_substr($result->listName, 0, 100) : null;
+            if ($openCase) {
+                $row->entity_key = $result->entityKey;
+                $row->matched_name = $result->matchedName !== null ? mb_substr($result->matchedName, 0, 600) : null;
+                $row->list_name = $result->listName !== null ? mb_substr($result->listName, 0, 100) : null;
+                $row->subject_source = $subject['source'] ?? null;
+                $row->subject_key = $subject !== null ? ScreeningClearances::customerKey($user, $subject['name'], $subject['birth_date']) : null;
+            }
         } elseif ($result->outcome === ScreeningResult::CLEAR && $wasHit && $this->caseOpen($row)) {
             // An undecided hit stays until an operator decides it, even when
             // the name was changed since.
@@ -140,11 +220,14 @@ final class CustomerScreening
             $row->entity_key = null;
             $row->matched_name = null;
             $row->list_name = null;
+            $row->subject_source = null;
+            $row->subject_key = null;
         } elseif (! $wasHit) {
             $row->status = SepaCustomerScreening::UNAVAILABLE;
         }
 
         $row->list_ref = $this->listRef();
+        $row->subjects_hash = $hash;
         $row->checked_at = now();
         $row->save();
 
@@ -153,13 +236,15 @@ final class CustomerScreening
             // that comes second takes the case the other one opened.
             $case = $confirmed ? null : $this->openCaseFor($user, $result->entityKey);
             $case ??= $this->exceptions->open(self::CASE_TYPE, null, [
-                'user_id'      => $user->id,
-                'user_uuid'    => $user->uuid,
-                'name'         => (string) $user->name,
-                'birth_date'   => $birthDate,
-                'list'         => $result->listName,
-                'matched_name' => $result->matchedName,
-                'entity_key'   => $result->entityKey,
+                'user_id'             => $user->id,
+                'user_uuid'           => $user->uuid,
+                'name'                => mb_substr($subject['name'] ?? (string) $user->name, 0, 600),
+                'name_source'         => $subject['source'] ?? null,
+                'birth_date'          => $subject['birth_date'] ?? null,
+                'birth_date_verified' => ($subject['birth_date'] ?? null) !== null,
+                'list'                => $result->listName,
+                'matched_name'        => $result->matchedName,
+                'entity_key'          => $result->entityKey,
             ]);
             if (! $confirmed) {
                 $row->case_uuid = $case->uuid;
@@ -229,8 +314,8 @@ final class CustomerScreening
 
     /**
      * The operator's decision on a listed customer. "cleared": the customer
-     * is not the listed one; an allow-list entry is stored for their current
-     * name and birth date and they are checked again. "confirmed": the
+     * is not the listed one; an allow-list entry is stored for the name that
+     * hit (and its verified birth date) and they are checked again. "confirmed": the
      * customer is the listed one and stays blocked; the case stays open for
      * the report to the authority.
      */
@@ -265,11 +350,18 @@ final class CustomerScreening
             return self::BLOCKED;
         }
 
+        $cleared = $this->hitName($customer, $row, $case);
+        if ($cleared === null) {
+            // Nothing says which name hit: screen again, so the case shows it.
+            $this->screen($customer);
+
+            throw new SepaOperatorRefused('The name that hit is not known any more. The customer was screened again; decide on the case that is open now.');
+        }
         if ($row->entity_key !== null) {
             $this->clearances->add(
                 ScreeningClearances::CUSTOMER,
-                ScreeningClearances::customerKey($customer, self::birthDate($customer)),
-                (string) $customer->name,
+                $cleared['key'],
+                $cleared['name'],
                 $row->entity_key,
                 (string) $row->matched_name,
                 $note,
@@ -286,6 +378,38 @@ final class CustomerScreening
         $this->screen($customer);
 
         return $this->status($customer);
+    }
+
+    /**
+     * The name a "cleared" decision covers: the one the open case shows, and
+     * its clearance key as stored when it hit. Never the customer's current
+     * name, which may have changed since the case was opened.
+     *
+     * @return array{key: string, name: string}|null
+     */
+    private function hitName(User $customer, SepaCustomerScreening $row, ?SepaException $case): ?array
+    {
+        $details = $case instanceof SepaException ? (array) $case->details : [];
+        $name = isset($details['name']) && is_string($details['name']) ? $details['name'] : null;
+        $birthDate = isset($details['birth_date']) && is_string($details['birth_date']) ? $details['birth_date'] : null;
+
+        if ($row->subject_key !== null) {
+            if ($name === null) {
+                // No open case to read the name from: one of the names the
+                // customer is screened on now may still be the one that hit.
+                foreach (self::subjects($customer, $this->identities->forUser($customer)) as $subject) {
+                    if (hash_equals($row->subject_key, ScreeningClearances::customerKey($customer, $subject['name'], $subject['birth_date']))) {
+                        $name = $subject['name'];
+                        break;
+                    }
+                }
+            }
+
+            return $name !== null ? ['key' => $row->subject_key, 'name' => $name] : null;
+        }
+
+        // A hit stored before the key was kept: the case says what hit.
+        return $name !== null ? ['key' => ScreeningClearances::customerKey($customer, $name, $birthDate), 'name' => $name] : null;
     }
 
     /**
@@ -323,32 +447,24 @@ final class CustomerScreening
     }
 
     /**
-     * The customer an allow-list entry was made for, while their name and
-     * birth date are still the ones it covers. The entry covers a name as
-     * the list check compares it (case, spaces and accents do not count),
-     * and it keeps only the first 200 characters of the name, so screened
-     * customers are compared the same way and the key decides.
+     * The customer an allow-list entry was made for, while one of the names
+     * they are screened on (with its birth date) is still the one it covers.
+     * The key holds the customer's id, so it decides.
      */
     private function customerOf(SepaScreeningClearance $clearance): ?User
     {
-        $wanted = SanctionsNameNormaliser::normalise($clearance->subject_name);
-        $cut = mb_strlen($clearance->subject_name) >= ScreeningClearances::SUBJECT_NAME_LENGTH;
-        if ($cut) {
-            // The last word may be cut, so only the words before it count.
-            $wanted = trim((string) preg_replace('/\s*\S*$/', '', $wanted));
-        }
-
         $found = null;
         User::query()->whereIn('id', SepaCustomerScreening::query()->select('user_id'))->orderBy('id')
-            ->chunkById(500, function ($users) use ($clearance, $wanted, $cut, &$found): bool {
+            ->chunkById(500, function ($users) use ($clearance, &$found): bool {
+                /** @var \Illuminate\Support\Collection<int, User> $users */
+                $identities = $this->identities->forUsers($users);
                 foreach ($users as $user) {
-                    /** @var User $user */
-                    $name = SanctionsNameNormaliser::normalise((string) $user->name);
-                    $candidate = $cut ? str_starts_with($name . ' ', $wanted . ' ') || $wanted === '' : $name === $wanted;
-                    if ($candidate && hash_equals($clearance->subject_key, ScreeningClearances::customerKey($user, self::birthDate($user)))) {
-                        $found = $user;
+                    foreach (self::subjects($user, $identities[(string) $user->uuid] ?? null) as $subject) {
+                        if (hash_equals($clearance->subject_key, ScreeningClearances::customerKey($user, $subject['name'], $subject['birth_date']))) {
+                            $found = $user;
 
-                        return false;
+                            return false;
+                        }
                     }
                 }
 
@@ -392,9 +508,9 @@ final class CustomerScreening
             && SepaException::query()->where('uuid', $row->case_uuid)->where('status', SepaException::OPEN)->exists();
     }
 
-    private function fresh(SepaCustomerScreening $row): bool
+    private function fresh(SepaCustomerScreening $row, User $user): bool
     {
-        if ($row->status === SepaCustomerScreening::UNAVAILABLE || $row->checked_at === null) {
+        if ($row->status === SepaCustomerScreening::UNAVAILABLE || $row->checked_at === null || $row->subjects_hash === null) {
             return false;
         }
 
@@ -402,27 +518,7 @@ final class CustomerScreening
 
         return $row->list_ref !== null
             && $row->list_ref === $this->listRef()
-            && $row->checked_at->gte(now()->subHours($hours));
-    }
-
-    /**
-     * The customer's birth date (Y-m-d) from their profile. A profile that
-     * cannot be read gives none, which only ever keeps a hit.
-     */
-    private static function birthDate(User $user): ?string
-    {
-        try {
-            $date = UserProfile::query()->where('user_id', $user->id)->value('date_of_birth');
-        } catch (Throwable $e) {
-            Log::warning('SEPA: the birth date of a customer could not be read for screening.', ['user_id' => $user->id, 'error' => mb_substr($e->getMessage(), 0, 200)]);
-
-            return null;
-        }
-
-        if ($date instanceof DateTimeInterface) {
-            return $date->format('Y-m-d');
-        }
-
-        return is_string($date) && preg_match('/^\d{4}-\d{2}-\d{2}/', $date) === 1 ? substr($date, 0, 10) : null;
+            && $row->checked_at->gte(now()->subHours($hours))
+            && hash_equals($row->subjects_hash, self::subjectsHash($user, self::subjects($user, $this->identities->forUser($user))));
     }
 }

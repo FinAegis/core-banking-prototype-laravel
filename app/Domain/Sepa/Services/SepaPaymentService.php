@@ -52,6 +52,7 @@ final class SepaPaymentService
     public function __construct(
         private readonly LedgerPostingService $ledger,
         private readonly IbanAllocator $ibans,
+        private readonly SepaIdentityCheck $identity,
         private readonly SepaTransport $transport,
         private readonly SepaExceptionQueue $exceptions,
         private readonly ScreeningGate $screening,
@@ -67,6 +68,10 @@ final class SepaPaymentService
         if (FinventiRails::isRail($request->scheme)) {
             throw new SepaPaymentRefused('ERR_FINVENTI_001');
         }
+
+        // Only a customer with a completed identity check (every path: the
+        // API, the wallet page, payment rails, GraphQL).
+        $this->identity->assertPassed($user);
 
         $account = Account::query()->withoutGlobalScopes()->where('uuid', $request->accountUuid)->first();
         if (! $account instanceof Account || $account->user_uuid !== $user->uuid) {

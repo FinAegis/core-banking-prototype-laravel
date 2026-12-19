@@ -822,9 +822,10 @@ Route::middleware([
     Route::prefix('wallet')->name('wallet.')->group(function () {
         Route::get('/', [App\Http\Controllers\WalletController::class, 'index'])->name('index');
 
-        // SEPA pages (404 unless SEPA_ENABLED=true). The other-bank pages
-        // answer 404 unless the transport is the CENTROlink simulator.
-        Route::prefix('sepa')->name('sepa.')->middleware('sepa.enabled')->group(function () {
+        // SEPA pages (404 unless SEPA_ENABLED=true; 403 without a completed
+        // identity check). The other-bank pages answer 404 unless the
+        // transport is the CENTROlink simulator.
+        Route::prefix('sepa')->name('sepa.')->middleware(['sepa.enabled', 'sepa.identity'])->group(function () {
             Route::get('/', [App\Http\Controllers\Wallet\SepaWalletController::class, 'index'])->name('index');
             Route::get('/send', [App\Http\Controllers\Wallet\SepaWalletController::class, 'create'])->name('create');
             // PayeeCheckGate counts the name checks of every path together.

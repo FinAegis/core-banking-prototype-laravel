@@ -7,6 +7,7 @@ use App\Domain\Account\Models\Account;
 use App\Domain\Compliance\Models\KycVerification;
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Enums\SepaScheme;
+use App\Domain\Sepa\Exceptions\SepaPaymentRefused;
 use App\Domain\Sepa\Exceptions\SepaRecallRefused;
 use App\Domain\Sepa\Finventi\FinventiNotice;
 use App\Domain\Sepa\Finventi\FinventiSigning;
@@ -352,4 +353,12 @@ it('refuses to recall a settled SWIFT transfer as if it were a SEPA credit trans
 
     expect($payment->refresh()->metadata['recall'] ?? null)->toBeNull()
         ->and(count(Http::recorded()))->toBe($sent);
+});
+
+it('refuses a transfer from a customer without a completed identity check', function (): void {
+    config(['sepa.identity_check_required' => true]);
+
+    expect(fn () => swiftSend($this->user, $this->account))->toThrow(SepaPaymentRefused::class, 'Complete the identity check')
+        ->and(SepaPayment::query()->count())->toBe(0)
+        ->and(App\Domain\Sepa\Models\SepaAccountIban::query()->count())->toBe(0);
 });

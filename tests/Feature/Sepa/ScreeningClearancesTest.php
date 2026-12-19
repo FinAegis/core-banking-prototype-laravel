@@ -81,13 +81,13 @@ it('ignores a revoked entry and an entry for other subject details', function ()
 it('keys a customer by id, name and birth date', function (): void {
     $user = User::factory()->create(['name' => 'Ivan Petrenko']);
 
-    $key = ScreeningClearances::customerKey($user, '1990-01-01');
+    $key = ScreeningClearances::customerKey($user, (string) $user->name, '1990-01-01');
 
-    expect(ScreeningClearances::customerKey($user, '1990-01-01'))->toBe($key)
-        ->and(ScreeningClearances::customerKey($user, null))->not->toBe($key);
+    expect(ScreeningClearances::customerKey($user, (string) $user->name, '1990-01-01'))->toBe($key)
+        ->and(ScreeningClearances::customerKey($user, (string) $user->name, null))->not->toBe($key);
 
     $user->forceFill(['name' => 'Ivan Petrenko Junior'])->save();
-    expect(ScreeningClearances::customerKey($user, '1990-01-01'))->not->toBe($key);
+    expect(ScreeningClearances::customerKey($user, (string) $user->name, '1990-01-01'))->not->toBe($key);
 });
 
 it('adds the same clearance only once', function (): void {

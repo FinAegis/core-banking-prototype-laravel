@@ -42033,6 +42033,9 @@
                     "200": {
                         "description": "The check result: {success, data: {result, suggested_name}}"
                     },
+                    "403": {
+                        "description": "ERR_SEPA_015: the user has no completed identity check"
+                    },
                     "422": {
                         "description": "ERR_SEPA_001: the IBAN is not valid"
                     },
@@ -42053,7 +42056,7 @@
                     "SEPA"
                 ],
                 "summary": "The IBAN and BIC of an account",
-                "description": "Returns {iban, bic, account_uuid}. Other banks send euro to this IBAN. The IBAN is given out on the first call and never changes. Answers 404 while SEPA payments are off.",
+                "description": "Returns {iban, bic, account_uuid}. Other banks send euro to this IBAN. The IBAN is given out on the first call and never changes. Answers 404 while SEPA payments are off, and 403 to a user without a completed identity check.",
                 "operationId": "v1SepaAccount",
                 "parameters": [
                     {
@@ -42069,6 +42072,9 @@
                 "responses": {
                     "200": {
                         "description": "The account IBAN"
+                    },
+                    "403": {
+                        "description": "ERR_SEPA_015: the user has no completed identity check"
                     },
                     "404": {
                         "description": "ERR_SEPA_006: the account was not found"
@@ -42188,6 +42194,9 @@
                 "responses": {
                     "201": {
                         "description": "The payment"
+                    },
+                    "403": {
+                        "description": "ERR_SEPA_015: the user has no completed identity check"
                     },
                     "404": {
                         "description": "ERR_SEPA_006: the account was not found"
