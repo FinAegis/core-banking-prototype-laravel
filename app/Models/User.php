@@ -118,6 +118,9 @@ class User extends Authenticatable implements FilamentUser
         'remember_token',
         'two_factor_recovery_codes',
         'two_factor_secret',
+        // An operator's note; a sanctions block names the case, and showing
+        // it could warn a listed person.
+        'blocked_reason',
     ];
 
     /**

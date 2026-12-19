@@ -54,7 +54,7 @@ final class DecideCustomerHit extends Command
         }
 
         if ($this->argument('decision') === 'confirmed') {
-            $this->info('The customer is frozen: their accounts are frozen and their access is blocked. The open customer_frozen case says what to freeze with partners and to report.');
+            $this->info('The customer is frozen. Their accounts are frozen and their access is blocked. The open customer_frozen case says what to freeze with the partners and what to report.');
 
             return self::SUCCESS;
         }

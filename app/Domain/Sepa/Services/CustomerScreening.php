@@ -411,7 +411,7 @@ final class CustomerScreening
             // The freeze and the block stay until an operator lifts them.
             $frozenCase = SepaException::query()->where('type', SanctionsFreeze::CASE_TYPE)->where('user_id', $customer->id)->where('status', SepaException::OPEN)->first();
             if ($frozenCase instanceof SepaException) {
-                $this->exceptions->note($frozenCase, 'The confirmed hit was cleared on ' . now()->toDateString() . '. The freeze and the block stay until an operator lifts them: unfreeze the accounts in the admin panel and run php artisan user:unblock.');
+                $this->exceptions->note($frozenCase, 'The confirmed hit was cleared on ' . now()->toDateString() . '. The freeze and the block stay until an operator lifts them. To lift them, unfreeze the accounts in the admin panel and run php artisan user:unblock.');
             }
         }
         if ($case instanceof SepaException) {

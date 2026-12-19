@@ -87,6 +87,17 @@ describe('confirming a customer hit', function (): void {
             ->and($user->tokens()->count())->toBe(0);
     });
 
+    it('never shows the block reason where a user record is turned into JSON', function (): void {
+        [$user] = freezeCustomer('Sanctioned Person');
+        $screening = app(CustomerScreening::class);
+        $screening->screen($user);
+
+        $screening->decide($user, 'confirmed', $this->admin, 'Same person as the listed one.');
+
+        expect($user->refresh()->toArray())->not->toHaveKey('blocked_reason')
+            ->and($user->toJson())->not->toContain('sanctions');
+    });
+
     it('opens a case that lists what sits outside our ledger', function (): void {
         [$user] = freezeCustomer('Sanctioned Person');
         $screening = app(CustomerScreening::class);

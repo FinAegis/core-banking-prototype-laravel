@@ -111,10 +111,10 @@ final class SanctionsFreeze
             'wallet_addresses' => BlockchainAddress::query()->where('user_uuid', $customer->uuid)->count(),
             'bridge_customer'  => BridgeCustomer::query()->where('user_id', $customer->id)->exists(),
             'note'             => 'This customer is confirmed as a listed person. Their accounts here are frozen and their access is blocked. '
-                . 'Freeze what sits with partners: the cards at the card provider and the Bridge customer. '
-                . 'Money in their own wallet addresses is held by the customer; we no longer prepare or sponsor their sends. '
+                . 'Freeze their cards at the card provider and their Bridge customer as well. '
+                . 'The customer holds the money in their own wallet addresses. We no longer prepare or sponsor their sends. '
                 . 'Report the freeze as the reporting procedure requires. '
-                . 'To lift it after a proven mistake, unfreeze the accounts in the admin panel and run php artisan user:unblock.',
+                . 'To lift it after a proven mistake, clear the hit with sepa:customer-hit. Then unfreeze the accounts in the admin panel and run php artisan user:unblock.',
         ]);
     }
 }
