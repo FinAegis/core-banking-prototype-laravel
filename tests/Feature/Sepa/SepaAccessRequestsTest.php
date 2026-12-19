@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use App\Domain\Account\Models\Account;
 use App\Domain\Compliance\Models\AuditLog;
 use App\Domain\Compliance\Services\GdprService;
+use App\Domain\Sepa\Enums\SepaScheme;
 use App\Domain\Sepa\Exceptions\SepaOperatorRefused;
 use App\Domain\Sepa\Models\SepaAccessRequest;
 use App\Domain\Sepa\Models\SepaCustomerScreeningEvent;
@@ -11,7 +13,10 @@ use App\Domain\Sepa\Models\SepaSanctionsReport;
 use App\Domain\Sepa\Models\SepaScreeningClearance;
 use App\Domain\Sepa\Screening\ScreeningClearances;
 use App\Domain\Sepa\Services\CustomerScreening;
+use App\Domain\Sepa\Services\IbanAllocator;
 use App\Domain\Sepa\Services\SepaAccessRequests;
+use App\Domain\Sepa\Transport\SimulatorTransport;
+use App\Domain\Sepa\ValueObjects\Iban;
 use App\Filament\Admin\Resources\SepaAccessRequestResource;
 use App\Filament\Admin\Resources\SepaAccessRequestResource\Pages\ListSepaAccessRequests;
 use App\Models\User;
@@ -20,6 +25,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Notification;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
+use Tests\Support\LedgerBalances;
 
 /*
  * Step 5b of the sanctions work (legal review of 2026-12-18, point S6): the
@@ -51,13 +57,15 @@ beforeEach(function (): void {
 });
 
 /**
- * A customer with a reported hit on SANCTIONED PERSON and a cleared false
- * hit on BLOCKED COMPANY LTD that was never reported.
+ * A customer confirmed as SANCTIONED PERSON, with the report sent, and a
+ * cleared false hit on BLOCKED COMPANY LTD that was never reported.
  */
 function accCustomer(): User
 {
+    $officer = User::query()->where('email', 'officer@example.test')->firstOrFail();
     $user = User::factory()->create(['name' => 'Sanctioned Person']);
     app(CustomerScreening::class)->screen($user);
+    app(CustomerScreening::class)->decide($user, 'confirmed', $officer, 'Same person as the listed one.');
     expect(Artisan::call('sepa:scan-exceptions'))->toBe(0);
     $report = SepaSanctionsReport::query()->where('user_id', $user->id)->sole();
     $report->forceFill(['reported_at' => now(), 'authority_reference' => 'FNTT-77'])->save();
@@ -127,10 +135,10 @@ describe('an access request', function (): void {
 
         expect($review['screening']['status'])->toBe('hit')
             ->and($review['cases'])->toHaveCount(1)
-            ->and($review['cases'][0]['reported_to_the_authority'])->toBeTrue()
+            ->and($review['cases'][0]['report_to_the_authority'])->toBe('sent')
             ->and($review['clearances'])->toHaveCount(1)
-            ->and($review['clearances'][0]['reported_to_the_authority'])->toBeFalse()
-            ->and(collect($review['history'])->pluck('reported_to_the_authority')->unique()->sort()->values()->all())->toBe([false, true])
+            ->and($review['clearances'][0]['report_to_the_authority'])->toBeNull()
+            ->and(collect($review['history'])->pluck('report_to_the_authority')->unique()->sort()->values()->all())->toBe([null, 'sent'])
             ->and(fn () => app(SepaAccessRequests::class)->reviewCopy($request, $this->plainAdmin))->toThrow(SepaOperatorRefused::class)
             ->and(AuditLog::query()->where('action', 'sepa.access_review_downloaded')->count())->toBe(1);
     });
@@ -174,8 +182,12 @@ describe('an access request', function (): void {
         $all = json_decode($requests->customerCopy($open->refresh(), $this->dpo), true);
         expect($all['cases'])->toHaveCount(1)
             ->and($all['clearances'])->toHaveCount(1)
-            ->and(json_encode($all))->not->toContain('reported_to_the_authority')
+            ->and($all['screening']['status'])->toBe('confirmed as the listed person')
+            ->and($all['screening']['name_checked'])->toBe('the name on your account')
+            ->and(json_encode($all))->not->toContain('report_to_the_authority')
             ->and(json_encode($all))->not->toContain('FNTT-77')
+            ->and(json_encode($all))->not->toContain('list_entry')
+            ->and(json_encode($all))->not->toContain('simulated:')
             ->and(fn () => $requests->customerCopy($open, $this->officer))->toThrow(SepaOperatorRefused::class, 'data protection officer');
 
         $part = json_decode($requests->customerCopy(accDecided($this->dpo, $this->officer, $customer, SepaAccessRequest::SHOW_UNREPORTED), $this->dpo), true);
@@ -187,6 +199,71 @@ describe('an access request', function (): void {
         $none = accDecided($this->dpo, $this->officer, $customer, SepaAccessRequest::SHOW_NONE);
         expect(fn () => $requests->customerCopy($none, $this->dpo))->toThrow(SepaOperatorRefused::class, 'nothing')
             ->and(AuditLog::query()->where('action', 'sepa.access_copy_downloaded')->count())->toBe(2);
+    });
+
+    it('withholds the freeze and every case tied to a report, also a report on money that arrived for the customer', function (): void {
+        $user = User::factory()->create(['name' => 'Sanctioned Person']);
+        $account = Account::factory()->create(['user_uuid' => $user->uuid]);
+        LedgerBalances::seed($account->uuid, 'EUR', 10000);
+        app(CustomerScreening::class)->screen($user);
+        app(CustomerScreening::class)->decide($user, 'confirmed', $this->officer, 'Same person as the listed one.');
+        $this->artisan('sepa:scan-exceptions')->assertSuccessful();
+        app(SimulatorTransport::class)->deliverIncoming('Some Payer', Iban::fromString('DE89370400440532013000'), app(IbanAllocator::class)->forAccount($account), '30.00', null, SepaScheme::Sct);
+        app(SimulatorTransport::class)->runCycle();
+        $this->artisan('sepa:scan-exceptions')->assertSuccessful();
+        // One report was sent, on the money that arrived. The task of the
+        // customer hit was closed without a report of its own.
+        SepaSanctionsReport::query()->where('kind', SepaSanctionsReport::KIND_CUSTOMER_HIT)->update(['status' => SepaSanctionsReport::NOT_NEEDED]);
+        SepaSanctionsReport::query()->where('kind', SepaSanctionsReport::KIND_FROZEN_CREDIT)->update(['status' => SepaSanctionsReport::REPORTED, 'reported_at' => now()]);
+
+        $copy = json_decode(app(SepaAccessRequests::class)->customerCopy(accDecided($this->dpo, $this->officer, $user, SepaAccessRequest::SHOW_UNREPORTED), $this->dpo), true);
+
+        expect($copy['screening'])->toBeNull()
+            ->and($copy['cases'])->toBe([])
+            ->and($copy['history'])->toBe([]);
+    });
+
+    it('gives the copy that the two officers agreed to, and refuses to agree when the records changed', function (): void {
+        $customer = accCustomer();
+        $request = accDecided($this->dpo, $this->officer, $customer, SepaAccessRequest::SHOW_ALL);
+        $newClearance = fn () => SepaScreeningClearance::query()->create([
+            'kind'         => ScreeningClearances::CUSTOMER,
+            'subject_key'  => ScreeningClearances::customerKey($customer, 'Other Name', null),
+            'subject_name' => 'Other Name',
+            'entity_key'   => 'simulated:third-entry',
+            'matched_name' => 'OTHER NAME',
+            'reason'       => 'Another person.',
+            'user_id'      => $customer->id,
+        ]);
+        $newClearance();
+
+        $copy = json_decode(app(SepaAccessRequests::class)->customerCopy($request->refresh(), $this->dpo), true);
+        expect($copy['clearances'])->toHaveCount(1);
+
+        $requests = app(SepaAccessRequests::class);
+        $second = $requests->open($this->dpo, $customer, now()->toDateString(), null);
+        $requests->propose($second, $this->dpo, SepaAccessRequest::SHOW_ALL, 'Everything can be shown.');
+        $newClearance();
+
+        expect(fn () => $requests->agree($second->refresh(), $this->officer, ''))->toThrow(SepaOperatorRefused::class, 'changed');
+    });
+
+    it('does not show a check that is not decided yet', function (): void {
+        $customer = User::factory()->create(['name' => 'Sanctioned Person']);
+        app(CustomerScreening::class)->screen($customer);
+        $requests = app(SepaAccessRequests::class);
+        $request = $requests->open($this->dpo, $customer, now()->toDateString(), null);
+
+        expect(fn () => $requests->propose($request, $this->dpo, SepaAccessRequest::SHOW_ALL, 'Everything.'))->toThrow(SepaOperatorRefused::class, 'not decided yet');
+
+        $requests->propose($request, $this->dpo, SepaAccessRequest::SHOW_NONE, 'The check is still open.');
+        expect($request->refresh()->status)->toBe(SepaAccessRequest::PROPOSED);
+    });
+
+    it('lets the operator take the data protection officer role away again', function (): void {
+        $this->artisan('user:demote', ['email' => 'dpo@example.test', '--role' => 'data_protection_officer'])->assertSuccessful();
+
+        expect($this->dpo->refresh()->hasRole('data_protection_officer'))->toBeFalse();
     });
 
     it('keeps its record after the customer is erased', function (): void {

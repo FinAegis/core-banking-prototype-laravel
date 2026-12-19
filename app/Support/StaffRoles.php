@@ -49,5 +49,11 @@ final class StaffRoles
      * Every staff role name in the groups above. Customer-controlled flows
      * (business team roles) never grant or accept these names.
      */
-    public const ALL = [...self::OPERATORS, ...self::ADMINS, ...self::STABLECOIN_OPERATORS, ...self::COMPLIANCE];
+    /**
+     * Answers customer requests for their SEPA screening records
+     * (SepaAccessRequests), together with a compliance officer.
+     */
+    public const DATA_PROTECTION = ['data_protection_officer'];
+
+    public const ALL = [...self::OPERATORS, ...self::ADMINS, ...self::STABLECOIN_OPERATORS, ...self::COMPLIANCE, ...self::DATA_PROTECTION];
 }

@@ -32,10 +32,12 @@ return new class () extends Migration {
             $table->text('proposal_note')->nullable();
             $table->unsignedBigInteger('proposed_by')->nullable();
             $table->timestamp('proposed_at')->nullable();
+            $table->string('records_hash', 64)->nullable();
             $table->text('return_note')->nullable();
             $table->unsignedBigInteger('decided_by')->nullable();
             $table->text('decision_note')->nullable();
             $table->timestamp('decided_at')->nullable();
+            $table->longText('customer_copy')->nullable();
             $table->timestamps();
         });
     }

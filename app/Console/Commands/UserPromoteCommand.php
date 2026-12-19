@@ -16,7 +16,7 @@ class UserPromoteCommand extends Command
      */
     protected $signature = 'user:promote
                             {email : Email of the user to promote}
-                            {--role=admin : Role to assign (admin, super_admin, compliance_officer)}';
+                            {--role=admin : Role to assign (admin, super_admin, compliance_officer, data_protection_officer)}';
 
     /**
      * @var string

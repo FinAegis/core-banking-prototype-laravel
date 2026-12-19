@@ -26,10 +26,12 @@ use Illuminate\Support\Carbon;
  * @property string|null $proposal_note
  * @property int|null $proposed_by
  * @property Carbon|null $proposed_at
+ * @property string|null $records_hash the records the decision was proposed on
  * @property string|null $return_note
  * @property int|null $decided_by
  * @property string|null $decision_note
  * @property Carbon|null $decided_at
+ * @property string|null $customer_copy the copy agreed to, encrypted
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -65,14 +67,17 @@ class SepaAccessRequest extends Model
 
     protected $guarded = ['id'];
 
+    protected $hidden = ['customer_copy'];
+
     protected $casts = [
-        'user_id'     => 'integer',
-        'opened_by'   => 'integer',
-        'proposed_by' => 'integer',
-        'decided_by'  => 'integer',
-        'received_on' => 'date',
-        'proposed_at' => 'datetime',
-        'decided_at'  => 'datetime',
+        'user_id'       => 'integer',
+        'opened_by'     => 'integer',
+        'proposed_by'   => 'integer',
+        'decided_by'    => 'integer',
+        'received_on'   => 'date',
+        'proposed_at'   => 'datetime',
+        'decided_at'    => 'datetime',
+        'customer_copy' => 'encrypted',
     ];
 
     /**

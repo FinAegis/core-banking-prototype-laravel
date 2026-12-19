@@ -37,3 +37,15 @@ Lithuanian anti-money-laundering law removes the right of access only for data g
 ## Left to the builder
 
 The texts, the page layout, and the shape of the downloaded files (JSON, like the automatic export).
+
+## After the final review
+
+The reviewer found no critical problem. These changes came from the review:
+
+- A record counts as tied to a report when it names a list entry that any report of this customer named, sent or still due. That includes a report on money that arrived for a frozen customer. Records without a list entry, such as the freeze, follow the customer's own reports.
+- The copy for the customer is made when the compliance officer agrees, and kept. A later download gives the same copy. The compliance officer cannot agree when the records changed after the proposal.
+- A proposal that would show the customer a hit that nobody has decided yet is refused, unless it shows nothing.
+- The copy for the customer uses words instead of stored codes, and leaves out list entry numbers.
+- The role can be taken away with `user:demote`, and the staff role audit lists it.
+
+Deferred, and listed in the pull request: carrying the proposal into the agree dialog so that a second proposal cannot be agreed to unseen, the invitation check of the general second approval, the address of the data protection officer in the example environment files, the export note while SEPA is off but records are kept, and which other case types count as the customer's cases.
