@@ -50,9 +50,9 @@ final class SepaServiceProvider extends ServiceProvider
             }
         });
         KycVerification::saved(static function (KycVerification $check): void {
-            if ($check->type !== KycVerification::TYPE_IDENTITY
-                || $check->status !== KycVerification::STATUS_COMPLETED
-                || (! $check->wasRecentlyCreated && ! $check->wasChanged(['status', 'first_name', 'middle_name', 'last_name', 'date_of_birth', 'nationality']))) {
+            $changed = $check->wasRecentlyCreated
+                || $check->wasChanged(['status', 'first_name', 'middle_name', 'last_name', 'date_of_birth', 'nationality']);
+            if ($check->type !== KycVerification::TYPE_IDENTITY || $check->status !== KycVerification::STATUS_COMPLETED || ! $changed) {
                 return;
             }
             $user = User::query()->find($check->user_id);
@@ -77,7 +77,8 @@ final class SepaServiceProvider extends ServiceProvider
             ->whereIn('uuid', SepaAccountIban::query()->select('account_uuid'))
             ->exists();
         if ($holdsIban) {
-            ScreenSepaCustomer::dispatch((int) $user->id);
+            // After the commit, so the job never screens the old name.
+            ScreenSepaCustomer::dispatch((int) $user->id)->afterCommit();
         }
     }
 

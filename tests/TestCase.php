@@ -59,6 +59,12 @@ abstract class TestCase extends BaseTestCase
             config(["relayer.networks.{$network}.rpc_fallback_url" => '']);
         }
 
+        // SEPA's identity requirement is off in tests, whichever PHPUnit
+        // configuration runs them: SEPA tests build customers without an
+        // identity check. SepaIdentityRequirementTest turns it on and tests
+        // both sides.
+        config(['sepa.identity_check_required' => false]);
+
         $this->createRoles();
 
         // Only create default users and accounts if the test needs them

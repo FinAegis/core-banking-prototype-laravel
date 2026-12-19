@@ -27,6 +27,7 @@ use App\Domain\Sepa\Screening\ScreeningSubject;
 use App\Domain\Sepa\Services\CustomerScreening;
 use App\Domain\Sepa\Services\IbanAllocator;
 use App\Domain\Sepa\Services\SepaExceptionQueue;
+use App\Domain\Sepa\Services\SepaIdentityCheck;
 use App\Domain\Sepa\ValueObjects\Iban;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -73,6 +74,7 @@ final class FinventiDirectDebitCollections
         private readonly CustomerScreening $customers,
         private readonly ScreeningClearances $clearances,
         private readonly SepaExceptionQueue $exceptions,
+        private readonly SepaIdentityCheck $identity,
     ) {
     }
 
@@ -81,6 +83,7 @@ final class FinventiDirectDebitCollections
         if (! FinventiRails::collectionsOn()) {
             throw new SepaPaymentRefused('ERR_FINVENTI_001');
         }
+        $this->identity->assertPassed($user);
 
         $account = Account::query()->withoutGlobalScopes()->where('uuid', $request->accountUuid)->first();
         if (! $account instanceof Account || $account->user_uuid !== $user->uuid) {

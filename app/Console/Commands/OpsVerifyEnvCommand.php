@@ -947,12 +947,6 @@ class OpsVerifyEnvCommand extends Command
     }
 
     /**
-     * The payee name check and the sanctions screening of SEPA payments. The
-     * built-in simulated ones check nobody for real, so production needs a
-     * real provider for each; a provider name with nothing installed under
-     * it would stop every payment.
-     */
-    /**
      * SEPA only for customers with a completed identity check, so that
      * sanctions screening sees verified names and birth dates (legal review
      * of 2026-12-18).
@@ -979,6 +973,12 @@ class OpsVerifyEnvCommand extends Command
         );
     }
 
+    /**
+     * The payee name check and the sanctions screening of SEPA payments. The
+     * built-in simulated ones check nobody for real, so production needs a
+     * real provider for each; a provider name with nothing installed under
+     * it would stop every payment.
+     */
     private function checkSepaProviders(): void
     {
         $checks = [

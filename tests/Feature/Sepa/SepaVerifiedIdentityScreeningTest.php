@@ -182,3 +182,91 @@ it('queues no screening while SEPA is off', function (): void {
 
     Queue::assertNothingPushed();
 });
+
+describe('after the final review', function (): void {
+    it('opens a new case when the other name still hits after one name was cleared', function (): void {
+        // Both names hit the same list entry.
+        Queue::fake();
+        $user = idScreenCustomer('Mr Sanctioned Person');
+        idScreenVerify($user, 'Sanctioned Person', 'Junior');
+        $screening = app(CustomerScreening::class);
+        $screening->screen($user);
+
+        $screening->decide($user, 'cleared', $this->admin, 'The verified person is not the listed one.');
+
+        expect($screening->status($user))->toBe(CustomerScreening::BLOCKED)
+            ->and(SepaException::query()->where('type', 'customer_screening_hit')->where('status', SepaException::OPEN)->count())->toBe(1);
+    });
+
+    it('clears the name the case shows, and opens a new case when another name still hits', function (): void {
+        Queue::fake();
+        $user = idScreenCustomer('Sanctioned Person');
+        $screening = app(CustomerScreening::class);
+        $screening->screen($user);
+
+        // Renamed to another name that hits the same list entry; the queued
+        // screening runs. The case keeps the name it was opened for.
+        $user->forceFill(['name' => 'Sanctioned Person The Real One'])->save();
+        $screening->screen($user);
+        expect(SepaException::query()->where('type', 'customer_screening_hit')->sole()->details['name'])->toBe('Sanctioned Person');
+
+        $screening->decide($user, 'cleared', $this->admin, 'Checked the person named in the case.');
+
+        $open = SepaException::query()->where('type', 'customer_screening_hit')->where('status', SepaException::OPEN)->sole();
+        expect(App\Domain\Sepa\Models\SepaScreeningClearance::query()->sole()->subject_name)->toBe('Sanctioned Person')
+            ->and($screening->status($user))->toBe(CustomerScreening::BLOCKED)
+            ->and($open->details['name'])->toBe('Sanctioned Person The Real One');
+    });
+
+    it('never clears the verified identity on a case that showed only the display name', function (): void {
+        Queue::fake();
+        $user = idScreenCustomer('Sanctioned Person Alias');
+        $screening = app(CustomerScreening::class);
+        $screening->screen($user);
+
+        // The identity check completes with a name that hits the same entry.
+        idScreenVerify($user, 'Sanctioned', 'Person', '1970-01-01');
+        $screening->screen($user);
+
+        $screening->decide($user, 'cleared', $this->admin, 'The display name belongs to another person.');
+
+        $clearance = App\Domain\Sepa\Models\SepaScreeningClearance::query()->sole();
+        $open = SepaException::query()->where('type', 'customer_screening_hit')->where('status', SepaException::OPEN)->sole();
+        expect($clearance->subject_name)->toBe('Sanctioned Person Alias')
+            ->and($screening->status($user))->toBe(CustomerScreening::BLOCKED)
+            ->and($open->details['name_source'])->toBe(CustomerScreening::SOURCE_IDENTITY)
+            ->and($open->details['birth_date_verified'])->toBeTrue();
+    });
+
+    it('screens again at once when the identity check behind a clear result is withdrawn', function (): void {
+        config(['sepa.screening.provider' => 'eu']);
+        app(EuSanctionsListImporter::class)->importFile(base_path('tests/Fixtures/sepa/eu-fsf-sample.xml'));
+        $user = idScreenCustomer('Someone Else');
+        $check = idScreenVerify($user, 'Ivan Testovich', 'Petrenko', '1990-02-02');
+        $screening = app(CustomerScreening::class);
+        expect($screening->status($user))->toBe(CustomerScreening::CLEAR);
+
+        // Ondato rejects the check with a plain update, which fires no events.
+        KycVerification::query()->whereKey($check->id)->update(['status' => KycVerification::STATUS_FAILED]);
+        $user->forceFill(['name' => 'Ivan Testovich Petrenko'])->saveQuietly();
+
+        expect($screening->status($user))->toBe(CustomerScreening::BLOCKED);
+    });
+
+    it('trusts identity checks only from the configured providers', function (): void {
+        $user = idScreenCustomer('Friendly Nickname');
+        $check = idScreenVerify($user, 'Sanctioned', 'Person');
+        $check->forceFill(['provider' => 'manual'])->save();
+
+        expect(app(VerifiedIdentities::class)->forUser($user))->toBeNull();
+    });
+
+    it('skips a display name that has no letters when a verified identity exists', function (): void {
+        config(['sepa.screening.provider' => 'eu']);
+        app(EuSanctionsListImporter::class)->importFile(base_path('tests/Fixtures/sepa/eu-fsf-sample.xml'));
+        $user = idScreenCustomer('...');
+        idScreenVerify($user, 'Ona', 'Onaitė');
+
+        expect(app(CustomerScreening::class)->status($user))->toBe(CustomerScreening::CLEAR);
+    });
+});

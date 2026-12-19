@@ -12,8 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
-- SEPA sanctions screening of our own customers uses the name and date of birth from the customer's latest completed identity check. The display name is screened too, without a date of birth, because the customer can change it. A date of birth that nobody verified no longer rules out a listed person. A customer is screened again when their display name changes or an identity check is completed. Allow-list entries made before this change no longer match. SEPA is off by default, so no live entry exists.
-- SEPA is open only to customers with a completed identity check. Others get 403 `ERR_SEPA_015` on the SEPA API, the wallet pages, payment rails and GraphQL. The demo is exempt. `SEPA_REQUIRE_IDENTITY_CHECK=false` switches the requirement off; `ops:verify-env` fails that in production.
+- SEPA sanctions screening of our own customers uses the name and date of birth from the customer's latest completed identity check. The display name is screened too, without a date of birth, because the customer can change it. A date of birth that nobody verified no longer rules out a listed person. A customer is screened again when their display name changes or an identity check is completed, and a stored result no longer counts once those names change. An operator's decision clears exactly the name the case shows, and another name that still hits gets a case of its own. Only identity checks from the providers in `SEPA_IDENTITY_PROVIDERS` (default `ondato`) count.
+- SEPA is open only to customers with a completed identity check and a valid identity approval. Others get 403 `ERR_SEPA_015` on the SEPA API, the wallet pages, payment rails, GraphQL and the Finventi transfer and collection paths. The demo is exempt. `SEPA_REQUIRE_IDENTITY_CHECK=false` switches the requirement off; `ops:verify-env` fails that in production.
 
 ## [7.20.13] - 2026-12-18
 

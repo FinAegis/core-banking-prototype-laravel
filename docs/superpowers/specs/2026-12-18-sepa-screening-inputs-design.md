@@ -39,22 +39,26 @@ The legal review found that the screening checks the wrong data and skips too mu
 ### Verified identity
 
 - `App\Domain\Sepa\Screening\VerifiedIdentity` (readonly): `name` (first, middle and last name, at most 140 characters), `birthDate` (Y-m-d or null), `nationality` (or null).
-- `VerifiedIdentities::forUser(User): ?VerifiedIdentity` reads the latest completed identity check (`kyc_verifications`, type identity, status completed, by completed_at then id). A row whose names cannot be decrypted is skipped. `VerifiedHolderNames` (payee name check) uses the same reader.
+- `VerifiedIdentities::forUser(User): ?VerifiedIdentity` reads the latest completed identity check (`kyc_verifications`, type identity, status completed, from a provider in `sepa.identity_providers`, default `ondato`, by completed_at then id). A row whose names cannot be decrypted is skipped. `VerifiedHolderNames` (payee name check) uses the same reader.
 
 ### Customer screening
 
 - Subjects, in this order:
   1. the verified name with the verified birth date (when there is an identity check);
-  2. the display name with no birth date, unless it is the same name as the verified one after normalising.
-- The first hit counts. The stored row keeps which subject hit (`subject_source`: `identity` or `display`), and the case details keep the screened name, the birth date and whether it was verified.
+  2. the display name with no birth date, unless it is the same name as the verified one after normalising, or normalises to nothing.
+- The first hit counts. The stored row keeps which subject hit (`subject_source`: `identity` or `display`) and its clearance key (`subject_key`), and the case details keep the screened name, the birth date and whether it was verified.
+- While a case is open, the row keeps the name that case shows. A "cleared" decision stores the entry for exactly that name, never for the customer's current one. Another name that still hits then opens a case of its own.
+- The row keeps a fingerprint of the names and birth dates screened (`subjects_hash`). A stored result whose fingerprint differs from the current one is stale, so a withdrawn identity check or a rename counts at once, also without an event.
 - The profile birth date (`user_profiles.date_of_birth`) is no longer read.
-- Clearance key: `customerKey(User, string $name, ?string $birthDate)`. Clearing a hit stores the entry for the subject that hit. Clearances made before this change no longer match (they were keyed on the profile birth date); SEPA is off by default, so no live clearance exists.
-- A queued job `ScreenSepaCustomer` screens one customer again. It runs when a user's display name changes and when an identity check is completed, for customers who hold a SEPA IBAN, while SEPA is enabled.
+- Clearance key: `customerKey(User, string $name, ?string $birthDate)`. Clearing a hit stores the entry for the subject that hit. Clearances made before this change match only where no profile birth date was set; SEPA is off by default, so no live clearance exists.
+- A queued job `ScreenSepaCustomer` screens one customer again. It runs when a user's display name changes and when an identity check is completed, for customers who hold a SEPA IBAN, while SEPA is enabled, after the database commit.
 
 ### Identity requirement
 
-- `SepaIdentityCheck::passed(User): bool`: true when a verified identity exists, or on the demo (`demo.mode`).
-- Without it: `IbanAllocator` refuses to give an IBAN, `SepaPaymentService::send` refuses with `ERR_SEPA_015` ("Complete the identity check before you use SEPA."), and the payee name check answers 403 with the same code. The wallet page shows the same sentence.
+- `SepaIdentityCheck::passed(User): bool`: true when a verified identity exists and the user's identity approval is valid (`User::hasCompletedKyc()`: approved and not expired), or on the demo (`demo.mode`).
+- Without it: the SEPA routes answer 403 (middleware `sepa.identity`), and `SepaPaymentService::send`, `FinventiSwiftPayments::send` and `FinventiDirectDebitCollections::collect` refuse with `ERR_SEPA_015` ("Complete the identity check before you use SEPA."), and the payee name check answers 403 with the same code. The wallet page shows the same sentence.
+
+- Later (step 1b): an outgoing payment names the payer by the verified name, not the display name (`SepaPaymentService`, debtor name).
 
 ### Instant payments
 

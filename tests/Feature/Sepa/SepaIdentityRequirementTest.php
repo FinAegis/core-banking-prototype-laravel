@@ -17,7 +17,7 @@ use Tests\Support\LedgerBalances;
 /*
  * SEPA (an IBAN, a payment, a payee name check) needs a completed identity
  * check (legal review of 2026-12-18, point M2). The demo is exempt. The test
- * suite turns the requirement off by default (phpunit.xml), so both sides of
+ * suite turns the requirement off by default (tests/TestCase.php), so both sides of
  * the switch are tested here.
  */
 
@@ -41,6 +41,7 @@ beforeEach(function (): void {
 
 function idReqVerify(User $user): void
 {
+    $user->forceFill(['kyc_status' => 'approved', 'kyc_expires_at' => now()->addYear()])->save();
     KycVerification::create([
         'user_id'            => $user->id,
         'type'               => KycVerification::TYPE_IDENTITY,
@@ -95,6 +96,23 @@ it('refuses a SEPA payment on every path, payment rails and GraphQL included', f
         'amount'      => '12.50', 'currency' => 'EUR', 'country' => 'DE', 'account_uuid' => $this->account->uuid,
         'beneficiary' => ['name' => 'Hans Muster', 'iban' => 'DE89370400440532013000'],
     ], ['Idempotency-Key' => 'id-req-rail-0001'])->assertStatus(403);
+    $graphql = $this->postJson('/graphql', [
+        'query'     => 'mutation($account: ID, $key: String) { paymentRailsSend(amount: "12.50", currency: "EUR", country: "DE", accountUuid: $account, idempotencyKey: $key, beneficiary: {name: "Hans Muster", iban: "DE89370400440532013000"}) { transaction_id } }',
+        'variables' => ['account' => $this->account->uuid, 'key' => 'id-req-gql-0001'],
+    ]);
+    expect((string) json_encode($graphql->json('errors')))->toContain('ERR_SEPA_015')
+        ->and(SepaPayment::query()->count())->toBe(0);
+});
+
+it('needs an identity check that is still valid and an approved identity status', function (): void {
+    idReqVerify($this->user);
+    $this->getJson('/api/v1/sepa/account?account_uuid=' . $this->account->uuid)->assertOk();
+
+    $this->user->forceFill(['kyc_expires_at' => now()->subDay()])->save();
+    $this->getJson('/api/v1/sepa/account?account_uuid=' . $this->account->uuid)->assertStatus(403);
+
+    $this->user->forceFill(['kyc_status' => 'rejected', 'kyc_expires_at' => null])->save();
+    $this->getJson('/api/v1/sepa/account?account_uuid=' . $this->account->uuid)->assertStatus(403);
 });
 
 it('opens SEPA once the identity check is completed', function (): void {

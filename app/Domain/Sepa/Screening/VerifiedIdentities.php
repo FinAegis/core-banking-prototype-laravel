@@ -41,6 +41,7 @@ final class VerifiedIdentities
             ->whereIn('user_id', array_keys($uuids))
             ->where('type', KycVerification::TYPE_IDENTITY)
             ->where('status', KycVerification::STATUS_COMPLETED)
+            ->whereIn('provider', (array) config('sepa.identity_providers', ['ondato']))
             ->orderByDesc('completed_at')
             ->orderByDesc('id')
             ->get()

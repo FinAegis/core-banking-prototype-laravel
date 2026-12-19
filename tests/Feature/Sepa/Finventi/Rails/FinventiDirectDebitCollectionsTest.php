@@ -403,3 +403,11 @@ it('never holds a collection for a second signature, because Finventi does not s
         ->and(SepaException::query()->where('type', 'finventi_awaiting_signature')->count())->toBe(0)
         ->and(sddBalance($this->account))->toBe(1000);
 });
+
+it('refuses a collection for a customer without a completed identity check', function (): void {
+    config(['sepa.identity_check_required' => true]);
+
+    expect(fn () => sddCollect($this->user, $this->account))->toThrow(SepaPaymentRefused::class, 'Complete the identity check')
+        ->and(SepaPayment::query()->count())->toBe(0)
+        ->and(App\Domain\Sepa\Models\SepaAccountIban::query()->count())->toBe(0);
+});

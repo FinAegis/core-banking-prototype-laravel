@@ -28,7 +28,9 @@ final class SepaIdentityCheck
             return true;
         }
 
-        return $this->identities->forUser($user) !== null;
+        // The user's identity status decides too: an expired or withdrawn
+        // approval closes SEPA, even with an older completed check on file.
+        return $user->hasCompletedKyc() && $this->identities->forUser($user) !== null;
     }
 
     public function assertPassed(User $user): void
