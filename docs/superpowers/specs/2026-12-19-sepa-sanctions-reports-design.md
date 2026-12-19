@@ -15,7 +15,7 @@ The European Commission also expects a customer check to be finished without wai
 - Every sanctions hold gets a report task. The task opens when the hold starts, not when the hit is confirmed. The legal review explains why: a hold while a check is open may already count as a suspension.
 - The task's due time is the end of the second Lithuanian working day after the day the hold started. Money that arrives for a customer whose hit is already confirmed gets one working day.
 - The compliance officer records when the report was sent and the authority's reference number. An anti-money-laundering report reference can be added. A task can also be closed without a report, with a reason.
-- On the last working day, the task is escalated. When it is overdue, it is escalated again.
+- On the working day before the due day, the task is escalated. When it is overdue, it is escalated again.
 - The compliance officer can download an evidence pack. It holds the customer's identity data, the list entry, the amounts on the freezing date and today, the type of funds, the decisions and the timeline.
 - A new customer hit, money arriving for a frozen customer, an escalation and an overdue report page the on-call person. The page goes to an email address that the institution's paging tool turns into an alert, and to the critical log.
 
@@ -49,3 +49,20 @@ The European Commission also expects a customer check to be finished without wai
 
 - The texts of the pack, the page and the admin labels, in plain sentences.
 - The command shape: `sepa:report list|pack|sent|close`.
+
+## After the final review
+
+A fresh reviewer found two critical and four important problems. Each one now has a test that failed first.
+
+- **A true match could close by itself.** A blocked direct debit has a case but no payment. A collection is settled while its money is still held. Both looked like a release. A task now closes by itself only on positive evidence. For a payment, this is a recorded release by an operator, meaning a credit or a send. For a customer, it is a clearance that was never confirmed. A task for money for a frozen customer, and a task without a payment of ours, never close by themselves.
+- **A customer confirmed and then cleared closed as "not the listed person".** The freeze stays until it is lifted, so the task now stays open.
+- **Money for a frozen customer by SWIFT or T2 had no case, so it had no task.** The rail now opens a sanctions case for it.
+- **A page that failed was lost.** Each page now waits on the task until it is sent, and every scan tries again. The log and the email are tried separately. One failing task no longer stops the others. The report step runs even when an earlier step of the scan fails.
+- **Correcting a report overwrote the time it was sent.** The admin form now asks for the time, in Vilnius time. A correction without a time keeps the time recorded before.
+
+The first run on a system with old cases is handled too. More than three pages in one scan become one page. A customer hold found long after it started gets no amounts, because today's balances are not the amounts on the day of the hold. Closed cases of the last week, and older cases whose money is still held, also get a task.
+
+Left for later:
+- Amounts are divided by 100 for every currency. This is wrong for a currency without two decimals.
+- The task list shows customer names to every admin who can open it. Only the compliance officer can act on a task or download its pack.
+

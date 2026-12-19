@@ -35,6 +35,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $closed_by
  * @property Carbon|null $closed_at
  * @property string|null $notes
+ * @property string|null $page_pending
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */

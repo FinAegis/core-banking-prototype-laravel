@@ -7,12 +7,15 @@ namespace App\Filament\Admin\Resources;
 use App\Domain\Sepa\Exceptions\SepaOperatorRefused;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Models\SepaSanctionsReport;
+use App\Domain\Sepa\Services\LithuanianCalendar;
 use App\Domain\Sepa\Services\SanctionsReportPack;
 use App\Domain\Sepa\Services\SanctionsReports;
 use App\Domain\Sepa\Services\SepaApprovals;
 use App\Filament\Admin\Resources\SepaSanctionsReportResource\Pages;
 use App\Filament\Admin\Traits\RespectsModuleVisibility;
 use App\Models\User;
+use Carbon\CarbonImmutable;
+use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
@@ -120,13 +123,21 @@ class SepaSanctionsReportResource extends Resource
                     ->fillForm(fn (SepaSanctionsReport $record): array => [
                         'authority_reference'  => $record->authority_reference,
                         'aml_report_reference' => $record->aml_report_reference,
+                        'reported_at'          => CarbonImmutable::instance($record->reported_at ?? now())->setTimezone(LithuanianCalendar::ZONE)->format('Y-m-d H:i:s'),
                     ])
                     ->form([
                         TextInput::make('authority_reference')->label('The reference number the authority gave')->required()->maxLength(100),
+                        DateTimePicker::make('reported_at')->label('When the report was sent, in Vilnius time')->seconds(false)->required(),
                         TextInput::make('aml_report_reference')->label('The reference of the anti-money-laundering report, if there is one')->maxLength(100),
                     ])
                     ->action(fn (SepaSanctionsReport $record, array $data) => self::attempt(function () use ($record, $data): void {
-                        app(SanctionsReports::class)->record($record, SepaPaymentResource::operator(), (string) $data['authority_reference'], (string) ($data['aml_report_reference'] ?? ''));
+                        app(SanctionsReports::class)->record(
+                            $record,
+                            SepaPaymentResource::operator(),
+                            (string) $data['authority_reference'],
+                            (string) ($data['aml_report_reference'] ?? ''),
+                            CarbonImmutable::parse((string) $data['reported_at'], LithuanianCalendar::ZONE),
+                        );
                         Notification::make()->title('The report is recorded.')->success()->send();
                     })),
                 Action::make('close')

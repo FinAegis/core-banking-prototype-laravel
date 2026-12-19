@@ -7,10 +7,11 @@ namespace App\Domain\Sepa\Services;
 use App\Domain\Account\Models\Account;
 use App\Domain\Account\Models\AccountBalance;
 use App\Domain\Asset\Models\Asset;
-use App\Domain\Sepa\Enums\SepaDirection;
+use App\Domain\Compliance\Models\AuditLog;
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Exceptions\SepaOperatorRefused;
 use App\Domain\Sepa\Models\SepaCustomerScreening;
+use App\Domain\Sepa\Models\SepaCustomerScreeningEvent;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Models\SepaSanctionsReport;
@@ -19,7 +20,10 @@ use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * Report tasks for sanctions holds (legal review of 2026-12-18, points M4
@@ -47,7 +51,11 @@ final class SanctionsReports
 
     public const string ADMIN_PATH = 'admin/sepa-sanctions-reports';
 
-    private const string QUEUE_PATH = 'admin/sepa-exceptions';
+    /** Audit actions that release a held payment on a Finventi rail. */
+    private const array RELEASES = ['sepa.finventi_received_released', 'sepa.finventi_collection_released', 'sepa.finventi_swift_held_sent'];
+
+    /** More pages than this in one scan are sent as one page. */
+    private const int PAGES_AT_ONCE = 3;
 
     public function __construct(
         private readonly SepaOnCall $onCall,
@@ -77,61 +85,81 @@ final class SanctionsReports
     }
 
     /**
-     * @return array{opened: int, frozen: int, closed: int, escalated: int, overdue: int}
+     * @return array{opened: int, frozen: int, closed: int, escalated: int, overdue: int, paged: int}
      */
     public function run(): array
     {
-        $counts = ['opened' => 0, 'frozen' => 0, 'closed' => 0, 'escalated' => 0, 'overdue' => 0];
+        $counts = ['opened' => 0, 'frozen' => 0, 'closed' => 0, 'escalated' => 0, 'overdue' => 0, 'paged' => 0];
 
+        // Open cases, cases of the last week (a case may open and close
+        // while the scan was stopped), and any case whose money is still
+        // held, such as one closed when its freeze was confirmed.
+        $held = SepaPayment::query()->select('id')->whereIn('status', [SepaPaymentStatus::Frozen->value, SepaPaymentStatus::Held->value]);
         $cases = SepaException::query()
             ->whereIn('type', self::CASE_TYPES)
-            ->where(fn ($query) => $query->where('status', SepaException::OPEN)->orWhere('created_at', '>=', now()->subDay()))
+            ->where(fn ($query) => $query->where('status', SepaException::OPEN)
+                ->orWhere('created_at', '>=', now()->subDays(7))
+                ->orWhereIn('sepa_payment_id', $held))
             ->whereNotExists(fn (Builder $query) => $query->selectRaw('1')->from('sepa_sanctions_reports')->whereColumn('sepa_sanctions_reports.exception_id', 'sepa_exceptions.id'))
             ->orderBy('id')
             ->get();
         foreach ($cases as $case) {
-            if ($this->openFor($case) instanceof SepaSanctionsReport) {
-                $counts['opened']++;
-            }
+            $this->guarded(function () use ($case, &$counts): void {
+                if ($this->openFor($case) instanceof SepaSanctionsReport) {
+                    $counts['opened']++;
+                }
+            });
         }
 
-        $customers = SepaSanctionsReport::query()->where('kind', SepaSanctionsReport::KIND_CUSTOMER_HIT)->whereNull('frozen_at')->whereNotNull('user_id')->get();
+        $customers = SepaSanctionsReport::query()->where('kind', SepaSanctionsReport::KIND_CUSTOMER_HIT)->where('status', SepaSanctionsReport::OPEN)->whereNull('frozen_at')->whereNotNull('user_id')->get();
         foreach ($customers as $report) {
-            $confirmed = SepaCustomerScreening::query()->where('user_id', $report->user_id)->value('confirmed_at');
-            if ($confirmed === null) {
-                continue;
-            }
-            $kept = SepaSanctionsReport::query()->whereKey($report->id)->whereNull('frozen_at')->update([
-                'frozen_at'         => $confirmed,
-                'amounts_at_freeze' => json_encode($this->balances((int) $report->user_id)),
-            ]);
-            if ($kept === 1) {
-                $counts['frozen']++;
-            }
+            $this->guarded(function () use ($report, &$counts): void {
+                $confirmed = SepaCustomerScreening::query()->where('user_id', $report->user_id)->value('confirmed_at');
+                // Only a confirmation after the hold started is this freeze.
+                if ($confirmed === null || CarbonImmutable::parse((string) $confirmed)->lt($report->started_at)) {
+                    return;
+                }
+                $kept = SepaSanctionsReport::query()->whereKey($report->id)->whereNull('frozen_at')->update([
+                    'frozen_at'         => $confirmed,
+                    'amounts_at_freeze' => json_encode($this->balances((int) $report->user_id)),
+                ]);
+                if ($kept === 1) {
+                    $counts['frozen']++;
+                }
+            });
         }
 
         foreach (SepaSanctionsReport::query()->where('status', SepaSanctionsReport::OPEN)->orderBy('id')->get() as $report) {
-            if ((bool) config('sepa.reports.close_when_cleared', true) && $this->closeIfCleared($report)) {
-                $counts['closed']++;
+            $this->guarded(function () use ($report, &$counts): void {
+                if ((bool) config('sepa.reports.close_when_cleared', true) && $this->closeIfCleared($report)) {
+                    $counts['closed']++;
 
-                continue;
-            }
-            if ($report->due_at->lt(now())) {
-                if ($this->markOnce($report, 'overdue_at', 'The report was due on ' . self::when($report->due_at) . ' and is overdue. Report it now, or close the task with the reason why no report is needed.')) {
-                    SepaSanctionsReport::query()->whereKey($report->id)->whereNull('escalated_at')->update(['escalated_at' => now()]);
-                    $this->onCall->page('A sanctions report is overdue. It was due on ' . self::when($report->due_at) . '. Report task ' . $report->uuid . '.', self::ADMIN_PATH);
-                    $counts['overdue']++;
+                    return;
                 }
+                if ($report->due_at->lt(now())) {
+                    $changed = $this->change($report, 'overdue_at', [
+                        'overdue_at'   => now(),
+                        'escalated_at' => $report->escalated_at ?? now(),
+                    ], 'The report was due on ' . self::when($report->due_at) . ' and is overdue. Report it now, or close the task with the reason why no report is needed.', 'A sanctions report is overdue. It was due on ' . self::when($report->due_at) . '. The report task is ' . $report->uuid . '.');
+                    if ($changed) {
+                        $counts['overdue']++;
+                    }
 
-                continue;
-            }
-            if ($report->escalate_at->lte(now()) && $this->markOnce($report, 'escalated_at', 'The report is due on ' . self::when($report->due_at) . '. Record it here when it is sent.')) {
-                $this->onCall->page(($report->kind === SepaSanctionsReport::KIND_FROZEN_CREDIT
+                    return;
+                }
+                if ($report->escalate_at->gt(now())) {
+                    return;
+                }
+                $page = ($report->kind === SepaSanctionsReport::KIND_FROZEN_CREDIT
                     ? 'Money arrived for a customer who is frozen under sanctions. The authority must be told without delay. '
-                    : 'A sanctions report is due soon. ') . 'It is due on ' . self::when($report->due_at) . '. Report task ' . $report->uuid . '.', self::ADMIN_PATH);
-                $counts['escalated']++;
-            }
+                    : 'A sanctions report is due soon. ') . 'It is due on ' . self::when($report->due_at) . '. The report task is ' . $report->uuid . '.';
+                if ($this->change($report, 'escalated_at', ['escalated_at' => now()], 'The report is due on ' . self::when($report->due_at) . '. Record it here when it is sent.', $page)) {
+                    $counts['escalated']++;
+                }
+            });
         }
+
+        $counts['paged'] = $this->deliverPages();
 
         return $counts;
     }
@@ -157,6 +185,15 @@ final class SanctionsReports
         }
         $days = $kind === SepaSanctionsReport::KIND_FROZEN_CREDIT ? self::creditDueDays() : self::dueDays();
 
+        // A payment's amount does not change. A customer's balances are
+        // the amounts held only while the hold is fresh; for an older hold
+        // they are not known.
+        $amounts = match (true) {
+            $payment instanceof SepaPayment                     => [['what' => 'payment', 'asset' => $payment->currency, 'amount' => bcdiv((string) $payment->amount_cents, '100', 2)]],
+            $userId !== null && $started->gte(now()->subHour()) => $this->balances($userId),
+            default                                             => null,
+        };
+
         try {
             $report = SepaSanctionsReport::query()->create([
                 'uuid'             => (string) Str::uuid(),
@@ -168,16 +205,14 @@ final class SanctionsReports
                 'started_at'       => $started->utc(),
                 'due_at'           => LithuanianCalendar::endOfWorkingDay($started, $days),
                 'escalate_at'      => LithuanianCalendar::morningOfWorkingDay($started, $days - 1),
-                'amounts_at_start' => $payment instanceof SepaPayment
-                    ? [['what' => 'payment', 'asset' => $payment->currency, 'amount' => bcdiv((string) $payment->amount_cents, '100', 2)]]
-                    : ($userId !== null ? $this->balances($userId) : []),
+                'amounts_at_start' => $amounts,
             ]);
         } catch (UniqueConstraintViolationException) {
             return null;
         }
 
         if ($kind === SepaSanctionsReport::KIND_CUSTOMER_HIT) {
-            $this->onCall->page('A customer matched an entry of the sanctions list. Review the case now in the SEPA exception queue. Report task ' . $report->uuid . '.', self::QUEUE_PATH);
+            $report->forceFill(['page_pending' => 'A customer matched an entry of the sanctions list. Review the case now in the SEPA exception queue. The report task is ' . $report->uuid . '.'])->save();
         }
 
         return $report;
@@ -198,7 +233,9 @@ final class SanctionsReports
         if (mb_strlen($amlReference) > 100) {
             throw new SepaOperatorRefused('The reference of the anti-money-laundering report can have up to 100 characters.');
         }
-        $reportedAt = CarbonImmutable::instance($reportedAt ?? now());
+        // A correction without a time keeps the time recorded before: it is
+        // the proof that the deadline was met.
+        $reportedAt = CarbonImmutable::instance($reportedAt ?? ($report->status === SepaSanctionsReport::REPORTED && $report->reported_at !== null ? $report->reported_at : now()));
         if ($reportedAt->gt(now()->addMinute())) {
             throw new SepaOperatorRefused('The date of the report cannot be in the future.');
         }
@@ -287,50 +324,133 @@ final class SanctionsReports
 
     /**
      * Close a task whose check found no match and whose money went on as
-     * usual. A rejected or returned payment keeps its task: an attempt by a
-     * listed person may have to be reported.
+     * usual. Only positive evidence counts: a recorded release of the
+     * payment, or a clearance of the customer that was never confirmed. A
+     * task for money for a frozen customer, a task without a payment of
+     * ours, and a rejected or returned payment keep their task, because an
+     * attempt by a listed person may have to be reported.
      */
     private function closeIfCleared(SepaSanctionsReport $report): bool
     {
+        if ($report->kind === SepaSanctionsReport::KIND_FROZEN_CREDIT || $report->frozen_at !== null) {
+            return false;
+        }
         $case = SepaException::query()->find($report->exception_id);
-        if ($case instanceof SepaException && $case->status === SepaException::OPEN) {
+        if (! $case instanceof SepaException || $case->status === SepaException::OPEN) {
             return false;
         }
 
-        if ($report->sepa_payment_id !== null) {
-            $payment = SepaPayment::query()->find($report->sepa_payment_id);
-            $released = $payment instanceof SepaPayment && ! isset($payment->metadata['freeze_decision']) && match ($payment->direction) {
-                SepaDirection::Incoming => $payment->status === SepaPaymentStatus::Credited,
-                SepaDirection::Outgoing => in_array($payment->status, [SepaPaymentStatus::Pending, SepaPaymentStatus::Submitted, SepaPaymentStatus::Settled], true),
-            };
+        if ($report->kind === SepaSanctionsReport::KIND_PAYMENT_HOLD) {
+            $payment = $report->sepa_payment_id !== null ? SepaPayment::query()->find($report->sepa_payment_id) : null;
+            if (! $payment instanceof SepaPayment || isset($payment->metadata['freeze_decision']) || ! $this->released($payment, $report->started_at)) {
+                return false;
+            }
             $text = 'The check found no match and the money was released. No report was needed.';
         } else {
             $row = $report->user_id !== null ? SepaCustomerScreening::query()->where('user_id', $report->user_id)->first() : null;
-            $released = $row instanceof SepaCustomerScreening && $row->status !== SepaCustomerScreening::HIT && $row->confirmed_at === null;
+            $events = $report->user_id !== null
+                ? SepaCustomerScreeningEvent::query()->where('user_id', $report->user_id)->where('created_at', '>=', $report->started_at)->pluck('event')->all()
+                : [];
+            $cleared = $row instanceof SepaCustomerScreening && $row->status !== SepaCustomerScreening::HIT && $row->confirmed_at === null;
+            if (! $cleared || ! in_array('cleared', $events, true) || in_array('confirmed', $events, true)) {
+                return false;
+            }
             $text = 'The check found that the customer is not the listed person. No report was needed.';
         }
-        if (! $released) {
-            return false;
-        }
 
-        return SepaSanctionsReport::query()->whereKey($report->id)->where('status', SepaSanctionsReport::OPEN)->update([
-            'status'    => SepaSanctionsReport::NOT_NEEDED,
-            'closed_at' => now(),
-            'notes'     => self::appended($report->notes, $text),
-        ]) === 1;
+        return $this->change($report, 'closed_at', ['status' => SepaSanctionsReport::NOT_NEEDED, 'closed_at' => now()], $text, null);
     }
 
     /**
-     * Set a once-only mark with a note. Returns false when another scan set
-     * it first, so the on-call person is paged once.
+     * Whether an operator released the payment after the hold started: an
+     * incoming payment credited or a held one sent.
      */
-    private function markOnce(SepaSanctionsReport $report, string $column, string $note): bool
+    private function released(SepaPayment $payment, DateTimeInterface $since): bool
     {
-        $notes = self::appended($report->notes, $note);
-        $values = $column === 'overdue_at'
-            ? ['overdue_at' => now(), 'notes' => $notes]
-            : ['escalated_at' => now(), 'notes' => $notes];
+        $audits = AuditLog::query()
+            ->where('auditable_type', SepaPayment::class)
+            ->where('auditable_id', (string) $payment->id)
+            ->whereIn('action', ['sepa.payment_decided', ...self::RELEASES])
+            ->where('created_at', '>=', $since)
+            ->get();
 
-        return SepaSanctionsReport::query()->whereKey($report->id)->whereNull($column)->where('status', SepaSanctionsReport::OPEN)->update($values) === 1;
+        foreach ($audits as $audit) {
+            if ($audit->action !== 'sepa.payment_decided' || in_array(((array) $audit->metadata)['outcome'] ?? null, ['credited', 'sent'], true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Change an open task once, under its row lock: the column must still
+     * be empty. The note is added to the notes as they are now, and a page
+     * waits to be sent. Returns false when another scan changed it first.
+     *
+     * @param array{status?: string, closed_at?: mixed, escalated_at?: mixed, overdue_at?: mixed} $values
+     */
+    private function change(SepaSanctionsReport $report, string $emptyColumn, array $values, string $note, ?string $page): bool
+    {
+        return DB::transaction(function () use ($report, $emptyColumn, $values, $note, $page): bool {
+            $row = SepaSanctionsReport::query()->whereKey($report->id)->lockForUpdate()->first();
+            if (! $row instanceof SepaSanctionsReport || $row->status !== SepaSanctionsReport::OPEN || $row->getAttribute($emptyColumn) !== null) {
+                return false;
+            }
+            $row->forceFill($values);
+            $row->notes = self::appended($row->notes, $note);
+            if ($page !== null) {
+                $row->page_pending = $page;
+            }
+            $row->save();
+
+            return true;
+        });
+    }
+
+    /**
+     * Send the pages that wait. Many at once become one page, so that a
+     * first run on old cases does not flood the on-call person. A page that
+     * could not be sent waits for the next scan.
+     */
+    private function deliverPages(): int
+    {
+        $waiting = SepaSanctionsReport::query()->whereNotNull('page_pending')->orderBy('id')->get(['id', 'page_pending']);
+        if ($waiting->isEmpty()) {
+            return 0;
+        }
+
+        if ($waiting->count() > self::PAGES_AT_ONCE) {
+            if (! $this->onCall->page($waiting->count() . ' sanctions report tasks need action now. Open the SEPA sanctions reports page to see them.', self::ADMIN_PATH)) {
+                return 0;
+            }
+            foreach ($waiting as $report) {
+                SepaSanctionsReport::query()->whereKey($report->id)->where('page_pending', $report->page_pending)->update(['page_pending' => null]);
+            }
+
+            return 1;
+        }
+
+        $sent = 0;
+        foreach ($waiting as $report) {
+            if ($this->onCall->page((string) $report->page_pending, self::ADMIN_PATH)) {
+                SepaSanctionsReport::query()->whereKey($report->id)->where('page_pending', $report->page_pending)->update(['page_pending' => null]);
+                $sent++;
+            }
+        }
+
+        return $sent;
+    }
+
+    /**
+     * One task that fails is logged and skipped, so the others go on.
+     */
+    private function guarded(callable $step): void
+    {
+        try {
+            $step();
+        } catch (Throwable $e) {
+            Log::error('A SEPA sanctions report task could not be updated.', ['error' => $e->getMessage()]);
+        }
     }
 }

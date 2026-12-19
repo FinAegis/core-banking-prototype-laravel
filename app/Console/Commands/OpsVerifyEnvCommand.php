@@ -949,10 +949,6 @@ class OpsVerifyEnvCommand extends Command
     }
 
     /**
-     * Releasing frozen money, sending a held payment and clearing a customer
-     * hit need a second administrator (legal review of 2026-12-18, point M8).
-     */
-    /**
      * A new customer hit and the report deadlines page the on-call person
      * (legal review of 2026-12-18, point S7). Without the address, the page
      * reaches only the critical log.
@@ -974,6 +970,10 @@ class OpsVerifyEnvCommand extends Command
         $this->add(self::CATEGORY_CONDITIONAL, 'sepa.on_call', self::WARN, 'SEPA_ON_CALL_EMAIL is empty, so a new sanctions hit and a report deadline reach only the critical log. Set it to the address that your paging tool turns into an alert.');
     }
 
+    /**
+     * Releasing frozen money, sending a held payment and clearing a customer
+     * hit need a second administrator (legal review of 2026-12-18, point M8).
+     */
     private function checkSepaFourEyes(): void
     {
         if (! (bool) config('sepa.enabled', false)) {

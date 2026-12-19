@@ -231,7 +231,7 @@ describe('opening a report task', function (): void {
         $frozen = repFrozen($user);
         $old = SepaException::query()->where('sepa_payment_id', $frozen->id)->sole();
         $closed = SepaException::query()->create(['uuid' => (string) Str::uuid(), 'type' => 'screening_hit', 'user_id' => $user->id, 'status' => SepaException::RESOLVED, 'open_marker' => null, 'details' => []]);
-        SepaException::query()->whereKey([$old->id, $closed->id])->update(['created_at' => now()->subDays(5)]);
+        SepaException::query()->whereKey([$old->id, $closed->id])->update(['created_at' => now()->subDays(10)]);
 
         $this->artisan('sepa:scan-exceptions')->assertSuccessful();
 
@@ -355,6 +355,147 @@ describe('closing a task', function (): void {
         $reports->close($report, $this->officer, 'The lawyer confirmed that a hold of a false match is not reported.');
         expect($report->refresh()->status)->toBe(SepaSanctionsReport::NOT_NEEDED)
             ->and(AuditLog::query()->where('action', 'sepa.sanctions_report_closed')->count())->toBe(1);
+    });
+});
+
+describe('after the final review', function (): void {
+    it('keeps the task of a case that has no payment, even after the case was closed', function (): void {
+        [$user] = repCustomer();
+        // Our customer is clear; the listed party is the other side.
+        app(CustomerScreening::class)->screen($user);
+        $queue = app(App\Domain\Sepa\Services\SepaExceptionQueue::class);
+        $case = $queue->open('screening_hit', null, ['user_id' => $user->id, 'name' => 'SANCTIONED PERSON', 'note' => 'A collection from a listed debtor was blocked.']);
+        $this->artisan('sepa:scan-exceptions')->assertSuccessful();
+        $queue->resolve($case, $this->officer, 'The collection was refused.');
+
+        $this->artisan('sepa:scan-exceptions')->assertSuccessful();
+
+        expect(SepaSanctionsReport::query()->sole()->status)->toBe(SepaSanctionsReport::OPEN);
+    });
+
+    it('keeps the task of a payment that moved on without a recorded release', function (): void {
+        [$user, $account] = repCustomer();
+        $payment = repHeld($user, $account);
+        $this->artisan('sepa:scan-exceptions')->assertSuccessful();
+        // A collection is settled while its money is still held, and its case
+        // can be closed: that is no release.
+        SepaPayment::query()->whereKey($payment->id)->toBase()->update(['status' => SepaPaymentStatus::Settled->value]);
+        SepaException::query()->where('sepa_payment_id', $payment->id)->toBase()->update(['status' => SepaException::RESOLVED, 'open_marker' => null]);
+
+        $this->artisan('sepa:scan-exceptions')->assertSuccessful();
+
+        expect(SepaSanctionsReport::query()->sole()->status)->toBe(SepaSanctionsReport::OPEN);
+    });
+
+    it('closes the task of a held payment that an operator released', function (): void {
+        config(['sepa.four_eyes_required' => false]);
+        [$user, $account] = repCustomer();
+        $payment = repHeld($user, $account);
+        $this->artisan('sepa:scan-exceptions')->assertSuccessful();
+        app(SepaOperatorActions::class)->decide($payment, 'sent', $this->officer, 'The payee is another person with a similar name.');
+
+        $this->artisan('sepa:scan-exceptions')->assertSuccessful();
+
+        expect(SepaSanctionsReport::query()->sole()->status)->toBe(SepaSanctionsReport::NOT_NEEDED);
+    });
+
+    it('keeps the task of a customer who was confirmed and then cleared', function (): void {
+        config(['sepa.four_eyes_required' => false]);
+        [$user] = repCustomer('Sanctioned Person');
+        $screening = app(CustomerScreening::class);
+        $screening->screen($user);
+        $this->artisan('sepa:scan-exceptions')->assertSuccessful();
+        $screening->decide($user, 'confirmed', $this->officer, 'Same person as the listed one.');
+        $screening->decide($user, 'cleared', $this->officer, 'The birth date differs; it was a mistake.');
+
+        $this->artisan('sepa:scan-exceptions')->assertSuccessful();
+
+        expect(SepaSanctionsReport::query()->where('kind', SepaSanctionsReport::KIND_CUSTOMER_HIT)->sole()->status)->toBe(SepaSanctionsReport::OPEN);
+    });
+
+    it('closes the task of a customer whose hit was cleared without a confirmation', function (): void {
+        config(['sepa.four_eyes_required' => false]);
+        [$user] = repCustomer('Sanctioned Person');
+        $screening = app(CustomerScreening::class);
+        $screening->screen($user);
+        $this->artisan('sepa:scan-exceptions')->assertSuccessful();
+        $screening->decide($user, 'cleared', $this->officer, 'The birth date differs.');
+
+        $this->artisan('sepa:scan-exceptions')->assertSuccessful();
+
+        expect(SepaSanctionsReport::query()->sole()->status)->toBe(SepaSanctionsReport::NOT_NEEDED);
+    });
+
+    it('tries a page again at the next scan when it could not be sent', function (): void {
+        [$user] = repCustomer('Sanctioned Person');
+        app(CustomerScreening::class)->screen($user);
+        Notification::shouldReceive('route')->andThrow(new RuntimeException('The mail server is down.'));
+
+        $this->artisan('sepa:scan-exceptions')->assertSuccessful();
+
+        expect(SepaSanctionsReport::query()->sole()->page_pending)->not->toBeNull();
+
+        Notification::fake();
+        $this->artisan('sepa:scan-exceptions')->assertSuccessful();
+
+        expect(repPages())->toHaveCount(1)
+            ->and(SepaSanctionsReport::query()->sole()->page_pending)->toBeNull();
+    });
+
+    it('sends one page for many tasks that need action in the same scan', function (): void {
+        [$user] = repCustomer();
+        foreach (range(1, 4) as $i) {
+            repFrozen($user, $i . '.00');
+        }
+        SepaException::query()->toBase()->update(['created_at' => now()->subDays(6)]);
+
+        $this->artisan('sepa:scan-exceptions')->assertSuccessful();
+
+        $pages = repPages();
+        expect(SepaSanctionsReport::query()->whereNotNull('overdue_at')->count())->toBe(4)
+            ->and($pages)->toHaveCount(1)
+            ->and($pages[0])->toContain('4 sanctions report tasks need action now');
+    });
+
+    it('does not take today\'s balances as the amounts of a hold that started long ago', function (): void {
+        [$user] = repCustomer('Sanctioned Person');
+        app(CustomerScreening::class)->screen($user);
+        SepaException::query()->toBase()->update(['created_at' => now()->subDays(3)]);
+
+        $this->artisan('sepa:scan-exceptions')->assertSuccessful();
+
+        expect(SepaSanctionsReport::query()->sole()->amounts_at_start)->toBeNull();
+    });
+
+    it('keeps the time a report was sent when it is corrected without a new time', function (): void {
+        [$user] = repCustomer();
+        repFrozen($user);
+        $this->artisan('sepa:scan-exceptions')->assertSuccessful();
+        $report = SepaSanctionsReport::query()->sole();
+        $reports = app(SanctionsReports::class);
+        $reports->record($report, $this->officer, 'FNTT-1', null, CarbonImmutable::parse('2026-12-01 10:00', 'Europe/Vilnius'));
+
+        $this->travel(2)->hours();
+        $reports->record($report->refresh(), $this->officer, 'FNTT-1-A', null);
+
+        expect($report->refresh()->reported_at?->setTimezone('Europe/Vilnius')->format('Y-m-d H:i'))->toBe('2026-12-01 10:00')
+            ->and($report->authority_reference)->toBe('FNTT-1-A');
+    });
+
+    it('asks for the time the report was sent in the admin form', function (): void {
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Filament::setServingStatus(true);
+        [$user] = repCustomer();
+        repFrozen($user);
+        $this->artisan('sepa:scan-exceptions')->assertSuccessful();
+        $report = SepaSanctionsReport::query()->sole();
+        $this->actingAs($this->officer);
+
+        Livewire::test(ListSepaSanctionsReports::class)
+            ->callTableAction('record', $report, ['authority_reference' => 'FNTT-9', 'aml_report_reference' => '', 'reported_at' => '2026-12-01 10:00:00'])
+            ->assertNotified('The report is recorded.');
+
+        expect($report->refresh()->reported_at?->setTimezone('Europe/Vilnius')->format('Y-m-d H:i'))->toBe('2026-12-01 10:00');
     });
 });
 

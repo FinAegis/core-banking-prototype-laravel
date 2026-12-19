@@ -31,7 +31,7 @@ class SepaOnCallPage extends Notification
     public function toMail(object $notifiable): MailMessage
     {
         return (new MailMessage())
-            ->subject('SEPA on-call: action needed')
+            ->subject('A SEPA sanctions task needs action now')
             ->line($this->text)
             ->action('Open the admin page', $this->link);
     }

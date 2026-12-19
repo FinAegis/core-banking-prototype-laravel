@@ -34,6 +34,8 @@ return new class () extends Migration {
             $table->unsignedBigInteger('closed_by')->nullable();
             $table->timestamp('closed_at')->nullable();
             $table->text('notes')->nullable();
+            // A page that waits to be sent; tried again at every scan.
+            $table->text('page_pending')->nullable();
             $table->timestamps();
         });
     }

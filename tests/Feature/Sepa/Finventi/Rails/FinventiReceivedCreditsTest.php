@@ -340,3 +340,23 @@ it('freezes a payment for a confirmed listed customer whose accounts are frozen,
         ->and(receivedBalance($this->account))->toBe(1000);
     Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), '/returns'));
 });
+
+it('opens a sanctions case for money that arrives for a confirmed listed customer, so its report task opens', function (): void {
+    Http::fake([
+        FinventiTestKit::TOKEN_URL                 => FinventiTestKit::token(),
+        FinventiTestKit::API . '/v3/payments/9501' => Http::response(receivedDetails($this->iban)),
+    ]);
+    $operator = User::factory()->create();
+    $operator->assignRole('admin');
+    config(['sepa.screening.simulated_names' => ['SANCTIONED PERSON', 'ONA ONAITE']]);
+    app(CustomerScreening::class)->screen($this->user);
+    app(CustomerScreening::class)->decide($this->user, 'confirmed', $operator, 'Same person as the listed one.');
+
+    app(FinventiStatusSync::class)->apply(receivedNotice(9501, 'Completed'));
+    $this->artisan('sepa:scan-exceptions')->assertSuccessful();
+
+    $payment = receivedRow();
+    expect($payment->status)->toBe(SepaPaymentStatus::Frozen)
+        ->and(SepaException::query()->where('sepa_payment_id', $payment->id)->where('type', 'screening_hit')->count())->toBe(1)
+        ->and(App\Domain\Sepa\Models\SepaSanctionsReport::query()->where('sepa_payment_id', $payment->id)->value('kind'))->toBe('frozen_account_credit');
+});

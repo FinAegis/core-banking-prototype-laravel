@@ -18,20 +18,37 @@ use Throwable;
  */
 final class SepaOnCall
 {
-    public function page(string $text, string $path): void
+    /**
+     * Returns whether the page went out: by email when the address is set,
+     * otherwise to the log. The caller tries again when it did not.
+     */
+    public function page(string $text, string $path): bool
     {
         $link = rtrim((string) config('app.url'), '/') . '/' . ltrim($path, '/');
-        Log::critical('SEPA on-call: ' . $text, ['link' => $link]);
+
+        $logged = true;
+        try {
+            Log::critical('The SEPA on-call person was paged. ' . $text, ['link' => $link]);
+        } catch (Throwable) {
+            $logged = false;
+        }
 
         $address = trim((string) config('sepa.on_call.email', ''));
         if ($address === '') {
-            return;
+            return $logged;
         }
 
         try {
             Notification::route('mail', $address)->notify(new SepaOnCallPage($text, $link));
         } catch (Throwable $e) {
-            Log::error('The SEPA on-call email could not be sent.', ['error' => $e->getMessage()]);
+            try {
+                Log::error('The SEPA on-call email could not be sent. It is tried again at the next scan.', ['error' => $e->getMessage()]);
+            } catch (Throwable) {
+            }
+
+            return false;
         }
+
+        return true;
     }
 }

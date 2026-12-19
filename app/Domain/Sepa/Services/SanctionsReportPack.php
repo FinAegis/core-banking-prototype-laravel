@@ -7,6 +7,7 @@ namespace App\Domain\Sepa\Services;
 use App\Domain\Account\Models\Account;
 use App\Domain\Compliance\Models\AuditLog;
 use App\Domain\Sepa\Enums\SepaDirection;
+use App\Domain\Sepa\Enums\SepaScheme;
 use App\Domain\Sepa\Models\SepaAccountIban;
 use App\Domain\Sepa\Models\SepaCustomerScreening;
 use App\Domain\Sepa\Models\SepaCustomerScreeningEvent;
@@ -30,6 +31,29 @@ use DateTimeInterface;
  */
 final class SanctionsReportPack
 {
+    /** @var array<string, string> */
+    private const array STATUS_WORDS = [
+        'pending'   => 'waiting to be sent',
+        'submitted' => 'sent and waiting for settlement',
+        'settled'   => 'settled',
+        'rejected'  => 'rejected',
+        'received'  => 'received and not yet credited',
+        'credited'  => 'credited to the customer',
+        'unknown'   => 'in a state that is not known',
+        'returned'  => 'returned',
+        'frozen'    => 'frozen',
+        'held'      => 'held',
+    ];
+
+    /** @var array<string, string> */
+    private const array OUTCOME_WORDS = [
+        'credited' => 'to credit the payment',
+        'sent'     => 'to send the payment',
+        'rejected' => 'to reject the payment',
+        'frozen'   => 'to freeze the payment',
+        'returned' => 'to return the payment',
+    ];
+
     public function __construct(
         private readonly VerifiedIdentities $identities,
         private readonly SanctionsReports $reports,
@@ -46,11 +70,11 @@ final class SanctionsReportPack
         $details = $case instanceof SepaException ? (array) $case->details : [];
 
         $lines = ['# Sanctions report evidence pack', ''];
-        $lines[] = 'Report task ' . $report->uuid . '. Prepared on ' . SanctionsReports::when(now()) . ' by ' . $operator->name . '.';
+        $lines[] = 'This pack is for the report task ' . $report->uuid . '. ' . $operator->name . ' prepared it on ' . SanctionsReports::when(now()) . '.';
 
         $lines = [...$lines, '', '## The report', ''];
         $lines[] = match ($report->kind) {
-            SepaSanctionsReport::KIND_CUSTOMER_HIT  => 'A customer matched an entry of the sanctions list. Their instant payments were stopped while the check was open.',
+            SepaSanctionsReport::KIND_CUSTOMER_HIT  => 'A customer matched an entry of the sanctions list. Their payments were stopped while the check was open.',
             SepaSanctionsReport::KIND_FROZEN_CREDIT => 'Money arrived for a customer who was already frozen under sanctions. The money was frozen too.',
             default                                 => 'A payment was held because a party to it matched an entry of the sanctions list.',
         };
@@ -88,15 +112,17 @@ final class SanctionsReportPack
         $list = $details['list'] ?? null;
         $lines[] = 'The name ' . (is_string($matched) ? $matched : 'that hit') . ' matched an entry of the ' . (is_string($list) ? $list : 'sanctions') . ' list.';
         if ($entityKey !== null) {
-            $lines[] = 'The entry is ' . $entityKey . '.';
+            $lines[] = 'The entry\'s number on the list is ' . (str_contains($entityKey, ':') ? substr($entityKey, strpos($entityKey, ':') + 1) : $entityKey) . '.';
             $lines = [...$lines, ...$this->entry($entityKey)];
         }
 
         $lines = [...$lines, '', '## The money', ''];
         $lines[] = match (true) {
+            $payment instanceof SepaPayment && $payment->scheme === SepaScheme::SddCore        => 'The funds are the proceeds of a direct debit collection, held before they reached the customer\'s balance.',
             $payment instanceof SepaPayment && $payment->direction === SepaDirection::Incoming => 'The funds are an incoming credit transfer that was frozen before it reached the customer\'s balance.',
             $payment instanceof SepaPayment                                                    => 'The funds are an outgoing credit transfer that was held before it left the bank.',
-            default                                                                            => 'The funds are the money on the customer\'s payment accounts.',
+            $report->kind === SepaSanctionsReport::KIND_CUSTOMER_HIT                           => 'The funds are the money on the customer\'s payment accounts.',
+            default                                                                            => 'No payment record of ours is linked to this hold. The notes on the case describe the money.',
         };
         $lines[] = 'When the hold started, on ' . self::day($report->started_at) . ', the amounts were ' . self::amounts($report->amounts_at_start ?? []) . '.';
         if ($report->frozen_at !== null) {
@@ -104,14 +130,18 @@ final class SanctionsReportPack
         }
         $today = self::day(now());
         if ($payment instanceof SepaPayment) {
-            $lines[] = 'Today, on ' . $today . ', the payment\'s status is ' . $payment->status->value . '.';
+            $lines[] = 'Today, on ' . $today . ', the payment is ' . self::STATUS_WORDS[$payment->status->value] . '.';
         } elseif ($customer instanceof User) {
             $lines[] = 'Today, on ' . $today . ', the amounts are ' . self::amounts($this->reports->balances($customer->id)) . '.';
         }
 
         if ($payment instanceof SepaPayment) {
             $lines = [...$lines, '', '## The payment', ''];
-            $lines[] = 'It is ' . ($payment->direction === SepaDirection::Incoming ? 'an incoming' : 'an outgoing') . ' ' . mb_strtolower($payment->scheme->label()) . ' of ' . bcdiv((string) $payment->amount_cents, '100', 2) . ' ' . $payment->currency . '.';
+            $lines[] = 'It is ' . ($payment->direction === SepaDirection::Incoming ? 'an incoming' : 'an outgoing') . ' payment of ' . bcdiv((string) $payment->amount_cents, '100', 2) . ' ' . $payment->currency . '.';
+            $label = $payment->scheme->label();
+            $acronym = preg_match('/^[A-Z0-9]{2,}/', $label) === 1;
+            $label = $acronym ? $label : lcfirst($label);
+            $lines[] = 'It was sent as ' . (! $acronym && preg_match('/^[aeiou]/', $label) === 1 ? 'an ' : 'a ') . $label . '.';
             $lines[] = 'The payer is ' . self::party($payment->debtor_name, $payment->direction === SepaDirection::Outgoing) . ', with the IBAN ' . $payment->debtor_iban . '.';
             $lines[] = 'The payee is ' . self::party($payment->creditor_name, $payment->direction === SepaDirection::Incoming) . ', with the IBAN ' . $payment->creditor_iban . ($payment->creditor_bic !== null && $payment->creditor_bic !== '' ? ' at the bank ' . $payment->creditor_bic : '') . '.';
             $lines[] = 'Its end-to-end reference is ' . $payment->end_to_end_id . '.';
@@ -266,7 +296,7 @@ final class SanctionsReportPack
                 $metadata = (array) $audit->metadata;
                 $note = is_string($metadata['note'] ?? null) ? ' The note says: ' . $metadata['note'] : '';
                 $events[] = [$audit->created_at ?? now(), match ($audit->action) {
-                    'sepa.payment_decided'           => 'An operator decided the payment as ' . (is_string($metadata['outcome'] ?? null) ? $metadata['outcome'] : 'shown') . '.' . $note,
+                    'sepa.payment_decided'           => 'An operator decided ' . (self::OUTCOME_WORDS[is_string($metadata['outcome'] ?? null) ? $metadata['outcome'] : ''] ?? 'on the payment') . '.' . $note,
                     'sepa.freeze_confirmed'          => 'An operator confirmed the freeze as a true match.' . $note,
                     'sepa.approval_requested'        => 'An operator asked for a second approval.',
                     'sepa.approval_approved'         => 'A second operator approved the request.',
