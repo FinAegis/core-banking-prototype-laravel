@@ -28,7 +28,7 @@ final class SepaPaymentController extends Controller
         operationId: 'v1SepaPaymentsIndex',
         tags: ['SEPA'],
         summary: 'List SEPA payments',
-        description: 'The user\'s sent and received SEPA credit transfers, newest first, 20 per page. Each has id, direction (outgoing or incoming), scheme, status (pending, held, submitted, unknown, settled, returned, rejected, received, credited, frozen; unknown means an instant payment whose outcome the payment system has not given yet, held means an ordinary payment kept after a sanctions hit until a compliance decision, and frozen means an incoming payment held after a sanctions hit until a compliance decision), amount (euro decimal string), currency, creditor_name, creditor_iban, debtor_name, debtor_iban, remittance_info, reason_code and created_at.',
+        description: 'The user\'s sent and received SEPA credit transfers, newest first, 20 per page. Each has id, direction (outgoing or incoming), scheme, status (pending, held, submitted, unknown, settled, returned, rejected, received, credited, frozen; unknown means an instant payment whose outcome the payment system has not given yet, held means an ordinary payment kept for a compliance check until a decision, and frozen means an incoming payment kept for a compliance check until a decision; a compliance check may concern sanctions or fraud, and its reason is not given while it is open), amount (euro decimal string), currency, creditor_name, creditor_iban, debtor_name, debtor_iban, remittance_info, reason_code and created_at.',
         security: [['sanctum' => []]],
     )]
     #[OA\Parameter(name: 'page', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1))]
@@ -78,7 +78,7 @@ final class SepaPaymentController extends Controller
         operationId: 'v1SepaPaymentsStore',
         tags: ['SEPA'],
         summary: 'Send a SEPA credit transfer or a SEPA instant payment',
-        description: 'Sends euro from one of the user\'s accounts to an IBAN in a SEPA country. The money leaves the account at once and comes back if the payment is rejected or returned. With scheme sct_inst the payment is answered within seconds, usually in this response; if no answer comes in time its status is unknown until the payment system decides, and it is never shown as failed while it may still settle. An ordinary payment to a name on the sanctions list is debited and held (status held) until a compliance decision sends it or refunds it. Needs the Idempotency-Key header; the same key returns the same payment.',
+        description: 'Sends euro from one of the user\'s accounts to an IBAN in a SEPA country. The money leaves the account at once and comes back if the payment is rejected or returned. With scheme sct_inst the payment is answered within seconds, usually in this response; if no answer comes in time its status is unknown until the payment system decides, and it is never shown as failed while it may still settle. An ordinary payment that needs a compliance check, which may concern sanctions or fraud, is debited and held (status held) until a decision sends it or refunds it. Needs the Idempotency-Key header; the same key returns the same payment.',
         security: [['sanctum' => []]],
         requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(
             required: ['account_uuid', 'creditor_name', 'creditor_iban', 'amount'],

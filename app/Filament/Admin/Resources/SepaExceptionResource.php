@@ -9,6 +9,7 @@ use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Models\SepaScreeningClearance;
 use App\Domain\Sepa\Services\ClearanceReview;
+use App\Domain\Sepa\Services\HeldPaymentDeadlines;
 use App\Domain\Sepa\Services\SepaApprovals;
 use App\Domain\Sepa\Services\SepaExceptionQueue;
 use App\Domain\Sepa\Services\SepaOperatorActions;
@@ -88,6 +89,17 @@ class SepaExceptionResource extends Resource
                 Tables\Columns\TextColumn::make('status')->badge()
                     ->color(fn (string $state): string => $state === SepaException::OPEN ? 'warning' : 'gray'),
                 Tables\Columns\TextColumn::make('created_at')->label('Opened')->dateTime('Y-m-d H:i')->sortable(),
+                Tables\Columns\TextColumn::make('working_days_open')
+                    ->label('Working days open')
+                    ->state(fn (SepaException $record): ?int => $record->status === SepaException::OPEN && $record->created_at !== null ? HeldPaymentDeadlines::workingDaysSince($record->created_at) : null)
+                    ->placeholder('—')
+                    ->badge()
+                    ->color(fn (?int $state): string => match (true) {
+                        $state === null                                 => 'gray',
+                        $state >= HeldPaymentDeadlines::alertAfter()    => 'danger',
+                        $state >= HeldPaymentDeadlines::escalateAfter() => 'warning',
+                        default                                         => 'gray',
+                    }),
                 Tables\Columns\TextColumn::make('note')->limit(60)->placeholder('—')
                     ->tooltip(fn (SepaException $record): ?string => $record->note),
             ])

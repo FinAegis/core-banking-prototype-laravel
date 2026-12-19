@@ -62,6 +62,11 @@ return [
         // Rejected and returned payments changed in this many days are
         // checked for a missing refund. Older ones were checked already.
         'refund_scan_days' => 7,
+        // A payment held or frozen for a check is escalated after this many
+        // working days, and the customer is told after the second limit
+        // (legal review of 2026-12-18, point S2).
+        'check_escalate_working_days' => (int) env('SEPA_CHECK_ESCALATE_WORKING_DAYS', 1),
+        'check_alert_working_days'    => (int) env('SEPA_CHECK_ALERT_WORKING_DAYS', 3),
     ],
 
     // Verification of Payee: the payee's name is checked against the IBAN
