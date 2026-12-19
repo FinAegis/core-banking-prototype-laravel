@@ -4,14 +4,10 @@ declare(strict_types=1);
 
 use App\Domain\Account\Models\Account;
 use App\Domain\Account\Models\BlockchainAddress;
-use App\Domain\Asset\Models\Asset;
+use App\Domain\Relayer\Contracts\BundlerInterface;
 use App\Domain\Sepa\Models\SepaException;
-use App\Domain\Sepa\Models\SepaSanctionsReport;
 use App\Domain\Sepa\Services\CustomerScreening;
-use App\Domain\Sepa\Services\IbanAllocator;
 use App\Domain\Sepa\Services\SanctionsFreeze;
-use App\Domain\Sepa\Services\SanctionsReportPack;
-use App\Domain\Sepa\Services\SanctionsReports;
 use App\Domain\Sepa\Services\SanctionsWalletGuard;
 use App\Domain\Wallet\Exceptions\NewReceiverLimitException;
 use App\Domain\Wallet\Models\WalletSendRecord;
@@ -19,22 +15,21 @@ use App\Domain\Wallet\Services\Send\EvmUserOpPreparer;
 use App\Domain\Wallet\Services\Send\SolanaSendPreparer;
 use App\Domain\Wallet\Services\Send\SolanaSendSubmitter;
 use App\Domain\Wallet\Services\SponsorshipBudget;
+use App\Domain\Wallet\Services\SponsorshipCostTracker;
 use App\Models\Team;
 use App\Models\User;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
 use PHPUnit\Framework\TestCase as PHPUnitTestCase;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
-use Tests\Support\LedgerBalances;
 
 /*
  * Step 2b of the sanctions work. A send that we sponsor to the wallet of a
- * listed person makes funds available, so we refuse it. The freeze of a
- * confirmed customer covers every account of every team the customer owns.
+ * listed person makes funds available, so we refuse it. The freeze covers
+ * the accounts the customer controls: their own and their businesses'.
  * Nobody here is on a real list, and the addresses are made up.
  */
 
@@ -241,7 +236,7 @@ describe('wallet sends to a held customer', function (): void {
         swgPreparers(reaches: false);
 
         swgPrepare($this, $sender, SWG_OTHER_SOLANA, 'SOLANA')
-            ->assertStatus(403)
+            ->assertStatus(422)
             ->assertJsonPath('error.code', SanctionsWalletGuard::SENDER_CODE)
             ->assertJsonPath('error.message', 'Sends are not available on your account right now. Please contact support.');
 
@@ -277,44 +272,95 @@ describe('wallet sends to a held customer', function (): void {
     });
 });
 
-describe('the accounts of teams the customer owns', function (): void {
-    it('freezes the accounts other members hold in a team the customer owns, but not in a team the customer only joined', function (): void {
+describe('other sponsored operations of a held sender', function (): void {
+    it('refuses at submit a pending send whose sender became held', function (): void {
+        $sender = swgSender('Sanctioned Person');
+        $record = WalletSendRecord::create([
+            'public_id'         => 'pi_send_' . Str::random(20),
+            'user_id'           => $sender->id,
+            'network'           => 'solana',
+            'asset'             => 'USDC',
+            'amount'            => '5.00',
+            'sender_address'    => SWG_SENDER_SOLANA,
+            'recipient_address' => SWG_OTHER_SOLANA,
+            'status'            => WalletSendRecord::STATUS_PENDING,
+        ]);
+        app(CustomerScreening::class)->screen($sender);
+        $submitter = Mockery::mock(SolanaSendSubmitter::class);
+        $submitter->shouldNotReceive('submit');
+        app()->instance(SolanaSendSubmitter::class, $submitter);
+
+        Sanctum::actingAs($sender, ['read', 'write', 'delete']);
+        $this->postJson('/api/v1/wallet/transactions/submit', ['intent_id' => $record->public_id, 'signature' => base64_encode(random_bytes(64))])
+            ->assertStatus(422)
+            ->assertJsonPath('error.code', SanctionsWalletGuard::SENDER_CODE);
+
+        expect($record->fresh()?->status)->toBe(WalletSendRecord::STATUS_FAILED)
+            ->and($record->fresh()?->error_code)->toBe(SanctionsWalletGuard::SENDER_CODE)
+            ->and((int) cache()->get(SponsorshipCostTracker::globalSendCountCacheKey(), 0))->toBe(0);
+    });
+
+    it('refuses a conversion for a held sender', function (): void {
+        $sender = swgSender('Sanctioned Person');
+        app(CustomerScreening::class)->screen($sender);
+
+        Sanctum::actingAs($sender, ['read', 'write', 'delete']);
+        $this->withHeader('Idempotency-Key', (string) Str::uuid())
+            ->postJson('/api/v1/wallet/conversions/prepare', ['conversion_id' => 'polygon:wallet'])
+            ->assertStatus(422)
+            ->assertJsonPath('error.code', SanctionsWalletGuard::SENDER_CODE);
+
+        expect(WalletSendRecord::query()->count())->toBe(0)
+            ->and(swgUserSends($sender))->toBe(0);
+    });
+
+    it('refuses to relay an operation for a held sender', function (): void {
+        config(['wallet.evm.enabled_networks' => ['polygon', 'base', 'arbitrum']]);
+        $sender = User::factory()->create(['name' => 'Sanctioned Person']);
+        BlockchainAddress::create([
+            'user_uuid'  => $sender->uuid,
+            'chain'      => 'polygon',
+            'address'    => SWG_HELD_SMART_ACCOUNT,
+            'public_key' => SWG_HELD_SMART_ACCOUNT,
+            'is_active'  => true,
+        ]);
+        app(CustomerScreening::class)->screen($sender);
+        $bundler = Mockery::mock(BundlerInterface::class);
+        $bundler->shouldNotReceive('submitUserOperation');
+        app()->instance(BundlerInterface::class, $bundler);
+
+        Sanctum::actingAs($sender, ['read', 'write', 'delete']);
+        $this->postJson('/api/v1/relayer/submit', [
+            'network'   => 'polygon',
+            'user_op'   => ['sender' => SWG_HELD_SMART_ACCOUNT, 'nonce' => '0x0', 'callData' => '0x', 'paymasterAndData' => '0x'],
+            'signature' => '0xsig',
+        ])
+            ->assertStatus(422)
+            ->assertJsonPath('error.code', SanctionsWalletGuard::SENDER_CODE);
+    });
+});
+
+describe('the accounts the freeze covers', function (): void {
+    it('leaves a team that is not a business alone and counts the businesses the customer joined', function (): void {
         [$customer, , $memberAccount] = swgOwnedTeam();
         $otherOwner = User::factory()->create();
-        $joined = Team::factory()->create(['user_id' => $otherOwner->id, 'name' => 'Svetimi', 'personal_team' => false]);
-        $joined->users()->attach($customer, ['role' => 'admin']);
-        $joinedAccount = Account::factory()->create(['user_uuid' => $otherOwner->uuid, 'team_id' => $joined->id]);
+        $business = Team::factory()->create(['user_id' => $otherOwner->id, 'name' => 'Svetimi', 'personal_team' => false, 'is_business_organization' => true]);
+        $business->users()->attach($customer, ['role' => 'editor']);
+        $businessAccount = Account::factory()->create(['user_uuid' => $otherOwner->uuid, 'team_id' => $business->id]);
+        $own = Account::factory()->create(['user_uuid' => $customer->uuid]);
         $screening = app(CustomerScreening::class);
         $screening->screen($customer);
 
         $screening->decide($customer, 'confirmed', $this->admin, 'Same person as the listed one.');
 
         $case = SepaException::query()->where('type', SanctionsFreeze::CASE_TYPE)->sole();
-        expect($memberAccount->fresh()?->frozen)->toBeTrue()
-            ->and($joinedAccount->fresh()?->frozen)->toBeFalse()
-            ->and(SanctionsFreeze::accounts($customer)->pluck('uuid')->all())->toContain($memberAccount->uuid)
-            ->and($case->details['member_of_teams'] ?? null)->toBe(1)
-            ->and($case->details['note'] ?? '')->toContain('member of teams of other owners');
-    });
-
-    it('counts the money in the owned team in the report and names its accounts in the evidence pack', function (): void {
-        Notification::fake();
-        [$customer, , $memberAccount] = swgOwnedTeam();
-        Account::factory()->create(['user_uuid' => $customer->uuid]);
-        $iban = app(IbanAllocator::class)->forAccount($memberAccount);
-        Asset::query()->firstOrCreate(['code' => 'EUR'], ['name' => 'Euro', 'type' => 'fiat', 'precision' => 2, 'is_active' => true]);
-        LedgerBalances::seed($memberAccount->uuid, 'EUR', 12_345);
-        app(CustomerScreening::class)->screen($customer);
-        $this->artisan('sepa:scan-exceptions')->assertSuccessful();
-        $officer = User::factory()->create();
-        $officer->assignRole('admin');
-        $officer->assignRole('compliance_officer');
-
-        $balances = app(SanctionsReports::class)->balances($customer->id);
-        $pack = app(SanctionsReportPack::class)->build(SepaSanctionsReport::query()->sole(), $officer);
-
-        expect(collect($balances)->firstWhere('what', $memberAccount->uuid)['amount'] ?? null)->toBe('123.45')
-            ->and($pack)->toContain('The customer owns the team Kaimynai. Other members hold these accounts in it, and the freeze covers them.')
-            ->toContain('- The account ' . $memberAccount->uuid . ', with the IBAN ' . $iban->value() . '.');
+        // A member of a plain team signs in with their own credentials, and
+        // its owner cannot move their money.
+        expect($own->fresh()?->frozen)->toBeTrue()
+            ->and($memberAccount->fresh()?->frozen)->toBeFalse()
+            ->and($businessAccount->fresh()?->frozen)->toBeFalse()
+            ->and(SanctionsFreeze::accounts($customer)->pluck('uuid')->all())->toBe([$own->uuid])
+            ->and($case->details['member_of_businesses'] ?? null)->toBe(1)
+            ->and($case->details['note'] ?? '')->toContain('member of businesses of other owners: 1');
     });
 });

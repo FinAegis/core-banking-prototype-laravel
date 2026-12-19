@@ -113,7 +113,7 @@ final class SanctionsReportPack
             $lines[] = 'No customer of ours is linked to this hold.';
         }
         if ($customer instanceof User) {
-            $lines = [...$lines, ...$this->businesses($customer, $details), ...$this->ownedTeams($customer)];
+            $lines = [...$lines, ...$this->businesses($customer, $details)];
         }
 
         $lines = [...$lines, '', '## The list entry', ''];
@@ -289,33 +289,6 @@ final class SanctionsReportPack
         }
 
         return $lines === [] ? [] : ['', '## The business', '', ...$lines];
-    }
-
-    /**
-     * The accounts that other members hold in a team the customer owns and
-     * that is not a business organisation. The freeze covers them
-     * (SanctionsFreeze::accounts); a business's are listed above.
-     *
-     * @return list<string>
-     */
-    private function ownedTeams(User $customer): array
-    {
-        $lines = [];
-        $teams = Team::query()->where('user_id', $customer->id)->where('is_business_organization', false)->orderBy('id')->get();
-        foreach ($teams as $team) {
-            $accounts = Account::query()->withoutGlobalScopes()->where('team_id', $team->id)->where('user_uuid', '!=', $customer->uuid)
-                ->orderBy('id')->pluck('uuid')->map(fn ($uuid): string => (string) $uuid)->all();
-            if ($accounts === []) {
-                continue;
-            }
-            $ibans = SepaAccountIban::query()->whereIn('account_uuid', $accounts)->whereNotNull('iban')->pluck('iban', 'account_uuid');
-            $lines[] = 'The customer owns the team ' . $team->name . '. Other members hold these accounts in it, and the freeze covers them.';
-            foreach ($accounts as $account) {
-                $lines[] = '- The account ' . $account . (is_string($ibans[$account] ?? null) ? ', with the IBAN ' . $ibans[$account] : '') . '.';
-            }
-        }
-
-        return $lines === [] ? [] : ['', '## The teams the customer owns', '', ...$lines];
     }
 
     /**

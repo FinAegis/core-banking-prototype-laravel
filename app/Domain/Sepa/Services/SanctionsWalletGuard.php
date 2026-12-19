@@ -34,6 +34,9 @@ final class SanctionsWalletGuard
 
     public const string RECIPIENT_MESSAGE = 'Sends to this address are not available. Please contact support.';
 
+    /** The EVM networks on which wallet addresses are registered. */
+    private const array EVM_CHAINS = ['ethereum', 'polygon', 'arbitrum', 'base'];
+
     public function __construct(private readonly SepaExceptionQueue $exceptions)
     {
     }
@@ -78,8 +81,9 @@ final class SanctionsWalletGuard
     /**
      * The customer who registered this address with us, or null. An EVM
      * address is stored in lower case and is the same on every EVM network;
-     * a Solana address is case-sensitive. Inactive rows count: the signer of
-     * a smart account is one.
+     * a Solana address is case-sensitive. The database may compare without
+     * case, so the match is made exact here. Inactive rows count: the signer
+     * of a smart account is one.
      */
     public static function holderOf(string $network, string $address): ?User
     {
@@ -88,13 +92,15 @@ final class SanctionsWalletGuard
             return null;
         }
         $solana = strtolower($network) === 'solana';
-        $query = BlockchainAddress::query();
-        $query = $solana
-            ? $query->where('chain', 'solana')->where('address', $address)
-            : $query->where('chain', '!=', 'solana')->where('address', strtolower($address));
-        $userUuid = $query->orderBy('id')->value('user_uuid');
+        $wanted = $solana ? $address : strtolower($address);
+        $row = BlockchainAddress::query()
+            ->whereIn('chain', $solana ? ['solana'] : self::EVM_CHAINS)
+            ->where('address', $wanted)
+            ->orderBy('id')
+            ->get(['user_uuid', 'address'])
+            ->first(fn (BlockchainAddress $row): bool => ($solana ? (string) $row->address : strtolower((string) $row->address)) === $wanted);
 
-        return is_string($userUuid) && $userUuid !== '' ? User::query()->where('uuid', $userUuid)->first() : null;
+        return $row instanceof BlockchainAddress && $row->user_uuid !== '' ? User::query()->where('uuid', $row->user_uuid)->first() : null;
     }
 
     /**

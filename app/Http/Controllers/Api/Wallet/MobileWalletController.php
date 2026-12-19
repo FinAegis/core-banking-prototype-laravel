@@ -765,8 +765,7 @@ class MobileWalletController extends Controller
     #[OA\Response(response: 201, description: 'Unsigned payload ready')]
     #[OA\Response(response: 409, description: 'Idempotency conflict')]
     #[OA\Response(response: 429, description: 'Daily send limit reached (SEND_DAILY_LIMIT_REACHED), sends paused platform-wide (SEND_TEMPORARILY_UNAVAILABLE), or the daily allowance for opening Solana receiver token accounts is used up (NEW_RECEIVER_LIMIT_REACHED)')]
-    #[OA\Response(response: 422, description: 'Validation / address / asset / amount / network error, or RECIPIENT_NOT_AVAILABLE when sends to this address are not available')]
-    #[OA\Response(response: 403, description: 'SEND_NOT_AVAILABLE: sends are not available on this account right now')]
+    #[OA\Response(response: 422, description: 'Validation / address / asset / amount / network error, SEND_NOT_AVAILABLE when sends are not available on this account right now, or RECIPIENT_NOT_AVAILABLE when sends to this address are not available')]
     #[OA\Response(response: 401, description: 'Unauthorized')]
     public function prepareTransaction(Request $request, TopUpFeeForSend $topUpFees, TopUpFeeSwitch $feeSwitch, SanctionsWalletGuard $sanctions): JsonResponse
     {
@@ -1005,8 +1004,8 @@ class MobileWalletController extends Controller
     )]
     #[OA\Response(response: 201, description: '{success, data: {intentId, payload, record, estimated_receive, min_receive}}')]
     #[OA\Response(response: 409, description: 'CONVERSION_CHANGED or IDEMPOTENCY_CONFLICT')]
-    #[OA\Response(response: 422, description: 'CONVERSION_PRICE_TOO_LOW, INVALID_PERMIT or PREPARE_FAILED')]
-    public function prepareConversion(Request $request, PusdConversion $conversions): JsonResponse
+    #[OA\Response(response: 422, description: 'CONVERSION_PRICE_TOO_LOW, INVALID_PERMIT, PREPARE_FAILED or SEND_NOT_AVAILABLE')]
+    public function prepareConversion(Request $request, PusdConversion $conversions, SanctionsWalletGuard $sanctions): JsonResponse
     {
         $validated = $request->validate([
             'conversion_id'    => ['required', 'string', 'max:64'],
@@ -1018,6 +1017,11 @@ class MobileWalletController extends Controller
         $user = $request->user();
         if (! $user instanceof \App\Models\User) {
             return response()->json(['error' => 'Unauthorized'], 401);
+        }
+
+        // A conversion is a sponsored operation too.
+        if ($sanctions->senderHeld($user)) {
+            return $this->senderNotAvailable();
         }
 
         $budget = new SponsorshipBudget($this->sponsorshipCostTracker);
@@ -1087,8 +1091,7 @@ class MobileWalletController extends Controller
     #[OA\Response(response: 200, description: 'Submitted (or already submitted)')]
     #[OA\Response(response: 404, description: 'Intent not found for this user')]
     #[OA\Response(response: 409, description: 'Another submit for this intent is still running (SUBMIT_IN_PROGRESS); poll the intent instead')]
-    #[OA\Response(response: 422, description: 'Bad signature / state, or RECIPIENT_NOT_AVAILABLE (the send is marked failed and not broadcast)')]
-    #[OA\Response(response: 403, description: 'SEND_NOT_AVAILABLE: sends are not available on this account right now (the send is marked failed and not broadcast)')]
+    #[OA\Response(response: 422, description: 'Bad signature / state, or SEND_NOT_AVAILABLE / RECIPIENT_NOT_AVAILABLE (the send is marked failed and not broadcast)')]
     #[OA\Response(response: 429, description: 'Platform-wide daily sponsorship ceiling reached (SEND_TEMPORARILY_UNAVAILABLE); the intent stays pending')]
     #[OA\Response(response: 401, description: 'Unauthorized')]
     public function submitTransaction(Request $request): JsonResponse
@@ -1353,10 +1356,7 @@ class MobileWalletController extends Controller
     private function sanctionsRefusal(SanctionsWalletGuard $sanctions, \App\Models\User $user, string $network, string $recipient, string $asset, string $amount): ?JsonResponse
     {
         if ($sanctions->senderHeld($user)) {
-            return response()->json([
-                'success' => false,
-                'error'   => ['code' => SanctionsWalletGuard::SENDER_CODE, 'message' => SanctionsWalletGuard::SENDER_MESSAGE],
-            ], 403);
+            return $this->senderNotAvailable();
         }
         if ($sanctions->recipientHeld($user, $network, $recipient, ['network' => $network, 'asset' => $asset, 'amount' => $amount])) {
             return response()->json([
@@ -1366,6 +1366,14 @@ class MobileWalletController extends Controller
         }
 
         return null;
+    }
+
+    private function senderNotAvailable(): JsonResponse
+    {
+        return response()->json([
+            'success' => false,
+            'error'   => ['code' => SanctionsWalletGuard::SENDER_CODE, 'message' => SanctionsWalletGuard::SENDER_MESSAGE],
+        ], 422);
     }
 
     /**

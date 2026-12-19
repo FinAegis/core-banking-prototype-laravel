@@ -13,6 +13,7 @@ use App\Domain\Relayer\Services\GasStationService;
 use App\Domain\Relayer\Services\SmartAccountService;
 use App\Domain\Relayer\Services\SponsorshipRequestValidator;
 use App\Domain\Relayer\ValueObjects\UserOperation;
+use App\Domain\Sepa\Services\SanctionsWalletGuard;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Support\SecretRedactor;
@@ -324,7 +325,7 @@ class MobileRelayerController extends Controller
     )]
     #[OA\Response(
         response: 422,
-        description: 'Unsupported network',
+        description: 'Unsupported network, or SEND_NOT_AVAILABLE when sends are not available on this account right now',
         content: new OA\JsonContent(properties: [
         new OA\Property(property: 'success', type: 'boolean', example: false),
         new OA\Property(property: 'error', type: 'object', properties: [
@@ -364,6 +365,16 @@ class MobileRelayerController extends Controller
         $user = $request->user();
         if (! $user instanceof User) {
             return response()->json(['success' => false, 'error' => ['code' => 'UNAUTHENTICATED', 'message' => 'Sign in first.']], 401);
+        }
+
+        // An operation built at prepare may carry our paymaster's signature, so
+        // relaying it here would sponsor it: a sender whose sanctions
+        // screening holds them is refused, as at the wallet submit.
+        if (app(SanctionsWalletGuard::class)->senderHeld($user)) {
+            return response()->json([
+                'success' => false,
+                'error'   => ['code' => SanctionsWalletGuard::SENDER_CODE, 'message' => SanctionsWalletGuard::SENDER_MESSAGE],
+            ], 422);
         }
 
         try {
