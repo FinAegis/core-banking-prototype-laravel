@@ -127,13 +127,18 @@ final class SanctionsListStore
 
     /**
      * A version id made from the entries themselves, for a list whose file
-     * date changes every day without any change to the entries.
+     * date changes every day without any change to the entries. The order of
+     * the entries does not count, and a row that cannot be encoded stops the
+     * import instead of giving every file the same id.
      *
      * @param list<array<string, mixed>> $rows
      */
     public static function contentId(string $prefix, array $rows): string
     {
-        return $prefix . substr(hash('sha256', (string) json_encode($rows)), 0, 40);
+        $encoded = array_map(fn (array $row): string => json_encode($row, JSON_THROW_ON_ERROR), $rows);
+        sort($encoded, SORT_STRING);
+
+        return $prefix . substr(hash('sha256', implode("\n", $encoded)), 0, 40);
     }
 
     private function deleteOldLists(string $source, int $activeId): void

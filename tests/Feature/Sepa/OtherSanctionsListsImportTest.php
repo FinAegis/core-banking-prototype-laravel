@@ -6,6 +6,9 @@ use App\Domain\Sepa\Models\SepaSanctionsList;
 use App\Domain\Sepa\Models\SepaSanctionsName;
 use App\Domain\Sepa\Models\SepaScreeningRun;
 use App\Domain\Sepa\Screening\LtSanctionsListImporter;
+use App\Domain\Sepa\Screening\SanctionsListsScreening;
+use App\Domain\Sepa\Screening\ScreeningResult;
+use App\Domain\Sepa\Screening\ScreeningSubject;
 use App\Domain\Sepa\Screening\UnSanctionsListImporter;
 use App\Notifications\SepaOnCallPage;
 use Illuminate\Support\Facades\Http;
@@ -18,6 +21,13 @@ use Illuminate\Support\Facades\Notification;
  * read, and a broken download never replaces the active list (legal review
  * of 2026-12-18, point M5).
  */
+
+function otherListScreen(string $list, string $name): ScreeningResult
+{
+    config(['sepa.enabled' => true, 'sepa.screening.provider' => 'eu', 'sepa.screening.lists' => [$list]]);
+
+    return app(SanctionsListsScreening::class)->screen(new ScreeningSubject('outgoing', $name, 'DE89370400440532013000', 4000, null));
+}
 
 function otherListCopy(string $fixture, callable $change): string
 {
@@ -106,6 +116,40 @@ describe('the United Nations list', function () {
 
         expect(app(UnSanctionsListImporter::class)->importFromUrl())->toBe('imported');
     });
+
+    it('reads names joined by a semicolon and acronyms in brackets as names of their own', function () {
+        $file = otherListCopy('un-sc-sample.xml', fn (string $xml): string => str_replace(
+            '<FIRST_NAME>EXAMPLE TRADING NETWORK</FIRST_NAME>',
+            '<FIRST_NAME>EXAMPLE FLEUVE ALLIANCE (EFA) ; GREAT EXAMPLE BUSINESS COMPANY (GEBC)</FIRST_NAME>',
+            $xml,
+        ));
+        app(UnSanctionsListImporter::class)->importFile($file);
+
+        $list = SepaSanctionsList::active(SepaSanctionsList::SOURCE_UN);
+        assert($list instanceof SepaSanctionsList);
+        $names = SepaSanctionsName::query()->where('list_id', $list->id)->where('entity_id', '7100001')->get();
+        expect($names->where('strong', true)->pluck('normalised')->all())->toContain('EXAMPLE FLEUVE ALLIANCE', 'GREAT EXAMPLE BUSINESS COMPANY')
+            ->and($names->where('strong', false)->pluck('normalised')->all())->toContain('EFA', 'GEBC')
+            ->and($names->firstWhere('normalised', 'GEBC')?->whole_name)->toBe('GREAT EXAMPLE BUSINESS COMPANY (GEBC)');
+
+        foreach (['Example Fleuve Alliance', 'Great Example Business Company', 'GEBC'] as $payee) {
+            expect(otherListScreen('un', $payee)->outcome)->toBe(ScreeningResult::HIT);
+        }
+        expect(otherListScreen('un', 'GEBC Holdings')->outcome)->toBe(ScreeningResult::CLEAR);
+    });
+
+    it('keeps the same version when only the order of the entries changes', function () {
+        expect(app(UnSanctionsListImporter::class)->importFile(base_path('tests/Fixtures/sepa/un-sc-sample.xml')))->toBe('imported');
+
+        $reordered = otherListCopy('un-sc-sample.xml', function (string $xml): string {
+            preg_match_all('#<INDIVIDUAL>.*?</INDIVIDUAL>#s', $xml, $found);
+            $people = $found[0];
+
+            return str_replace(implode("\n    ", $people), implode("\n    ", array_reverse($people)), $xml);
+        });
+        expect(file_get_contents($reordered))->not->toBe(file_get_contents(base_path('tests/Fixtures/sepa/un-sc-sample.xml')))
+            ->and(app(UnSanctionsListImporter::class)->importFile($reordered))->toBe('unchanged');
+    });
 });
 
 describe('the list of the Financial Crime Investigation Service', function () {
@@ -120,9 +164,19 @@ describe('the list of the Financial Crime Investigation Service', function () {
         $names = SepaSanctionsName::query()->where('list_id', $list->id)->orderBy('id')->get();
         expect($names->pluck('entity_id')->unique()->values()->all())->toBe(['LTSL-900001', 'LTSL-900002'])
             ->and($names->every(fn (SepaSanctionsName $name): bool => $name->strong && $name->subject_type === 'enterprise'))->toBeTrue()
-            ->and($names->pluck('normalised')->unique()->sort()->values()->all())->toBe(['PAVYZDZIU PREKYBA', 'SAMPLE LOGISTICS SIA', 'SIA SAMPLE LOGISTICS', 'TESTA FREIGHT SIA'])
+            ->and($names->pluck('normalised')->unique()->sort()->values()->all())->toBe(['PAVYZDZIU PREKYBA', 'SAMPLE LOGISTICS', 'SAMPLE LOGISTICS SIA', 'SIA SAMPLE LOGISTICS', 'TESTA FREIGHT', 'TESTA FREIGHT SIA'])
             ->and($names->firstWhere('entity_id', 'LTSL-900002')?->amended_on?->toDateString())->toBe('2026-12-01')
             ->and($names->firstWhere('entity_id', 'LTSL-900002')?->eu_reference)->toBe('LTSL-900002');
+    });
+
+    it('also keeps a company name without its legal form and without the words trading house', function () {
+        $file = otherListCopy('lt-fntt-sample.xml', fn (string $xml): string => str_replace('Testa Freight SIA', 'UAB prekybos namai „Testa-Freight“', $xml));
+        app(LtSanctionsListImporter::class)->importFile($file);
+
+        foreach (['Sample Logistics', 'Testa-Freight', 'Testa Freight'] as $payee) {
+            expect(otherListScreen('lt', $payee)->outcome)->toBe(ScreeningResult::HIT);
+        }
+        expect(otherListScreen('lt', 'Sample Shipping')->outcome)->toBe(ScreeningResult::CLEAR);
     });
 
     it('refuses a publication that is not official or not full', function (string $from, string $to, string $message) {

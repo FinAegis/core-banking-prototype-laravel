@@ -167,25 +167,62 @@ final class UnSanctionsListImporter
         $amendedOn = self::lastUpdate($entry);
         $rows = [];
         $seen = [];
-        foreach ($names as [$whole, $strong]) {
-            $normalised = SanctionsNameNormaliser::normalise($whole);
-            if ($normalised === '' || isset($seen[$whole])) {
-                continue;
+        foreach ($names as [$field, $fieldStrong]) {
+            foreach (self::variants($field, $fieldStrong) as [$whole, $compared, $strong]) {
+                $normalised = SanctionsNameNormaliser::normalise($compared);
+                if ($normalised === '') {
+                    continue;
+                }
+                if (isset($seen[$normalised])) {
+                    // The same name met again as a strong name counts as strong.
+                    $rows[$seen[$normalised]]['strong'] = $rows[$seen[$normalised]]['strong'] || $strong;
+
+                    continue;
+                }
+                $seen[$normalised] = count($rows);
+                $rows[] = [
+                    'entity_id'    => mb_substr($id, 0, 50),
+                    'eu_reference' => $reference !== '' ? mb_substr($reference, 0, 50) : null,
+                    'subject_type' => $person ? 'person' : 'enterprise',
+                    'whole_name'   => mb_substr($whole, 0, 500),
+                    'normalised'   => mb_substr($normalised, 0, 500),
+                    'strong'       => $strong,
+                    'birth_dates'  => $birthDates,
+                    'amended_on'   => $amendedOn,
+                ];
             }
-            $seen[$whole] = true;
-            $rows[] = [
-                'entity_id'    => mb_substr($id, 0, 50),
-                'eu_reference' => $reference !== '' ? mb_substr($reference, 0, 50) : null,
-                'subject_type' => $person ? 'person' : 'enterprise',
-                'whole_name'   => mb_substr($whole, 0, 500),
-                'normalised'   => mb_substr($normalised, 0, 500),
-                'strong'       => $strong,
-                'birth_dates'  => $birthDates,
-                'amended_on'   => $amendedOn,
-            ];
         }
 
         return $rows;
+    }
+
+    /**
+     * The names one name field holds. The list joins several names with a
+     * semicolon and adds acronyms in brackets, as in "ALLIANCE FLEUVE CONGO
+     * (AFC)". Each part is a name of its own, also without the brackets, and
+     * the text in brackets is a weak name, which hits only when the words are
+     * the same.
+     *
+     * @return list<array{0: string, 1: string, 2: bool}> the name as written, the name compared, strong
+     */
+    private static function variants(string $field, bool $strong): array
+    {
+        $variants = [];
+        foreach (explode(';', $field) as $part) {
+            $part = trim($part);
+            if ($part === '') {
+                continue;
+            }
+            $variants[] = [$part, $part, $strong];
+            if (preg_match_all('/\(([^()]*)\)/u', $part, $brackets) > 0) {
+                $variants[] = [$part, (string) preg_replace('/\([^()]*\)/u', ' ', $part), $strong];
+                foreach ($brackets[1] as $inside) {
+                    $variants[] = [$part, $inside, false];
+                }
+            }
+        }
+
+        return $variants;
     }
 
     /**

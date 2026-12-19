@@ -25,6 +25,14 @@ use XMLReader;
  */
 final class LtSanctionsListImporter
 {
+    /**
+     * Legal forms the name normaliser keeps (it drops UAB and AB), so that a
+     * company is also found by its name alone.
+     */
+    private const array LEGAL_FORMS = ['SIA', 'AS', 'OU', 'MB', 'IJ', 'VSI', 'TUB', 'KUB', 'SP', 'ZOO'];
+
+    private const array DESCRIPTIVE_WORDS = ['PREKYBOS NAMAI'];
+
     public const string NAMESPACE = 'urn:lt:fntt:sanctions-list:1';
 
     public const string DEFAULT_PAGE_URL = 'https://fntt.lrv.lt/lt/tarptautines-finansines-sankcijos/sankcionuotu-asmenu-sarasas/';
@@ -238,23 +246,38 @@ final class LtSanctionsListImporter
         foreach ($subject->getElementsByTagNameNS(self::NAMESPACE, 'Name') as $name) {
             $whole = trim($name->textContent);
             $normalised = SanctionsNameNormaliser::normalise($whole);
-            if ($normalised === '' || isset($seen[$whole])) {
-                continue;
+            // The list writes the legal form of a Latvian or Estonian company
+            // and the words "trading house", which a payment often leaves out.
+            foreach ([$normalised, self::withoutLegalForm($normalised)] as $compared) {
+                if ($compared === '' || isset($seen[$compared])) {
+                    continue;
+                }
+                $seen[$compared] = true;
+                $rows[] = [
+                    'entity_id'    => mb_substr($id, 0, 50),
+                    'eu_reference' => mb_substr($id, 0, 50),
+                    'subject_type' => $type,
+                    'whole_name'   => mb_substr($whole, 0, 500),
+                    'normalised'   => mb_substr($compared, 0, 500),
+                    'strong'       => true,
+                    'birth_dates'  => null,
+                    'amended_on'   => $amendedOn,
+                ];
             }
-            $seen[$whole] = true;
-            $rows[] = [
-                'entity_id'    => mb_substr($id, 0, 50),
-                'eu_reference' => mb_substr($id, 0, 50),
-                'subject_type' => $type,
-                'whole_name'   => mb_substr($whole, 0, 500),
-                'normalised'   => mb_substr($normalised, 0, 500),
-                'strong'       => true,
-                'birth_dates'  => null,
-                'amended_on'   => $amendedOn,
-            ];
         }
 
         return $rows;
+    }
+
+    private static function withoutLegalForm(string $normalised): string
+    {
+        $text = ' ' . $normalised . ' ';
+        foreach (self::DESCRIPTIVE_WORDS as $phrase) {
+            $text = str_replace(' ' . $phrase . ' ', ' ', $text);
+        }
+        $words = array_filter(explode(' ', trim($text)), fn (string $word): bool => $word !== '' && ! in_array($word, self::LEGAL_FORMS, true));
+
+        return implode(' ', $words);
     }
 
     private static function text(DOMElement $parent, string $name): string
