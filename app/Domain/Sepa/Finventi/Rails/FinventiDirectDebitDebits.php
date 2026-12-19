@@ -376,7 +376,7 @@ final class FinventiDirectDebitDebits
         }
 
         if ($result->outcome === ScreeningResult::HIT) {
-            $payment->mergeMetadata(['sanctions_hit' => ['list' => $result->listName, 'matched_name' => $result->matchedName, 'entity_key' => $result->entityKey, 'kind' => 'counterparty']]);
+            $payment->mergeMetadata(['sanctions_hit' => ['list' => $result->listName, 'matched_name' => $result->matchedName, 'entity_key' => $result->entityKey, 'kind' => 'counterparty', 'via' => $result->via]]);
             $this->exceptions->openOnce('screening_hit', $payment, [
                 'direction'    => 'direct_debit_against_customer',
                 'user_id'      => $payment->user_id,
@@ -386,6 +386,7 @@ final class FinventiDirectDebitDebits
                 'amount'       => bcdiv((string) $payment->amount_cents, '100', 2),
                 'list'         => $result->listName,
                 'matched_name' => $result->matchedName,
+                'via'          => $result->via,
             ]);
 
             return 'AG01';

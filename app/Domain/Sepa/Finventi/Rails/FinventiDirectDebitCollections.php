@@ -148,7 +148,7 @@ final class FinventiDirectDebitCollections
                 'currency'        => 'EUR',
                 'debtor_name'     => mb_substr($debtorName, 0, 140),
                 'debtor_iban'     => $debtorIban->value(),
-                'creditor_name'   => mb_substr((string) $user->name, 0, 140),
+                'creditor_name'   => $this->identity->holderName($user),
                 'creditor_iban'   => $this->ibans->forAccount($account)->value(),
                 'creditor_bic'    => null,
                 'remittance_info' => $remittance !== '' ? mb_substr($remittance, 0, 140) : null,
@@ -672,7 +672,7 @@ final class FinventiDirectDebitCollections
         }
 
         if ($result instanceof ScreeningResult && $result->outcome === ScreeningResult::HIT) {
-            $this->holdCredit($payment, ['kind' => 'counterparty', 'list' => $result->listName, 'matched_name' => $result->matchedName, 'entity_key' => $result->entityKey]);
+            $this->holdCredit($payment, ['kind' => 'counterparty', 'list' => $result->listName, 'matched_name' => $result->matchedName, 'entity_key' => $result->entityKey, 'via' => $result->via]);
 
             return false;
         }
@@ -703,6 +703,7 @@ final class FinventiDirectDebitCollections
             'amount'       => bcdiv((string) $payment->amount_cents, '100', 2),
             'list'         => $hit['list'] ?? null,
             'matched_name' => $hit['matched_name'] ?? null,
+            'via'          => $hit['via'] ?? null,
             'note'         => 'A settled collection was not credited because of a sanctions hit. The money is frozen. Release it with sepa:finventi-rail-action release when compliance clears it.',
         ]);
     }
@@ -844,7 +845,8 @@ final class FinventiDirectDebitCollections
                 'amount'       => bcdiv((string) $cents, '100', 2),
                 'list'         => $result->listName,
                 'matched_name' => $result->matchedName,
-                'note'         => 'A customer tried to collect a direct debit from a name on the sanctions list. Nothing was sent.',
+                'via'          => $result->via,
+                'note'         => 'A customer tried to collect a direct debit from a name on the sanctions list, or from a bank in a blocked country. Nothing was sent.',
             ]);
 
             throw new SepaPaymentRefused('ERR_SEPA_010');

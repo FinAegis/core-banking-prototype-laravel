@@ -98,7 +98,7 @@ final class SepaPaymentController extends Controller
     #[OA\Response(response: 201, description: 'The payment')]
     #[OA\Response(response: 403, description: 'ERR_SEPA_015: the user has no completed identity check')]
     #[OA\Response(response: 404, description: 'ERR_SEPA_006: the account was not found')]
-    #[OA\Response(response: 422, description: 'ERR_SEPA_001: IBAN not valid; ERR_SEPA_002: amount not valid; ERR_SEPA_003: not enough money; ERR_SEPA_004: the account holds no euro; ERR_SEPA_007: the account is frozen; ERR_SEPA_008: above the limit for instant payments; ERR_SEPA_009: the payee name does not match (error.payee_check holds the result); ERR_SEPA_011: payments cannot be checked right now; ERR_SEPA_014: SEPA payments are stopped for this account while a compliance check is open')]
+    #[OA\Response(response: 422, description: 'ERR_SEPA_001: IBAN not valid; ERR_SEPA_002: amount not valid; ERR_SEPA_003: not enough money; ERR_SEPA_004: the account holds no euro; ERR_SEPA_007: the account is frozen; ERR_SEPA_008: above the limit for instant payments; ERR_SEPA_009: the payee name does not match (error.payee_check holds the result); ERR_SEPA_010: this payment cannot be sent (an instant payment the screening refused); ERR_SEPA_011: payments cannot be checked right now; ERR_SEPA_014: SEPA payments are stopped for this account while a compliance check is open')]
     public function store(Request $request): JsonResponse
     {
         $input = $request->validate([

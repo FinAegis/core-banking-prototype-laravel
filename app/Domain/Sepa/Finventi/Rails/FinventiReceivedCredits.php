@@ -322,13 +322,15 @@ final class FinventiReceivedCredits
                 $payment->remittance_info,
                 null,
                 $this->clearances->keysFor(ScreeningClearances::counterpartyKey($payment->debtor_iban, $payment->debtor_name)),
+                is_string($payment->metadata['debtor_bic'] ?? null) ? $payment->metadata['debtor_bic'] : null,
+                is_string($payment->metadata['debtor_country'] ?? null) ? $payment->metadata['debtor_country'] : null,
             ));
         } catch (Throwable) {
             $result = null;
         }
 
         if ($result instanceof ScreeningResult && $result->outcome === ScreeningResult::HIT) {
-            $payment->mergeMetadata(['sanctions_hit' => ['list' => $result->listName, 'matched_name' => $result->matchedName, 'entity_key' => $result->entityKey, 'kind' => 'counterparty']]);
+            $payment->mergeMetadata(['sanctions_hit' => ['list' => $result->listName, 'matched_name' => $result->matchedName, 'entity_key' => $result->entityKey, 'kind' => 'counterparty', 'via' => $result->via]]);
             $this->exceptions->openOnce('screening_hit', $payment, [
                 'direction'    => 'incoming_' . $payment->scheme->value,
                 'user_id'      => $payment->user_id,
@@ -338,7 +340,8 @@ final class FinventiReceivedCredits
                 'amount'       => $payment->amount_cents . ' minor units of ' . $payment->currency,
                 'list'         => $result->listName,
                 'matched_name' => $result->matchedName,
-                'note'         => 'A payment from a name on the sanctions list was frozen. Release it with sepa:finventi-rail-action release when compliance clears it.',
+                'via'          => $result->via,
+                'note'         => 'A payment from a name on the sanctions list, or from a bank in a blocked country, was frozen. Release it with sepa:finventi-rail-action release when compliance clears it.',
             ]);
 
             return ['decision' => 'freeze', 'reason' => null, 'info' => null];
@@ -556,7 +559,12 @@ final class FinventiReceivedCredits
                 'end_to_end_id'   => mb_substr($endToEndId, 0, 35),
                 'message_id'      => $messageId,
                 'uetr'            => self::uetr($details['t2']['uetr'] ?? $details['swift']['uetr'] ?? null),
-                'metadata'        => ['received' => ['fraction_digits' => is_int($digits) ? $digits : 2]],
+                'metadata'        => [
+                    'received' => ['fraction_digits' => is_int($digits) ? $digits : 2],
+                    // The payer's bank, for the country measure check.
+                    'debtor_bic'     => self::text($details['debtor']['agent']['bic'] ?? null),
+                    'debtor_country' => self::text($details['debtor']['address']['country'] ?? null),
+                ],
             ]);
         } catch (UniqueConstraintViolationException) {
             return SepaPayment::query()->where('direction', SepaDirection::Incoming->value)->where('message_id', $messageId)->firstOrFail();

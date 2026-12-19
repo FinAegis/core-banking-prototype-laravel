@@ -116,7 +116,7 @@ final class FinventiSwiftPayments
         }
 
         $address = $this->customerAddress($user);
-        $hit = $this->screenCreditor($creditor['name'], $creditor['account'], $minor, $request->remittanceInfo);
+        $hit = $this->screenCreditor($creditor['name'], $creditor['account'], $minor, $request->remittanceInfo, $creditor['bic'], $creditor['country']);
         $remittance = trim((string) $request->remittanceInfo);
 
         try {
@@ -129,7 +129,7 @@ final class FinventiSwiftPayments
                 'user_id'         => $user->id,
                 'amount_cents'    => $minor,
                 'currency'        => $currency,
-                'debtor_name'     => mb_substr((string) $user->name, 0, 140),
+                'debtor_name'     => $this->identity->holderName($user),
                 'debtor_iban'     => $this->ibans->forAccount($account)->value(),
                 'creditor_name'   => $creditor['name'],
                 'creditor_iban'   => $creditor['account'],
@@ -171,6 +171,7 @@ final class FinventiSwiftPayments
                 'amount'       => bcdiv((string) $minor, bcpow('10', (string) $asset->precision, 0), $asset->precision) . ' ' . $currency,
                 'list'         => $hit['list'] ?? null,
                 'matched_name' => $hit['matched_name'] ?? null,
+                'via'          => $hit['via'] ?? 'name',
                 'note'         => 'Decide it with sepa:finventi-rail-action decide-held: "sent" sends it, "rejected" refunds the customer.',
             ]);
 
@@ -212,9 +213,11 @@ final class FinventiSwiftPayments
             }
 
             // The match was false: clear this payee for the list entry that
-            // hit, so the next transfer to them is not held.
+            // hit, so the next transfer to them is not held. Only a hit on the
+            // payee's name is cleared; one in the purpose text or a country
+            // measure is decided transfer by transfer.
             $hit = $payment->metadata['screening_hit'] ?? null;
-            $entityKey = is_array($hit) && is_string($hit['entity_key'] ?? null) ? $hit['entity_key'] : null;
+            $entityKey = is_array($hit) && is_string($hit['entity_key'] ?? null) && ($hit['via'] ?? 'name') === 'name' ? $hit['entity_key'] : null;
             if ($entityKey !== null) {
                 $this->clearances->add(
                     ScreeningClearances::COUNTERPARTY,
@@ -680,7 +683,7 @@ final class FinventiSwiftPayments
     /**
      * @return array<string, mixed>|null the hit, or null when the payee is clear
      */
-    private function screenCreditor(string $name, string $account, int $minor, ?string $remittance): ?array
+    private function screenCreditor(string $name, string $account, int $minor, ?string $remittance, ?string $bic, string $country): ?array
     {
         try {
             $result = $this->screening->check(new ScreeningSubject(
@@ -691,13 +694,15 @@ final class FinventiSwiftPayments
                 $remittance,
                 null,
                 $this->clearances->keysFor(ScreeningClearances::counterpartyKey($account, $name)),
+                $bic,
+                $country,
             ));
         } catch (Throwable) {
             throw new SepaPaymentRefused('ERR_SEPA_011');
         }
 
         if ($result->outcome === ScreeningResult::HIT) {
-            return ['list' => $result->listName, 'matched_name' => $result->matchedName, 'entity_key' => $result->entityKey, 'kind' => 'counterparty'];
+            return ['list' => $result->listName, 'matched_name' => $result->matchedName, 'entity_key' => $result->entityKey, 'kind' => 'counterparty', 'via' => $result->via];
         }
 
         if ($result->outcome !== ScreeningResult::CLEAR) {

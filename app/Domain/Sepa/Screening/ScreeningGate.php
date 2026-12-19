@@ -13,6 +13,10 @@ use Throwable;
  * Asks the bound screening and fails closed: an error, or an answer slower
  * than sepa.screening.budget_ms, counts as "unavailable". An instant payment
  * has ten seconds end to end, so screening gets a small part of it.
+ *
+ * A payment with a bank in a country under a measure
+ * (sepa.screening.blocked_countries) is a hit whatever the names, on every
+ * rail, before any list is asked (legal review of 2026-12-18, point M9).
  */
 final class ScreeningGate
 {
@@ -22,6 +26,13 @@ final class ScreeningGate
 
     public function check(ScreeningSubject $subject): ScreeningResult
     {
+        if ($subject->direction !== 'customer') {
+            $blocked = CounterpartyCountry::blocked(CounterpartyCountry::of($subject->iban, $subject->bic, $subject->country));
+            if ($blocked !== null) {
+                return ScreeningResult::hit(CounterpartyCountry::MEASURE_LIST, $blocked, null, 'country');
+            }
+        }
+
         $budgetMs = max(1, (int) config('sepa.screening.budget_ms', 2000));
         $started = hrtime(true);
 

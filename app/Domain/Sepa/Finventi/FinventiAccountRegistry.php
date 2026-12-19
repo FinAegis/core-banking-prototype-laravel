@@ -9,6 +9,7 @@ use App\Domain\Sepa\Models\SepaAccountIban;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaFinventiAccount;
 use App\Domain\Sepa\Services\SepaExceptionQueue;
+use App\Domain\Sepa\Services\SepaIdentityCheck;
 use App\Models\User;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -39,6 +40,7 @@ final class FinventiAccountRegistry
     public function __construct(
         private readonly FinventiClient $client,
         private readonly SepaExceptionQueue $exceptions,
+        private readonly SepaIdentityCheck $identity,
     ) {
     }
 
@@ -130,7 +132,13 @@ final class FinventiAccountRegistry
             return $registration->status;
         }
 
-        $name = $this->holderName($row);
+        $holder = $this->holder($row);
+        $name = $holder instanceof User ? $this->identity->verifiedName($holder) : null;
+        if ($name === null && $holder instanceof User && $this->identity->required()) {
+            // Never the display name: the holder's IBAN waits for their
+            // identity check, and nothing is sent until then.
+            return SepaFinventiAccount::PENDING;
+        }
         if ($name === null) {
             return $this->fail($registration, 'The account holder has no name to register.');
         }
@@ -215,13 +223,16 @@ final class FinventiAccountRegistry
         }
     }
 
-    private function holderName(SepaAccountIban $row): ?string
+    /**
+     * The account holder. Their verified name is registered, as on the
+     * payments; the display name only where no identity check is required
+     * (the demo).
+     */
+    private function holder(SepaAccountIban $row): ?User
     {
         $account = Account::query()->withoutGlobalScopes()->where('uuid', $row->account_uuid)->first();
-        $user = $account instanceof Account ? User::query()->where('uuid', $account->user_uuid)->first() : null;
-        $name = $user instanceof User ? trim((string) $user->name) : '';
 
-        return $name === '' ? null : mb_substr($name, 0, 140);
+        return $account instanceof Account ? User::query()->where('uuid', $account->user_uuid)->first() : null;
     }
 
     private function existing(string $iban): ?int

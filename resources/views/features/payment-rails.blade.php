@@ -112,7 +112,7 @@
                                 ['Recalls', 'Asks the other bank to send back a settled payment, and answers the same request from other banks.', 'Tested against the simulator'],
                                 ['Daily reconciliation', 'Compares the day\'s bookings with the bank statement and opens a case for every difference.', 'Tested against the simulator'],
                                 ['Payee name check', 'Checks the payee\'s name against the IBAN before a payment leaves, and answers the same check from other banks. The demo uses a made-up directory.', 'Tested against the simulator'],
-                                ['Sanctions screening', 'Checks every customer against a sanctions list every day. Ordinary payments are also checked one by one, and instant payments are not. A payment to a listed name is held until an operator decides. The demo uses a made-up list.', 'Tested against the simulator'],
+                                ['Sanctions screening', 'Checks every customer against a sanctions list every day. Ordinary payments are also checked one by one, by the payee\'s name and the purpose text. Instant payments within the European Union are not, and those to or from a bank outside it are. A payment to a listed name is held until an operator decides. The demo uses a made-up list.', 'Tested against the simulator'],
                                 ['Direct debits', 'Builds the messages. Nothing is sent.', 'Message only'],
                                 ['Connection to the Bank of Lithuania', 'The company adds its own connection and certificates.', 'Not included'],
                             ] as [$sepaPart, $sepaWhat, $sepaStatus])
@@ -145,7 +145,7 @@
                 <!-- Screening -->
                 <div class="card-feature !p-8">
                     <h3 class="font-display text-xl font-bold mb-4">Screening Stays the Company's Duty</h3>
-                    <p class="text-slate-500 text-sm mb-4">FinAegis checks every customer against a sanctions list every day, as the SEPA Regulation requires. Ordinary payments are also checked one by one. Instant payments are not, because each bank checks its own customers instead. The company connects its own sanctions list, and an adapter for the European Union list is included but switched off by default.</p>
+                    <p class="text-slate-500 text-sm mb-4">FinAegis checks every customer against a sanctions list every day, as the SEPA Regulation requires. Ordinary payments are also checked one by one, by the payee's name and the purpose text. Instant payments between banks in the European Union are not, because each bank checks its own customers instead. An instant payment to or from a bank outside the European Union is checked like an ordinary one. The company connects its own sanctions list, and an adapter for the European Union list is included but switched off by default.</p>
                     <p class="text-slate-500 text-sm mb-4">An ordinary payment to a person on the list is taken from the account and held. An operator then sends it or refuses it, and a refused payment goes back to the customer.</p>
                     <p class="text-slate-500 text-sm mb-4">When a payment from a person on the list arrives, FinAegis freezes the money and opens a case. It does not send the money back, because European Union sanctions rules require such money to be frozen.</p>
                     <p class="text-slate-500 text-sm">The company stays responsible for reporting it to the authorities and for deciding when the money may be released.</p>

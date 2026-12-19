@@ -58,24 +58,30 @@ The legal review found that the screening checks the wrong data and skips too mu
 - `SepaIdentityCheck::passed(User): bool`: true when a verified identity exists and the user's identity approval is valid (`User::hasCompletedKyc()`: approved and not expired), or on the demo (`demo.mode`).
 - Without it: the SEPA routes answer 403 (middleware `sepa.identity`), and `SepaPaymentService::send`, `FinventiSwiftPayments::send` and `FinventiDirectDebitCollections::collect` refuse with `ERR_SEPA_015` ("Complete the identity check before you use SEPA."), and the payee name check answers 403 with the same code. The wallet page shows the same sentence.
 
-- Later (step 1b): an outgoing payment names the payer by the verified name, not the display name (`SepaPaymentService`, debtor name).
+- Step 1b: a payment names our customer by the verified name, not the display name (`SepaIdentityCheck::holderName`): the payer of a SEPA or SWIFT transfer, the creditor of a direct debit, and the holder registered with Finventi. It is the name our payee check answers with. The demo, with no identity check, keeps the display name. Where an identity check is required, the Finventi registration of an IBAN waits until the holder has one and never sends the display name.
 
 ### Instant payments
 
 - `config('sepa.screening.instant_ban_countries')`: the 27 European Union country codes.
-- The other bank's country is the country in its BIC (letters 5 and 6) when there is one, otherwise the IBAN's country.
+- The other bank's countries are the IBAN's country and, when a valid BIC is given, the BIC's country (letters 5 and 6). The payer types the BIC, so it can never lower the check: an instant payment skips the per-payment check only when both countries are in the European Union, and either one in a blocked country holds the payment.
 - Outgoing and incoming instant payments skip the per-payment check only for those countries. Otherwise they are checked like ordinary transfers. A hit on an outgoing instant payment refuses it (an instant payment cannot wait); an incoming one is frozen as today.
+- An incoming payment also counts the BIC of the bank that sent it (`instructing_agent_bic`; for SWIFT and T2 the payer bank's BIC and address country from Finventi).
+- Ruling: a refused outgoing instant payment answers with the generic `ERR_SEPA_010` and opens an operator case (`instant_screening_refused`) with the details, so the customer is not told which list or name hit.
 
 ### Ordinary transfers
 
-- The payment purpose text is screened against the listed names. A listed name of two or more words hits when its words appear in the text one after another, each word alike (the matcher's `alike`). A one-word listed name hits only when it is strong, at least seven letters, not a common company word, and appears in the text as a word.
-- `config('sepa.screening.blocked_countries')` (empty by default): a payment whose other bank is in one of these countries is held like a hit, with the reason "country measure".
+- The payment purpose text is screened against the strong listed names only (`SanctionsNameMatcher::inText`). Words count only when they stand next to each other, each alike (the matcher's `alike`). The whole listed name in its order hits. For a person, the first and last listed word in either order also hit (the middle name left out), and so do the first name's initial and a surname of five letters or more, in either order. For a company, its words without the legal form hit; a single word left hits only when it has at least seven letters, is not a common word, and appears in the text as a word. Russian legal forms written out in Latin letters count as legal forms. A hit records `via: remittance`.
+- `config('sepa.screening.blocked_countries')` (env `SEPA_SCREENING_BLOCKED_COUNTRIES`, empty by default): a payment whose other bank is in one of these countries is held like a hit, with the list "Country measure". `ScreeningGate` checks it before any list, so it covers every rail: SEPA, SWIFT (the IBAN, the BIC and the creditor country), incoming SWIFT and T2, and direct debits. It needs no list, so it counts even while our customer cannot be screened. It has no entity key, so no clearance is stored and every such payment waits for an operator.
+- An operator's release stores a payee clearance only for a hit on the payee's name. A hit in the purpose text or a country measure is decided payment by payment, and the purpose text check ignores the payee's clearances. Every case shows where the hit came from (`via`: name, remittance or country).
 
 ### Matcher
 
 - Words are also alike when one is the other plus a Lithuanian ending (`AS`, `IS`, `YS`, `IUS`, `US`, `IENE`, `AITE`, `YTE`, `UTE`, `ONE`), with a stem of at least four letters.
 - Words are also alike when their transliteration keys are equal. The key maps `SCH`, `SH`, `SZ` to `S`, `CH`, `KH` to `H`, `ZH` to `Z`, `W` to `V`, `PH` to `F`, `Y` and `J` to `I`, `KS` and `X` to `KS`, `CK` and `Q` to `K`, and collapses doubled letters. Both words need at least five letters.
-- An initial and a surname: a person's listed name of two or more words hits a subject of exactly two words when the subject's first word is one letter equal to the first letter of the listed first word, and the subject's other word is alike to the listed last word, which has at least five letters.
+- An initial and a surname: a person's listed name of two or more words hits a subject of exactly two words when one word is a single letter equal to the first letter of the listed first word, and the other word is alike to the listed last word, which has at least five letters. Either order counts ("V. Putin", "Putin V.").
+- The list index also keeps each listed word's transliteration key, so a candidate is found through the key as well as through the raw word. Only words within two letters of the subject word's length are compared, and words without letters (dates, invoice numbers) only when equal. On a made-up list of 25,000 names the search takes about 40 ms for a two-word name and about 140 ms for a sixteen-word purpose text. The cached index grows from about 6 MB to about 11 MB; reading it takes about 50 ms per screening, and building it after an import or a deploy about 120 ms plus the database read. That stays well inside the 2,000 ms budget, so no warm-up is added (ruling; if it is wrong, the first instant payment after an import is refused with "try again").
+- Not covered yet: case endings other than the nominative ("Petrenkai", "Ivaną"), and matching the other bank's BIC against listed banks.
+- Deferred: each refused outgoing instant payment opens its own operator case, so repeated attempts give repeated cases.
 - `tests/Unit/Domain/Sepa/SanctionsMatchReferenceSetTest.php` holds the reference set: the known misses must hit, and a list of ordinary Lithuanian and European names must not.
 
 ## Testing
@@ -84,4 +90,5 @@ The legal review found that the screening checks the wrong data and skips too mu
 - Identity requirement: no IBAN, no payment and no payee check without an identity check; the demo still works.
 - Instant payments: a Swiss and a British IBAN are screened, a German one is not, a BIC country overrides the IBAN country.
 - Ordinary transfers: a listed name in the purpose text holds the payment; an ordinary word does not; a blocked country holds the payment.
-- Matcher: the reference set.
+- Matcher: the reference set (52 cases: 17 known misses now hit, about 35 ordinary names do not).
+- Payer name: the verified name on a SEPA payment and on the Finventi account registration; the display name in the demo.

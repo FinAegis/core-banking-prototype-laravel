@@ -60,6 +60,7 @@ final class ScanExceptions extends Command
                 'amount'       => bcdiv((string) $payment->amount_cents, '100', 2),
                 'list'         => is_array($hit) ? ($hit['list'] ?? null) : null,
                 'matched_name' => is_array($hit) ? ($hit['matched_name'] ?? null) : null,
+                'via'          => is_array($hit) ? ($hit['via'] ?? null) : null,
             ]);
         }
 

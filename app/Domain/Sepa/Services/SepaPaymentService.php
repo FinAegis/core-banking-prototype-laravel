@@ -23,6 +23,7 @@ use App\Domain\Sepa\Finventi\Rails\FinventiRails;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Payee\PayeeCheckGate;
 use App\Domain\Sepa\Payee\PayeeMatch;
+use App\Domain\Sepa\Screening\CounterpartyCountry;
 use App\Domain\Sepa\Screening\ScreeningClearances;
 use App\Domain\Sepa\Screening\ScreeningGate;
 use App\Domain\Sepa\Screening\ScreeningResult;
@@ -113,7 +114,7 @@ final class SepaPaymentService
             throw new SepaPaymentRefused('ERR_SEPA_011');
         }
 
-        $hit = $this->screenCreditor($request, $creditorIban, $cents);
+        $hit = $this->screenCreditor($user, $account, $request, $creditorIban, $cents);
 
         // Verification of Payee: the payer decides after seeing the result.
         $payeeCheck = $this->payeeChecks->check($user, $creditorIban, trim($request->creditorName), forPayment: true);
@@ -137,7 +138,7 @@ final class SepaPaymentService
                 'user_id'         => $user->id,
                 'amount_cents'    => $cents,
                 'currency'        => 'EUR',
-                'debtor_name'     => mb_substr((string) $user->name, 0, 140),
+                'debtor_name'     => $this->identity->holderName($user),
                 'debtor_iban'     => $debtorIban->value(),
                 'creditor_name'   => mb_substr(trim($request->creditorName), 0, 140),
                 'creditor_iban'   => $creditorIban->value(),
@@ -219,41 +220,71 @@ final class SepaPaymentService
     }
 
     /**
-     * Screen the creditor of an ordinary transfer before anything is
-     * recorded. A hit is returned (the payment is then held); an unavailable
-     * answer refuses the payment, because no payment leaves without an
-     * answer. An instant payment is not checked one by one: the payer is our
-     * customer, checked daily, and the payee is checked by their own bank
-     * (Regulation (EU) No 260/2012, Article 5d(2)).
+     * Screen the creditor and the purpose text before anything is recorded.
+     * A hit is returned (the payment is then held); an unavailable answer
+     * refuses the payment, because no payment leaves without an answer.
+     *
+     * An instant payment to a bank in the European Union is not checked one
+     * by one: the payer is our customer, checked daily, and the payee is
+     * checked by their own bank (Regulation (EU) No 260/2012, Article 5d(2)).
+     * One to a bank elsewhere is checked like an ordinary transfer, and a hit
+     * refuses it, because an instant payment cannot wait for an operator; a
+     * case tells the operator (legal review of 2026-12-18, point M3). A bank
+     * in a blocked country counts as a hit whatever the names (point M9).
      *
      * @return array<string, mixed>|null
      */
-    private function screenCreditor(OutgoingPayment $request, Iban $creditorIban, int $cents): ?array
+    private function screenCreditor(User $user, Account $account, OutgoingPayment $request, Iban $creditorIban, int $cents): ?array
     {
-        if ($request->scheme === SepaScheme::SctInst) {
-            return null;
-        }
-
+        $instant = $request->scheme === SepaScheme::SctInst;
+        $countries = CounterpartyCountry::of($creditorIban->value(), $request->creditorBic);
+        $blocked = CounterpartyCountry::blocked($countries);
         $name = mb_substr(trim($request->creditorName), 0, 140);
-        $result = $this->screening->check(new ScreeningSubject(
-            'outgoing',
-            $name,
-            $creditorIban->value(),
-            $cents,
-            $request->remittanceInfo,
-            null,
-            $this->clearances->keysFor(ScreeningClearances::counterpartyKey($creditorIban->value(), $name)),
-        ));
 
-        if ($result->outcome === ScreeningResult::HIT) {
-            return ['list' => $result->listName, 'matched_name' => $result->matchedName, 'entity_key' => $result->entityKey, 'kind' => 'counterparty'];
+        $hit = null;
+        if ($blocked !== null) {
+            $hit = CounterpartyCountry::measureHit($blocked);
+        } elseif ($instant && CounterpartyCountry::instantScreeningBanned($countries)) {
+            return null;
+        } else {
+            $result = $this->screening->check(new ScreeningSubject(
+                'outgoing',
+                $name,
+                $creditorIban->value(),
+                $cents,
+                $request->remittanceInfo,
+                null,
+                $this->clearances->keysFor(ScreeningClearances::counterpartyKey($creditorIban->value(), $name)),
+            ));
+
+            if ($result->outcome === ScreeningResult::HIT) {
+                $hit = ['list' => $result->listName, 'matched_name' => $result->matchedName, 'entity_key' => $result->entityKey, 'kind' => 'counterparty', 'via' => $result->via];
+            } elseif ($result->outcome !== ScreeningResult::CLEAR) {
+                throw new SepaPaymentRefused('ERR_SEPA_011');
+            }
         }
 
-        if ($result->outcome !== ScreeningResult::CLEAR) {
-            throw new SepaPaymentRefused('ERR_SEPA_011');
+        if ($hit !== null && $instant) {
+            $this->exceptions->open('instant_screening_refused', null, [
+                'direction'       => 'outgoing',
+                'user_id'         => $user->id,
+                'account_uuid'    => $account->uuid,
+                'name'            => $name,
+                'iban'            => $creditorIban->value(),
+                'bic'             => $request->creditorBic,
+                'country'         => implode(',', $countries),
+                'amount'          => bcdiv((string) $cents, '100', 2),
+                'remittance_info' => $request->remittanceInfo !== null ? mb_substr($request->remittanceInfo, 0, 140) : null,
+                'list'            => $hit['list'] ?? null,
+                'matched_name'    => $hit['matched_name'] ?? null,
+                'kind'            => $hit['kind'] ?? null,
+                'via'             => $hit['via'] ?? null,
+            ]);
+
+            throw new SepaPaymentRefused('ERR_SEPA_010');
         }
 
-        return null;
+        return $hit;
     }
 
     /**
@@ -272,6 +303,8 @@ final class SepaPaymentService
             'amount'       => bcdiv((string) $payment->amount_cents, '100', 2),
             'list'         => $hit['list'] ?? null,
             'matched_name' => $hit['matched_name'] ?? null,
+            'kind'         => $hit['kind'] ?? null,
+            'via'          => $hit['via'] ?? null,
         ];
     }
 

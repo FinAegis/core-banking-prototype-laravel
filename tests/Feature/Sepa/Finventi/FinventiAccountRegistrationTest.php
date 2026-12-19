@@ -84,6 +84,27 @@ it('registers a new SEPA IBAN with Finventi once', function (): void {
         ->and($row->iban)->toBe($this->iban);
 });
 
+it('registers the account under the verified name, not the display name', function (): void {
+    $this->user->forceFill(['name' => 'Onutė the Great'])->save();
+    App\Domain\Compliance\Models\KycVerification::create([
+        'user_id'            => $this->user->id,
+        'type'               => App\Domain\Compliance\Models\KycVerification::TYPE_IDENTITY,
+        'status'             => App\Domain\Compliance\Models\KycVerification::STATUS_COMPLETED,
+        'provider'           => 'ondato',
+        'provider_reference' => 'idv-registry-name',
+        'target_level'       => 'verified',
+        'verification_data'  => [],
+        'first_name'         => 'Ona',
+        'last_name'          => 'Onaitė',
+        'completed_at'       => now(),
+    ]);
+    Http::fake([FinventiTestKit::API . '/account-service/v2/accounts' => Http::response(registeredAccount($this->iban, $this->account->uuid), 201)]);
+
+    $this->artisan('sepa:finventi-sync')->assertSuccessful();
+
+    expect(accountCreateCalls()[0]->data()['accountHolderName'])->toBe('Ona Onaitė');
+});
+
 it('registers nothing while it is switched off', function (): void {
     config(['sepa.finventi.register_accounts' => false]);
 
@@ -164,4 +185,15 @@ it('tries refused registrations again when the operator asks', function (): void
     $this->artisan('sepa:finventi-sync')->assertSuccessful();
 
     expect(SepaFinventiAccount::query()->value('status'))->toBe('registered');
+});
+
+it('waits with the registration until the holder has a verified name, and never sends the display name', function (): void {
+    config(['sepa.identity_check_required' => true, 'demo.mode' => false]);
+    Http::fake([FinventiTestKit::API . '/account-service/v2/accounts' => Http::response(registeredAccount($this->iban, $this->account->uuid), 201)]);
+
+    $this->artisan('sepa:finventi-sync')->assertSuccessful();
+
+    expect(accountCreateCalls())->toBe([])
+        ->and(SepaFinventiAccount::query()->firstOrFail()->status)->toBe(SepaFinventiAccount::PENDING)
+        ->and(SepaException::query()->count())->toBe(0);
 });

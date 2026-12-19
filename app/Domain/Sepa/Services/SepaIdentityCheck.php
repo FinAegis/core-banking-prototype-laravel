@@ -22,15 +22,48 @@ final class SepaIdentityCheck
     {
     }
 
+    /**
+     * Whether SEPA needs an identity check here: not in the demo, and not
+     * with SEPA_REQUIRE_IDENTITY_CHECK=false.
+     */
+    public function required(): bool
+    {
+        return ! (bool) config('demo.mode', false) && (bool) config('sepa.identity_check_required', true);
+    }
+
     public function passed(User $user): bool
     {
-        if ((bool) config('demo.mode', false) || ! (bool) config('sepa.identity_check_required', true)) {
+        if (! $this->required()) {
             return true;
         }
 
         // The user's identity status decides too: an expired or withdrawn
         // approval closes SEPA, even with an older completed check on file.
         return $user->hasCompletedKyc() && $this->identities->forUser($user) !== null;
+    }
+
+    /**
+     * The name a payment gives for this customer: the verified first and
+     * last name, or the display name when there is no identity check (the
+     * demo). It is the name our payee check answers with, too. A payment
+     * checks passed() first, so the display name is never used where an
+     * identity check is required.
+     */
+    public function holderName(User $user): string
+    {
+        return $this->verifiedName($user) ?? mb_substr(trim((string) $user->name), 0, 140);
+    }
+
+    /**
+     * The verified name, or the display name where no identity check is
+     * required; null where one is required and none is on file.
+     */
+    public function verifiedName(User $user): ?string
+    {
+        $identity = $this->identities->forUser($user);
+        $name = $identity !== null ? trim($identity->holderName()) : ($this->required() ? '' : trim((string) $user->name));
+
+        return $name === '' ? null : mb_substr($name, 0, 140);
     }
 
     public function assertPassed(User $user): void
