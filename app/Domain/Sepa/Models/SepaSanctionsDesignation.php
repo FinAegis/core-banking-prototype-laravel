@@ -17,6 +17,7 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property string $uuid
  * @property string $subject_type
+ * @property string $source where the designation was published (SOURCES)
  * @property list<string> $names
  * @property string|null $birth_dates
  * @property string $reference
@@ -39,6 +40,29 @@ class SepaSanctionsDesignation extends Model
     public const array TYPES = [
         self::PERSON     => 'A person',
         self::ENTERPRISE => 'A company or another organisation',
+    ];
+
+    public const string OFFICIAL_JOURNAL = 'official_journal';
+
+    public const string NATIONAL_LIST = 'lt_national';
+
+    public const string TERRORISM_LIST = 'fntt_terrorism';
+
+    public const string OTHER_LIST = 'other';
+
+    /**
+     * Where a designation was published. The national list and the
+     * terrorism list of the Financial Crime Investigation Service are not
+     * published as files, so their people are entered here (legal review of
+     * 2026-12-18, point M5).
+     *
+     * @var array<string, string>
+     */
+    public const array SOURCES = [
+        self::OFFICIAL_JOURNAL => 'Official Journal of the European Union',
+        self::NATIONAL_LIST    => 'Lithuanian national sanctions list',
+        self::TERRORISM_LIST   => 'terrorism list of the Financial Crime Investigation Service',
+        self::OTHER_LIST       => 'another sanctions list',
     ];
 
     protected $table = 'sepa_sanctions_designations';

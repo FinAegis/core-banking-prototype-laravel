@@ -69,7 +69,9 @@ class SepaSanctionsDesignationResource extends Resource
                 Tables\Columns\TextColumn::make('subject_type')->label('Kind')
                     ->formatStateUsing(fn (string $state): string => $state === SepaSanctionsDesignation::PERSON ? 'person' : 'company'),
                 Tables\Columns\TextColumn::make('birth_dates')->label('Birth dates')->placeholder('—'),
-                Tables\Columns\TextColumn::make('reference')->label('Official Journal reference')->wrap()->limit(120),
+                Tables\Columns\TextColumn::make('source')->label('Published in')->wrap()
+                    ->formatStateUsing(fn (string $state): string => ucfirst(SepaSanctionsDesignation::SOURCES[$state] ?? $state)),
+                Tables\Columns\TextColumn::make('reference')->label('Reference')->wrap()->limit(120),
                 Tables\Columns\TextColumn::make('enterer.name')->label('Entered by')->placeholder('—'),
                 Tables\Columns\TextColumn::make('created_at')->label('Entered')->since()->sortable()
                     ->tooltip(fn (SepaSanctionsDesignation $record): string => $record->created_at?->format('Y-m-d H:i') ?? ''),
@@ -78,7 +80,7 @@ class SepaSanctionsDesignationResource extends Resource
             ])
             ->defaultSort('id', 'desc')
             ->emptyStateHeading('No designation entered by hand is in force.')
-            ->emptyStateDescription('Enter one when a new designation is published before the European Union list carries it.')
+            ->emptyStateDescription('Enter one when a new designation is published before an imported list carries it. Enter here also the people of the Lithuanian national list and of the terrorism list of the Financial Crime Investigation Service.')
             ->filters([
                 SelectFilter::make('state')
                     ->label('State')

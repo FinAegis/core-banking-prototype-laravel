@@ -45,17 +45,20 @@ final class ManualDesignations
     /**
      * @param list<string> $names
      */
-    public function add(User $operator, string $subjectType, array $names, ?string $birthDates, string $reference, ?string $note): SepaSanctionsDesignation
+    public function add(User $operator, string $subjectType, array $names, ?string $birthDates, string $reference, ?string $note, string $source = SepaSanctionsDesignation::OFFICIAL_JOURNAL): SepaSanctionsDesignation
     {
         SepaExceptionQueue::assertAdmin($operator);
         if (! array_key_exists($subjectType, SepaSanctionsDesignation::TYPES)) {
             throw new SepaOperatorRefused('Choose whether the entry is a person or a company.');
         }
+        if (! array_key_exists($source, SepaSanctionsDesignation::SOURCES)) {
+            throw new SepaOperatorRefused('Choose the list the designation was published in.');
+        }
         $names = self::names($names);
         $birthDates = self::birthDates($birthDates);
         $reference = trim($reference);
         if ($reference === '' || mb_strlen($reference) > 300) {
-            throw new SepaOperatorRefused('Enter the Official Journal reference of the designation, in up to 300 characters.');
+            throw new SepaOperatorRefused('Enter the reference of the designation, such as the Official Journal reference or the number of the government resolution, in up to 300 characters.');
         }
         $note = trim((string) $note);
         if (mb_strlen($note) > 2000) {
@@ -65,6 +68,7 @@ final class ManualDesignations
         $designation = SepaSanctionsDesignation::query()->create([
             'uuid'         => (string) Str::uuid(),
             'subject_type' => $subjectType,
+            'source'       => $source,
             'names'        => $names,
             'birth_dates'  => $birthDates,
             'reference'    => $reference,
@@ -75,6 +79,7 @@ final class ManualDesignations
         SepaExceptionQueue::audit($operator, 'sepa.designation_added', null, [
             'designation'  => $designation->uuid,
             'subject_type' => $subjectType,
+            'source'       => $source,
             'names'        => $names,
             'birth_dates'  => $birthDates,
             'reference'    => $reference,
@@ -161,9 +166,10 @@ final class ManualDesignations
 
     /**
      * The names of the entries in force, in the shape SanctionsListsScreening
-     * uses: normalised name, strong, label, person, birth dates, entry key.
+     * uses: normalised name, strong, label, person, birth dates, entry key,
+     * and then the name of the list for a hit.
      *
-     * @return list<array{0: string, 1: bool, 2: string, 3: bool, 4: ?string, 5: string}>
+     * @return list<array{0: string, 1: bool, 2: string, 3: bool, 4: ?string, 5: string, 6: string}>
      */
     public function rows(): array
     {
@@ -172,8 +178,8 @@ final class ManualDesignations
             return [];
         }
 
-        /** @var list<array{0: string, 1: bool, 2: string, 3: bool, 4: ?string, 5: string}> $rows */
-        $rows = Cache::remember("sepa:sanctions:manual:v1:{$version}", 3600, function (): array {
+        /** @var list<array{0: string, 1: bool, 2: string, 3: bool, 4: ?string, 5: string, 6: string}> $rows */
+        $rows = Cache::remember("sepa:sanctions:manual:v2:{$version}", 3600, function (): array {
             $rows = [];
             foreach (SepaSanctionsDesignation::query()->whereNull('retired_at')->orderBy('id')->get() as $designation) {
                 foreach ($designation->names as $name) {
@@ -188,6 +194,7 @@ final class ManualDesignations
                         $designation->subject_type === SepaSanctionsDesignation::PERSON,
                         $designation->birth_dates,
                         self::KEY_PREFIX . $designation->uuid,
+                        self::listName($designation->source),
                     ];
                 }
             }
@@ -232,18 +239,29 @@ final class ManualDesignations
         }
 
         $lines = [
-            'The entry was entered by hand from the Official Journal on ' . self::day($designation->created_at) . '.',
+            'The entry was entered by hand from the ' . (SepaSanctionsDesignation::SOURCES[$designation->source] ?? 'a sanctions list') . ' on ' . self::day($designation->created_at) . '.',
             'The names on the entry are ' . implode('; ', $designation->names) . '.',
         ];
         if ($designation->birth_dates !== null) {
             $lines[] = 'The birth dates on the entry are ' . str_replace(',', ', ', $designation->birth_dates) . '.';
         }
-        $lines[] = 'The Official Journal reference is ' . $designation->reference . '.';
+        $lines[] = ($designation->source === SepaSanctionsDesignation::OFFICIAL_JOURNAL ? 'The Official Journal reference is ' : 'The reference of the designation is ') . $designation->reference . '.';
         if ($designation->retired_at !== null) {
             $lines[] = 'The entry was retired on ' . self::day($designation->retired_at) . '.';
         }
 
         return $lines;
+    }
+
+    /**
+     * The name of the list a hit on an entry shows. An entry from the
+     * Official Journal keeps the name it had before entries named their list.
+     */
+    public static function listName(string $source): string
+    {
+        return $source === SepaSanctionsDesignation::OFFICIAL_JOURNAL || ! isset(SepaSanctionsDesignation::SOURCES[$source])
+            ? self::LIST_NAME
+            : ucfirst(SepaSanctionsDesignation::SOURCES[$source]) . ', entered by hand';
     }
 
     private static function day(?DateTimeInterface $moment): string

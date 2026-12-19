@@ -38,12 +38,12 @@ final class ManualDesignationScreening implements SepaScreening
 
         $name = SanctionsNameNormaliser::normalise($subject->name);
         if ($name !== '') {
-            foreach ($rows as [$listed, $strong, $label, $person, $birthDates, $entityKey]) {
+            foreach ($rows as [$listed, $strong, $label, $person, $birthDates, $entityKey, $listName]) {
                 if (in_array($entityKey, $subject->clearedKeys, true) || ($person && SanctionsBirthDates::excludes($birthDates, $subject->birthDate))) {
                     continue;
                 }
                 if ($this->matcher->matches($name, $listed, $strong, $person)) {
-                    return ScreeningResult::hit(ManualDesignations::LIST_NAME, $label, $entityKey);
+                    return ScreeningResult::hit($listName, $label, $entityKey);
                 }
             }
         }
@@ -52,9 +52,9 @@ final class ManualDesignationScreening implements SepaScreening
         $text = SanctionsNameNormaliser::normalise((string) $subject->remittanceInfo);
         if ($text !== '') {
             $words = explode(' ', $text);
-            foreach ($rows as [$listed, $strong, $label, $person, , $entityKey]) {
+            foreach ($rows as [$listed, $strong, $label, $person, , $entityKey, $listName]) {
                 if (SanctionsNameMatcher::inText($words, $listed, $strong, $person)) {
-                    return ScreeningResult::hit(ManualDesignations::LIST_NAME, $label, $entityKey, 'remittance');
+                    return ScreeningResult::hit($listName, $label, $entityKey, 'remittance');
                 }
             }
         }

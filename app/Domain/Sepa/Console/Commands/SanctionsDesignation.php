@@ -24,11 +24,12 @@ final class SanctionsDesignation extends Command
                             {--name=* : A name of the listed person or company; repeat the option for each name}
                             {--type=person : person, or enterprise for a company or another organisation}
                             {--birth-dates= : Birth dates as 1975-02-03, 1975-02, 1975, ~1975 or 1990..1992, separated by commas}
-                            {--reference= : The Official Journal reference of the designation}
+                            {--source=official_journal : Where it was published: official_journal, lt_national (the Lithuanian national list), fntt_terrorism (the terrorism list of the Financial Crime Investigation Service) or other}
+                            {--reference= : The reference of the designation, such as the Official Journal reference or the number of the government resolution}
                             {--note= : Anything else worth knowing}
                             {--operator-email= : The admin who enters it}';
 
-    protected $description = 'List the sanctions designations entered by hand, or enter a new one from the Official Journal';
+    protected $description = 'List the sanctions designations entered by hand, or enter a new one';
 
     public function handle(ManualDesignations $designations, CustomerScreening $customers): int
     {
@@ -40,9 +41,10 @@ final class SanctionsDesignation extends Command
 
                 return self::SUCCESS;
             }
-            $this->table(['Entry', 'Kind', 'Names', 'Reference', 'Entered'], $rows->map(fn (SepaSanctionsDesignation $row): array => [
+            $this->table(['Entry', 'Kind', 'Published in', 'Names', 'Reference', 'Entered'], $rows->map(fn (SepaSanctionsDesignation $row): array => [
                 $row->uuid,
                 $row->subject_type,
+                SepaSanctionsDesignation::SOURCES[$row->source] ?? $row->source,
                 implode('; ', $row->names),
                 $row->reference,
                 $row->created_at?->toDateTimeString() ?? '',
@@ -73,6 +75,7 @@ final class SanctionsDesignation extends Command
                 is_string($this->option('birth-dates')) ? $this->option('birth-dates') : null,
                 (string) $this->option('reference'),
                 is_string($this->option('note')) ? $this->option('note') : null,
+                (string) $this->option('source'),
             );
         } catch (SepaOperatorRefused $e) {
             $this->error($e->getMessage());
