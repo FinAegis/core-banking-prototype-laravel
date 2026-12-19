@@ -6,6 +6,7 @@ use App\Domain\Account\Models\Account;
 use App\Domain\Asset\Models\Asset;
 use App\Domain\Sepa\Models\SepaBusinessPerson;
 use App\Domain\Sepa\Models\SepaCustomerScreening;
+use App\Domain\Sepa\Models\SepaAccessRequest;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaSanctionsDesignation;
 use App\Domain\Sepa\Models\SepaSanctionsReport;
@@ -14,6 +15,7 @@ use App\Domain\Sepa\Services\CustomerScreening;
 use App\Domain\Sepa\Services\IbanAllocator;
 use App\Domain\Sepa\Services\SepaBusinessCustomers;
 use App\Domain\Sepa\Services\SanctionsReportPack;
+use App\Domain\Sepa\Services\SepaAccessRequests;
 use App\Domain\Sepa\Services\SanctionsReports;
 use App\Domain\Sepa\Services\SepaIdentityCheck;
 use App\Models\Team;
@@ -209,4 +211,27 @@ it('says that an entry by hand hit without naming the Official Journal for anoth
 
     expect($pack)->toContain('matched a designation that an operator entered by hand.')
         ->and(str_contains($pack, 'Official Journal'))->toBeFalse();
+});
+
+it('says in the customer copy of the records that a person of the business was checked', function (): void {
+    Notification::fake();
+    config(['compliance-certification.gdpr.dpo_email' => 'dpo@bank.example.test']);
+    [$owner, $team] = sepaBusiness();
+    sepaBusinessDetails($this->admin, $team, 'UAB Pavyzdys', [[SepaBusinessPerson::BENEFICIAL_OWNER, 'Listed Owner', '1961-05-06']]);
+    app(CustomerScreening::class)->screen($owner);
+    $this->artisan('sepa:customer-hit', ['user' => $owner->uuid, 'decision' => 'confirmed', '--note' => 'The owner is the listed person.', '--operator-email' => $this->admin->email])->assertSuccessful();
+    $dpo = User::factory()->create();
+    $dpo->assignRole('admin');
+    $dpo->assignRole('data_protection_officer');
+    $officer = User::factory()->create();
+    $officer->assignRole('admin');
+    $officer->assignRole('compliance_officer');
+
+    $requests = app(SepaAccessRequests::class);
+    $request = $requests->open($dpo, $owner, now()->toDateString(), null);
+    $requests->propose($request, $dpo, SepaAccessRequest::SHOW_ALL, 'Nothing was reported for this customer.');
+    $requests->agree($request, $officer, '');
+    $copy = json_decode($requests->customerCopy($request->refresh(), $dpo), true);
+
+    expect($copy['screening']['name_checked'])->toBe('the name of a person of your business');
 });

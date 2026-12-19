@@ -54,8 +54,10 @@ final class SepaAccessRequests
     ];
 
     private const array NAMES = [
-        CustomerScreening::SOURCE_IDENTITY => 'the name from your identity check',
-        'display'                          => 'the name on your account',
+        CustomerScreening::SOURCE_IDENTITY        => 'the name from your identity check',
+        'display'                                 => 'the name on your account',
+        CustomerScreening::SOURCE_BUSINESS        => 'the name of your business',
+        CustomerScreening::SOURCE_BUSINESS_PERSON => 'the name of a person of your business',
     ];
 
     public static function isDataProtectionOfficer(User $user): bool
