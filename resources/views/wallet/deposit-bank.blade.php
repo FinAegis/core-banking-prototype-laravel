@@ -30,7 +30,8 @@
 
                         <div class="space-y-4">
                             @if (config('sepa.enabled') && $account)
-                            @if (app(\App\Domain\Sepa\Services\SepaIdentityCheck::class)->passed(Auth::user()))
+                            @php($sepaRefusal = app(\App\Domain\Sepa\Services\SepaIdentityCheck::class)->refusal(Auth::user()))
+                            @if ($sepaRefusal === null)
                             <!-- SEPA transfer to the account's own IBAN -->
                             <a href="{{ route('wallet.sepa.index') }}" class="block">
                                 <div class="border-2 border-indigo-200 dark:border-indigo-700 rounded-lg p-6 hover:border-indigo-500 dark:hover:border-indigo-400 transition-colors cursor-pointer">
@@ -39,6 +40,29 @@
                                     <p class="mt-2 font-mono text-gray-900 dark:text-white break-all">{{ app(\App\Domain\Sepa\Services\IbanAllocator::class)->forAccount($account)->value() }}</p>
                                 </div>
                             </a>
+                            @elseif ($sepaRefusal === \App\Domain\Sepa\Services\RussiaMeasures::RESIDENCE_REQUIRED)
+                            <!-- SEPA needs the country where the customer lives -->
+                            <a href="{{ route('wallet.sepa.index') }}" class="block">
+                                <div class="border-2 border-gray-200 dark:border-gray-700 rounded-lg p-6 hover:border-indigo-500 dark:hover:border-indigo-400 transition-colors cursor-pointer">
+                                    <h4 class="text-lg font-semibold text-gray-900 dark:text-white">SEPA transfer in euro</h4>
+                                    <p class="text-sm text-gray-600 dark:text-gray-400">Your own IBAN is given once you tell us the country where you live.</p>
+                                    <p class="text-sm text-indigo-600 dark:text-indigo-400">Open the SEPA page to enter it.</p>
+                                </div>
+                            </a>
+                            @elseif ($sepaRefusal === \App\Domain\Sepa\Services\RussiaMeasures::NOT_AVAILABLE)
+                            <!-- The Russia rules close SEPA for this customer -->
+                            <div class="border-2 border-gray-200 dark:border-gray-700 rounded-lg p-6">
+                                <h4 class="text-lg font-semibold text-gray-900 dark:text-white">SEPA transfer in euro</h4>
+                                <p class="text-sm text-gray-600 dark:text-gray-400">SEPA payments are not available on this account.</p>
+                                <p class="text-sm text-gray-600 dark:text-gray-400">European Union rules do not allow them for citizens and residents of Russia, or for companies registered there. If you are a citizen of the European Union, the European Economic Area or Switzerland, or have a residence permit there, send the document to our support team.</p>
+                            </div>
+                            @elseif ($sepaRefusal === \App\Domain\Sepa\Services\SepaIdentityCheck::BUSINESS_ERROR_CODE)
+                            <!-- SEPA for a business opens after the business check -->
+                            <div class="border-2 border-gray-200 dark:border-gray-700 rounded-lg p-6">
+                                <h4 class="text-lg font-semibold text-gray-900 dark:text-white">SEPA transfer in euro</h4>
+                                <p class="text-sm text-gray-600 dark:text-gray-400">Your own IBAN is given once we have checked your business.</p>
+                                <p class="text-sm text-gray-600 dark:text-gray-400">Send the company documents to our support team.</p>
+                            </div>
                             @else
                             <!-- SEPA needs a completed identity check first -->
                             <div class="border-2 border-gray-200 dark:border-gray-700 rounded-lg p-6">

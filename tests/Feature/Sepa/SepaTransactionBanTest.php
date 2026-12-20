@@ -11,6 +11,8 @@ use App\Domain\Sepa\Exceptions\SepaOperatorRefused;
 use App\Domain\Sepa\Finventi\FinventiIds;
 use App\Domain\Sepa\Finventi\FinventiNotice;
 use App\Domain\Sepa\Finventi\FinventiStatusSync;
+use App\Domain\Sepa\Models\SepaBusinessPerson;
+use App\Domain\Sepa\Models\SepaCustomerScreening;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Models\SepaSanctionsDesignation;
@@ -23,8 +25,10 @@ use App\Domain\Sepa\Services\IbanAllocator;
 use App\Domain\Sepa\Services\SanctionsFreeze;
 use App\Domain\Sepa\Services\SanctionsReportPack;
 use App\Domain\Sepa\Services\SanctionsReports;
+use App\Domain\Sepa\Services\SepaBusinessCustomers;
 use App\Domain\Sepa\Transport\SimulatorTransport;
 use App\Domain\Sepa\ValueObjects\Iban;
+use App\Models\Team;
 use App\Models\User;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -106,13 +110,32 @@ it('lets an asset freeze list win over a ban for the same name', function (): vo
     expect(banScreen('Northern Fleet Supply')->listName)->toBe(ManualDesignations::LIST_NAME);
 });
 
-it('still names a ban while the asset freeze lists cannot be used', function (): void {
+it('answers unavailable instead of the ban while the asset freeze lists cannot be used', function (): void {
+    // A ban hit would let the payment through to an operator without an
+    // answer from the freeze lists, and a name on both lists must be frozen.
     banEntry($this->admin);
     config(['sepa.screening.provider' => 'eu', 'sepa.screening.lists' => ['eu']]);
     app()->forgetInstance(SepaScreening::class);
 
-    expect(banScreen('Vostok Machine Works')->listName)->toBe(ManualDesignations::TRANSACTION_BAN_LIST)
+    expect(banScreen('Vostok Machine Works')->outcome)->toBe(ScreeningResult::UNAVAILABLE)
         ->and(banScreen('Somebody Else')->outcome)->toBe(ScreeningResult::UNAVAILABLE);
+});
+
+it('stores the freeze hit, not the ban, for a business named like a ban entry whose owner is listed', function (): void {
+    banEntry($this->admin);
+    $owner = User::factory()->create(['name' => 'Rasa Steponaviciute']);
+    $owner->assignRole('customer_business');
+    $team = Team::factory()->create(['user_id' => $owner->id, 'name' => 'Vostok', 'personal_team' => true, 'is_business_organization' => true]);
+    $owner->forceFill(['current_team_id' => $team->id])->save();
+    $business = app(SepaBusinessCustomers::class);
+    $business->saveDetails($this->admin, $team, 'Vostok Machine Works', '1027700000000', 'LT');
+    $business->addPerson($this->admin, $team, SepaBusinessPerson::BENEFICIAL_OWNER, 'Sanctioned Person', null, '100', 'LT');
+
+    $row = app(CustomerScreening::class)->screen($owner);
+
+    expect($row->status)->toBe(SepaCustomerScreening::HIT)
+        ->and($row->list_name)->toBe('simulated')
+        ->and(CustomerScreening::blockingRow($owner)?->list_name)->toBe('simulated');
 });
 
 it('refuses an incoming payment from a banned entity with RR04 and freezes nothing', function (): void {

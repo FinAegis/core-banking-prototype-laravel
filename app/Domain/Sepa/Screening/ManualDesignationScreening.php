@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Domain\Sepa\Screening;
 
 use App\Domain\Sepa\Contracts\SepaScreening;
-use Throwable;
 
 /**
  * Screens the designations entered by hand on top of any provider (legal
@@ -19,8 +18,9 @@ use Throwable;
  * The Annex XIX entities come last (point S3). Their hit refuses money,
  * while an asset freeze keeps it, and sending money back to a listed person
  * would make it available to them. So any asset freeze hit wins: a ban is
- * named only when no other entry and no provider list hits. It is named even
- * when the provider cannot answer, because a refusal needs no list.
+ * named only when no other entry hits and the provider lists answer clear.
+ * While they cannot answer, the answer stays "unavailable", so the payment
+ * waits or is refused as for any outage.
  */
 final class ManualDesignationScreening implements SepaScreening
 {
@@ -38,14 +38,13 @@ final class ManualDesignationScreening implements SepaScreening
             return $manual;
         }
 
-        try {
-            $result = $this->inner->screen($subject);
-        } catch (Throwable $e) {
-            // The gate turns the error into "unavailable"; a ban still names
-            // itself first.
-            return $this->manual($subject, bans: true) ?? throw $e;
-        }
-        if ($result->outcome === ScreeningResult::HIT) {
+        // A ban counts only once the freeze lists have answered clear. While
+        // they cannot answer, the subject stays unavailable: a ban hit would
+        // let the payment reach an operator, or go back to the payer,
+        // without the freeze lists' answer, and a name on both lists must be
+        // frozen. The gate turns an error of the lists into "unavailable".
+        $result = $this->inner->screen($subject);
+        if ($result->outcome !== ScreeningResult::CLEAR) {
             return $result;
         }
 

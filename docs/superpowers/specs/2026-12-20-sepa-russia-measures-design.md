@@ -17,6 +17,9 @@ The owner decided on 2026-12-20 that a Russian national or resident gets no SEPA
 - Payments and customers are screened against these entries like any other designation. A hit is called a transaction ban in cases and reports.
 - A transaction ban refuses money. It never freezes it. An incoming payment from a banned entity is refused with reason RR04. On the Finventi path the payment is sent back with RR04. An outgoing payment to a banned entity is held for the operator, as every outgoing hit already is. The operator then sends it or refuses it.
 - An asset freeze list always wins over a ban. A name that is on both kinds of list is frozen, because sending the money back would make it available to a listed person.
+- A ban counts only after the freeze lists answered clear. While they cannot answer, the payment waits or is refused as in any outage (final review, 2026-12-20).
+- A customer check goes on past a ban hit, so a listed owner or manager of a banned company still leads to a freeze. Where a customer has both, the freeze is the row that blocks them.
+- A business is checked only with its country of registration, because the Russia rule reads it.
 - SEPA opens only after the customer has stated the country where they live.
 - SEPA stays closed to a covered customer unless a compliance officer has recorded an exemption. A customer is covered when the identity check shows a Russian nationality or a Russian identity document, when they live in Russia, or when they act for a business registered in Russia.
 

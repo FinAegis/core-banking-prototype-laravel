@@ -157,9 +157,12 @@ it('opens SEPA to a Russian national with an exemption a compliance officer reco
 });
 
 it('closes SEPA again on the day after a residence permit ends', function (): void {
+    // Late in the evening by universal time it is already the next day in
+    // Vilnius, where the end date is read.
+    $this->travelTo(Carbon\CarbonImmutable::parse('2026-12-20 22:30:00', 'UTC'));
     ruVerify($this->user, 'RUS', 'RUS');
     ruDeclare($this, $this->user, 'LT')->assertOk();
-    app(RussiaMeasures::class)->recordExemption($this->officer, $this->user, RussiaMeasures::RESIDENCE_PERMIT, 'LT', now()->addDays(2)->toDateString(), 'Temporary residence permit seen.');
+    app(RussiaMeasures::class)->recordExemption($this->officer, $this->user, RussiaMeasures::RESIDENCE_PERMIT, 'LT', Carbon\CarbonImmutable::now('Europe/Vilnius')->addDays(2)->toDateString(), 'Temporary residence permit seen.');
     ruAccount($this, $this->user, $this->account)->assertOk();
 
     $this->travel(2)->days();
@@ -302,4 +305,43 @@ it('answers the same country when two statements arrive at once', function (): v
 
     ruDeclare($this, $this->user, 'LT')->assertOk()->assertJsonPath('data.residence_country', 'LT');
     expect(SepaResidenceDeclaration::query()->where('user_id', $this->user->id)->count())->toBe(1);
+});
+
+it('asks for the country on the bank deposit page instead of the identity check', function (): void {
+    ruVerify($this->user);
+
+    $this->actingAs($this->user)->get('/wallet/deposit/bank')
+        ->assertOk()
+        ->assertSee('Your own IBAN is given once you tell us the country where you live.')
+        ->assertSee(route('wallet.sepa.index'))
+        ->assertDontSee('Complete the identity check');
+});
+
+it('tells a Russian national on the bank deposit page that SEPA is not available', function (): void {
+    ruVerify($this->user, 'RUS');
+    ruDeclare($this, $this->user, 'LT')->assertOk();
+
+    $this->actingAs($this->user)->get('/wallet/deposit/bank')
+        ->assertOk()
+        ->assertSee('SEPA payments are not available on this account.')
+        ->assertDontSee('Complete the identity check');
+});
+
+it('keeps a business closed until its country of registration is entered', function (): void {
+    $owner = User::factory()->create(['name' => 'Rasa Steponaviciute']);
+    $owner->assignRole('customer_business');
+    $team = Team::factory()->create(['user_id' => $owner->id, 'name' => 'Pavyzdys', 'personal_team' => true, 'is_business_organization' => true]);
+    $business = app(SepaBusinessCustomers::class);
+    $business->saveDetails($this->admin, $team, 'UAB Pavyzdys', '305123456', null);
+    $business->addPerson($this->admin, $team, SepaBusinessPerson::BENEFICIAL_OWNER, 'Rasa Steponaviciute', '1980-02-03', '100', 'LT');
+
+    expect(fn () => $business->markChecked($this->admin, $team))->toThrow(SepaOperatorRefused::class, 'Enter the country where the company is registered first.');
+
+    // A business checked before the country became required stays closed.
+    SepaBusinessCustomers::profile($team)?->forceFill(['checked_at' => now(), 'checked_by' => $this->admin->id])->save();
+    expect(SepaBusinessCustomers::ready($team))->toBeFalse();
+
+    $business->saveDetails($this->admin, $team, 'UAB Pavyzdys', '305123456', 'LT');
+    $business->markChecked($this->admin, $team);
+    expect(SepaBusinessCustomers::ready($team))->toBeTrue();
 });
