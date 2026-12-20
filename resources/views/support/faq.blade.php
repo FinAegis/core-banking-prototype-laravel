@@ -14,7 +14,7 @@
     $faqText = [
         'status' => [
             'question' => 'What is the current status of ' . $faqBrand . '?',
-            'intro' => $faqBrand . ' is an open-source reference platform for core banking software. The current version is v7.20.13. You can try it for free in the sandbox.',
+            'intro' => $faqBrand . ' is an open-source reference platform for core banking software. The current version is v7.20.14. You can try it for free in the sandbox.',
             'items' => [
                 'The platform has ' . config('brand.domain_count') . ' domain modules. They include decentralised finance, cross-chain transfers, privacy, rewards and a Model Context Protocol server for AI agents.',
                 'It offers more than 1,000 API routes and a GraphQL API that covers 43 domains.',
@@ -384,9 +384,10 @@
                     </button>
                     <div class="faq-answer px-6 py-4">
                         <p class="text-slate-500">
-                            Version 7.20.13 is the latest release.
+                            Version 7.20.14 is the latest release.
                         </p>
                         <ul class="list-disc list-inside mt-2 text-slate-500 space-y-1">
+                            <li>Version 7.20.14 adds sanctions controls for SEPA payments that follow a legal review. They stay off until SEPA is switched on.</li>
                             <li>Version 7.20.13 adds health checks for an external monitor, and it changes the SEPA payee name check after a legal review.</li>
                             <li>Version 7.20.12 limits what the Solana sponsor pays to open a receiver's token account, and it refuses sends below 0.01.</li>
                             <li>Version 7.20.11 fixes the Solana webhook, so a transfer with a tiny amount no longer stops the other transfers that arrive with it.</li>

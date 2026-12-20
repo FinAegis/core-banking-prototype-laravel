@@ -5,7 +5,7 @@
 @section('seo')
     @include('partials.seo', [
         'title' => 'Changelog | ' . config('brand.name', 'Zelta'),
-        'description' => 'Release history for the ' . config('brand.name') . ' open-source core banking platform. Each entry lists what was added, changed and fixed from v7.0 to v7.20.13.',
+        'description' => 'Release history for the ' . config('brand.name') . ' open-source core banking platform. Each entry lists what was added, changed and fixed from v7.0 to v7.20.14.',
         'keywords' => 'changelog, release notes, updates, ' . config('brand.name', 'Zelta') . ', version history, core banking',
     ])
 
@@ -33,6 +33,22 @@
 
             @php
                 $releases = [
+                    [
+                        'version' => 'v7.20.14',
+                        'date' => 'December 20, 2026',
+                        'label' => 'Compliance',
+                        'label_color' => 'slate',
+                        'badge_color' => 'bg-slate-100 text-slate-700 border-slate-200',
+                        'dot_color' => 'bg-slate-500',
+                        'items' => [
+                            'SEPA customers are checked against the European Union, United Nations and Lithuanian sanctions lists by the name and birth date from their identity check.',
+                            'A confirmed match freezes the whole customer, and money sent to them is frozen instead of being sent back.',
+                            'Every sanctions hold gets a report task with a Lithuanian deadline and an evidence pack.',
+                            'Releasing frozen money and clearing a match need a second person with the compliance officer role.',
+                            'Payments with companies under the European Union transaction ban are refused, and SEPA stays closed to citizens and residents of Russia unless an exemption applies.',
+                            'Everything stays off until SEPA is switched on.',
+                        ],
+                    ],
                     [
                         'version' => 'v7.20.13',
                         'date' => 'December 18, 2026',

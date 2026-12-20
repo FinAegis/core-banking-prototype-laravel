@@ -3254,6 +3254,21 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.20.14 — Sanctions Controls for SEPA (December 2026)
+
+**Theme**: SEPA sanctions screening follows a legal review of 2026-12-18. Everything stays off until SEPA is switched on.
+
+### Changed
+- Customers are screened by the name and birth date from their identity check, and SEPA opens only after a completed identity check (#1467).
+- Screening finds more spellings, reads the purpose text, checks instant payments outside the European Union and holds payments to countries under a restrictive measure (#1468).
+- A confirmed match freezes the whole customer on every channel, and the evidence is kept after the account is deleted (#1469). Wallet sends to and from a held customer are refused (#1479).
+- Releasing money and clearing a match need a second person with the compliance officer role (#1470). Clearances are reviewed when the list entry changes and every year (#1471).
+- Customer texts stay neutral while a check is open, and checks have deadlines (#1472). Every hold gets a report task with a Lithuanian deadline, an evidence pack and an on-call page (#1473). Money whose freeze was confirmed is released only with the authority's authorisation (#1474).
+- The European Union list is imported every hour, and designations can be entered by hand (#1475). Customers can ask for the records of their checks (#1476). The United Nations and Lithuanian lists are added (#1477). Business customers are screened with their owners, managers and representatives (#1478).
+- Payments with companies under the transaction ban of Annex XIX are refused instead of frozen, and SEPA stays closed to citizens and residents of Russia unless a compliance officer records an exemption (#1480).
+
+---
+
 ## Version 7.20.13 — Operations Checks and the Payee Name Check (December 2026)
 
 **Theme**: Operators learn about a stopped job before customers do, and the payee name check follows a legal review.
