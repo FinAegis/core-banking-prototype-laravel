@@ -6,7 +6,8 @@ namespace App\Domain\Sepa\Screening;
 
 /**
  * A customer's name, birth date and nationality as their latest completed
- * identity check read them from their document.
+ * identity check read them from their document, and the country that issued
+ * the document.
  */
 final readonly class VerifiedIdentity
 {
@@ -16,6 +17,7 @@ final readonly class VerifiedIdentity
         public string $lastName,
         public ?string $birthDate,
         public ?string $nationality,
+        public ?string $documentCountry = null,
     ) {
     }
 

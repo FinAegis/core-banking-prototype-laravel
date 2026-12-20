@@ -825,6 +825,11 @@ Route::middleware([
         // SEPA pages (404 unless SEPA_ENABLED=true; 403 without a completed
         // identity check). The other-bank pages answer 404 unless the
         // transport is the CENTROlink simulator.
+        // The country where the customer lives, asked before SEPA opens, so
+        // it sits outside the identity requirement.
+        Route::post('/sepa/residence', [App\Http\Controllers\Wallet\SepaWalletController::class, 'storeResidence'])
+            ->middleware(['sepa.enabled', 'throttle:10,1'])->name('sepa.residence');
+
         Route::prefix('sepa')->name('sepa.')->middleware(['sepa.enabled', 'sepa.identity'])->group(function () {
             Route::get('/', [App\Http\Controllers\Wallet\SepaWalletController::class, 'index'])->name('index');
             Route::get('/send', [App\Http\Controllers\Wallet\SepaWalletController::class, 'create'])->name('create');

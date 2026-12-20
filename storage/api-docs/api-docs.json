@@ -42034,7 +42034,7 @@
                         "description": "The check result: {success, data: {result, suggested_name}}"
                     },
                     "403": {
-                        "description": "ERR_SEPA_015: the user has no completed identity check. ERR_SEPA_016: the business details of the user are not checked yet"
+                        "description": "ERR_SEPA_015: the user has no completed identity check. ERR_SEPA_016: the business details of the user are not checked yet. ERR_SEPA_017: the user has not stated the country where they live. ERR_SEPA_018: European Union rules on Russia close SEPA for this user"
                     },
                     "422": {
                         "description": "ERR_SEPA_001: the IBAN is not valid"
@@ -42074,7 +42074,7 @@
                         "description": "The account IBAN"
                     },
                     "403": {
-                        "description": "ERR_SEPA_015: the user has no completed identity check. ERR_SEPA_016: the business details of the user are not checked yet"
+                        "description": "ERR_SEPA_015: the user has no completed identity check. ERR_SEPA_016: the business details of the user are not checked yet. ERR_SEPA_017: the user has not stated the country where they live. ERR_SEPA_018: European Union rules on Russia close SEPA for this user"
                     },
                     "404": {
                         "description": "ERR_SEPA_006: the account was not found"
@@ -42196,7 +42196,7 @@
                         "description": "The payment"
                     },
                     "403": {
-                        "description": "ERR_SEPA_015: the user has no completed identity check. ERR_SEPA_016: the business details of the user are not checked yet"
+                        "description": "ERR_SEPA_015: the user has no completed identity check. ERR_SEPA_016: the business details of the user are not checked yet. ERR_SEPA_017: the user has not stated the country where they live. ERR_SEPA_018: European Union rules on Russia close SEPA for this user"
                     },
                     "404": {
                         "description": "ERR_SEPA_006: the account was not found"
@@ -42236,6 +42236,49 @@
                     },
                     "404": {
                         "description": "ERR_SEPA_005: the payment was not found"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/sepa/residence": {
+            "post": {
+                "tags": [
+                    "SEPA"
+                ],
+                "summary": "State the country where the customer lives",
+                "description": "SEPA answers 403 with ERR_SEPA_017 until the customer has stated the country where they live. Send it once as a two-letter code. The same country again succeeds. Another country is refused with ERR_SEPA_019, and support changes it. Answers 404 while SEPA payments are off.",
+                "operationId": "v1SepaResidence",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "country": {
+                                        "type": "string",
+                                        "description": "The two-letter code of the country where the customer lives",
+                                        "example": "LT"
+                                    }
+                                },
+                                "required": [
+                                    "country"
+                                ]
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The country on record: {residence_country}"
+                    },
+                    "422": {
+                        "description": "The country is not a two-letter code, or ERR_SEPA_019 when another country is already on record"
                     }
                 },
                 "security": [

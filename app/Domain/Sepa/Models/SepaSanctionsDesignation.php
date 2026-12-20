@@ -51,6 +51,13 @@ class SepaSanctionsDesignation extends Model
     public const string OTHER_LIST = 'other';
 
     /**
+     * Annex XIX of Council Regulation (EU) No 833/2014: entities that no
+     * transaction may run with (Article 5aa). A ban, not an asset freeze
+     * (legal review of 2026-12-18, point S3).
+     */
+    public const string ANNEX_XIX = 'eu_annex_xix';
+
+    /**
      * Where a designation was published. The national list and the
      * terrorism list of the Financial Crime Investigation Service are not
      * published as files, so their people are entered here (legal review of
@@ -63,6 +70,7 @@ class SepaSanctionsDesignation extends Model
         self::NATIONAL_LIST    => 'Lithuanian national sanctions list',
         self::TERRORISM_LIST   => 'terrorism list of the Financial Crime Investigation Service',
         self::OTHER_LIST       => 'another sanctions list',
+        self::ANNEX_XIX        => 'transaction ban list in Annex XIX of Council Regulation (EU) No 833/2014',
     ];
 
     protected $table = 'sepa_sanctions_designations';

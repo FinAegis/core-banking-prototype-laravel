@@ -22,8 +22,10 @@ use App\Domain\Sepa\Enums\SepaDirection;
 use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Enums\SepaScheme;
 use App\Domain\Sepa\Exceptions\TransportException;
+use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Screening\CounterpartyCountry;
+use App\Domain\Sepa\Screening\ManualDesignations;
 use App\Domain\Sepa\Screening\ScreeningClearances;
 use App\Domain\Sepa\Screening\ScreeningGate;
 use App\Domain\Sepa\Screening\ScreeningResult;
@@ -51,6 +53,8 @@ use Throwable;
  */
 final class SepaInboundHandler implements InboundMessageSink
 {
+    public const string BANNED_NOTE = 'The payment was refused under the Annex XIX transaction ban (RR04), so no money was taken and nothing is frozen. Check the match. Record on its task under SEPA sanctions reports whether the attempt is reported to the authority.';
+
     private const string FROZEN_NOTE = 'The payment is frozen and is not on the customer\'s balance. Its report task is under SEPA sanctions reports. Release it only after clearance (sepa:decide credited); never send it back without the authority\'s permission.';
 
     public function __construct(
@@ -180,10 +184,13 @@ final class SepaInboundHandler implements InboundMessageSink
         $bic = $payment->metadata['instructing_agent_bic'] ?? null;
         $countries = CounterpartyCountry::of($payment->debtor_iban, is_string($bic) ? $bic : null);
         $blocked = CounterpartyCountry::blocked($countries);
-        if ($hit === null && $blocked !== null) {
+        // A transaction ban refuses the money, an asset freeze keeps it. The
+        // freeze wins, so a ban hit still lets the other checks run (point
+        // S3): returning money to a listed payer would make it available.
+        if (($hit === null || self::isBan($hit)) && $blocked !== null) {
             $hit = CounterpartyCountry::measureHit($blocked);
         }
-        if ($hit === null && ! $unavailable && ($payment->scheme !== SepaScheme::SctInst || ! CounterpartyCountry::instantScreeningBanned($countries))) {
+        if (($hit === null || self::isBan($hit)) && ! $unavailable && ($payment->scheme !== SepaScheme::SctInst || ! CounterpartyCountry::instantScreeningBanned($countries))) {
             $screened = $this->screening->check(new ScreeningSubject(
                 'incoming',
                 $payment->debtor_name,
@@ -193,10 +200,10 @@ final class SepaInboundHandler implements InboundMessageSink
                 null,
                 $this->clearances->keysFor(ScreeningClearances::counterpartyKey($payment->debtor_iban, $payment->debtor_name)),
             ));
-            if ($screened->outcome === ScreeningResult::HIT) {
+            if ($screened->outcome === ScreeningResult::HIT && ($hit === null || ! ManualDesignations::isTransactionBan($screened->listName))) {
                 $hit = ['list' => $screened->listName, 'matched_name' => $screened->matchedName, 'entity_key' => $screened->entityKey, 'kind' => 'counterparty', 'via' => $screened->via];
             }
-            $unavailable = $screened->outcome === ScreeningResult::UNAVAILABLE;
+            $unavailable = $hit === null && $screened->outcome === ScreeningResult::UNAVAILABLE;
         }
 
         $reason = match (true) {
@@ -210,7 +217,11 @@ final class SepaInboundHandler implements InboundMessageSink
         };
 
         if ($reason === null && $hit !== null) {
-            $this->freeze($payment, $hit);
+            if (self::isBan($hit)) {
+                $this->refuseBanned($payment, $hit);
+            } else {
+                $this->freeze($payment, $hit);
+            }
 
             return;
         }
@@ -315,23 +326,7 @@ final class SepaInboundHandler implements InboundMessageSink
      */
     private function freeze(SepaPayment $payment, array $hit): void
     {
-        if (self::sanctionsHit($payment) === null) {
-            $payment->mergeMetadata(['sanctions_hit' => $hit]);
-        }
-
-        $case = $this->exceptions->open('screening_hit', $payment, [
-            'direction'    => 'incoming',
-            'name'         => $payment->debtor_name,
-            'iban'         => $payment->debtor_iban,
-            'amount'       => bcdiv((string) $payment->amount_cents, '100', 2),
-            'list'         => $hit['list'] ?? null,
-            'matched_name' => $hit['matched_name'] ?? null,
-            'kind'         => $hit['kind'] ?? 'counterparty',
-            'via'          => $hit['via'] ?? null,
-        ] + array_filter([
-            'entity_key'        => $hit['entity_key'] ?? null,
-            'business_owner_id' => $hit['business_owner_id'] ?? null,
-        ], fn ($value): bool => $value !== null));
+        $case = $this->openHitCase($payment, $hit);
 
         // An ordinary transfer is already in settlement: it is frozen, then
         // accepted, and an answer that fails is sent again from its own case.
@@ -356,6 +351,60 @@ final class SepaInboundHandler implements InboundMessageSink
         } else {
             $this->exceptions->note($case, 'It is not known whether our acceptance reached the system. If the statement shows the money, freeze the payment (sepa:decide frozen); if not, reject it. Never credit it.');
         }
+    }
+
+    /**
+     * Refuse a payment that hit only the Annex XIX transaction ban (legal
+     * review point S3). No transaction may run with the entity, so the
+     * money is neither credited nor kept: the payment is rejected with
+     * RR04 before our acceptance. The hit is recorded and the case opened
+     * first, so the report task sees it.
+     *
+     * @param array<string, mixed> $hit
+     */
+    private function refuseBanned(SepaPayment $payment, array $hit): void
+    {
+        $case = $this->openHitCase($payment, $hit);
+        if ($payment->moveTo(SepaPaymentStatus::Rejected, ['reason_code' => 'RR04', 'rejected_at' => now()])) {
+            $this->answer($payment, 'RJCT', 'RR04');
+        }
+        $this->exceptions->note($case, self::BANNED_NOTE);
+    }
+
+    /**
+     * Whether a hit comes only from the Annex XIX transaction ban.
+     *
+     * @param array<string, mixed> $hit
+     */
+    public static function isBan(array $hit): bool
+    {
+        return ManualDesignations::isTransactionBan($hit['list'] ?? null);
+    }
+
+    /**
+     * Record the hit on the payment and open its case.
+     *
+     * @param array<string, mixed> $hit
+     */
+    private function openHitCase(SepaPayment $payment, array $hit): SepaException
+    {
+        if (self::sanctionsHit($payment) === null) {
+            $payment->mergeMetadata(['sanctions_hit' => $hit]);
+        }
+
+        return $this->exceptions->open('screening_hit', $payment, [
+            'direction'    => 'incoming',
+            'name'         => $payment->debtor_name,
+            'iban'         => $payment->debtor_iban,
+            'amount'       => bcdiv((string) $payment->amount_cents, '100', 2),
+            'list'         => $hit['list'] ?? null,
+            'matched_name' => $hit['matched_name'] ?? null,
+            'kind'         => $hit['kind'] ?? 'counterparty',
+            'via'          => $hit['via'] ?? null,
+        ] + array_filter([
+            'entity_key'        => $hit['entity_key'] ?? null,
+            'business_owner_id' => $hit['business_owner_id'] ?? null,
+        ], fn ($value): bool => $value !== null));
     }
 
     /**

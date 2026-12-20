@@ -1657,8 +1657,9 @@ curl -X POST \
                             <p>The connector runs on a built-in simulator of CENTROlink by default. CENTROlink is the payment system of the Bank of Lithuania. The simulator moves no real money. A licensed participant switches to its own connection with the <code>SEPA_TRANSPORT</code> setting.</p>
                             <p>The routes start with <code>/api/v1/sepa</code>. They need a personal access token, and an API key that starts with <code>fak_</code> is refused. The <a href="#authentication" class="text-blue-700 hover:text-blue-900">Authentication</a> section explains how to get a token. The routes exist only while SEPA is switched on with <code>SEPA_ENABLED</code>. When it is off, they answer 404.</p>
                             <p>SEPA is open only to customers with a completed identity check that is still valid. Sanctions screening then uses the name and the date of birth from the identity document. Other customers get 403 with the code <code>ERR_SEPA_015</code>. A business customer also needs company details that an operator has checked, with at least one beneficial owner or manager. Until then it gets 403 with the code <code>ERR_SEPA_016</code>. The demo has no such requirement.</p>
+                            <p>The customer also states once the country where they live. Until then SEPA answers 403 with the code <code>ERR_SEPA_017</code>. European Union rules do not allow SEPA payments for citizens and residents of Russia, or for companies registered there. Such a customer gets 403 with the code <code>ERR_SEPA_018</code>. The rules do not apply to citizens of the European Union, the European Economic Area or Switzerland, or to people with a residence permit there. Our compliance officer records that exemption after seeing the document.</p>
                             <p>An ordinary transfer is screened by the payee's name and by its purpose text. A match holds it until a compliance decision. An instant payment to a bank in the European Union is not screened one by one. One to a bank outside the European Union is screened like an ordinary transfer, and a match refuses it with <code>ERR_SEPA_010</code>.</p>
-                            <p class="text-sm text-slate-500">5 endpoints &middot; <a href="{{ route('features.show', 'payment-rails') }}#sepa" class="text-blue-700 hover:text-blue-900">How the connector works</a> &middot; <a href="/api/documentation#/SEPA" target="_blank" class="text-blue-700 hover:text-blue-900">View in Swagger UI</a></p>
+                            <p class="text-sm text-slate-500">6 endpoints &middot; <a href="{{ route('features.show', 'payment-rails') }}#sepa" class="text-blue-700 hover:text-blue-900">How the connector works</a> &middot; <a href="/api/documentation#/SEPA" target="_blank" class="text-blue-700 hover:text-blue-900">View in Swagger UI</a></p>
                         </div>
 
                         <div class="space-y-8">
@@ -1674,6 +1675,24 @@ curl -X POST \
                                 <x-code-block language="bash">
 curl -H "Authorization: Bearer your_access_token" \
      "{{ config('app.url') }}/api/v1/sepa/account?account_uuid={account_uuid}"
+                                </x-code-block>
+                            </div>
+
+                            <div class="card-feature p-6">
+                                <h3 class="font-display text-xl font-semibold mb-4">Country of Residence</h3>
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                                    <div>
+                                        <span class="inline-block bg-orange-100 text-orange-800 text-xs font-medium px-2.5 py-0.5 rounded">POST</span>
+                                        <span class="ml-2 font-mono text-sm">/api/v1/sepa/residence</span>
+                                    </div>
+                                </div>
+                                <p class="text-slate-600 mb-4">This endpoint records the country where the customer lives, as a two-letter code. Send it once before the first SEPA call. The same country again succeeds. Another country is refused with 422 and the code <code>ERR_SEPA_019</code>, and our support team changes it.</p>
+                                <x-code-block language="bash">
+curl -X POST \
+  -H "Authorization: Bearer your_access_token" \
+  -H "Content-Type: application/json" \
+  -d '{"country": "LT"}' \
+  {{ config('app.url') }}/api/v1/sepa/residence
                                 </x-code-block>
                             </div>
 

@@ -120,6 +120,7 @@ class SepaSanctionsDesignationResource extends Resource
         $text = 'Screening stops checking this entry. ' . match ($record->source) {
             SepaSanctionsDesignation::OFFICIAL_JOURNAL => 'Retire it once the European Union list carries the designation, or when it was entered by mistake.',
             SepaSanctionsDesignation::OTHER_LIST       => 'Retire it when the person is taken off that list, or when it was entered by mistake.',
+            SepaSanctionsDesignation::ANNEX_XIX        => 'Retire it when the entity is taken off Annex XIX, or when it was entered by mistake.',
             default                                    => 'Retire it when the person is taken off the ' . (SepaSanctionsDesignation::SOURCES[$record->source] ?? 'list') . ', or when it was entered by mistake.',
         };
         $held = ManualDesignations::customersWithHit($record);

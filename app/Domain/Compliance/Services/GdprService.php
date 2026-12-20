@@ -30,6 +30,7 @@ use App\Domain\MobilePayment\Models\PaymentReceipt;
 use App\Domain\Payment\Models\HyperSwitchDepositIntent;
 use App\Domain\Privacy\Models\RailgunWallet;
 use App\Domain\Sepa\Models\SepaPayment;
+use App\Domain\Sepa\Models\SepaResidenceDeclaration;
 use App\Domain\Sepa\Support\SepaPaymentPresenter;
 use App\Domain\Subscription\Models\Cue;
 use App\Domain\Subscription\Models\IapReceipt;
@@ -161,6 +162,7 @@ class GdprService
         'card_waitlist_deposits'       => self::EXCL_LEGACY,
         'sepa_payments'                => 'SEPA credit transfers sent and received (amounts, IBANs and names of both sides, payment reference, status). Payment records kept for the anti-money-laundering retention period under Art. 17(3)(b). Exported under sepa_payments.',
         'sepa_payee_checks'            => 'Payee name check log: when the customer checked a payee name, a keyed hash of the IBAN, its country, the path and the answer. It holds no names and no IBAN. Kept for 13 months for payment disputes and to stop the reading of names behind IBANs (Art. 17(3)(e)), then deleted automatically.',
+        'sepa_residence_declarations'  => 'The country where a SEPA customer lives, as they stated it, and an exemption from the Russia rules that a compliance officer recorded after seeing a document. A customer due diligence record kept for the anti-money-laundering retention period under Art. 17(3)(b) and kept after the account is deleted. Exported under sepa_residence.',
         'sepa_customer_screenings'     => 'The latest sanctions-list check of a SEPA customer (status, the list entry that matched, when it was checked). A compliance record kept under the legal obligation to check customers against EU sanctions (Regulation (EU) No 260/2012, Article 5d), so it is retained under Art. 17(3)(b). It is not exported, because showing a customer a sanctions match before the authority decides could warn a listed person.',
         'card_topups'                  => 'Card top-ups: USDC deposits converted and loaded onto a card (amounts, network, transaction hash, status). Financial records retained under Art. 17(3)(b); no direct identifiers beyond the user FK. Exported with the card data.',
         'card_withdrawals'             => 'Card withdrawals: money sent from a card to the user\'s own wallet (amounts, network, destination address, transaction hash, status). Financial records retained under Art. 17(3)(b); no direct identifiers beyond the user FK. Exported with the card data.',
@@ -322,6 +324,7 @@ class GdprService
             'api_usage'       => $this->getApiUsageData($user),
             'cards'           => $this->getCardData($user),
             'sepa_payments'   => $this->getSepaPaymentData($user),
+            'sepa_residence'  => $this->getSepaResidenceData($user),
         ];
 
         // Sanctions screening records are left out (see the excluded-tables
@@ -793,6 +796,29 @@ class GdprService
                     'created_at'      => $wallet->created_at,
                 ]
             )->all(),
+        ];
+    }
+
+    /**
+     * The country the customer stated, and the exemption recorded for them.
+     * The note of the compliance officer stays out: it is an internal
+     * record of the check.
+     *
+     * @return array<string, mixed>|null
+     */
+    protected function getSepaResidenceData(User $user): ?array
+    {
+        $declaration = SepaResidenceDeclaration::query()->where('user_id', $user->id)->first();
+        if (! $declaration instanceof SepaResidenceDeclaration) {
+            return null;
+        }
+
+        return [
+            'residence_country' => $declaration->residence_country,
+            'declared_at'       => $declaration->declared_at->toIso8601String(),
+            'exemption'         => $declaration->exemption,
+            'exemption_country' => $declaration->exemption_country,
+            'exemption_until'   => $declaration->exemption_until?->toDateString(),
         ];
     }
 

@@ -88,15 +88,17 @@ final class SepaBusinessCustomers
     }
 
     /**
-     * Whether an operator has checked the details of this business and they
-     * name at least one beneficial owner or manager. Under the
+     * Whether an operator has checked the details of this business, with
+     * the country where it is registered, and they name at least one
+     * beneficial owner or manager. Under the
      * anti-money-laundering law a senior manager stands in for the
      * beneficial owner when no person owns or controls the company.
      */
     public static function ready(Team $team): bool
     {
         $profile = self::profile($team);
-        if (! $profile instanceof SepaBusinessProfile || $profile->checked_at === null || trim($profile->legal_name) === '') {
+        // The country is needed for the Russia rules (RussiaMeasures).
+        if (! $profile instanceof SepaBusinessProfile || $profile->checked_at === null || trim($profile->legal_name) === '' || trim((string) $profile->country) === '') {
             return false;
         }
 
@@ -243,6 +245,9 @@ final class SepaBusinessCustomers
         $profile = self::profile($team);
         if (! $profile instanceof SepaBusinessProfile) {
             throw new SepaOperatorRefused('Enter the company details first.');
+        }
+        if (trim((string) $profile->country) === '') {
+            throw new SepaOperatorRefused('Enter the country where the company is registered first.');
         }
         $profile->forceFill(['checked_at' => now(), 'checked_by' => $operator->id])->save();
         SepaExceptionQueue::audit($operator, 'sepa.business_details_checked', null, ['team_id' => $team->id]);

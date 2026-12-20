@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\Sepa\FinventiWebhookController;
 use App\Http\Controllers\Api\Sepa\PayeeCheckController;
 use App\Http\Controllers\Api\Sepa\SepaAccountController;
 use App\Http\Controllers\Api\Sepa\SepaPaymentController;
+use App\Http\Controllers\Api\Sepa\SepaResidenceController;
 use Illuminate\Support\Facades\Route;
 
 // SEPA credit transfers (off unless SEPA_ENABLED=true). Only for customers
@@ -27,6 +28,12 @@ Route::prefix('v1/sepa')->name('api.sepa.')
             ->middleware(['scope:write'])
             ->name('payee-checks.store');
     });
+
+// The country where the customer lives. It is asked before SEPA opens
+// (ERR_SEPA_017), so it sits outside the identity requirement.
+Route::post('v1/sepa/residence', [SepaResidenceController::class, 'store'])
+    ->middleware(['sepa.enabled', 'auth:sanctum', 'scope:write', 'throttle:10,1'])
+    ->name('api.sepa.residence');
 
 // Finventi payment status webhooks. Signed by Finventi instead of a user
 // token; the controller answers 404 unless SEPA_TRANSPORT=finventi.

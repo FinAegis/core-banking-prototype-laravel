@@ -107,19 +107,25 @@ final class CustomerScreening
      * The stored screening that blocks this user, read without screening
      * anyone: the user's own, or that of the owner of a business in which
      * the user holds a SEPA account (point M5). A confirmed one comes first,
-     * the earliest of them; then a hit. Null when none blocks.
+     * the earliest of them; then a hit, the user's own first. In each group
+     * an asset freeze comes before a transaction ban. Null when none blocks.
      */
     public static function blockingRow(User $user): ?SepaCustomerScreening
     {
         $ids = SepaBusinessCustomers::withAccountsOf($user)->pluck('user_id')->push($user->id)->unique()->values()->all();
         $rows = SepaCustomerScreening::query()->whereIn('user_id', $ids)->get();
-        $confirmed = $rows->whereNotNull('confirmed_at')->sortBy(fn (SepaCustomerScreening $row): int => (int) $row->confirmed_at?->getTimestamp())->first();
-        if ($confirmed instanceof SepaCustomerScreening) {
-            return $confirmed;
+        // An asset freeze comes before a transaction ban in each group,
+        // because it keeps money that a ban would send back.
+        $freeze = static fn (SepaCustomerScreening $row): bool => ! ManualDesignations::isTransactionBan($row->list_name);
+        $confirmed = $rows->whereNotNull('confirmed_at')->sortBy(fn (SepaCustomerScreening $row): int => (int) $row->confirmed_at?->getTimestamp())->values();
+        $first = $confirmed->first($freeze) ?? $confirmed->first();
+        if ($first instanceof SepaCustomerScreening) {
+            return $first;
         }
-        $own = $rows->first(fn (SepaCustomerScreening $row): bool => $row->user_id === $user->id && $row->status === SepaCustomerScreening::HIT);
+        $hits = $rows->filter(fn (SepaCustomerScreening $row): bool => $row->status === SepaCustomerScreening::HIT)
+            ->sortBy(fn (SepaCustomerScreening $row): int => $row->user_id === $user->id ? 0 : 1)->values();
 
-        return $own ?? $rows->first(fn (SepaCustomerScreening $row): bool => $row->status === SepaCustomerScreening::HIT);
+        return $hits->first($freeze) ?? $hits->first();
     }
 
     /**
@@ -157,6 +163,8 @@ final class CustomerScreening
     {
         $result = ScreeningResult::clear();
         $hitSubject = null;
+        $ban = null;
+        $banSubject = null;
         $unavailable = false;
         $subjects = self::subjects($user, $this->identities->forUser($user));
         foreach ($subjects as $subject) {
@@ -169,6 +177,16 @@ final class CustomerScreening
                 $subject['birth_date'],
                 $this->clearances->keysFor(self::subjectKey($user, $subject)),
             ));
+            // A ban on one subject must not hide an asset freeze on the next
+            // one, such as a listed owner of a company under the ban.
+            if ($answer->outcome === ScreeningResult::HIT && ManualDesignations::isTransactionBan($answer->listName)) {
+                if ($ban === null) {
+                    $ban = $answer;
+                    $banSubject = $subject;
+                }
+
+                continue;
+            }
             if ($answer->outcome === ScreeningResult::HIT) {
                 $result = $answer;
                 $hitSubject = $subject;
@@ -176,7 +194,10 @@ final class CustomerScreening
             }
             $unavailable = $unavailable || $answer->outcome !== ScreeningResult::CLEAR;
         }
-        if ($hitSubject === null && $unavailable) {
+        if ($hitSubject === null && $ban !== null) {
+            $result = $ban;
+            $hitSubject = $banSubject;
+        } elseif ($hitSubject === null && $unavailable) {
             $result = ScreeningResult::unavailable();
         }
 

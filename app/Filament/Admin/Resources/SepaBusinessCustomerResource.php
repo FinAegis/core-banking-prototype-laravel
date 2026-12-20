@@ -118,7 +118,7 @@ class SepaBusinessCustomerResource extends Resource
                     ->form([
                         TextInput::make('legal_name')->label('Legal name')->helperText('Write it as the company register does, with the legal form.')->required()->maxLength(300),
                         TextInput::make('registration_number')->label('Registration number')->maxLength(60),
-                        TextInput::make('country')->label('Country of registration')->helperText('Enter the two-letter country code, such as LT.')->maxLength(60),
+                        TextInput::make('country')->label('Country of registration')->helperText('Enter the two-letter country code, such as LT. The business cannot be marked as checked without it.')->required()->maxLength(60),
                     ])
                     ->action(fn (Team $record, array $data) => SepaSanctionsDesignationResource::attempt(function () use ($record, $data): void {
                         app(SepaBusinessCustomers::class)->saveDetails(SepaPaymentResource::operator(), $record, (string) $data['legal_name'], self::text($data['registration_number'] ?? null), self::text($data['country'] ?? null));

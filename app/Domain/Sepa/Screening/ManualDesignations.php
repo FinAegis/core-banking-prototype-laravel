@@ -34,6 +34,12 @@ final class ManualDesignations
 {
     public const string LIST_NAME = 'Designation entered by hand';
 
+    /**
+     * The list name of a hit on an Annex XIX entity. Such a hit refuses
+     * money instead of freezing it.
+     */
+    public const string TRANSACTION_BAN_LIST = 'Annex XIX transaction ban, entered by hand';
+
     public const string KEY_PREFIX = 'manual:';
 
     public const string TRIGGER = 'manual_designation';
@@ -53,6 +59,9 @@ final class ManualDesignations
         }
         if (! array_key_exists($source, SepaSanctionsDesignation::SOURCES)) {
             throw new SepaOperatorRefused('Choose the list the designation was published in.');
+        }
+        if ($source === SepaSanctionsDesignation::ANNEX_XIX && $subjectType !== SepaSanctionsDesignation::ENTERPRISE) {
+            throw new SepaOperatorRefused('Annex XIX lists only companies and other organisations.');
         }
         $names = self::names($names);
         $birthDates = self::birthDates($birthDates);
@@ -206,6 +215,15 @@ final class ManualDesignations
     }
 
     /**
+     * Whether a hit with this list name comes from the Annex XIX transaction
+     * ban, which refuses money and never freezes it.
+     */
+    public static function isTransactionBan(mixed $listName): bool
+    {
+        return $listName === self::TRANSACTION_BAN_LIST;
+    }
+
+    /**
      * The fingerprint of an entry in force, or null when it was retired.
      */
     public static function fingerprint(string $uuid): ?string
@@ -259,6 +277,10 @@ final class ManualDesignations
      */
     public static function listName(string $source): string
     {
+        if ($source === SepaSanctionsDesignation::ANNEX_XIX) {
+            return self::TRANSACTION_BAN_LIST;
+        }
+
         return $source === SepaSanctionsDesignation::OFFICIAL_JOURNAL || ! isset(SepaSanctionsDesignation::SOURCES[$source])
             ? self::LIST_NAME
             : ucfirst(SepaSanctionsDesignation::SOURCES[$source]) . ', entered by hand';

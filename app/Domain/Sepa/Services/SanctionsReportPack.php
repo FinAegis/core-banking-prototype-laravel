@@ -7,6 +7,7 @@ namespace App\Domain\Sepa\Services;
 use App\Domain\Account\Models\Account;
 use App\Domain\Compliance\Models\AuditLog;
 use App\Domain\Sepa\Enums\SepaDirection;
+use App\Domain\Sepa\Enums\SepaPaymentStatus;
 use App\Domain\Sepa\Enums\SepaScheme;
 use App\Domain\Sepa\Models\SepaAccountIban;
 use App\Domain\Sepa\Models\SepaBusinessPerson;
@@ -80,10 +81,13 @@ final class SanctionsReportPack
         $lines[] = 'This pack is for the report task ' . $report->uuid . '. ' . $operator->name . ' prepared it on ' . SanctionsReports::when(now()) . '.';
 
         $lines = [...$lines, '', '## The report', ''];
-        $lines[] = match ($report->kind) {
-            SepaSanctionsReport::KIND_CUSTOMER_HIT  => 'A customer matched an entry of the sanctions list. Their payments were stopped while the check was open.',
-            SepaSanctionsReport::KIND_FROZEN_CREDIT => 'Money arrived for a customer who was already frozen under sanctions. The money was frozen too.',
-            default                                 => 'A payment was held because a party to it matched an entry of the sanctions list.',
+        $banned = ManualDesignations::isTransactionBan($details['list'] ?? null);
+        $lines[] = match (true) {
+            $banned && $report->kind === SepaSanctionsReport::KIND_CUSTOMER_HIT                            => 'A customer matched an entity under the Annex XIX transaction ban. Their payments were stopped while the check was open.',
+            $banned && $payment instanceof SepaPayment && $payment->status === SepaPaymentStatus::Rejected => 'A payment was refused because a party to it matched an entity under the Annex XIX transaction ban.',
+            $report->kind === SepaSanctionsReport::KIND_CUSTOMER_HIT                                       => 'A customer matched an entry of the sanctions list. Their payments were stopped while the check was open.',
+            $report->kind === SepaSanctionsReport::KIND_FROZEN_CREDIT                                      => 'Money arrived for a customer who was already frozen under sanctions. The money was frozen too.',
+            default                                                                                        => 'A payment was held because a party to it matched an entry of the sanctions list.',
         };
         $lines[] = 'The hold started on ' . SanctionsReports::when($report->started_at) . '.';
         $lines[] = 'The report is due on ' . SanctionsReports::when($report->due_at) . '.';
@@ -133,11 +137,12 @@ final class SanctionsReportPack
 
         $lines = [...$lines, '', '## The money', ''];
         $lines[] = match (true) {
-            $payment instanceof SepaPayment && $payment->scheme === SepaScheme::SddCore        => 'The funds are the proceeds of a direct debit collection, held before they reached the customer\'s balance.',
-            $payment instanceof SepaPayment && $payment->direction === SepaDirection::Incoming => 'The funds are an incoming credit transfer that was frozen before it reached the customer\'s balance.',
-            $payment instanceof SepaPayment                                                    => 'The funds are an outgoing credit transfer that was held before it left the bank.',
-            $report->kind === SepaSanctionsReport::KIND_CUSTOMER_HIT                           => 'The funds are the money on the customer\'s payment accounts.',
-            default                                                                            => 'No payment record of ours is linked to this hold. The notes on the case describe the money.',
+            $banned && $payment instanceof SepaPayment && $payment->status === SepaPaymentStatus::Rejected => 'The payment was refused under the Annex XIX transaction ban. No money was taken or frozen.',
+            $payment instanceof SepaPayment && $payment->scheme === SepaScheme::SddCore                    => 'The funds are the proceeds of a direct debit collection, held before they reached the customer\'s balance.',
+            $payment instanceof SepaPayment && $payment->direction === SepaDirection::Incoming             => 'The funds are an incoming credit transfer that was frozen before it reached the customer\'s balance.',
+            $payment instanceof SepaPayment                                                                => 'The funds are an outgoing credit transfer that was held before it left the bank.',
+            $report->kind === SepaSanctionsReport::KIND_CUSTOMER_HIT                                       => 'The funds are the money on the customer\'s payment accounts.',
+            default                                                                                        => 'No payment record of ours is linked to this hold. The notes on the case describe the money.',
         };
         $lines[] = 'When the hold started, on ' . self::day($report->started_at) . ', the amounts were ' . self::amounts($report->amounts_at_start ?? []) . '.';
         if ($report->frozen_at !== null) {

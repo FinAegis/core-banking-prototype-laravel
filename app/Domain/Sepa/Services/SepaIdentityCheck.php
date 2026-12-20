@@ -21,8 +21,10 @@ final class SepaIdentityCheck
     /** A business whose details an operator has not checked yet. */
     public const string BUSINESS_ERROR_CODE = 'ERR_SEPA_016';
 
-    public function __construct(private readonly VerifiedIdentities $identities)
-    {
+    public function __construct(
+        private readonly VerifiedIdentities $identities,
+        private readonly RussiaMeasures $russia,
+    ) {
     }
 
     /**
@@ -43,7 +45,9 @@ final class SepaIdentityCheck
      * Why SEPA is closed to this user, as an error code, or null when it is
      * open: ERR_SEPA_015 without a completed identity check, ERR_SEPA_016
      * for a business whose details an operator has not checked yet (legal
-     * review of 2026-12-18, point M5).
+     * review of 2026-12-18, point M5), ERR_SEPA_017 until the customer has
+     * stated where they live, and ERR_SEPA_018 where the Russia rules close
+     * it (point S3, RussiaMeasures).
      */
     public function refusal(User $user): ?string
     {
@@ -57,7 +61,11 @@ final class SepaIdentityCheck
             return self::ERROR_CODE;
         }
 
-        return $this->businessReady($user) ? null : self::BUSINESS_ERROR_CODE;
+        if (! $this->businessReady($user)) {
+            return self::BUSINESS_ERROR_CODE;
+        }
+
+        return $this->russia->refusal($user);
     }
 
     /**

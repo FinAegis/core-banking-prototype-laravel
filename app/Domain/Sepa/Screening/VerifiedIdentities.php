@@ -64,7 +64,7 @@ final class VerifiedIdentities
                     return;
                 }
 
-                $identities[$uuid] = new VerifiedIdentity($first, $middle, $last, self::date($check->date_of_birth), self::nationality($check->nationality));
+                $identities[$uuid] = new VerifiedIdentity($first, $middle, $last, self::date($check->date_of_birth), self::nationality($check->nationality), self::nationality($check->document_country));
             });
 
         return $identities;
