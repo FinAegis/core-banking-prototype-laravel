@@ -373,7 +373,7 @@ final class SanctionsReportPack
         }
         $amended = $rows->pluck('amended_on')->filter()->max();
         if ($amended instanceof DateTimeInterface) {
-            $lines[] = 'The entry was last amended on ' . self::day($amended) . '.';
+            $lines[] = ($listName === 'os' ? 'OpenSanctions first recorded the entry on ' : 'The entry was last amended on ') . self::day($amended) . '.';
         }
 
         return $lines;

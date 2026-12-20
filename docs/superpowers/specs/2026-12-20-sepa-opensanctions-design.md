@@ -61,9 +61,12 @@ Import (`OpenSanctionsImporter`):
   followed automatically: a redirect is followed once by hand, over https,
   without the header (the delivery service sends large files from a CDN).
   No token: the import fails with a sentence that names the setting.
-- The index gives the export's checksum (SHA-1) for `entities.ftm.json`. When
-  the checksum equals the one of the last import and that version is still the
-  active list, only `checked_at` moves and nothing is downloaded.
+- The index gives the export's checksum (SHA-1) for `entities.ftm.json` and
+  the time of the export. An export older than `max_age_hours` (25) is no
+  check: the import fails and `checked_at` stays. When the checksum and the
+  reading inputs (the datasets and a reader version) equal those of the last
+  import and that version is still the active list, only `checked_at` moves
+  and nothing is downloaded.
 - Otherwise the file is downloaded (at most `max_bytes`, default 1 GiB), its
   SHA-1 must equal the checksum, and `importFile()` reads it.
 - `importFile()` reads the file twice, one JSON object per line. A line that
@@ -71,17 +74,22 @@ Import (`OpenSanctionsImporter`):
   - Pass 1: the listed entries are the `entity` of every `Sanction` record
     whose `datasets` include a configured dataset, and every entity with the
     topic `sanction` whose `datasets` include one. It also collects every
-    `Ownership` link (owner, asset, percentage).
+    `Ownership` link (owner, asset, percentage) that has not ended. A chosen
+    dataset that gives no entry stops the import (a wrong name, a renamed
+    dataset or an export without it).
   - Control: an asset is controlled when the listed or controlled owners
     together hold more than 50 percent, or when any such owner's percentage
-    cannot be read. Percentages are read as the largest number in the text.
+    cannot be read. A number with a percent sign wins; otherwise numbers
+    above 100 are not a share and a fraction such as 0.75 is 75 percent.
+    Several records about the same holding are one holding.
     This repeats until nothing changes, so control through other companies
     counts. Cycles stop by themselves.
   - Pass 2: the names of every listed or controlled `Person`, `LegalEntity`,
     `Organization`, `Company` or `PublicBody`. `name`, `alias` and
     `previousName` are strong names, `weakAlias` is weak. Birth dates come
     from `birthDate` (full date, month or year; anything else becomes `?`).
-    The amendment date is the entity's `last_change`.
+    The date kept as the amendment date is the day OpenSanctions first
+    recorded the entity (`first_seen`, else `last_change`).
 - Rows go through `SanctionsListStore::store()`. The version id is a hash of
   the rows (`contentId('os-', ...)`), so a new export that does not change our
   entries does not start the reviews and the customer screening again.
@@ -105,7 +113,10 @@ Screening and the rest:
   OpenSanctions page (not for a shortened id).
 - `sepa:sanctions-import --list=os` and `--file=` work as for the others; the
   command lock lasts an hour instead of 15 minutes, because the download is
-  larger.
+  larger. A list that is not in `SEPA_SANCTIONS_LISTS` pages nobody when its
+  import fails, because it stops no payment. The command is kept out of
+  Telescope, whose client request watcher would read the whole download into
+  memory.
 
 ## Rulings (my calls; cost if wrong)
 
@@ -119,13 +130,23 @@ Screening and the rest:
   Cost: some companies with a smaller listed holding go to review.
 - A shortened id keeps clearances and lookups working; it only loses the
   link to the OpenSanctions page. Cost: none for screening.
-- The `last_change` date of OpenSanctions also moves when OpenSanctions
-  changes its own data model, which suspends a clearance for review. Cost:
-  an extra review now and then.
+- The amendment date is the day OpenSanctions first recorded the entity, not
+  its `last_change`. `last_change` moves whenever any source of a merged
+  entity changes anything, which would make a new version most days and
+  suspend clearances. A change of names, birth dates or lists still changes
+  the fingerprint. Cost: a change of another field (an address, a
+  nationality) does not reopen a clearance of an `os` entry; the official
+  lists still track their own amendments.
+- Clearances are not carried over from the official lists. Cost: when `os` is
+  switched on, a customer cleared against an official entry hits again on
+  the matching OpenSanctions entry once, and an operator clears it again.
 
 ## Left to the operator
 
 - Sign the OpenSanctions data licence and set `SEPA_OPENSANCTIONS_TOKEN`
   (a secret, server `.env` only).
 - Add `os` to `SEPA_SANCTIONS_LISTS` after the first import by hand
-  (`php artisan sepa:sanctions-import --list=os`).
+  (`php artisan sepa:sanctions-import --list=os`). Expect each customer who
+  was cleared against an official entry to come back once for review.
+- Measure the screening time with the real data before switching it on: the
+  name index of `os` is larger than that of the European Union list.

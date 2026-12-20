@@ -30,8 +30,14 @@ final class OpenSanctionsImporter
     /** The index of the sanctions collection on the data delivery service. */
     public const string DEFAULT_URL = 'https://delivery.opensanctions.com/datasets/latest/sanctions/index.json';
 
-    /** The checksum of the export last imported, with the version it gave. */
+    /**
+     * The checksum of the export last imported, the inputs it was read with
+     * and the version it gave.
+     */
     public const string CHECKSUM_KEY = 'sepa:opensanctions:checksum';
+
+    /** Raise it when the reading of the file changes, so the next import reads it again. */
+    private const string READER_VERSION = '1';
 
     /** The reason kept for a company that is on no list itself. */
     public const string CONTROLLED = 'owned or controlled';
@@ -72,9 +78,17 @@ final class OpenSanctionsImporter
 
         [$fileUrl, $checksum, $generatedAt] = $this->index($this->store->fetch($indexUrl, 'index of the ' . self::WHAT, 60, 5242880, $header));
 
-        // The same export as last time: the data was checked, nothing changed.
+        // An export as old as the list may be is no check of the lists.
+        $maxAge = SanctionsListSources::maxAgeHours('os');
+        if ($generatedAt !== null && $generatedAt->lt(now()->subHours($maxAge))) {
+            throw new RuntimeException('OpenSanctions has not published a new export since ' . $generatedAt->toDateTimeString() . " UTC, more than {$maxAge} hours ago, so the data was not marked as checked.");
+        }
+
+        // The same export, read the same way as last time: the data was
+        // checked and nothing changed.
+        $inputs = $this->inputs();
         $active = SepaSanctionsList::active(SepaSanctionsList::SOURCE_OS);
-        if ($active !== null && Cache::get(self::CHECKSUM_KEY) === $checksum . '|' . $active->global_file_id) {
+        if ($active !== null && Cache::get(self::CHECKSUM_KEY) === $checksum . '|' . $inputs . '|' . $active->global_file_id) {
             $active->forceFill(['checked_at' => now()])->save();
 
             return 'unchanged';
@@ -97,7 +111,7 @@ final class OpenSanctionsImporter
 
         $imported = SepaSanctionsList::active(SepaSanctionsList::SOURCE_OS);
         if ($imported !== null) {
-            Cache::forever(self::CHECKSUM_KEY, $checksum . '|' . $imported->global_file_id);
+            Cache::forever(self::CHECKSUM_KEY, $checksum . '|' . $inputs . '|' . $imported->global_file_id);
         }
 
         return $outcome;
@@ -109,7 +123,14 @@ final class OpenSanctionsImporter
     public function importFile(string $path, ?Carbon $generatedAt = null): string
     {
         $chosen = $this->datasets();
-        [$listed, $owners] = $this->listedAndOwners($path, $chosen);
+        [$listed, $owners, $perDataset] = $this->listedAndOwners($path, $chosen);
+        // A dataset that gives nothing is a wrong name, a renamed dataset or
+        // an export without it; its entries and the companies they own would
+        // be gone without anyone noticing.
+        $empty = array_values(array_filter($chosen, static fn (string $dataset): bool => ($perDataset[$dataset] ?? 0) === 0));
+        if ($empty !== []) {
+            throw new RuntimeException('A chosen dataset gives no entry: ' . implode(', ', $empty) . '. Check SEPA_OPENSANCTIONS_DATASETS against the datasets OpenSanctions publishes. The OpenSanctions file was not imported.');
+        }
         $controlled = self::controlled($listed, $owners);
         [$entities, $listedFound, $rows] = $this->names($path, $listed, $controlled);
 
@@ -203,12 +224,13 @@ final class OpenSanctionsImporter
      *
      * @param list<string> $chosen
      *
-     * @return array{0: array<string, array<string, true>>, 1: array<string, array<string, ?float>>} the lists by entity id; the owners' shares by owned entity id
+     * @return array{0: array<string, array<string, true>>, 1: array<string, array<string, ?float>>, 2: array<string, int>} the lists by entity id; the owners' shares by owned entity id; listings by dataset
      */
     private function listedAndOwners(string $path, array $chosen): array
     {
         $listed = [];
         $owners = [];
+        $perDataset = [];
         foreach ($this->entities($path) as $entity) {
             $properties = $entity['properties'];
             $ours = array_values(array_intersect($entity['datasets'], $chosen));
@@ -216,12 +238,16 @@ final class OpenSanctionsImporter
                 foreach (self::values($properties, 'entity') as $target) {
                     foreach ($ours as $dataset) {
                         $listed[$target][self::code($dataset)] = true;
+                        $perDataset[$dataset] = ($perDataset[$dataset] ?? 0) + 1;
                     }
                 }
 
                 continue;
             }
             if ($entity['schema'] === 'Ownership') {
+                if (self::ended(self::values($properties, 'endDate'))) {
+                    continue;
+                }
                 $share = self::share(self::values($properties, 'percentage'));
                 foreach (self::values($properties, 'asset') as $asset) {
                     foreach (self::values($properties, 'owner') as $owner) {
@@ -237,11 +263,12 @@ final class OpenSanctionsImporter
             if ($ours !== [] && in_array('sanction', self::values($properties, 'topics'), true)) {
                 foreach ($ours as $dataset) {
                     $listed[$entity['id']][self::code($dataset)] = true;
+                    $perDataset[$dataset] = ($perDataset[$dataset] ?? 0) + 1;
                 }
             }
         }
 
-        return [$listed, $owners];
+        return [$listed, $owners, $perDataset];
     }
 
     /**
@@ -313,7 +340,13 @@ final class OpenSanctionsImporter
             $person = $entity['schema'] === 'Person';
             $reason = isset($listed[$id]) ? self::reason(array_keys($listed[$id])) : self::CONTROLLED;
             $birthDates = $person ? self::birthDates(self::values($properties, 'birthDate')) : null;
-            $amendedOn = preg_match('/^\d{4}-\d{2}-\d{2}/', $entity['last_change']) === 1 ? substr($entity['last_change'], 0, 10) : null;
+            // The date OpenSanctions first recorded the entry. Its last
+            // change moves whenever any source of the merged entity changes
+            // anything, which would make a new version and suspend the
+            // clearances of the entry every few days; a change of the names,
+            // birth dates or lists still changes the entry's fingerprint.
+            $recorded = $entity['first_seen'] !== '' ? $entity['first_seen'] : $entity['last_change'];
+            $amendedOn = preg_match('/^\d{4}-\d{2}-\d{2}/', $recorded) === 1 ? substr($recorded, 0, 10) : null;
 
             $own = [];
             foreach (['name' => true, 'alias' => true, 'previousName' => true, 'weakAlias' => false] as $property => $strong) {
@@ -356,7 +389,7 @@ final class OpenSanctionsImporter
      * The entities of the file, one per line. A line that is not an entity
      * means the file is cut off or broken.
      *
-     * @return iterable<array{id: string, schema: string, properties: array<string, mixed>, datasets: list<string>, last_change: string}>
+     * @return iterable<array{id: string, schema: string, properties: array<string, mixed>, datasets: list<string>, first_seen: string, last_change: string}>
      */
     private function entities(string $path): iterable
     {
@@ -390,9 +423,16 @@ final class OpenSanctionsImporter
                 'schema'      => $entity['schema'],
                 'properties'  => is_array($entity['properties'] ?? null) ? $entity['properties'] : [],
                 'datasets'    => array_values(array_filter((array) ($entity['datasets'] ?? []), 'is_string')),
+                'first_seen'  => is_string($entity['first_seen'] ?? null) ? $entity['first_seen'] : '',
                 'last_change' => is_string($entity['last_change'] ?? null) ? $entity['last_change'] : '',
             ];
         }
+    }
+
+    /** What the reading depends on besides the file: the datasets and the reader. */
+    private function inputs(): string
+    {
+        return substr(sha1(self::READER_VERSION . '|' . implode(',', $this->datasets())), 0, 12);
     }
 
     /**
@@ -424,24 +464,55 @@ final class OpenSanctionsImporter
     }
 
     /**
-     * The share of an ownership record: the largest number in its text, or
-     * null when there is none ("30%", "50-75", "100" all read).
+     * The share of an ownership record in percent, or null when it cannot be
+     * read. A number with a percent sign wins ("10% (1,000 shares)" is 10);
+     * otherwise numbers above 100 are not a share, and a fraction such as
+     * 0.75 is 75 percent. Several values or a range ("50-75") give the
+     * largest.
      *
      * @param list<string> $values
      */
     private static function share(array $values): ?float
     {
+        $number = '\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:[.,]\\d+)?';
         $share = null;
         foreach ($values as $value) {
-            if (preg_match_all('/\d+(?:[.,]\d+)?/', $value, $numbers) > 0) {
-                foreach ($numbers[0] as $number) {
-                    $number = (float) str_replace(',', '.', $number);
-                    $share = $share === null ? $number : max($share, $number);
+            if (preg_match_all('/(' . $number . ')\\s*%/', $value, $percent) > 0) {
+                $found = array_map(self::number(...), $percent[1]);
+            } else {
+                preg_match_all('/' . $number . '/', $value, $plain);
+                $found = array_map(static fn (string $text): float => ($n = self::number($text)) < 1.0 && preg_match('/[.,]/', $text) === 1 ? $n * 100 : $n, $plain[0]);
+            }
+            foreach ($found as $candidate) {
+                if ($candidate <= 100.0) {
+                    $share = $share === null ? $candidate : max($share, $candidate);
                 }
             }
         }
 
         return $share;
+    }
+
+    private static function number(string $text): float
+    {
+        return (float) (preg_match('/,\\d{3}/', $text) === 1 ? str_replace(',', '', $text) : str_replace(',', '.', $text));
+    }
+
+    /**
+     * Whether the ownership ended before today.
+     *
+     * @param list<string> $values
+     */
+    private static function ended(array $values): bool
+    {
+        $today = now()->toDateString();
+        foreach ($values as $value) {
+            if (preg_match('/^\\d{4}-\\d{2}-\\d{2}/', $value) === 1 ? substr($value, 0, 10) < $today : (preg_match('/^\\d{4}$/', $value) === 1 && (int) $value < (int) substr($today, 0, 4))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

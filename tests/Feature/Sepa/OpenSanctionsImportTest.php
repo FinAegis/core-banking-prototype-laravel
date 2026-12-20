@@ -104,7 +104,7 @@ describe('reading the OpenSanctions file', function (): void {
             ->and($person[0]->subject_type)->toBe('person')
             ->and($person[0]->eu_reference)->toBe('EU, UN')
             ->and($person[0]->birth_dates)->toBe('1961-04-12,1962')
-            ->and($person[0]->amended_on?->toDateString())->toBe('2026-11-02');
+            ->and($person[0]->amended_on?->toDateString())->toBe('2025-01-01');
 
         expect(openSanctionsRows('NK-Tst2Person000000000002')[0]->eu_reference)->toBe('UN')
             ->and(openSanctionsRows('lt-fiu-tst-pavyzdys')[0]->eu_reference)->toBe('LT')
@@ -177,6 +177,48 @@ describe('reading the OpenSanctions file', function (): void {
             ->and(SepaSanctionsList::active(SepaSanctionsList::SOURCE_OS)?->id)->toBe($first?->id);
     });
 
+    it('refuses a file in which a chosen dataset gives no entry', function (): void {
+        config(['sepa.screening.os.datasets' => ['eu_fsf', 'un_sc_sanction']]);
+
+        expect(fn () => app(OpenSanctionsImporter::class)->importFile(base_path(OPEN_SANCTIONS_FIXTURE)))
+            ->toThrow(RuntimeException::class, 'gives no entry: un_sc_sanction');
+        expect(SepaSanctionsList::active(SepaSanctionsList::SOURCE_OS))->toBeNull();
+    });
+
+    it('keeps the version when OpenSanctions only records a change of other data', function (): void {
+        $importer = app(OpenSanctionsImporter::class);
+        $importer->importFile(base_path(OPEN_SANCTIONS_FIXTURE));
+        $first = SepaSanctionsList::active(SepaSanctionsList::SOURCE_OS);
+
+        $touched = openSanctionsCopy(fn (string $file): string => str_replace('"last_change":"2026-11-02T10:00:00"', '"last_change":"2026-12-19T09:00:00"', $file));
+
+        expect($importer->importFile($touched))->toBe('unchanged')
+            ->and(SepaSanctionsList::active(SepaSanctionsList::SOURCE_OS)?->id)->toBe($first?->id)
+            ->and(openSanctionsRows('NK-Tst1Person000000000001')[0]->amended_on?->toDateString())->toBe('2025-01-01');
+    });
+
+    it('reads a share given as a fraction or with a number of shares, and skips an ownership that ended', function (): void {
+        $more = openSanctionsCopy(function (string $file): string {
+            $lines = [];
+            foreach ([['NK-TstSharesText00000001', '10% (1,000 shares)', null], ['NK-TstFraction0000000001', '0.75', null], ['NK-TstEnded0000000000001', '100', '2020-01-01']] as $i => [$id, $share, $ended]) {
+                $lines[] = (string) json_encode(['id' => $id, 'schema' => 'Company', 'properties' => ['name' => ['Share Test Company ' . $i]], 'datasets' => ['gb_fcdo_sanctions']]);
+                $ownership = ['owner' => ['NK-Tst1Person000000000001'], 'asset' => [$id], 'percentage' => [$share]];
+                if ($ended !== null) {
+                    $ownership['endDate'] = [$ended];
+                }
+                $lines[] = (string) json_encode(['id' => 'own-share-' . $i, 'schema' => 'Ownership', 'properties' => $ownership, 'datasets' => ['gb_fcdo_sanctions']]);
+            }
+
+            return $file . implode("\n", $lines) . "\n";
+        });
+
+        app(OpenSanctionsImporter::class)->importFile($more);
+
+        expect(openSanctionsRows('NK-TstSharesText00000001'))->toBe([])
+            ->and(openSanctionsRows('NK-TstFraction0000000001'))->not->toBe([])
+            ->and(openSanctionsRows('NK-TstEnded0000000000001'))->toBe([]);
+    });
+
     it('refuses a cut-off file or one with too few entries, and keeps the active list', function (): void {
         $importer = app(OpenSanctionsImporter::class);
         $importer->importFile(base_path(OPEN_SANCTIONS_FIXTURE));
@@ -226,6 +268,7 @@ describe('screening against the OpenSanctions entries', function (): void {
         'a listed person' => ['Ivan Testerov', [
             'OpenSanctions shows the entry on the European Union and United Nations sanctions lists.',
             'Its page at OpenSanctions is https://www.opensanctions.org/entities/NK-Tst1Person000000000001/.',
+            'OpenSanctions first recorded the entry on 1 January 2025.',
         ]],
         'a controlled company' => ['Primer Holding', [
             'OpenSanctions shows that a person or company on the European Union, United Nations or Lithuanian sanctions lists owns or controls the entry.',
@@ -235,6 +278,11 @@ describe('screening against the OpenSanctions entries', function (): void {
 });
 
 describe('downloading from the data delivery service', function (): void {
+    beforeEach(function (): void {
+        // The index of the fake says the export was made at 13:47 UTC that day.
+        $this->travelTo(Illuminate\Support\Carbon::parse('2026-12-20 15:00:00', 'UTC'));
+    });
+
     it('sends the delivery token to the delivery service only, never to the address it redirects to', function (): void {
         openSanctionsFake();
 
@@ -258,6 +306,37 @@ describe('downloading from the data delivery service', function (): void {
         expect(collect(Http::recorded())->filter(fn (array $pair): bool => str_starts_with($pair[0]->url(), 'https://cdn.example.test/'))->count())->toBe(1);
     });
 
+    it('reads the file again when the chosen datasets change, even if the export did not', function (): void {
+        openSanctionsFake();
+        $importer = app(OpenSanctionsImporter::class);
+        $importer->importFromUrl();
+
+        config(['sepa.screening.os.datasets' => ['eu_fsf', 'un_sc_sanctions', 'lt_fiu_freezes']]);
+        $importer->importFromUrl();
+
+        expect(collect(Http::recorded())->filter(fn (array $pair): bool => str_starts_with($pair[0]->url(), 'https://cdn.example.test/'))->count())->toBe(2);
+    });
+
+    it('refuses an export older than the list may be, without recording a check', function (): void {
+        openSanctionsFake();
+        app(OpenSanctionsImporter::class)->importFromUrl();
+        $checked = SepaSanctionsList::active(SepaSanctionsList::SOURCE_OS)?->checked_at;
+        $this->travel(30)->hours();
+
+        expect(fn () => app(OpenSanctionsImporter::class)->importFromUrl())->toThrow(RuntimeException::class, 'OpenSanctions has not published a new export');
+        expect(SepaSanctionsList::active(SepaSanctionsList::SOURCE_OS)?->checked_at?->toDateTimeString())->toBe($checked?->toDateTimeString());
+    });
+
+    it('does not send the token for a file on another host', function (): void {
+        Http::fake([
+            'delivery.example.test/datasets/*' => Http::response(openSanctionsIndex(sha1(openSanctionsFile()), 'https://files.example.test/sanctions/entities.ftm.json')),
+            'files.example.test/*'             => Http::response(openSanctionsFile()),
+        ]);
+
+        expect(app(OpenSanctionsImporter::class)->importFromUrl())->toBe('imported');
+        Http::assertNotSent(fn (Request $request): bool => str_starts_with($request->url(), 'https://files.example.test/') && $request->hasHeader('Authorization'));
+    });
+
     it('refuses a file whose checksum differs from the index', function (): void {
         openSanctionsFake(str_repeat('0', 40));
 
@@ -278,6 +357,20 @@ describe('downloading from the data delivery service', function (): void {
 
         expect(fn () => app(OpenSanctionsImporter::class)->importFromUrl())->toThrow(RuntimeException::class, 'https');
         Http::assertNotSent(fn (Request $request): bool => str_starts_with($request->url(), 'http://cdn.example.test/'));
+    });
+
+    it('does not page the person on call when a list that screening does not use yet fails', function (): void {
+        config(['sepa.screening.lists' => ['eu'], 'sepa.on_call.email' => 'oncall@example.test']);
+        Notification::fake();
+        Http::fake(['delivery.example.test/*' => Http::response('', 503)]);
+
+        $this->artisan('sepa:sanctions-import', ['--list' => 'os'])->assertFailed();
+
+        Notification::assertNothingSent();
+    });
+
+    it('keeps the import command out of Telescope, which would read the whole download into memory', function (): void {
+        expect(config('telescope.ignore_commands'))->toContain('sepa:sanctions-import');
     });
 
     it('imports the OpenSanctions data with the import command, and a downloaded copy of it', function (): void {

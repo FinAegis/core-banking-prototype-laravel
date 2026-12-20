@@ -134,6 +134,18 @@ final class ImportSanctionsList extends Command
         try {
             $outcome = $file !== null ? $importer->importFile($file) : $importer->importFromUrl();
         } catch (Throwable $e) {
+            // A list that screening does not use yet (being set up, such as
+            // the OpenSanctions data before it is added to
+            // SEPA_SANCTIONS_LISTS) stops no payment, so nobody is paged.
+            if (! in_array($list, SanctionsListSources::configured(), true)) {
+                Log::warning("SEPA: the import of the {$title} failed. Screening does not use this list yet, so no payment stops.", [
+                    'list'  => $list,
+                    'error' => mb_substr($e->getMessage(), 0, 300),
+                ]);
+                $this->error($e->getMessage());
+
+                return null;
+            }
             Log::critical("SEPA: the import of the {$title} failed. The active list stays; after 25 hours without a successful check every SEPA payment stops.", [
                 'list'  => $list,
                 'error' => mb_substr($e->getMessage(), 0, 300),

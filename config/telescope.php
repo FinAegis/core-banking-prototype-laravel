@@ -146,7 +146,9 @@ return [
     ],
 
     'ignore_commands' => [
-        //
+        // The OpenSanctions download is about 400 MB, and the client request
+        // watcher would read the whole response into memory.
+        'sepa:sanctions-import',
     ],
 
     /*
