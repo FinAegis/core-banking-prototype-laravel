@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Sepa\Screening;
 
 use App\Domain\Sepa\Contracts\SepaScreening;
+use Throwable;
 
 /**
  * Screens the designations entered by hand on top of any provider (legal
@@ -14,6 +15,12 @@ use App\Domain\Sepa\Contracts\SepaScreening;
  * new case at whatever hour the European Union list carries it. Any other
  * name gets the provider's answer, so a list that is too old still stops
  * payments.
+ *
+ * The Annex XIX entities come last (point S3). Their hit refuses money,
+ * while an asset freeze keeps it, and sending money back to a listed person
+ * would make it available to them. So any asset freeze hit wins: a ban is
+ * named only when no other entry and no provider list hits. It is named even
+ * when the provider cannot answer, because a refusal needs no list.
  */
 final class ManualDesignationScreening implements SepaScreening
 {
@@ -26,12 +33,31 @@ final class ManualDesignationScreening implements SepaScreening
 
     public function screen(ScreeningSubject $subject): ScreeningResult
     {
-        return $this->manual($subject) ?? $this->inner->screen($subject);
+        $manual = $this->manual($subject, bans: false);
+        if ($manual !== null) {
+            return $manual;
+        }
+
+        try {
+            $result = $this->inner->screen($subject);
+        } catch (Throwable $e) {
+            // The gate turns the error into "unavailable"; a ban still names
+            // itself first.
+            return $this->manual($subject, bans: true) ?? throw $e;
+        }
+        if ($result->outcome === ScreeningResult::HIT) {
+            return $result;
+        }
+
+        return $this->manual($subject, bans: true) ?? $result;
     }
 
-    private function manual(ScreeningSubject $subject): ?ScreeningResult
+    private function manual(ScreeningSubject $subject, bool $bans): ?ScreeningResult
     {
-        $rows = $this->designations->rows();
+        $rows = array_values(array_filter(
+            $this->designations->rows(),
+            fn (array $row): bool => ManualDesignations::isTransactionBan($row[6]) === $bans,
+        ));
         if ($rows === []) {
             return null;
         }

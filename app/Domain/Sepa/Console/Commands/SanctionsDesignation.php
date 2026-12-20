@@ -24,7 +24,7 @@ final class SanctionsDesignation extends Command
                             {--name=* : A name of the listed person or company; repeat the option for each name}
                             {--type=person : person, or enterprise for a company or another organisation}
                             {--birth-dates= : Birth dates as 1975-02-03, 1975-02, 1975, ~1975 or 1990..1992, separated by commas}
-                            {--source=official_journal : Where it was published: official_journal, lt_national (the Lithuanian national list), fntt_terrorism (the terrorism list of the Financial Crime Investigation Service) or other}
+                            {--source=official_journal : Where it was published: official_journal, lt_national (the Lithuanian national list), fntt_terrorism (the terrorism list of the Financial Crime Investigation Service), eu_annex_xix (the companies of the transaction ban in Annex XIX of Council Regulation (EU) No 833/2014) or other}
                             {--reference= : The reference of the designation, such as the Official Journal reference or the number of the government resolution}
                             {--note= : Anything else worth knowing}
                             {--operator-email= : The admin who enters it}';

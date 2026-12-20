@@ -8,6 +8,7 @@ use App\Domain\Sepa\DataObjects\OutgoingPayment;
 use App\Domain\Sepa\Exceptions\SepaPaymentRefused;
 use App\Domain\Sepa\Models\SepaAccountIban;
 use App\Domain\Sepa\Models\SepaPayment;
+use App\Domain\Sepa\Models\SepaResidenceDeclaration;
 use App\Domain\Sepa\Services\SepaPaymentService;
 use App\Models\User;
 use Illuminate\Support\Str;
@@ -54,6 +55,8 @@ function idReqVerify(User $user): void
         'last_name'          => 'Onaitė',
         'completed_at'       => now(),
     ]);
+    // SEPA also needs the country where the customer lives (step 5e).
+    SepaResidenceDeclaration::query()->firstOrCreate(['user_id' => $user->id], ['residence_country' => 'LT', 'declared_at' => now()]);
 }
 
 /** @return array<string, string> */

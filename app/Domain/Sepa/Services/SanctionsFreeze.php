@@ -12,6 +12,7 @@ use App\Domain\Compliance\Kyc\Models\BridgeCustomer;
 use App\Domain\Sepa\Models\SepaCustomerScreening;
 use App\Domain\Sepa\Models\SepaCustomerScreeningEvent;
 use App\Domain\Sepa\Models\SepaException;
+use App\Domain\Sepa\Screening\ManualDesignations;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -134,7 +135,10 @@ final class SanctionsFreeze
             'wallet_addresses'     => BlockchainAddress::query()->where('user_uuid', $customer->uuid)->count(),
             'bridge_customer'      => BridgeCustomer::query()->where('user_id', $customer->id)->exists(),
             'member_of_businesses' => $memberOf,
-            'note'                 => 'This customer is confirmed as a listed person. Their accounts here are frozen and their access is blocked. '
+            'note'                 => (ManualDesignations::isTransactionBan(CustomerScreening::blockingRow($customer)?->list_name)
+                    ? 'Transactions with this customer are banned under Annex XIX of Council Regulation (EU) No 833/2014. No transaction with them may run, so their accounts here are frozen and their access is blocked. '
+                        . 'The ban is not an asset freeze. Ask the lawyer how to end the relationship and pay out the balance. '
+                    : 'This customer is confirmed as a listed person. Their accounts here are frozen and their access is blocked. ')
                 . 'The accounts of every business they own are frozen as well. '
                 . ($memberOf > 0
                     ? "The customer is also a member of businesses of other owners: {$memberOf}. Only the accounts held in the customer's name are frozen there. "

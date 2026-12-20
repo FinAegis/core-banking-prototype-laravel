@@ -29,7 +29,7 @@ final class SepaAccountController extends Controller
     )]
     #[OA\Parameter(name: 'account_uuid', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))]
     #[OA\Response(response: 200, description: 'The account IBAN')]
-    #[OA\Response(response: 403, description: 'ERR_SEPA_015: the user has no completed identity check. ERR_SEPA_016: the business details of the user are not checked yet')]
+    #[OA\Response(response: 403, description: 'ERR_SEPA_015: the user has no completed identity check. ERR_SEPA_016: the business details of the user are not checked yet. ERR_SEPA_017: the user has not stated the country where they live. ERR_SEPA_018: European Union rules on Russia close SEPA for this user')]
     #[OA\Response(response: 404, description: 'ERR_SEPA_006: the account was not found')]
     public function show(Request $request): JsonResponse
     {

@@ -174,3 +174,18 @@ it('documents the refusal for a business whose details are not checked yet', fun
 
     expect($text)->toContain('A business customer also needs company details that an operator has checked, with at least one beneficial owner or manager. Until then it gets 403 with the code ERR_SEPA_016.');
 });
+
+it('says on both pages that a banned company is refused and that SEPA stays closed to residents of Russia', function (string $page): void {
+    $text = sitePageText((string) $this->get($page)->assertOk()->getContent());
+
+    expect($text)->toContain('A payment with one of them is refused, and the money stays with the sender.')
+        ->and($text)->toContain('Citizens of the European Union, the European Economic Area or Switzerland and people with a residence permit there are exempt once a compliance officer has seen the document.');
+})->with(['/features/payment-rails', '/compliance']);
+
+it('documents the country of residence and the Russia rule for developers', function (): void {
+    $text = sitePageText((string) $this->get('/developers/api-docs')->assertOk()->getContent());
+
+    expect($text)->toContain('Until then SEPA answers 403 with the code ERR_SEPA_017.')
+        ->and($text)->toContain('Such a customer gets 403 with the code ERR_SEPA_018.')
+        ->and($text)->toContain('/api/v1/sepa/residence');
+});

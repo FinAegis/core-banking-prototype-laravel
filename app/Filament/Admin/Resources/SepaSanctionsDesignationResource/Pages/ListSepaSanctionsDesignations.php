@@ -27,7 +27,7 @@ class ListSepaSanctionsDesignations extends ListRecords
                 ->label('Enter a designation')
                 ->icon('heroicon-o-plus')
                 ->modalHeading('Enter a designation by hand')
-                ->modalDescription('Use this when a new designation is published before an imported list carries it. Enter here also the people of the Lithuanian national list and of the terrorism list of the Financial Crime Investigation Service, because those lists are not published as files. Every payment is screened against the entry at once, and every customer is checked against it within a minute.')
+                ->modalDescription('Use this when a new designation is published before an imported list carries it. Enter here also the people of the Lithuanian national list and of the terrorism list of the Financial Crime Investigation Service, because those lists are not published as files. Enter the companies of the transaction ban in Annex XIX of Council Regulation (EU) No 833/2014 here as well, with their subsidiaries that you know of. A hit on them refuses the money instead of freezing it. Every payment is screened against the entry at once, and every customer is checked against it within a minute.')
                 ->form([
                     Select::make('source')->label('Where the designation was published')->options(array_map('ucfirst', SepaSanctionsDesignation::SOURCES))->default(SepaSanctionsDesignation::OFFICIAL_JOURNAL)->required()->native(false),
                     Radio::make('subject_type')->label('Who is listed')->options(SepaSanctionsDesignation::TYPES)->default(SepaSanctionsDesignation::PERSON)->required(),

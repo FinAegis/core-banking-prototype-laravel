@@ -22,6 +22,7 @@ use App\Domain\Sepa\Finventi\FinventiNotice;
 use App\Domain\Sepa\Models\SepaApproval;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaPayment;
+use App\Domain\Sepa\Screening\ManualDesignations;
 use App\Domain\Sepa\Screening\ScreeningClearances;
 use App\Domain\Sepa\Screening\ScreeningGate;
 use App\Domain\Sepa\Screening\ScreeningResult;
@@ -314,6 +315,10 @@ final class FinventiReceivedCredits
         $account = $this->accountOf($payment);
         $owner = $account instanceof Account ? User::query()->where('uuid', $account->user_uuid)->first() : null;
         $customer = $owner instanceof User ? $this->customers->status($owner) : CustomerScreening::UNAVAILABLE;
+        // A customer held only on the Annex XIX transaction ban: the money is
+        // sent back below, unless the payer is on an asset freeze list, which
+        // wins (legal review point S3).
+        $banned = null;
         if ($customer === CustomerScreening::BLOCKED) {
             // The row that blocks: the holder's own, or that of the owner of
             // the holder's business (point M5).
@@ -323,6 +328,11 @@ final class FinventiReceivedCredits
                 'matched_name' => $row?->matched_name,
                 'entity_key'   => $row?->entity_key,
             ] + ($row !== null && $owner instanceof User && $row->user_id !== $owner->id ? ['business_owner_id' => $row->user_id] : []);
+            if (ManualDesignations::isTransactionBan($hit['list'])) {
+                $banned = ['kind' => 'customer'] + $hit;
+            }
+        }
+        if ($customer === CustomerScreening::BLOCKED && $banned === null && isset($hit)) {
             $payment->mergeMetadata(['sanctions_hit' => ['kind' => 'customer'] + $hit]);
             // The authority must be told without delay when a frozen account
             // receives money (legal review point M4). The case opens the
@@ -357,7 +367,9 @@ final class FinventiReceivedCredits
             $result = null;
         }
 
-        if ($result instanceof ScreeningResult && $result->outcome === ScreeningResult::HIT) {
+        if ($result instanceof ScreeningResult && $result->outcome === ScreeningResult::HIT && ManualDesignations::isTransactionBan($result->listName)) {
+            $banned ??= ['list' => $result->listName, 'matched_name' => $result->matchedName, 'entity_key' => $result->entityKey, 'kind' => 'counterparty', 'via' => $result->via];
+        } elseif ($result instanceof ScreeningResult && $result->outcome === ScreeningResult::HIT) {
             $payment->mergeMetadata(['sanctions_hit' => ['list' => $result->listName, 'matched_name' => $result->matchedName, 'entity_key' => $result->entityKey, 'kind' => 'counterparty', 'via' => $result->via]]);
             $this->exceptions->openOnce('screening_hit', $payment, [
                 'direction'    => 'incoming_' . $payment->scheme->value,
@@ -373,6 +385,23 @@ final class FinventiReceivedCredits
             ]);
 
             return ['decision' => 'freeze', 'reason' => null, 'info' => null];
+        }
+
+        if ($banned !== null) {
+            // No transaction may run with the entity, so the money is
+            // neither credited nor kept. The case opens the report task.
+            $payment->mergeMetadata(['sanctions_hit' => $banned]);
+            $this->exceptions->openOnce('screening_hit', $payment, [
+                'direction'    => 'incoming_' . $payment->scheme->value,
+                'user_id'      => $payment->user_id,
+                'account_uuid' => $payment->account_uuid,
+                'name'         => $payment->debtor_name,
+                'iban'         => $payment->debtor_iban,
+                'amount'       => $payment->amount_cents . ' minor units of ' . $payment->currency,
+                'note'         => 'A payment that hit the Annex XIX transaction ban was sent back with RR04. Nothing was credited or frozen. Record on its task under SEPA sanctions reports whether the attempt is reported to the authority.',
+            ] + $banned);
+
+            return ['decision' => 'return', 'reason' => 'RR04', 'info' => null];
         }
 
         if (! $result instanceof ScreeningResult || $result->outcome !== ScreeningResult::CLEAR) {

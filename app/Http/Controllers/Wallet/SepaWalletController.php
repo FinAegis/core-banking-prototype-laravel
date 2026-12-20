@@ -13,6 +13,7 @@ use App\Domain\Sepa\Models\SepaEvent;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Payee\PayeeCheckGate;
 use App\Domain\Sepa\Services\IbanAllocator;
+use App\Domain\Sepa\Services\RussiaMeasures;
 use App\Domain\Sepa\Services\SepaFreezeDecisions;
 use App\Domain\Sepa\Services\SepaPaymentService;
 use App\Domain\Sepa\Support\SepaPaymentPresenter;
@@ -117,6 +118,28 @@ final class SepaWalletController extends Controller
         }
 
         return self::REASONS[$code] ?? 'The payment system gave no reason in words.';
+    }
+
+    /**
+     * The customer states the country where they live, once, before SEPA
+     * opens (RussiaMeasures). The page that asks is the identity page.
+     */
+    public function storeResidence(Request $request, RussiaMeasures $russia): RedirectResponse
+    {
+        $input = $request->validate(
+            ['country' => ['required', 'string', 'regex:/^[A-Za-z]{2}$/']],
+            ['country.required' => 'Enter the country where you live.', 'country.regex' => 'Enter the country as its two-letter code, such as LT.'],
+        );
+        $user = $request->user();
+        abort_unless($user instanceof User, 403);
+
+        try {
+            $russia->declare($user, (string) $input['country']);
+        } catch (SepaPaymentRefused $e) {
+            return back()->withErrors(['country' => $e->getMessage()]);
+        }
+
+        return redirect()->route('wallet.sepa.index');
     }
 
     public function index(Request $request): View
