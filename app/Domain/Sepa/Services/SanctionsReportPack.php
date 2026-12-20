@@ -20,6 +20,7 @@ use App\Domain\Sepa\Models\SepaSanctionsList;
 use App\Domain\Sepa\Models\SepaSanctionsName;
 use App\Domain\Sepa\Models\SepaSanctionsReport;
 use App\Domain\Sepa\Screening\ManualDesignations;
+use App\Domain\Sepa\Screening\OpenSanctionsImporter;
 use App\Domain\Sepa\Screening\SanctionsBirthDates;
 use App\Domain\Sepa\Screening\SanctionsListSources;
 use App\Domain\Sepa\Screening\VerifiedIdentities;
@@ -339,7 +340,7 @@ final class SanctionsReportPack
     }
 
     /**
-     * What the active European Union list says about the entry.
+     * What the active list says about the entry.
      *
      * @return list<string>
      */
@@ -365,7 +366,9 @@ final class SanctionsReportPack
         if (is_string($birthDates) && $birthDates !== '') {
             $lines[] = 'The birth dates on the entry are ' . SanctionsBirthDates::describe($birthDates) . '.';
         }
-        if ($first->eu_reference !== null) {
+        if ($listName === 'os') {
+            array_push($lines, ...OpenSanctionsImporter::describe($entityId, $first->eu_reference));
+        } elseif ($first->eu_reference !== null) {
             $lines[] = ($listName === 'eu' ? 'The entry\'s reference in the regulation is ' : 'The entry\'s reference on the ' . SanctionsListSources::LISTS[$listName]['title'] . ' is ') . $first->eu_reference . '.';
         }
         $amended = $rows->pluck('amended_on')->filter()->max();

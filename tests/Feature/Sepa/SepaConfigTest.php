@@ -427,4 +427,27 @@ describe('the deployment check of the three imported lists', function (): void {
         $this->app['env'] = 'production';
         expect(sepaOpsCheck('sepa.screening')['result'])->toBe('FAIL');
     });
+
+    it('does not require the OpenSanctions data, and fails when it is chosen without the delivery token', function (): void {
+        app(App\Domain\Sepa\Screening\LtSanctionsListImporter::class)->importFile(base_path('tests/Fixtures/sepa/lt-fntt-sample.xml'));
+        $this->app['env'] = 'production';
+        expect(sepaOpsCheck('sepa.screening')['result'])->toBe('PASS');
+
+        config([
+            'sepa.screening.lists'           => ['eu', 'un', 'lt', 'os'],
+            'sepa.screening.os.min_entities' => 1,
+            'sepa.screening.os.token'        => '',
+        ]);
+        app(App\Domain\Sepa\Screening\OpenSanctionsImporter::class)->importFile(base_path('tests/Fixtures/sepa/opensanctions-sample.ftm.json'));
+
+        $check = sepaOpsCheck('sepa.screening');
+        expect($check['result'])->toBe('FAIL')
+            ->and($check['detail'])->toContain('SEPA_SANCTIONS_LISTS names os, but SEPA_OPENSANCTIONS_TOKEN is empty.');
+
+        config(['sepa.screening.os.token' => 'a-delivery-token']);
+        $fresh = sepaOpsCheck('sepa.screening');
+        expect($fresh['result'])->toBe('PASS')
+            ->and($fresh['detail'])->toContain('OpenSanctions data')
+            ->and($fresh['detail'])->not->toContain('a-delivery-token');
+    });
 });

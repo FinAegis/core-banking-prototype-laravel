@@ -150,6 +150,7 @@ it('says that the sanctions list is imported every hour and that a new designati
     $text = sitePageText((string) $this->get($path)->assertOk()->getContent());
 
     expect($text)->toContain('Adapters for the European Union, United Nations and Lithuanian lists are included and switched off by default.')
+        ->and($text)->toContain('An adapter for the OpenSanctions data is included too. It adds the companies that listed people own or control, and it needs a licence from OpenSanctions.')
         ->and($text)->not->toContain('An adapter for the European Union list is included');
 
     expect($text)->toContain('The sanctions lists of the European Union and of the United Nations Security Council are imported every hour. The list of the Financial Crime Investigation Service of companies that sanctioned persons own or control is imported every hour too. The person on call is alerted when an import fails.')
