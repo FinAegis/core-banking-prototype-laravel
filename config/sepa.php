@@ -193,6 +193,29 @@ return [
             'timeout_seconds' => 60,
         ],
 
+        // OpenSanctions data, list "os" (sanctions step 5f, off by default;
+        // spec docs/superpowers/specs/2026-12-20-sepa-opensanctions-design.md):
+        // the entries OpenSanctions shows on these datasets, and the
+        // companies they own or control. The data is licensed: the import
+        // reads the index of the data delivery service with the token (a
+        // secret), which goes to that host only. Add "os" to
+        // SEPA_SANCTIONS_LISTS after the first import by hand
+        // (sepa:sanctions-import --list=os).
+        'os' => [
+            // Empty = OpenSanctionsImporter::DEFAULT_URL, the index of the
+            // sanctions collection on the data delivery service.
+            'url'      => (string) env('SEPA_OPENSANCTIONS_URL', ''),
+            'token'    => (string) env('SEPA_OPENSANCTIONS_TOKEN', ''),
+            'datasets' => array_values(array_filter(array_map(
+                static fn (string $name): string => strtolower(trim($name)),
+                explode(',', (string) env('SEPA_OPENSANCTIONS_DATASETS', 'eu_fsf,eu_journal_sanctions,un_sc_sanctions,lt_fiu_freezes')),
+            ))),
+            'max_age_hours'   => 25,
+            'min_entities'    => 2000,
+            'max_bytes'       => 1073741824,
+            'timeout_seconds' => 600,
+        ],
+
         // Lists that exist only as a table on a web page. Their people are
         // entered by hand; sepa:sanctions-watch reads the table every hour
         // and opens a task when it changes.

@@ -1101,15 +1101,16 @@ class OpsVerifyEnvCommand extends Command
     /**
      * SEPA_SCREENING_PROVIDER=eu needs every configured list imported and
      * recently checked: without one, screening answers "unavailable" and
-     * every payment stops. Production needs all three lists (legal review of
-     * 2026-12-18, point M5).
+     * every payment stops. Production needs the three official lists (legal
+     * review of 2026-12-18, point M5); the OpenSanctions data is optional, and
+     * needs its delivery token when chosen.
      */
     private function checkEuSanctionsList(): void
     {
         $configured = SanctionsListSources::configured();
         $unknown = array_values(array_diff($configured, array_keys(SanctionsListSources::LISTS)));
         if ($unknown !== []) {
-            $this->add(self::CATEGORY_CONDITIONAL, 'sepa.screening', self::FAIL, 'SEPA_SANCTIONS_LISTS names a list that does not exist: ' . implode(', ', $unknown) . '. The lists are eu, un and lt. Every SEPA payment stops until this is fixed.');
+            $this->add(self::CATEGORY_CONDITIONAL, 'sepa.screening', self::FAIL, 'SEPA_SANCTIONS_LISTS names a list that does not exist: ' . implode(', ', $unknown) . '. The lists are eu, un, lt and os. Every SEPA payment stops until this is fixed.');
 
             return;
         }
@@ -1150,6 +1151,9 @@ class OpsVerifyEnvCommand extends Command
         if ($configured === []) {
             $problems[] = 'SEPA_SANCTIONS_LISTS names no list, so every SEPA payment stops. Set it to eu,un,lt.';
         }
+        if (in_array('os', $configured, true) && $this->configString('sepa.screening.os.token') === '') {
+            $problems[] = 'SEPA_SANCTIONS_LISTS names os, but SEPA_OPENSANCTIONS_TOKEN is empty. The OpenSanctions data is licensed and is downloaded only with the data delivery token, so the list goes out of date and every SEPA payment stops.';
+        }
         if ($problems !== []) {
             $this->add(self::CATEGORY_CONDITIONAL, 'sepa.screening', self::FAIL, implode(' ', $problems));
 
@@ -1157,7 +1161,7 @@ class OpsVerifyEnvCommand extends Command
         }
 
         $summary = 'The sanctions screening uses ' . implode('; ', $summaries) . '.';
-        $left = array_values(array_diff(array_keys(SanctionsListSources::LISTS), $configured));
+        $left = array_values(array_diff(SanctionsListSources::required(), $configured));
         if ($left !== []) {
             $text = 'SEPA_SANCTIONS_LISTS leaves out ' . implode(', ', $left) . '. The legal review of 18 December 2026 requires the European Union, United Nations and Financial Crime Investigation Service lists. ' . $summary;
             $this->add(self::CATEGORY_CONDITIONAL, 'sepa.screening', $this->laravel->environment('production') ? self::FAIL : self::WARN, $text);

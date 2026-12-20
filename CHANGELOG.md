@@ -11,6 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- SEPA sanctions screening can also use the OpenSanctions data, as a fourth list next to the European Union, United Nations and Lithuanian lists. It holds the entries of those three lists as OpenSanctions publishes them, with more spellings of the names, and the companies that those entries own or control. A company counts as controlled when listed owners hold more than half of it together, or when a listed owner's share is not known, also through other companies. The data is licensed, so the import downloads it only with the data delivery token, and the token never goes to another server. The import skips the download when the export has not changed and checks the file against its checksum. It is off by default and is not required in production; with `os` in `SEPA_SANCTIONS_LISTS`, the deployment check fails while the token is missing.
+
+### Changed
+- A failed import of a sanctions list that is not in `SEPA_SANCTIONS_LISTS` no longer pages the person on call, because screening does not use that list yet and no payment stops. It is logged as a warning.
+- `sepa:sanctions-import` is no longer recorded by Telescope, whose request watcher would read the whole downloaded file into memory.
+
 ## [7.20.14] - 2026-12-20
 
 ### Changed

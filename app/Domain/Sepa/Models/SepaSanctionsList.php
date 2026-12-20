@@ -30,6 +30,9 @@ class SepaSanctionsList extends Model
     /** The list of the Lithuanian Financial Crime Investigation Service. */
     public const string SOURCE_LT = 'lt_fntt';
 
+    /** OpenSanctions data on the European Union, United Nations and Lithuanian lists. */
+    public const string SOURCE_OS = 'opensanctions';
+
     /** Being written; a row left in this state means the import stopped. */
     public const string IMPORTING = 'importing';
 

@@ -7,6 +7,7 @@ namespace App\Domain\Sepa\Console\Commands;
 use App\Domain\Sepa\Models\SepaSanctionsList;
 use App\Domain\Sepa\Screening\EuSanctionsListImporter;
 use App\Domain\Sepa\Screening\LtSanctionsListImporter;
+use App\Domain\Sepa\Screening\OpenSanctionsImporter;
 use App\Domain\Sepa\Screening\SanctionsListSources;
 use App\Domain\Sepa\Screening\UnSanctionsListImporter;
 use App\Domain\Sepa\Services\ClearanceReview;
@@ -21,7 +22,8 @@ use Throwable;
 /**
  * Imports the sanctions lists for SEPA screening: the European Union list,
  * the United Nations Security Council list and the list of the Financial
- * Crime Investigation Service (sepa.screening.lists). On the schedule it runs
+ * Crime Investigation Service, and the OpenSanctions data when the
+ * institution chose it (sepa.screening.lists). On the schedule it runs
  * only while SEPA is on with SEPA_SCREENING_PROVIDER=eu; --file imports a
  * downloaded copy of one list at any time. A list that fails does not stop
  * the others, and each one pages the person on call on its own.
@@ -29,7 +31,7 @@ use Throwable;
 final class ImportSanctionsList extends Command
 {
     protected $signature = 'sepa:sanctions-import
-                            {--list= : Import only this list: eu, un or lt (every configured list when left out)}
+                            {--list= : Import only this list: eu, un, lt or os (every configured list when left out)}
                             {--file= : Import this downloaded file of one list (the --list option, or the European Union list)}';
 
     protected $description = 'Import the sanctions lists for SEPA screening';
@@ -47,6 +49,7 @@ final class ImportSanctionsList extends Command
         'eu' => 'The European Commission publishes it as the consolidated list of financial sanctions of the European Union.',
         'un' => 'The United Nations Security Council publishes it as its consolidated sanctions list.',
         'lt' => 'The Financial Crime Investigation Service of Lithuania publishes it as its list of companies that sanctioned persons own or control.',
+        'os' => 'OpenSanctions publishes it from the European Union, United Nations and Lithuanian lists, with the companies their entries own or control.',
     ];
 
     public function handle(CustomerScreening $customers, ClearanceReview $review, SepaOnCall $onCall): int
@@ -56,7 +59,7 @@ final class ImportSanctionsList extends Command
         $only = $this->option('list');
         $only = is_string($only) && $only !== '' ? strtolower($only) : null;
         if ($only !== null && ! isset(SanctionsListSources::LISTS[$only])) {
-            $this->error('There is no sanctions list called ' . $only . '. The lists are eu, un and lt.');
+            $this->error('There is no sanctions list called ' . $only . '. The lists are eu, un, lt and os.');
 
             return self::FAILURE;
         }
@@ -71,7 +74,8 @@ final class ImportSanctionsList extends Command
             ? [$only ?? 'eu']
             : array_values(array_filter(SanctionsListSources::configured(), fn (string $list): bool => isset(SanctionsListSources::LISTS[$list])));
 
-        $lock = Cache::lock('sepa:sanctions-import', 900);
+        // An hour: the OpenSanctions file is large.
+        $lock = Cache::lock('sepa:sanctions-import', 3600);
         if (! $lock->get()) {
             $this->error('Another import of the sanctions list is running.');
 
@@ -123,12 +127,25 @@ final class ImportSanctionsList extends Command
         $importer = match ($list) {
             'un'    => $this->laravel->make(UnSanctionsListImporter::class),
             'lt'    => $this->laravel->make(LtSanctionsListImporter::class),
+            'os'    => $this->laravel->make(OpenSanctionsImporter::class),
             default => $this->laravel->make(EuSanctionsListImporter::class),
         };
 
         try {
             $outcome = $file !== null ? $importer->importFile($file) : $importer->importFromUrl();
         } catch (Throwable $e) {
+            // A list that screening does not use yet (being set up, such as
+            // the OpenSanctions data before it is added to
+            // SEPA_SANCTIONS_LISTS) stops no payment, so nobody is paged.
+            if (! in_array($list, SanctionsListSources::configured(), true)) {
+                Log::warning("SEPA: the import of the {$title} failed. Screening does not use this list yet, so no payment stops.", [
+                    'list'  => $list,
+                    'error' => mb_substr($e->getMessage(), 0, 300),
+                ]);
+                $this->error($e->getMessage());
+
+                return null;
+            }
             Log::critical("SEPA: the import of the {$title} failed. The active list stays; after 25 hours without a successful check every SEPA payment stops.", [
                 'list'  => $list,
                 'error' => mb_substr($e->getMessage(), 0, 300),
