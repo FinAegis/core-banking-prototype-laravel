@@ -144,7 +144,7 @@
                 @endforeach
             </div>
             <div class="mt-8 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
-                <p class="text-slate-500 max-w-2xl">The demo uses a made-up list. Adapters for the European Union, United Nations and Lithuanian lists are included and switched off by default. An adapter for the OpenSanctions data is included too. It adds the companies that listed people own or control, and it needs a licence from OpenSanctions. The company that runs a deployment stays responsible for its screening and its reports to the authorities.</p>
+                <p class="text-slate-500 max-w-2xl">The demo uses a made-up list. Adapters for the European Union, United Nations and Lithuanian lists are included and switched off by default. An adapter for the OpenSanctions data is included too. It adds the companies that the people and companies on those lists own or control. It needs a licence from OpenSanctions. The company that runs a deployment stays responsible for its screening and its reports to the authorities.</p>
                 <a href="{{ route('features.show', 'payment-rails') }}#sepa" class="btn-secondary flex-shrink-0">Read About the Connector</a>
             </div>
           </div>
