@@ -102,7 +102,7 @@ final class AppleNotificationsWebhookController
                 ]);
 
                 $this->dispatch($decoded, $notificationUuid);
-            });
+            }, attempts: 3); // the store never sends it again after a deadlock
         } catch (Throwable $e) {
             // §5.4 / acceptance §9: ALWAYS 200 — log only.
             Log::error('iap.apple.webhook.handler_error', [

@@ -123,7 +123,7 @@ final class GooglePlayWebhookController
                 ]);
 
                 $this->dispatch($rtdn, $messageId);
-            });
+            }, attempts: 3); // the store never sends it again after a deadlock
         } catch (Throwable $e) {
             // §5.5 / acceptance §9: always 200.
             Log::error('iap.google.webhook.handler_error', [

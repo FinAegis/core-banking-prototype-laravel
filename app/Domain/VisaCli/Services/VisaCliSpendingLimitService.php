@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domain\VisaCli\Services;
 
+use App\Domain\VisaCli\Exceptions\VisaCliPaymentException;
 use App\Domain\VisaCli\Models\VisaCliSpendingLimit;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -61,8 +63,12 @@ class VisaCliSpendingLimitService
     {
         // One request creates the limit at a time: the unique key does not
         // cover a limit without a team.
-        return $this->findLimit($agentId) ?? Cache::lock('spending-limit:visa-cli:' . hash('sha256', $agentId), 10)
-            ->block(5, fn (): VisaCliSpendingLimit => $this->findLimit($agentId) ?? $this->createDefaultLimit($agentId));
+        try {
+            return $this->findLimit($agentId) ?? Cache::lock('spending-limit:visa-cli:' . hash('sha256', $agentId), 10)
+                ->block(5, fn (): VisaCliSpendingLimit => $this->findLimit($agentId) ?? $this->createDefaultLimit($agentId));
+        } catch (LockTimeoutException $e) {
+            throw new VisaCliPaymentException("Another payment of agent {$agentId} is being checked. Please try again.", 0, $e);
+        }
     }
 
     /**

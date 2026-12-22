@@ -31,19 +31,19 @@ function mcJoinWaitlist(User $user): JsonResponse
 it('gives two people who join at once different positions', function (): void {
     /** @var MultiConnectionTestCase $this */
     [$first, $second] = User::factory()->count(2)->create()->all();
-    $waited = null;
+    $meanwhile = null;
     $armed = true;
-    CardWaitlist::creating(function () use (&$armed, &$waited, $second): void {
+    CardWaitlist::creating(function () use (&$armed, &$meanwhile, $second): void {
         if ($armed) {
             $armed = false;
-            $waited = $this->competeWith(fn () => mcJoinWaitlist($second));
+            $meanwhile = $this->asAnotherRequest(fn () => mcJoinWaitlist($second))->getStatusCode();
         }
     });
 
     mcJoinWaitlist($first);
     $answer = mcJoinWaitlist($second);
 
-    expect($waited)->not->toBeNull()
+    expect($meanwhile)->toBe(503)
         ->and($answer->getStatusCode())->toBe(201)
         ->and(CardWaitlist::query()->orderBy('position')->pluck('user_id', 'position')->all())
         ->toBe([1 => $first->id, 2 => $second->id]);

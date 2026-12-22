@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A store notification about a subscription is no longer lost when two arrive at once. Before, both could count the same event number, and one of them was refused.
 - Repeating a machine payment while the first one is being settled gives the first receipt or a clear message, not a server error. The same applies to an agent who signs up twice.
 - On PostgreSQL, closing an account no longer waits for itself.
+- A store notification is handled again when the database ends a deadlock. Before, it was lost.
+- When too many people join the card waitlist at once, the answer asks the person to try again.
 - A governance poll can be completed again, and its result can be read through the API. Before, both ended in an error on every database. This includes polls with numbered options and the monthly basket poll. When completing a poll fails, the poll stays open and can be completed again.
 - The real-time fraud check of a transaction works again. It read fields that the transaction table does not have, so on MySQL and MariaDB it always ended in an error. New users now get a behaviour profile, and a decision to block a transaction is no longer replaced with a review. A failure after the decision, such as a fraud case that cannot be opened, no longer changes the decision either. Compliance staff can start the check of a transaction or a user through the API, which refused everyone before. A withdrawal that empties an account is now noticed. `FRAUD_ANOMALY_DETECTION_ENABLED` now also applies to the real-time check, and it stays off by default.
 - Fraud scores can be saved on MariaDB and PostgreSQL. Their tables now accept the numeric identifiers of transactions and users.

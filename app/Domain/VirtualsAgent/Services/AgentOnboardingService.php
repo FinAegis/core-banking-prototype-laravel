@@ -31,13 +31,18 @@ class AgentOnboardingService
     /**
      * Onboard a new Virtuals agent into FinAegis.
      *
-     * Atomic operation: creates profile, provisions spending limit, generates
+     * Atomic operation: creates profile, sets the spending limit, generates
      * TrustCert subject, and activates — all within a single transaction.
+     * Only a default spending limit may stay behind when it fails.
      */
     public function onboardAgent(AgentOnboardingRequest $request): VirtualsAgentProfile
     {
         // Validate inputs
         $this->validateOnboardingRequest($request);
+
+        // The limit is saved before the transaction. Inside it, a payment of
+        // the same agent would not see the limit yet and would create another.
+        $this->spendingLimitService->getOrCreateLimit($request->virtualsAgentId);
 
         try {
             return $this->createAgent($request);
@@ -122,7 +127,7 @@ class AgentOnboardingService
             ]);
 
             return $profile->refresh();
-        });
+        }, attempts: 3);
     }
 
     /**

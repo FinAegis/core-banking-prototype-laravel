@@ -126,7 +126,7 @@ abstract class MultiConnectionTestCase extends BaseTestCase
 
             return null;
         } catch (Throwable $e) {
-            if ($e instanceof LockTimeoutException || $this->wasLockTimeout($e)) {
+            if ($this->wasLockTimeout($e)) {
                 return $e;
             }
 
@@ -141,11 +141,11 @@ abstract class MultiConnectionTestCase extends BaseTestCase
             : "set innodb_lock_wait_timeout = {$seconds}");
     }
 
-    /** True when a statement gave up waiting for a row that another session holds. */
+    /** True when a request gave up waiting for a lock that another one holds. */
     protected function wasLockTimeout(Throwable $e): bool
     {
         for ($cause = $e; $cause !== null; $cause = $cause->getPrevious()) {
-            if (str_contains($cause->getMessage(), 'Lock wait timeout') || str_contains($cause->getMessage(), '55P03')) {
+            if ($cause instanceof LockTimeoutException || str_contains($cause->getMessage(), 'Lock wait timeout') || str_contains($cause->getMessage(), '55P03')) {
                 return true;
             }
         }

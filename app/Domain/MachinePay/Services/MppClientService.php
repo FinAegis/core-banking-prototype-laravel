@@ -11,6 +11,7 @@ use App\Domain\MachinePay\Exceptions\MppSettlementException;
 use App\Domain\MachinePay\Models\MppSpendingLimit;
 use App\Support\MachinePaymentScope;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -140,15 +141,19 @@ class MppClientService
         $owner = MachinePaymentScope::limitOwner($user);
         $lock = 'spending-limit:mpp:' . hash('sha256', (string) json_encode([$agentId, $owner]));
 
-        return $this->findLimit($agentId, $user) ?? Cache::lock($lock, 10)->block(5, fn (): MppSpendingLimit => $this->findLimit($agentId, $user) ?? MppSpendingLimit::create([
-            'agent_id'     => $agentId,
-            'daily_limit'  => (int) config('machinepay.agent_spending.default_daily_limit', 5000),
-            'per_tx_limit' => (int) config('machinepay.agent_spending.default_per_transaction_limit', 100),
-            'spent_today'  => 0,
-            'auto_pay'     => (bool) config('machinepay.client.auto_pay', false),
-            'last_reset'   => now()->toDateString(),
-            ...$owner,
-        ]));
+        try {
+            return $this->findLimit($agentId, $user) ?? Cache::lock($lock, 10)->block(5, fn (): MppSpendingLimit => $this->findLimit($agentId, $user) ?? MppSpendingLimit::create([
+                'agent_id'     => $agentId,
+                'daily_limit'  => (int) config('machinepay.agent_spending.default_daily_limit', 5000),
+                'per_tx_limit' => (int) config('machinepay.agent_spending.default_per_transaction_limit', 100),
+                'spent_today'  => 0,
+                'auto_pay'     => (bool) config('machinepay.client.auto_pay', false),
+                'last_reset'   => now()->toDateString(),
+                ...$owner,
+            ]));
+        } catch (LockTimeoutException $e) {
+            throw MppSettlementException::spendingLimitBusy($agentId, $e);
+        }
     }
 
     /**

@@ -6,6 +6,9 @@ namespace Tests\MultiConnection\MachinePay;
 
 use App\Domain\MachinePay\Models\MppSpendingLimit;
 use App\Domain\MachinePay\Services\MppClientService;
+use App\Domain\VirtualsAgent\DataObjects\AgentOnboardingRequest;
+use App\Domain\VirtualsAgent\Models\VirtualsAgentProfile;
+use App\Domain\VirtualsAgent\Services\AgentOnboardingService;
 use App\Domain\VisaCli\Models\VisaCliSpendingLimit;
 use App\Domain\VisaCli\Services\VisaCliSpendingLimitService;
 use App\Models\User;
@@ -44,6 +47,28 @@ it('creates one limit and counts both payments when an agent pays twice at once'
     $pay();
     $pay();
 
-    expect($waited)->not->toBeNull()
+    expect($waited?->getMessage())->toContain('Please try again')
         ->and($model::query()->pluck($spent)->all())->toBe([80]);
 })->with(['mpp for a user', 'mpp without an owner', 'visa cli']);
+
+it('keeps one limit when an agent pays before its sign-up is saved', function (): void {
+    /** @var MultiConnectionTestCase $this */
+    $owner = User::factory()->createOne();
+    $armed = true;
+    VirtualsAgentProfile::updating(function () use (&$armed): void {
+        if ($armed) {
+            $armed = false;
+            $this->asAnotherRequest(fn () => app(VisaCliSpendingLimitService::class)->getOrCreateLimit('agent-new'));
+        }
+    });
+
+    $profile = app(AgentOnboardingService::class)->onboardAgent(new AgentOnboardingRequest(
+        virtualsAgentId: 'agent-new',
+        employerUserId: $owner->id,
+        agentName: 'Agent',
+        dailyLimitCents: 700,
+    ));
+
+    expect($armed)->toBeFalse()
+        ->and(VisaCliSpendingLimit::query()->pluck('daily_limit', 'id')->all())->toBe([$profile->x402_spending_limit_id => 700]);
+});

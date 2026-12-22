@@ -13,6 +13,8 @@ use App\Domain\MachinePay\Events\MppPaymentSettled;
 use App\Domain\MachinePay\Events\MppPaymentVerified;
 use App\Domain\MachinePay\Exceptions\MppSettlementException;
 use App\Domain\MachinePay\Models\MppPayment;
+use Illuminate\Database\DetectsConcurrencyErrors;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -26,6 +28,8 @@ use Illuminate\Support\Str;
  */
 class MppSettlementService
 {
+    use DetectsConcurrencyErrors;
+
     public function __construct(
         private readonly MppVerificationService $verification,
         private readonly MppRailResolverService $railResolver,
@@ -109,19 +113,25 @@ class MppSettlementService
             }
 
             // Record the payment attempt
-            $payment = MppPayment::create([
-                'uuid'             => Str::uuid()->toString(),
-                'challenge_id'     => $challenge->id,
-                'rail'             => $credential->rail,
-                'amount_cents'     => $challenge->amountCents,
-                'currency'         => $challenge->currency,
-                'status'           => MppSettlementStatus::VERIFIED->value,
-                'payer_identifier' => $credential->payerIdentifier,
-                'endpoint_method'  => '',
-                'endpoint_path'    => $challenge->resourceId,
-                'payment_payload'  => $credential->toArray(),
-                'payload_hash'     => $payloadHash,
-            ]);
+            try {
+                $payment = MppPayment::create([
+                    'uuid'             => Str::uuid()->toString(),
+                    'challenge_id'     => $challenge->id,
+                    'rail'             => $credential->rail,
+                    'amount_cents'     => $challenge->amountCents,
+                    'currency'         => $challenge->currency,
+                    'status'           => MppSettlementStatus::VERIFIED->value,
+                    'payer_identifier' => $credential->payerIdentifier,
+                    'endpoint_method'  => '',
+                    'endpoint_path'    => $challenge->resourceId,
+                    'payment_payload'  => $credential->toArray(),
+                    'payload_hash'     => $payloadHash,
+                ]);
+            } catch (QueryException $e) {
+                // MySQL and MariaDB end the race here with a deadlock. The
+                // payment rail has not been called yet.
+                throw $this->causedByConcurrencyError($e) ? MppSettlementException::alreadyInProgress($challenge->id, $e) : $e;
+            }
 
             Log::info('MPP: Payment record created', [
                 'payment_id'   => $payment->uuid,
