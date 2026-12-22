@@ -39,6 +39,10 @@ return new class () extends Migration {
 
             // Rename the temporary table
             Schema::rename('assets_temp', 'assets');
+        } elseif (DB::getDriverName() === 'pgsql') {
+            // Laravel builds an enum on PostgreSQL as a text column with a check constraint.
+            DB::statement('ALTER TABLE assets DROP CONSTRAINT IF EXISTS assets_type_check');
+            DB::statement("ALTER TABLE assets ADD CONSTRAINT assets_type_check CHECK (type IN ('fiat', 'crypto', 'commodity', 'custom', 'basket'))");
         } else {
             // For other databases that support ALTER COLUMN
             DB::statement("ALTER TABLE assets MODIFY COLUMN type ENUM('fiat', 'crypto', 'commodity', 'custom', 'basket')");

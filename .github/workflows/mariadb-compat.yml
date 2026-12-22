@@ -32,7 +32,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [api, core, extended]
+        include:
+          - shard: api
+            reports: junit/api-1.xml
+          - shard: core
+            reports: junit/core-1.xml junit/core-2.xml junit/core-3.xml
+          - shard: extended
+            reports: junit/extended-1.xml
 
     services:
       mariadb:
@@ -159,32 +165,7 @@ jobs:
       - name: List MariaDB failures
         if: always()
         run: |
-          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
-          import glob, re, xml.etree.ElementTree as ET
-          rows = []
-          for path in sorted(glob.glob("junit/*.xml")):
-              try:
-                  root = ET.parse(path).getroot()
-              except ET.ParseError:
-                  continue
-              for case in root.iter("testcase"):
-                  for kind in ("failure", "error"):
-                      node = case.find(kind)
-                      if node is None:
-                          continue
-                      text = (node.get("message") or node.text or "").strip()
-                      first = next((l.strip() for l in text.splitlines() if l.strip()), "")
-                      sqlstate = re.search(r"SQLSTATE\[[0-9A-Z]+\][^(]*", text)
-                      rows.append((case.get("file") or case.get("classname") or "?", case.get("name") or "?", (sqlstate.group(0) if sqlstate else first)[:220]))
-          print("## Feature tests on MariaDB 11.4")
-          print()
-          print(f"Failing tests: {len(rows)}")
-          if rows:
-              print()
-              print("| File | Test | Error |")
-              print("|---|---|---|")
-              for f, n, e in rows[:200]:
-                  f = re.sub(r"^.*?/tests/", "tests/", f)
-                  print(f"| {f} | {n.replace('|', '/')} | {e.replace('|', '/')} |")
-          PY
+          status=0
+          ./bin/junit-failures "Feature tests on MariaDB 11.4 (${{ matrix.shard }})" ${{ matrix.reports }} >> "$GITHUB_STEP_SUMMARY" || status=$?
           cat "$GITHUB_STEP_SUMMARY"
+          exit "$status"

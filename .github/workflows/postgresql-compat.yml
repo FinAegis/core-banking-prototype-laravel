@@ -1,0 +1,420 @@
+name: PostgreSQL Compatibility
+
+# FinAegis is being made to run on PostgreSQL 15 and newer as well as on MySQL
+# and MariaDB (docs/superpowers/specs/2026-12-22-postgresql-support-design.md).
+#
+# This workflow runs the test folders that need a database server on PostgreSQL
+# and lists every failing test in the job summary. It also compares the schema
+# that the migrations build on MariaDB, which production runs, with the one they
+# build on PostgreSQL. It is non-blocking (continue-on-error, separate workflow)
+# until the list is empty; then it becomes a required check.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: postgresql-compat-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  feature-tests-postgresql:
+    name: Feature Tests on PostgreSQL 15 (${{ matrix.shard }}, non-blocking)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: api
+            reports: junit/api-1.xml
+          - shard: core
+            reports: junit/core-1.xml junit/core-2.xml junit/core-3.xml
+          - shard: extended
+            reports: junit/extended-1.xml
+
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    env:
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_DATABASE: testing
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, dom, fileinfo, mysql, pgsql, pdo_pgsql, redis, opcache, pcntl, gd, imagick, bcmath, intl, zip, soap, gmp
+          tools: composer:v2
+          coverage: none
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Get Composer Cache Directory
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ${{ steps.composer-cache.outputs.dir }}
+            node_modules
+            ~/.npm
+          key: ${{ runner.os }}-feature-deps-${{ hashFiles('**/composer.lock', '**/package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-feature-deps-
+
+      # A service container cannot be given server settings, so the server starts here.
+      # Dropping some 400 tables at once needs more locks than the default allows. The
+      # durability settings only make a throwaway test database faster.
+      - name: Start PostgreSQL 15
+        run: |
+          docker run -d --name pg -p 5432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=testing postgres:15 \
+            -c max_locks_per_transaction=1024 -c lock_timeout=60s \
+            -c fsync=off -c synchronous_commit=off -c full_page_writes=off
+          for _ in $(seq 1 60); do
+            # Over TCP, because the server that initialises the image listens on the socket only.
+            if docker exec pg pg_isready -h 127.0.0.1 -U postgres -d testing; then exit 0; fi
+            sleep 1
+          done
+          docker logs pg
+          exit 1
+
+      - name: Setup Environment
+        run: |
+          cp .env.testing .env
+          {
+            echo "DB_CONNECTION=pgsql"
+            echo "DB_HOST=127.0.0.1"
+            echo "DB_PORT=5432"
+            echo "DB_DATABASE=testing"
+            echo "DB_USERNAME=postgres"
+            echo "DB_PASSWORD=postgres"
+          } >> .env
+
+      - name: Install Dependencies
+        run: |
+          composer install --prefer-dist --no-progress --optimize-autoloader --no-interaction
+          npm ci --prefer-offline --no-audit
+          npm run build
+
+      - name: Migrate
+        run: |
+          php artisan config:clear
+          php artisan migrate --force
+
+      - name: Run Feature Tests
+        env:
+          CI: true
+          PEST_NO_SORT: true
+          MEMORY_LIMIT: 2G
+          PEST_PARALLEL: false
+          PEST_STOP_ON_FAILURE: 'false'
+          SHARD: ${{ matrix.shard }}
+        run: |
+          chmod +x ./bin/pest-batch ./bin/pest-rest
+          mkdir -p junit
+          status=0
+          batch() {
+            PEST_JUNIT_FILE="junit/${SHARD}-$1.xml" "${@:2}" || status=1
+          }
+          case "$SHARD" in
+            api)
+              batch 1 ./bin/pest-batch tests/Feature/Api
+              ;;
+            core)
+              batch 1 ./bin/pest-batch tests/Feature/Http tests/Feature/Domain tests/Feature/Models
+              batch 2 ./bin/pest-batch tests/Feature/Cache tests/Feature/Exchange tests/Feature/Basket
+              batch 3 ./bin/pest-batch tests/Feature/Console tests/Feature/Subscription
+              ;;
+            extended)
+              batch 1 ./bin/pest-rest tests/Feature \
+                tests/Feature/Api \
+                tests/Feature/Http tests/Feature/Domain tests/Feature/Models \
+                tests/Feature/Cache tests/Feature/Exchange tests/Feature/Basket \
+                tests/Feature/Console tests/Feature/Subscription
+              ;;
+          esac
+          exit "$status"
+
+      - name: List PostgreSQL failures
+        if: always()
+        run: |
+          status=0
+          ./bin/junit-failures "Feature tests on PostgreSQL 15 (${{ matrix.shard }})" ${{ matrix.reports }} >> "$GITHUB_STEP_SUMMARY" || status=$?
+          cat "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+  other-suites-postgresql:
+    name: Integration, Security and Multi-Connection Tests on PostgreSQL 15 (non-blocking)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    continue-on-error: true
+
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    env:
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_DATABASE: testing
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, dom, fileinfo, mysql, pgsql, pdo_pgsql, redis, opcache, pcntl, gd, imagick, bcmath, intl, zip, soap, gmp
+          tools: composer:v2
+          coverage: none
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Get Composer Cache Directory
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ${{ steps.composer-cache.outputs.dir }}
+            node_modules
+            ~/.npm
+          key: ${{ runner.os }}-feature-deps-${{ hashFiles('**/composer.lock', '**/package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-feature-deps-
+
+      # A service container cannot be given server settings, so the server starts here.
+      # Dropping some 400 tables at once needs more locks than the default allows. The
+      # durability settings only make a throwaway test database faster.
+      - name: Start PostgreSQL 15
+        run: |
+          docker run -d --name pg -p 5432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=testing postgres:15 \
+            -c max_locks_per_transaction=1024 -c lock_timeout=60s \
+            -c fsync=off -c synchronous_commit=off -c full_page_writes=off
+          for _ in $(seq 1 60); do
+            # Over TCP, because the server that initialises the image listens on the socket only.
+            if docker exec pg pg_isready -h 127.0.0.1 -U postgres -d testing; then exit 0; fi
+            sleep 1
+          done
+          docker logs pg
+          exit 1
+
+      - name: Setup Environment
+        run: |
+          cp .env.testing .env
+          {
+            echo "DB_CONNECTION=pgsql"
+            echo "DB_HOST=127.0.0.1"
+            echo "DB_PORT=5432"
+            echo "DB_DATABASE=testing"
+            echo "DB_USERNAME=postgres"
+            echo "DB_PASSWORD=postgres"
+          } >> .env
+
+      - name: Install Dependencies
+        run: |
+          composer install --prefer-dist --no-progress --optimize-autoloader --no-interaction
+          npm ci --prefer-offline --no-audit
+          npm run build
+
+      - name: Migrate
+        run: |
+          php artisan config:clear
+          php artisan migrate --force
+
+      - name: Run Tests
+        env:
+          CI: true
+          PEST_NO_SORT: true
+          MEMORY_LIMIT: 2G
+          PEST_PARALLEL: false
+          PEST_STOP_ON_FAILURE: 'false'
+        run: |
+          chmod +x ./bin/pest-batch
+          mkdir -p junit
+          status=0
+          PEST_JUNIT_FILE=junit/integration.xml ./bin/pest-batch tests/Integration || status=1
+          PEST_JUNIT_FILE=junit/security.xml CONFIG_FILE=phpunit.security.xml ./bin/pest-batch tests/Security || status=1
+          PEST_JUNIT_FILE=junit/multi-connection.xml ./bin/pest-batch tests/MultiConnection || status=1
+          exit "$status"
+
+      - name: List PostgreSQL failures
+        if: always()
+        run: |
+          status=0
+          ./bin/junit-failures "Integration, security and multi-connection tests on PostgreSQL 15" junit/integration.xml junit/security.xml junit/multi-connection.xml >> "$GITHUB_STEP_SUMMARY" || status=$?
+          cat "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+  schema-parity:
+    name: Schema Parity, MariaDB 11.4 and PostgreSQL 15 (non-blocking)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: true
+
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: root
+          MARIADB_DATABASE: parity
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, dom, fileinfo, mysql, pgsql, pdo_pgsql, redis, opcache, pcntl, gd, imagick, bcmath, intl, zip, soap, gmp
+          tools: composer:v2
+          coverage: none
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Get Composer Cache Directory
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ${{ steps.composer-cache.outputs.dir }}
+            node_modules
+            ~/.npm
+          key: ${{ runner.os }}-feature-deps-${{ hashFiles('**/composer.lock', '**/package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-feature-deps-
+
+      # A service container cannot be given server settings, so the server starts here.
+      # Dropping some 400 tables at once needs more locks than the default allows. The
+      # durability settings only make a throwaway test database faster.
+      - name: Start PostgreSQL 15
+        run: |
+          docker run -d --name pg -p 5432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=parity postgres:15 \
+            -c max_locks_per_transaction=1024 -c lock_timeout=60s \
+            -c fsync=off -c synchronous_commit=off -c full_page_writes=off
+          for _ in $(seq 1 60); do
+            # Over TCP, because the server that initialises the image listens on the socket only.
+            if docker exec pg pg_isready -h 127.0.0.1 -U postgres -d parity; then exit 0; fi
+            sleep 1
+          done
+          docker logs pg
+          exit 1
+
+      - name: Setup Environment
+        run: cp .env.testing .env
+
+      - name: Install Dependencies
+        run: |
+          composer install --prefer-dist --no-progress --optimize-autoloader --no-interaction
+
+      - name: Migrate MariaDB
+        env:
+          DB_CONNECTION: mariadb
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_DATABASE: parity
+          DB_USERNAME: root
+          DB_PASSWORD: root
+        run: |
+          php artisan migrate --force
+          mysql -h 127.0.0.1 -uroot -proot -e 'CREATE DATABASE parity_tenant'
+          DB_DATABASE=parity_tenant php artisan migrate --force --path=database/migrations/tenant
+
+      - name: Migrate PostgreSQL
+        env:
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: parity
+          DB_USERNAME: postgres
+          DB_PASSWORD: postgres
+        run: |
+          php artisan migrate --force
+          docker exec pg createdb -U postgres parity_tenant
+          DB_DATABASE=parity_tenant php artisan migrate --force --path=database/migrations/tenant
+
+      - name: Compare the schemas
+        run: |
+          php artisan db:schema-parity \
+            mariadb://root:root@127.0.0.1:3306/parity \
+            pgsql://postgres:postgres@127.0.0.1:5432/parity
+
+      - name: Compare the tenant schemas
+        if: always()
+        run: |
+          php artisan db:schema-parity \
+            mariadb://root:root@127.0.0.1:3306/parity_tenant \
+            pgsql://postgres:postgres@127.0.0.1:5432/parity_tenant \
+            --allowlist=database/schema-parity-tenant-allowlist.php
