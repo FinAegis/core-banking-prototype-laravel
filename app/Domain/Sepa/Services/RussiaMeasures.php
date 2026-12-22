@@ -8,6 +8,7 @@ use App\Domain\Sepa\Exceptions\SepaOperatorRefused;
 use App\Domain\Sepa\Exceptions\SepaPaymentRefused;
 use App\Domain\Sepa\Models\SepaResidenceDeclaration;
 use App\Domain\Sepa\Screening\VerifiedIdentities;
+use App\Infrastructure\Database\Savepoint;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -138,11 +139,11 @@ final class RussiaMeasures
         }
 
         try {
-            $declaration = SepaResidenceDeclaration::query()->create([
+            $declaration = Savepoint::forModel(SepaResidenceDeclaration::class, fn () => SepaResidenceDeclaration::query()->create([
                 'user_id'           => $user->id,
                 'residence_country' => $country,
                 'declared_at'       => now(),
-            ]);
+            ]));
         } catch (UniqueConstraintViolationException) {
             // Another request stated it first: answer as for a repeat.
             return $this->declare($user, $country);

@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Api;
 use App\Domain\Custodian\Connectors\MockBankConnector;
 use App\Domain\Custodian\Models\CustodianWebhook;
 use App\Http\Controllers\Controller;
+use App\Infrastructure\Database\Savepoint;
 use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -178,7 +179,7 @@ class CustodianWebhookController extends Controller
 
         // Store webhook for processing
         try {
-            $webhook = CustodianWebhook::create(
+            $webhook = Savepoint::forModel(CustodianWebhook::class, fn () => CustodianWebhook::create(
                 [
                     'custodian_name' => $custodianName,
                     'event_type'     => $eventType,
@@ -188,7 +189,7 @@ class CustodianWebhookController extends Controller
                     'signature'      => $signature,
                     'status'         => 'pending',
                 ]
-            );
+            ));
 
             // Dispatch job to process webhook asynchronously
             dispatch(new \App\Jobs\ProcessCustodianWebhook($webhook->uuid));

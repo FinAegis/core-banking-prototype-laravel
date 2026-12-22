@@ -19,6 +19,7 @@ use App\Domain\Sepa\Models\SepaScreeningClearance;
 use App\Domain\Sepa\Screening\ListEntryFingerprints;
 use App\Domain\Sepa\Screening\ScreeningClearances;
 use App\Domain\User\Models\UserInvitation;
+use App\Infrastructure\Database\Savepoint;
 use App\Models\User;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -152,7 +153,7 @@ final class SepaApprovals
         }
 
         try {
-            $approval = SepaApproval::query()->create([
+            $approval = Savepoint::forModel(SepaApproval::class, fn () => SepaApproval::query()->create([
                 'uuid'             => (string) Str::uuid(),
                 'action'           => $action,
                 'sepa_payment_id'  => $subject instanceof SepaPayment ? $subject->id : null,
@@ -166,7 +167,7 @@ final class SepaApprovals
                 'confirmed_at'     => $via === self::VIA_PANEL ? now() : null,
                 'status'           => SepaApproval::PENDING,
                 'pending_marker'   => true,
-            ]);
+            ]));
         } catch (UniqueConstraintViolationException) {
             // Another request for the same decision was made at this moment.
             $open = $this->open($action, $subject);

@@ -29,6 +29,7 @@ use App\Domain\Subscription\Models\SubscriptionConsentLog;
 use App\Domain\Subscription\Projections\SubscriptionProjection;
 use App\Domain\Subscription\Services\ConsentLogWriter;
 use App\Domain\Subscription\Services\SubscriptionService;
+use App\Infrastructure\Database\Savepoint;
 use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
@@ -912,7 +913,7 @@ final class IapSubscriptionService
         }
 
         try {
-            IapReceipt::query()->create($data);
+            Savepoint::forModel(IapReceipt::class, fn () => IapReceipt::query()->create($data));
         } catch (QueryException $e) {
             // Duplicate receipt row for the same originalTransactionId is fine
             // (mobile retry storm). Log and move on — the subscription row is

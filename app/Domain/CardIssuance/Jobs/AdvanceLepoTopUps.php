@@ -13,6 +13,7 @@ use App\Domain\CardIssuance\Providers\Lepo\LepoCardLifecycle;
 use App\Domain\CardIssuance\Providers\Lepo\LepoDepositMatcher;
 use App\Domain\CardIssuance\Providers\Lepo\LepoTopUpPipeline;
 use App\Domain\CardIssuance\Providers\Lepo\LepoTopUps;
+use App\Infrastructure\Database\Savepoint;
 use App\Models\User;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -177,7 +178,7 @@ final class AdvanceLepoTopUps implements ShouldQueue, ShouldBeUnique
 
         $topup = new CardTopUp();
         try {
-            $topup->forceFill([
+            Savepoint::forModel($topup, fn () => $topup->forceFill([
                 'user_id'            => $holder->user_id,
                 'card_id'            => $card instanceof Card ? $card->id : null,
                 'funding_account_id' => $card instanceof Card && $card->funding_account_id !== null
@@ -194,7 +195,7 @@ final class AdvanceLepoTopUps implements ShouldQueue, ShouldBeUnique
                 'last_error'          => $reason,
                 'provider_deposit_id' => $deposit['id'],
                 'expires_at'          => now(),
-            ])->save();
+            ])->save());
         } catch (UniqueConstraintViolationException) {
             return null; // another run recorded this deposit first
         }

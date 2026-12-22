@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\CardIssuance\Models;
 
 use App\Domain\Shared\Traits\UsesTenantConnection;
+use App\Infrastructure\Database\Savepoint;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\UniqueConstraintViolationException;
 
@@ -54,7 +55,7 @@ class CardStaffFreeze extends Model
         $hold->source = $source;
 
         try {
-            $hold->save();
+            Savepoint::forModel($hold, fn () => $hold->save());
         } catch (UniqueConstraintViolationException) {
             // A concurrent freeze recorded the same card first; the card is held either way.
         }

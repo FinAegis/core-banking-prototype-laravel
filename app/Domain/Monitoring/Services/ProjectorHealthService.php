@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Monitoring\Services;
 
+use App\Infrastructure\Database\Savepoint;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -93,9 +94,9 @@ class ProjectorHealthService
     private function getLastProcessedAt(string $projectorClass): ?\Illuminate\Support\Carbon
     {
         try {
-            $record = DB::table('projector_statuses')
+            $record = Savepoint::run(DB::connection(), fn () => DB::table('projector_statuses')
                 ->where('projector_name', $projectorClass)
-                ->first();
+                ->first());
         } catch (\Illuminate\Database\QueryException) {
             return null;
         }
@@ -113,9 +114,9 @@ class ProjectorHealthService
     private function calculateLag(string $projectorClass): int
     {
         try {
-            $lastProcessedId = DB::table('projector_statuses')
+            $lastProcessedId = Savepoint::run(DB::connection(), fn () => DB::table('projector_statuses')
                 ->where('projector_name', $projectorClass)
-                ->value('last_processed_event_id');
+                ->value('last_processed_event_id'));
         } catch (\Illuminate\Database\QueryException) {
             return 0;
         }

@@ -6,6 +6,7 @@ namespace App\Infrastructure\Database;
 
 use Closure;
 use Illuminate\Database\Connection;
+use Illuminate\Database\Eloquent\Model;
 
 /**
  * Runs a statement whose database error the caller catches and carries on from.
@@ -15,11 +16,25 @@ use Illuminate\Database\Connection;
  * MariaDB and SQLite undo only the failed statement by themselves, so there
  * the statement runs as it is.
  *
- * Pass the connection of the model that is written. Models with
+ * Use forModel() with the model that is written: models with
  * UsesTenantConnection have a connection of their own.
  */
 final class Savepoint
 {
+    /**
+     * Runs the statement on the connection that the model uses.
+     *
+     * @template T
+     *
+     * @param  Model|class-string<Model>  $model
+     * @param  Closure(): T  $statement
+     * @return T
+     */
+    public static function forModel(Model|string $model, Closure $statement): mixed
+    {
+        return self::run((is_string($model) ? new $model() : $model)->getConnection(), $statement);
+    }
+
     /**
      * @template T
      *

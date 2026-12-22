@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Web;
 
 use App\Actions\Fortify\UpdateUserProfileInformation;
 use App\Http\Controllers\Controller;
+use App\Infrastructure\Database\Savepoint;
 use App\Models\User;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -56,10 +57,10 @@ final class ConfirmEmailChangeController extends Controller
         $previous = (string) $user->email;
 
         try {
-            $user->forceFill([
+            Savepoint::forModel($user, fn () => $user->forceFill([
                 'email'             => $email,
                 'email_verified_at' => now(),
-            ])->save();
+            ])->save());
         } catch (UniqueConstraintViolationException) {
             return $this->refuse(__('This email address is already used by another account.'));
         }
