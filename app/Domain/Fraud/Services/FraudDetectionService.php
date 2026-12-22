@@ -10,9 +10,11 @@ use App\Domain\Fraud\Events\ChallengeRequired;
 use App\Domain\Fraud\Events\FraudDetected;
 use App\Domain\Fraud\Events\TransactionBlocked;
 use App\Domain\Fraud\Models\FraudScore;
+use App\Infrastructure\Database\Savepoint;
 use App\Models\User;
 use DateTimeInterface;
 use Exception;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -79,96 +81,99 @@ class FraudDetectionService
                 );
 
                 try {
-                    // 1. Rule-based analysis
-                    $ruleResults = $this->ruleEngine->evaluate($analysisContext);
+                    // The catch below goes on after a failed step, in the same transaction.
+                    return Savepoint::forModel($fraudScore, function () use ($transaction, $user, $analysisContext, $fraudScore): FraudScore {
+                        // 1. Rule-based analysis
+                        $ruleResults = $this->ruleEngine->evaluate($analysisContext);
 
-                    // 2. Behavioral analysis
-                    $behavioralResults = $this->behavioralAnalysis->analyze($user, $transaction, $analysisContext);
+                        // 2. Behavioral analysis
+                        $behavioralResults = $this->behavioralAnalysis->analyze($user, $transaction, $analysisContext);
 
-                    // 3. Device analysis
-                    $deviceResults = $this->deviceService->analyzeDevice($analysisContext['device_data'] ?? []);
+                        // 3. Device analysis
+                        $deviceResults = $this->deviceService->analyzeDevice($analysisContext['device_data'] ?? []);
 
-                    // 4. Anomaly detection (if orchestrator available)
-                    $anomalyResults = null;
-                    if ($this->anomalyOrchestrator) {
-                        $anomalyResults = $this->anomalyOrchestrator->detectAnomalies(
-                            $analysisContext,
-                            (string) $transaction->id,
-                            Transaction::class,
-                            $user->id,
-                            (string) $fraudScore->id,
-                        );
-                    }
-
-                    // 5. ML prediction (if enabled)
-                    $mlResults = null;
-                    if ($this->mlService->isEnabled()) {
-                        // Pass anomaly scores as additional features if available
-                        $mlContext = $analysisContext;
-                        if ($anomalyResults) {
-                            $mlContext['anomaly_scores'] = $anomalyResults;
+                        // 4. Anomaly detection (if orchestrator available)
+                        $anomalyResults = null;
+                        if ($this->anomalyOrchestrator) {
+                            $anomalyResults = $this->anomalyOrchestrator->detectAnomalies(
+                                $analysisContext,
+                                (string) $transaction->id,
+                                Transaction::class,
+                                $user->id,
+                                (string) $fraudScore->id,
+                            );
                         }
-                        $mlResults = $this->mlService->predict($mlContext);
-                    }
 
-                    // 6. Calculate final score
-                    $totalScore = $this->calculateTotalScore(
-                        $ruleResults,
-                        $behavioralResults,
-                        $deviceResults,
-                        $mlResults
-                    );
+                        // 5. ML prediction (if enabled)
+                        $mlResults = null;
+                        if ($this->mlService->isEnabled()) {
+                            // Pass anomaly scores as additional features if available
+                            $mlContext = $analysisContext;
+                            if ($anomalyResults) {
+                                $mlContext['anomaly_scores'] = $anomalyResults;
+                            }
+                            $mlResults = $this->mlService->predict($mlContext);
+                        }
 
-                    // 7. Determine risk level and decision
-                    $riskLevel = FraudScore::calculateRiskLevel($totalScore);
-                    $decision = $this->makeDecision($totalScore, $riskLevel, $ruleResults);
-
-                    // Build analysis_results for backwards compatibility
-                    $analysisResults = [
-                        'rule_engine'         => $ruleResults,
-                        'behavioral_analysis' => $behavioralResults,
-                        'device_analysis'     => $deviceResults,
-                    ];
-
-                    if ($mlResults) {
-                        $analysisResults['ml_prediction'] = $mlResults;
-                    }
-
-                    if ($anomalyResults) {
-                        $analysisResults['anomaly_detection'] = $anomalyResults;
-                    }
-
-                    // 8. Update fraud score
-                    $fraudScore->update([
-                        'total_score'     => $totalScore,
-                        'risk_level'      => $riskLevel,
-                        'score_breakdown' => $this->createScoreBreakdown(
+                        // 6. Calculate final score
+                        $totalScore = $this->calculateTotalScore(
                             $ruleResults,
                             $behavioralResults,
                             $deviceResults,
                             $mlResults
-                        ),
-                        'triggered_rules'    => $ruleResults['triggered_rules'] ?? [],
-                        'behavioral_factors' => $behavioralResults,
-                        'device_factors'     => $deviceResults,
-                        'network_factors'    => $this->extractNetworkFactors($analysisContext),
-                        'ml_score'           => $mlResults['score'] ?? null,
-                        'ml_model_version'   => $mlResults['model_version'] ?? null,
-                        'ml_features'        => $mlResults['features'] ?? null,
-                        'ml_explanation'     => $mlResults['explanation'] ?? null,
-                        'decision'           => $decision,
-                        'decision_factors'   => $this->extractDecisionFactors($totalScore, $ruleResults),
-                        'decision_at'        => now(),
-                        'analysis_results'   => $analysisResults,
-                    ]);
+                        );
 
-                    // 9. Take action based on decision
-                    $this->executeDecision($transaction, $fraudScore, $decision);
+                        // 7. Determine risk level and decision
+                        $riskLevel = FraudScore::calculateRiskLevel($totalScore);
+                        $decision = $this->makeDecision($totalScore, $riskLevel, $ruleResults);
 
-                    // 10. Update behavioral profile
-                    $this->behavioralAnalysis->updateProfile($user, $transaction, $fraudScore);
+                        // Build analysis_results for backwards compatibility
+                        $analysisResults = [
+                            'rule_engine'         => $ruleResults,
+                            'behavioral_analysis' => $behavioralResults,
+                            'device_analysis'     => $deviceResults,
+                        ];
 
-                    return $fraudScore;
+                        if ($mlResults) {
+                            $analysisResults['ml_prediction'] = $mlResults;
+                        }
+
+                        if ($anomalyResults) {
+                            $analysisResults['anomaly_detection'] = $anomalyResults;
+                        }
+
+                        // 8. Update fraud score
+                        $fraudScore->update([
+                            'total_score'     => $totalScore,
+                            'risk_level'      => $riskLevel,
+                            'score_breakdown' => $this->createScoreBreakdown(
+                                $ruleResults,
+                                $behavioralResults,
+                                $deviceResults,
+                                $mlResults
+                            ),
+                            'triggered_rules'    => $ruleResults['triggered_rules'] ?? [],
+                            'behavioral_factors' => $behavioralResults,
+                            'device_factors'     => $deviceResults,
+                            'network_factors'    => $this->extractNetworkFactors($analysisContext),
+                            'ml_score'           => $mlResults['score'] ?? null,
+                            'ml_model_version'   => $mlResults['model_version'] ?? null,
+                            'ml_features'        => $mlResults['features'] ?? null,
+                            'ml_explanation'     => $mlResults['explanation'] ?? null,
+                            'decision'           => $decision,
+                            'decision_factors'   => $this->extractDecisionFactors($totalScore, $ruleResults),
+                            'decision_at'        => now(),
+                            'analysis_results'   => $analysisResults,
+                        ]);
+
+                        // 9. Take action based on decision
+                        $this->executeDecision($transaction, $fraudScore, $decision);
+
+                        // 10. Update behavioral profile
+                        $this->behavioralAnalysis->updateProfile($user, $transaction, $fraudScore);
+
+                        return $fraudScore;
+                    });
                 } catch (Exception $e) {
                     Log::error(
                         'Fraud detection failed',
@@ -179,6 +184,7 @@ class FraudDetectionService
                     );
 
                     // Fail-safe: allow transaction but flag for review
+                    $fraudScore->refresh();
                     $fraudScore->update(
                         [
                             'total_score'      => 50,
@@ -279,7 +285,7 @@ class FraudDetectionService
                 'amount'      => $transaction->event_properties['amount'] ?? 0,
                 'currency'    => $transaction->event_properties['assetCode'] ?? 'USD',
                 'type'        => $transaction->meta_data['type'] ?? 'unknown',
-                'timestamp'   => \Carbon\Carbon::parse($transaction->created_at),
+                'timestamp'   => $transaction->eventTime(),
                 'metadata'    => $transaction->event_properties['metadata'] ?? [],
 
                 // Velocity metrics
@@ -294,9 +300,9 @@ class FraudDetectionService
                 ),
 
                 // Time-based features
-                'hour_of_day'                 => \Carbon\Carbon::parse($transaction->created_at)->hour,
-                'day_of_week'                 => \Carbon\Carbon::parse($transaction->created_at)->dayOfWeek,
-                'is_weekend'                  => \Carbon\Carbon::parse($transaction->created_at)->isWeekend(),
+                'hour_of_day'                 => $transaction->eventTime()->hour,
+                'day_of_week'                 => $transaction->eventTime()->dayOfWeek,
+                'is_weekend'                  => $transaction->eventTime()->isWeekend(),
                 'time_since_last_transaction' => $this->getTimeSinceLastTransaction($user),
             ],
             $additionalContext
@@ -316,7 +322,7 @@ class FraudDetectionService
             'status'         => $transaction->meta_data['status'] ?? 'completed',
             'account_id'     => $transaction->aggregate_uuid,
             'user_id'        => $transaction->account->user_uuid,
-            'created_at'     => \Carbon\Carbon::parse($transaction->created_at)->toIso8601String(),
+            'created_at'     => $transaction->eventTime()->toIso8601String(),
             'metadata'       => $transaction->event_properties['metadata'] ?? [],
         ];
     }
@@ -491,14 +497,17 @@ class FraudDetectionService
             "user_daily_txn_volume_{$user->id}",
             60, // 1 minute cache
             function () use ($user) {
-                return Transaction::whereHas(
+                /** @var Collection<int, Transaction> $transactions */
+                $transactions = Transaction::whereHas(
                     'account',
                     function ($query) use ($user) {
                         $query->where('user_uuid', $user->uuid);
                     }
                 )
                     ->whereDate('created_at', today())
-                    ->sum('amount');
+                    ->get();
+
+                return $transactions->sum(fn (Transaction $transaction): int => abs($transaction->eventAmount() ?? 0));
             }
         );
     }
@@ -533,7 +542,7 @@ class FraudDetectionService
             ->skip(1) // Skip current transaction
             ->first();
 
-        return $lastTransaction ? (int) $lastTransaction->created_at->diffInMinutes(now()) : null;
+        return $lastTransaction ? (int) $lastTransaction->eventTime()->diffInMinutes(now()) : null;
     }
 
     /**
@@ -541,18 +550,30 @@ class FraudDetectionService
      */
     protected function getTransactionHistory(User $user, int $days = 30): array
     {
-        return Transaction::whereHas(
+        /** @var Collection<int, Transaction> $transactions */
+        $transactions = Transaction::whereHas(
             'account',
             function ($query) use ($user) {
                 $query->where('user_uuid', $user->uuid);
             }
         )
             ->where('created_at', '>=', now()->subDays($days))
-            ->select('id', 'amount', 'currency', 'type', 'status', 'created_at')
             ->orderBy('created_at', 'desc')
             ->limit(100)
-            ->get()
-            ->toArray();
+            ->get();
+
+        return $transactions
+            ->filter(fn (Transaction $transaction): bool => $transaction->eventAmount() !== null)
+            ->map(fn (Transaction $transaction): array => [
+                'id'         => $transaction->id,
+                'amount'     => $transaction->eventAmount(),
+                'currency'   => $transaction->event_properties['assetCode'] ?? 'USD',
+                'type'       => $transaction->meta_data['type'] ?? 'unknown',
+                'status'     => $transaction->meta_data['status'] ?? 'completed',
+                'created_at' => $transaction->eventTime()->toDateTimeString(),
+            ])
+            ->values()
+            ->all();
     }
 
     /**
@@ -853,17 +874,13 @@ class FraudDetectionService
     {
         $indicators = [];
 
-        $createdAt = $transaction->created_at;
-        if ($createdAt instanceof DateTimeInterface) {
-            $carbonDate = \Carbon\Carbon::instance($createdAt);
-            if ($carbonDate->isWeekend()) {
-                $indicators[] = 'weekend_transaction';
-            }
+        $time = $transaction->eventTime();
+        if ($time->isWeekend()) {
+            $indicators[] = 'weekend_transaction';
+        }
 
-            $hour = $carbonDate->hour;
-            if ($hour < 6 || $hour > 22) {
-                $indicators[] = 'unusual_hour';
-            }
+        if ($time->hour < 6 || $time->hour > 22) {
+            $indicators[] = 'unusual_hour';
         }
 
         return $indicators;

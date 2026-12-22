@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use RuntimeException;
+use Throwable;
 
 class GovernanceService
 {
@@ -62,7 +63,7 @@ class GovernanceService
             DB::commit();
 
             return $poll;
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             DB::rollBack();
             throw new RuntimeException('Failed to create poll: ' . $e->getMessage(), 0, $e);
         }
@@ -130,7 +131,7 @@ class GovernanceService
             DB::commit();
 
             return $vote;
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             DB::rollBack();
             throw new RuntimeException('Failed to cast vote: ' . $e->getMessage(), 0, $e);
         }
@@ -172,7 +173,7 @@ class GovernanceService
             DB::commit();
 
             return $result;
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             DB::rollBack();
             throw new RuntimeException('Failed to complete poll: ' . $e->getMessage(), 0, $e);
         }
