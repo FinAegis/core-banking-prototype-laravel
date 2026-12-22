@@ -19,12 +19,6 @@ class EditAsset extends EditRecord
             Actions\ViewAction::make()
                 ->label('View Asset')
                 ->icon('heroicon-m-eye'),
-
-            Actions\DeleteAction::make()
-                ->label('Delete Asset')
-                ->icon('heroicon-m-trash')
-                ->requiresConfirmation()
-                ->modalDescription('Are you sure you want to delete this asset? This action cannot be undone and may affect existing balances.'),
         ];
     }
 

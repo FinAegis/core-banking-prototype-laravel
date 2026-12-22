@@ -14,6 +14,7 @@ use Filament\Infolists\Infolist;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
 
 class AssetResource extends Resource
 {
@@ -193,17 +194,12 @@ class AssetResource extends Resource
                 [
                     Tables\Actions\ViewAction::make(),
                     Tables\Actions\EditAction::make(),
-                    Tables\Actions\DeleteAction::make()
-                        ->requiresConfirmation(),
                 ]
             )
             ->bulkActions(
                 [
                     Tables\Actions\BulkActionGroup::make(
                         [
-                            Tables\Actions\DeleteBulkAction::make()
-                                ->requiresConfirmation(),
-
                             Tables\Actions\BulkAction::make('activate')
                                 ->label('Activate')
                                 ->icon('heroicon-m-check-circle')
@@ -223,6 +219,20 @@ class AssetResource extends Resource
                 ]
             )
             ->defaultSort('code');
+    }
+
+    /**
+     * An asset is switched off, never deleted: settlements, transfers and
+     * exchange rates keep pointing to it.
+     */
+    public static function canDelete(Model $record): bool
+    {
+        return false;
+    }
+
+    public static function canDeleteAny(): bool
+    {
+        return false;
     }
 
     public static function infolist(Infolist $infolist): Infolist
