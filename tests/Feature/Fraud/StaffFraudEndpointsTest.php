@@ -10,6 +10,7 @@ use App\Domain\Fraud\Services\FraudCaseService;
 use App\Domain\Fraud\Services\RuleEngineService;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
@@ -100,6 +101,28 @@ describe('rules', function (): void {
         $this->postJson("/api/fraud/rules/{$rule->id}/test", ['context' => $context])->assertUnprocessable()->assertJsonValidationErrors('context');
     });
 
+    it('refuses a rule that the check could not read', function (array $change, string $field): void {
+        $this->postJson('/api/fraud/rules', amountRule($change))->assertUnprocessable()->assertJsonValidationErrors($field);
+        $this->postJson('/api/fraud/rules/import', ['rules' => [amountRule($change)]])->assertUnprocessable()->assertJsonValidationErrors("rules.0.{$field}");
+    })->with([
+        'countries as text' => [['category' => 'geography', 'conditions' => ['high_risk_countries' => 'NG']], 'conditions'],
+        'a limit in words'  => [['thresholds' => ['max_amount' => 'a lot']], 'thresholds.max_amount'],
+    ]);
+
+    it('finds a rule by a word in any letter case, the most severe first', function (): void {
+        foreach (['low', 'critical', 'medium', 'high'] as $severity) {
+            FraudRule::query()->create(amountRule(['name' => "Large {$severity}", 'code' => $severity, 'severity' => $severity]));
+        }
+
+        expect(array_column($this->getJson('/api/fraud/rules?search=large')->assertOk()->json('data'), 'severity'))->toBe(['critical', 'high', 'medium', 'low']);
+    });
+
+    it('does not break on a device id that is not an id', function (): void {
+        $rule = FraudRule::query()->create(amountRule(['category' => 'device', 'conditions' => ['require_trusted_device' => true]]));
+
+        $this->postJson("/api/fraud/rules/{$rule->id}/test", ['context' => ['device_data' => ['fingerprint_id' => 'abc']]])->assertOk()->assertJsonPath('triggered', true);
+    });
+
     it('imports what it exports', function (): void {
         app(RuleEngineService::class)->createDefaultRules();
         $exported = $this->getJson('/api/fraud/rules/export/all')->assertOk()->assertJsonPath('total_rules', 5)->json('rules');
@@ -122,7 +145,7 @@ describe('rules', function (): void {
         FraudRule::query()->create(amountRule(['name' => 'Old', 'code' => 'AMT-901']))->forceFill(['created_at' => now()->subYear()])->save();
 
         $this->getJson('/api/fraud/rules/statistics')->assertOk()->assertJsonPath('statistics.total_rules', 2);
-        $this->getJson('/api/fraud/rules/statistics?date_from=' . now()->subDay()->toDateString())->assertOk()->assertJsonPath('statistics.total_rules', 1);
+        $this->getJson('/api/fraud/rules/statistics?date_from=' . now()->toDateString() . '&date_to=' . now()->toDateString())->assertOk()->assertJsonPath('statistics.total_rules', 1);
     });
 });
 
@@ -152,7 +175,13 @@ describe('scores', function (): void {
         expect($counts())->toBe([0, 1, 0])
             ->and($score->refresh()->only(['outcome', 'outcome_notes']))->toBe(['outcome' => 'legitimate', 'outcome_notes' => 'Called the customer'])
             ->and((int) $score->confirmed_by)->toBe($this->officer->id)
-            ->and($score->outcome_confirmed_at)->not->toBeNull();
+            ->and($score->outcome_confirmed_at)->not->toBeNull()
+            ->and((float) $rule->precision_rate)->toBe(0.0);
+
+        // The rule was replaced, so its counters know nothing of the decision.
+        $rule->update(['false_positives' => 0]);
+        $decide('unknown');
+        expect($counts())->toBe([0, 0, 0])->and($rule->precision_rate)->toBeNull();
     });
 });
 
@@ -167,6 +196,7 @@ describe('cases', function (): void {
             ->assertJsonPath('case.case_number', $case->case_number)
             ->assertJsonPath('similar_cases.0.id', $similar->id);
         expect($case->refresh()->actions_taken)->toBe([]);
+        $this->getJson('/api/fraud/cases?sort_by=severity&sort_order=desc')->assertOk()->assertJsonPath('data.0.severity', 'high');
         $this->getJson('/api/fraud/cases/case-456')->assertNotFound();
         $this->getJson('/api/fraud/cases/statistics')->assertOk()->assertJsonPath('statistics.total_cases', 2);
     });
@@ -195,7 +225,30 @@ describe('cases', function (): void {
             ->assertUnprocessable()->assertJsonValidationErrors('investigator_id');
         $this->putJson("/api/fraud/cases/{$case->id}", ['assigned_to' => User::factory()->createOne()->uuid])
             ->assertUnprocessable()->assertJsonValidationErrors('assigned_to');
+        $this->postJson("/api/fraud/cases/{$case->id}/assign", ['investigator_id' => 'abc'])->assertUnprocessable();
+        $this->putJson("/api/fraud/cases/{$case->id}", ['assigned_to' => 'abc'])->assertUnprocessable();
         expect($case->refresh()->assigned_to)->toBeNull();
+    });
+
+    it('writes a changed severity and investigator into the timeline', function (): void {
+        $case = FraudCase::factory()->create(['severity' => 'critical', 'assigned_to' => null, 'actions_taken' => []]);
+
+        $this->putJson("/api/fraud/cases/{$case->id}", ['severity' => 'low', 'assigned_to' => $this->officer->uuid])->assertOk();
+
+        expect(array_column($this->getJson("/api/fraud/cases/{$case->id}/timeline")->json('timeline'), 'description'))
+            ->toBe(['Fraud case created', 'Changed to low', 'Assigned to Officer']);
+    });
+
+    it('says so when an evidence file could not be stored', function (): void {
+        $disk = Mockery::mock(FilesystemAdapter::class);
+        $disk->shouldReceive('putFileAs')->andReturn(false);
+        Storage::set('local', $disk);
+        $case = FraudCase::factory()->create(['evidence' => []]);
+
+        $this->post("/api/fraud/cases/{$case->id}/evidence", [
+            'type' => 'document', 'description' => 'Invoice', 'file' => UploadedFile::fake()->create('invoice.pdf', 10, 'application/pdf'),
+        ], ['Accept' => 'application/json'])->assertStatus(500);
+        expect($case->refresh()->evidence)->toBe([]);
     });
 
     it('stores an evidence file where the web cannot reach it', function (): void {

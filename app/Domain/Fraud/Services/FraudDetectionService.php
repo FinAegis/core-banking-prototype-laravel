@@ -6,6 +6,7 @@ namespace App\Domain\Fraud\Services;
 
 use App\Domain\Account\Models\Account;
 use App\Domain\Account\Models\Transaction;
+use App\Domain\Asset\Models\Asset;
 use App\Domain\Fraud\Events\ChallengeRequired;
 use App\Domain\Fraud\Events\FraudDetected;
 use App\Domain\Fraud\Events\TransactionBlocked;
@@ -85,7 +86,7 @@ class FraudDetectionService
                     // The catch below goes on after a failed step, in the same transaction.
                     Savepoint::forModel($fraudScore, function () use ($transaction, $user, $analysisContext, $fraudScore): void {
                         // 1. Rule-based analysis
-                        $ruleResults = $this->ruleEngine->evaluate($analysisContext);
+                        $ruleResults = $this->ruleEngine->evaluate($this->inWholeUnits($analysisContext));
 
                         // 2. Behavioral analysis
                         $behavioralResults = $this->behavioralAnalysis->analyze($user, $transaction, $analysisContext);
@@ -326,6 +327,33 @@ class FraudDetectionService
             ],
             $additionalContext
         );
+    }
+
+    /**
+     * Transactions keep amounts in the smallest unit of the asset, and people
+     * write the limits of a rule in whole units. Money in and money out are
+     * measured alike. The volume of a day adds up all assets, so it is exact
+     * only for a user with one asset.
+     *
+     * @param  array<string, mixed>  $context
+     * @return array<string, mixed>
+     */
+    protected function inWholeUnits(array $context): array
+    {
+        $precision = Asset::query()->where('code', $context['currency'] ?? null)->value('precision');
+        $precision = is_numeric($precision) ? (int) $precision : 2;
+
+        foreach (['amount', 'daily_transaction_volume', 'account_balance'] as $key) {
+            $minor = $context[$key] ?? null;
+            if (is_int($minor) || is_float($minor) || (is_string($minor) && is_numeric($minor))) {
+                /** @var numeric-string $minor */
+                $minor = is_float($minor) ? number_format($minor, 0, '', '') : (string) $minor;
+                $minor = $key === 'account_balance' ? $minor : ltrim($minor, '-');
+                $context[$key] = bcdiv($minor, bcpow('10', (string) $precision), $precision);
+            }
+        }
+
+        return $context;
     }
 
     /**

@@ -6,6 +6,7 @@ use App\Domain\Fraud\Models\FraudRule;
 use App\Domain\Fraud\Services\RuleEngineService;
 use App\Http\Controllers\Controller;
 use Carbon\Exceptions\InvalidFormatException;
+use Closure;
 use ErrorException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -30,7 +31,7 @@ class FraudRuleController extends Controller
      * What a request may write to a rule, apart from its name and code. The
      * counters are ours. A rule may have no conditions, only thresholds.
      *
-     * @return array<string, string>
+     * @return array<string, string|list<string|Closure>>
      */
     private function fields(string $required, string $present): array
     {
@@ -38,15 +39,26 @@ class FraudRuleController extends Controller
             'description' => "{$required}|string",
             'category'    => "{$required}|in:velocity,pattern,amount,geography,device,behavior",
             'severity'    => "{$required}|in:low,medium,high,critical",
-            'conditions'  => "{$present}|array",
-            'thresholds'  => 'nullable|array',
-            'time_window' => 'nullable|in:1h,24h,7d,30d',
-            'actions'     => "{$required}|array",
-            'actions.*'   => 'in:block,flag,review,notify,challenge',
-            'base_score'  => "{$required}|integer|min:0|max:100",
-            'weight'      => 'sometimes|required|numeric|min:0|max:10',
-            'is_blocking' => 'sometimes|required|boolean',
-            'is_active'   => 'sometimes|required|boolean',
+            'conditions'  => [
+                ...explode('|', $present),
+                'array',
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    foreach (['high_risk_countries', 'behavioral_patterns'] as $key) {
+                        if (is_array($value) && isset($value[$key]) && ! is_array($value[$key])) {
+                            $fail("The {$key} condition must be a list.");
+                        }
+                    }
+                },
+            ],
+            'thresholds'   => 'nullable|array',
+            'thresholds.*' => 'numeric',
+            'time_window'  => 'nullable|in:1h,24h,7d,30d',
+            'actions'      => "{$required}|array",
+            'actions.*'    => 'in:block,flag,review,notify,challenge',
+            'base_score'   => "{$required}|integer|min:0|max:100",
+            'weight'       => 'sometimes|required|numeric|min:0|max:10',
+            'is_blocking'  => 'sometimes|required|boolean',
+            'is_active'    => 'sometimes|required|boolean',
         ];
     }
 
@@ -104,14 +116,14 @@ class FraudRuleController extends Controller
             $searchTerm = $request->search;
             $query->where(
                 function ($q) use ($searchTerm) {
-                    $q->where('name', 'like', "%{$searchTerm}%")
-                        ->orWhere('code', 'like', "%{$searchTerm}%")
-                        ->orWhere('description', 'like', "%{$searchTerm}%");
+                    $q->whereLike('name', "%{$searchTerm}%")
+                        ->orWhereLike('code', "%{$searchTerm}%")
+                        ->orWhereLike('description', "%{$searchTerm}%");
                 }
             );
         }
 
-        $rules = $query->orderBy('severity', 'desc')
+        $rules = $query->orderByRaw(FraudRule::SEVERITY_RANK . ' desc')
             ->orderBy('base_score', 'desc')
             ->paginate($request->per_page ?? 20);
 
@@ -162,7 +174,7 @@ class FraudRuleController extends Controller
             security: [['sanctum' => []]]
         )]
     #[OA\Response(
-        response: 200,
+        response: 201,
         description: 'Successful operation'
     )]
     #[OA\Response(
@@ -414,7 +426,7 @@ class FraudRuleController extends Controller
         }
 
         if ($request->date_to) {
-            $query->where('created_at', '<=', $request->date_to);
+            $query->whereDate('created_at', '<=', $request->date_to);
         }
 
         $count = fn (string $column) => (clone $query)->groupBy($column)->selectRaw("{$column}, COUNT(*) as count")->pluck('count', $column);

@@ -282,25 +282,24 @@ class FraudScore extends Model
             self::OUTCOME_LEGITIMATE => false,
             default                  => null,
         };
-        $before = $finding($this->outcome);
 
-        $this->update(
-            [
+        $this->getConnection()->transaction(function () use ($finding, $outcome, $user, $notes): void {
+            // Two decisions at once would both count, so the score is read again.
+            $before = $finding(self::query()->whereKey($this->id)->lockForUpdate()->value('outcome'));
+
+            $this->update([
                 'outcome'              => $outcome,
                 'outcome_confirmed_at' => now(),
                 'confirmed_by'         => $user->id,
                 'outcome_notes'        => $notes,
-            ]
-        );
+            ]);
 
-        // Update rule effectiveness based on outcome
-        if ($this->triggered_rules) {
-            foreach ($this->triggered_rules as $ruleCode) {
+            foreach ($this->triggered_rules ?? [] as $ruleCode) {
                 /** @var FraudRule|null $rule */
                 $rule = FraudRule::where('code', $ruleCode)->first();
                 $rule?->recordDecision($before, $finding($outcome));
             }
-        }
+        });
     }
 
     public function override(string $decision, User $user, string $reason): void

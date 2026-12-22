@@ -11,6 +11,7 @@ use App\Domain\Fraud\Events\FraudCaseCreated;
 use App\Domain\Fraud\Events\FraudCaseResolved;
 use App\Domain\Fraud\Events\FraudCaseUpdated;
 use App\Domain\Fraud\Models\FraudCase;
+use App\Domain\Fraud\Models\FraudRule;
 use App\Domain\Fraud\Models\FraudScore;
 use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -132,11 +133,15 @@ class FraudCaseService
 
         $severity = $data['severity'] ?? $data['priority'] ?? null;
         if (is_string($severity) && $severity !== $case->severity) {
+            $from = $case->severity;
             $case->update(['severity' => $this->assertSeverity($severity)]);
+            $case->recordAction('severity_changed', ['from' => $from, 'to' => $severity, 'by' => $by]);
         }
 
         if (array_key_exists('assigned_to', $data) && $data['assigned_to'] !== $case->assigned_to) {
+            $investigator = is_string($data['assigned_to']) ? User::query()->where('uuid', $data['assigned_to'])->first() : null;
             $case->update(['assigned_to' => is_string($data['assigned_to']) ? $data['assigned_to'] : null]);
+            $case->recordAction('assigned', ['note' => $investigator === null ? 'Assignment changed' : "Assigned to {$investigator->name}", 'by' => $by]);
         }
 
         event(new FraudCaseUpdated($case));
@@ -217,7 +222,7 @@ class FraudCaseService
         if (is_string($filters['search'] ?? null) && $filters['search'] !== '') {
             $term = '%' . addcslashes($filters['search'], '%_\\') . '%';
             $query->where(function (Builder $q) use ($term): void {
-                $q->where('case_number', 'like', $term)->orWhere('description', 'like', $term);
+                $q->whereLike('case_number', $term)->orWhereLike('description', $term);
             });
         }
 
@@ -225,7 +230,13 @@ class FraudCaseService
         $sortOrder = ($filters['sort_order'] ?? 'desc') === 'asc' ? 'asc' : 'desc';
         $perPage = max(1, min(100, (int) ($filters['per_page'] ?? 20)));
 
-        return $query->orderBy($sortBy, $sortOrder)->paginate($perPage);
+        if ($sortBy === 'severity') {
+            $query->orderByRaw(FraudRule::SEVERITY_RANK . ' ' . $sortOrder);
+        } else {
+            $query->orderBy($sortBy, $sortOrder);
+        }
+
+        return $query->paginate($perPage);
     }
 
     /**
@@ -416,7 +427,7 @@ class FraudCaseService
         }
 
         if (is_string($filters['date_to'] ?? null)) {
-            $query->where('created_at', '<=', $filters['date_to']);
+            $query->whereDate('created_at', '<=', $filters['date_to']);
         }
     }
 

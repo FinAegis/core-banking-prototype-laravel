@@ -507,6 +507,9 @@
                     },
                     "500": {
                         "description": "Server error"
+                    },
+                    "403": {
+                        "description": "Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)"
                     }
                 },
                 "security": [
@@ -540,6 +543,9 @@
                     },
                     "500": {
                         "description": "Server error"
+                    },
+                    "403": {
+                        "description": "Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)"
                     }
                 },
                 "security": [
@@ -571,6 +577,9 @@
                     },
                     "500": {
                         "description": "Server error"
+                    },
+                    "403": {
+                        "description": "Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)"
                     }
                 },
                 "security": [
@@ -604,6 +613,9 @@
                     },
                     "500": {
                         "description": "Server error"
+                    },
+                    "403": {
+                        "description": "Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)"
                     }
                 },
                 "security": [
@@ -637,6 +649,9 @@
                     },
                     "500": {
                         "description": "Server error"
+                    },
+                    "403": {
+                        "description": "Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)"
                     }
                 },
                 "security": [
@@ -660,6 +675,9 @@
                     },
                     "500": {
                         "description": "Server error"
+                    },
+                    "403": {
+                        "description": "Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)"
                     }
                 },
                 "security": [
@@ -693,6 +711,9 @@
                     },
                     "500": {
                         "description": "Server error"
+                    },
+                    "403": {
+                        "description": "Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)"
                     }
                 },
                 "security": [
@@ -726,6 +747,9 @@
                     },
                     "500": {
                         "description": "Server error"
+                    },
+                    "403": {
+                        "description": "Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)"
                     }
                 },
                 "security": [
@@ -759,6 +783,9 @@
                     },
                     "500": {
                         "description": "Server error"
+                    },
+                    "403": {
+                        "description": "Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)"
                     }
                 },
                 "security": [
@@ -997,7 +1024,7 @@
                 "description": "Creates a new fraud detection rule",
                 "operationId": "fraudRulesStore",
                 "responses": {
-                    "200": {
+                    "201": {
                         "description": "Successful operation"
                     },
                     "500": {

@@ -107,6 +107,9 @@ class FraudRule extends Model
 
     public const SEVERITY_CRITICAL = 'critical';
 
+    /** The text order of the names would put critical last. */
+    public const SEVERITY_RANK = "CASE severity WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'medium' THEN 2 ELSE 1 END";
+
     public const ACTION_BLOCK = 'block';
 
     public const ACTION_FLAG = 'flag';
@@ -213,8 +216,10 @@ class FraudRule extends Model
             return;
         }
 
-        if ($wasFraud !== null) {
-            $this->decrement($wasFraud ? 'true_positives' : 'false_positives');
+        // A rule that was deleted and imported again starts from zero.
+        $counted = $wasFraud ? 'true_positives' : 'false_positives';
+        if ($wasFraud !== null && $this->{$counted} > 0) {
+            $this->decrement($counted);
         }
 
         if ($isFraud !== null) {
@@ -242,10 +247,8 @@ class FraudRule extends Model
     public function updatePrecisionRate(): void
     {
         $total = $this->true_positives + $this->false_positives;
-        if ($total > 0) {
-            $this->precision_rate = round(($this->true_positives / $total) * 100, 2);
-            $this->save();
-        }
+        $this->precision_rate = $total > 0 ? round(($this->true_positives / $total) * 100, 2) : null;
+        $this->save();
     }
 
     public function getEffectiveness(): string

@@ -41,6 +41,10 @@ class FraudCaseController extends Controller
         response: 500,
         description: 'Server error'
     )]
+    #[OA\Response(
+        response: 403,
+        description: 'Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)'
+    )]
     public function index(Request $request): JsonResponse
     {
         $request->validate(
@@ -92,6 +96,10 @@ class FraudCaseController extends Controller
         response: 500,
         description: 'Server error'
     )]
+    #[OA\Response(
+        response: 403,
+        description: 'Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)'
+    )]
     public function show(string $caseId): JsonResponse
     {
         $case = FraudCase::query()->allTeams()->with('fraudScore')->findOrFail($caseId);
@@ -135,6 +143,10 @@ class FraudCaseController extends Controller
     #[OA\Response(
         response: 500,
         description: 'Server error'
+    )]
+    #[OA\Response(
+        response: 403,
+        description: 'Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)'
     )]
     public function update(Request $request, string $caseId): JsonResponse
     {
@@ -182,6 +194,10 @@ class FraudCaseController extends Controller
         response: 500,
         description: 'Server error'
     )]
+    #[OA\Response(
+        response: 403,
+        description: 'Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)'
+    )]
     public function resolve(Request $request, string $caseId): JsonResponse
     {
         $request->validate(
@@ -226,6 +242,10 @@ class FraudCaseController extends Controller
         response: 500,
         description: 'Server error'
     )]
+    #[OA\Response(
+        response: 403,
+        description: 'Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)'
+    )]
     public function escalate(Request $request, string $caseId): JsonResponse
     {
         $request->validate(
@@ -262,6 +282,10 @@ class FraudCaseController extends Controller
         response: 500,
         description: 'Server error'
     )]
+    #[OA\Response(
+        response: 403,
+        description: 'Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)'
+    )]
     public function statistics(Request $request): JsonResponse
     {
         $request->validate(
@@ -294,6 +318,10 @@ class FraudCaseController extends Controller
     #[OA\Response(
         response: 500,
         description: 'Server error'
+    )]
+    #[OA\Response(
+        response: 403,
+        description: 'Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)'
     )]
     public function assign(Request $request, string $caseId): JsonResponse
     {
@@ -335,6 +363,10 @@ class FraudCaseController extends Controller
         response: 500,
         description: 'Server error'
     )]
+    #[OA\Response(
+        response: 403,
+        description: 'Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)'
+    )]
     public function addEvidence(Request $request, string $caseId): JsonResponse
     {
         $request->validate(
@@ -357,6 +389,7 @@ class FraudCaseController extends Controller
         // Handle file upload
         if ($request->hasFile('file')) {
             $path = $request->file('file')->store('fraud-evidence', 'local');
+            abort_if($path === false, 500, 'The evidence file could not be stored.');
             $evidenceData['file_path'] = $path;
         }
 
@@ -393,6 +426,10 @@ class FraudCaseController extends Controller
     #[OA\Response(
         response: 500,
         description: 'Server error'
+    )]
+    #[OA\Response(
+        response: 403,
+        description: 'Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)'
     )]
     public function timeline(string $caseId): JsonResponse
     {

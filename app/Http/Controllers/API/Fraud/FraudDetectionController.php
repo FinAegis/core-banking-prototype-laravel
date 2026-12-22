@@ -276,7 +276,7 @@ class FraudDetectionController extends Controller
         }
 
         if ($request->date_to) {
-            $query->where('created_at', '<=', $request->date_to);
+            $query->whereDate('created_at', '<=', $request->date_to);
         }
 
         if ($request->entity_type) {

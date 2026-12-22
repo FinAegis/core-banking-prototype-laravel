@@ -6,15 +6,16 @@ namespace App\Domain\Fraud\Services;
 
 use App\Domain\Fraud\Models\FraudRule;
 use Carbon\Carbon;
-use Exception;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 class RuleEngineService
 {
     /**
-     * Evaluate all active rules against context.
+     * Evaluate all active rules against context. Amounts are in whole units of
+     * the asset (600.50 dollars), as staff write them in the limits.
      */
     public function evaluate(array $context): array
     {
@@ -56,7 +57,8 @@ class RuleEngineService
                     // Execute rule actions
                     $this->executeRuleActions($rule, $context);
                 }
-            } catch (Exception $e) {
+            } catch (Throwable $e) {
+                // One broken rule must not switch off the others.
                 Log::error(
                     'Rule evaluation failed',
                     [
@@ -379,10 +381,9 @@ class RuleEngineService
      */
     protected function detectRoundAmounts(array $context): bool
     {
-        $amount = $context['amount'] ?? 0;
+        $amount = (float) ($context['amount'] ?? 0);
 
-        // Check if amount is round (divisible by 100 or 1000)
-        return $amount >= 100 && ($amount % 100 == 0 || $amount % 1000 == 0);
+        return $amount >= 100 && fmod($amount, 100) === 0.0;
     }
 
     /**

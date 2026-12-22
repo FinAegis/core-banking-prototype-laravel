@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Compliance staff can use the fraud rule, case and score endpoints. Before, the rule and score endpoints refused everyone, and the case endpoints answered with an empty list instead of the real cases. Customers are still refused. Staff see the cases of every team, and only compliance staff can be given a case.
 - Trying out a fraud rule now gives the same answer as the check of a real payment. Exported rules can be imported again. A request can no longer write the counters of a rule.
+- The limits of a fraud rule are read in whole units of the asset. Before, a limit of 25000 dollars was compared with an amount in cents, so the default rules flagged a payment of 600 dollars. A rule that breaks no longer switches off the other rules.
 - A decision about a fraud score now keeps who made it, when and why. It counts once for each rule that flagged the payment.
 - A new fraud case gets its number from the cases of all teams. Before, the first case of a second team in a month got a number that was already taken, and the case was not opened.
 - A governance poll can be completed again, and its result can be read through the API. Before, both ended in an error on every database. This includes polls with numbered options and the monthly basket poll. When completing a poll fails, the poll stays open and can be completed again.
