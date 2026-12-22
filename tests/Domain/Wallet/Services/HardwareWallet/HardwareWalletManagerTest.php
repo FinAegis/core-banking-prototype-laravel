@@ -86,7 +86,7 @@ class HardwareWalletManagerTest extends TestCase
         );
 
         $association = $this->manager->registerDevice(
-            userId: 2,
+            userId: User::factory()->createOne()->id,
             device: $device,
             chain: 'ethereum',
             derivationPath: "m/44'/60'/0'/0/0"
@@ -294,7 +294,7 @@ class HardwareWalletManagerTest extends TestCase
         ]);
 
         HardwareWalletAssociation::create([
-            'user_id'          => 2,
+            'user_id'          => User::factory()->createOne()->id,
             'device_type'      => 'ledger_nano_s',
             'device_id'        => 'ledger_789',
             'device_label'     => 'Other User Ledger',
