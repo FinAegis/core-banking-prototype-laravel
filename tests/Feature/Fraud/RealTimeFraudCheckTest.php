@@ -12,6 +12,7 @@ use App\Domain\Account\Models\Account;
 use App\Domain\Account\Models\Transaction;
 use App\Domain\Fraud\Models\AnomalyDetection;
 use App\Domain\Fraud\Models\BehavioralProfile;
+use App\Domain\Fraud\Models\FraudRule;
 use App\Domain\Fraud\Models\FraudScore;
 use App\Domain\Fraud\Services\BehavioralAnalysisService;
 use App\Domain\Fraud\Services\FraudCaseService;
@@ -313,4 +314,28 @@ it('lets compliance staff check a transaction and a user, and nobody else', func
     $this->postJson($transactionUrl, ['device_data' => ['fingerprint_id' => 'not-a-uuid']])
         ->assertOk()->assertJsonMissingPath('fraud_score.decision_factors.error');
     $this->postJson($userUrl)->assertOk();
+});
+
+it('reads the limits of a rule in whole units of the asset, for money in and out', function (int $cents, array $fired): void {
+    [, $transactions] = userWithTransactions([$cents]);
+    app(RuleEngineService::class)->createDefaultRules();
+
+    $score = app(FraudDetectionService::class)->analyzeTransaction($transactions[0]);
+
+    expect($score->decision_factors)->not->toHaveKey('error')
+        ->and($score->triggered_rules)->toBe($fired);
+})->with([
+    '600 dollars'       => [60000, []],
+    '30000 dollars'     => [3000000, ['AMT-001']],
+    '30000 dollars out' => [-3000000, ['AMT-001']],
+]);
+
+it('goes on to the blocking rule when another rule breaks', function (): void {
+    $rule = ['description' => 'Test', 'category' => 'amount', 'severity' => 'high', 'conditions' => [], 'actions' => ['flag'], 'base_score' => 50];
+    FraudRule::query()->create([...$rule, 'code' => 'BROKEN', 'name' => 'Broken', 'category' => 'geography', 'conditions' => ['high_risk_countries' => 'NG'], 'base_score' => 90]);
+    FraudRule::query()->create([...$rule, 'code' => 'BLOCK', 'name' => 'Block', 'thresholds' => ['max_amount' => 10], 'is_blocking' => true]);
+
+    $result = app(RuleEngineService::class)->evaluate(['amount' => 11, 'ip_country' => 'NG']);
+
+    expect($result['blocking_rules'])->toBe(['BLOCK']);
 });

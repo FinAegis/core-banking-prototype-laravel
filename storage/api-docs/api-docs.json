@@ -493,6 +493,834 @@
                 ]
             }
         },
+        "/api/fraud/cases": {
+            "get": {
+                "tags": [
+                    "Fraud Cases"
+                ],
+                "summary": "List fraud cases",
+                "description": "Returns paginated list of fraud cases with filters",
+                "operationId": "fraudCasesIndex",
+                "responses": {
+                    "200": {
+                        "description": "Successful operation"
+                    },
+                    "500": {
+                        "description": "Server error"
+                    },
+                    "403": {
+                        "description": "Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/fraud/cases/{caseId}": {
+            "get": {
+                "tags": [
+                    "Fraud Cases"
+                ],
+                "summary": "Get fraud case details",
+                "description": "Returns detailed information about a fraud case",
+                "operationId": "fraudCasesShow",
+                "parameters": [
+                    {
+                        "name": "caseId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful operation"
+                    },
+                    "500": {
+                        "description": "Server error"
+                    },
+                    "403": {
+                        "description": "Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            },
+            "put": {
+                "tags": [
+                    "Fraud Cases"
+                ],
+                "summary": "Update fraud case",
+                "description": "Updates a fraud case with new information",
+                "operationId": "fraudCasesUpdate",
+                "parameters": [
+                    {
+                        "name": "caseId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful operation"
+                    },
+                    "500": {
+                        "description": "Server error"
+                    },
+                    "403": {
+                        "description": "Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/fraud/cases/{caseId}/resolve": {
+            "post": {
+                "tags": [
+                    "Fraud Cases"
+                ],
+                "summary": "Resolve fraud case",
+                "description": "Resolves a fraud case with outcome",
+                "operationId": "fraudCasesResolve",
+                "parameters": [
+                    {
+                        "name": "caseId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful operation"
+                    },
+                    "500": {
+                        "description": "Server error"
+                    },
+                    "403": {
+                        "description": "Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/fraud/cases/{caseId}/escalate": {
+            "post": {
+                "tags": [
+                    "Fraud Cases"
+                ],
+                "summary": "Escalate fraud case",
+                "description": "Escalates a fraud case with reason",
+                "operationId": "fraudCasesEscalate",
+                "parameters": [
+                    {
+                        "name": "caseId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful operation"
+                    },
+                    "500": {
+                        "description": "Server error"
+                    },
+                    "403": {
+                        "description": "Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/fraud/cases/statistics": {
+            "get": {
+                "tags": [
+                    "Fraud Cases"
+                ],
+                "summary": "Get fraud case statistics",
+                "description": "Returns fraud case statistics with optional date filters",
+                "operationId": "fraudCasesStatistics",
+                "responses": {
+                    "200": {
+                        "description": "Successful operation"
+                    },
+                    "500": {
+                        "description": "Server error"
+                    },
+                    "403": {
+                        "description": "Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/fraud/cases/{caseId}/assign": {
+            "post": {
+                "tags": [
+                    "Fraud Cases"
+                ],
+                "summary": "Assign case to investigator",
+                "description": "Assigns a fraud case to an investigator",
+                "operationId": "fraudCasesAssign",
+                "parameters": [
+                    {
+                        "name": "caseId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful operation"
+                    },
+                    "500": {
+                        "description": "Server error"
+                    },
+                    "403": {
+                        "description": "Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/fraud/cases/{caseId}/evidence": {
+            "post": {
+                "tags": [
+                    "Fraud Cases"
+                ],
+                "summary": "Add evidence to case",
+                "description": "Adds evidence to a fraud case",
+                "operationId": "fraudCasesAddEvidence",
+                "parameters": [
+                    {
+                        "name": "caseId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful operation"
+                    },
+                    "500": {
+                        "description": "Server error"
+                    },
+                    "403": {
+                        "description": "Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/fraud/cases/{caseId}/timeline": {
+            "get": {
+                "tags": [
+                    "Fraud Cases"
+                ],
+                "summary": "Get case timeline",
+                "description": "Returns the investigation timeline for a fraud case",
+                "operationId": "fraudCasesTimeline",
+                "parameters": [
+                    {
+                        "name": "caseId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful operation"
+                    },
+                    "500": {
+                        "description": "Server error"
+                    },
+                    "403": {
+                        "description": "Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/fraud/detection/analyze/transaction/{transaction}": {
+            "post": {
+                "tags": [
+                    "Fraud Detection"
+                ],
+                "summary": "Analyze transaction for fraud",
+                "description": "Performs fraud analysis on a specific transaction",
+                "operationId": "fraudDetectionAnalyzeTransaction",
+                "parameters": [
+                    {
+                        "name": "transaction",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful operation"
+                    },
+                    "500": {
+                        "description": "Server error"
+                    },
+                    "403": {
+                        "description": "Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/fraud/detection/analyze/user/{user}": {
+            "post": {
+                "tags": [
+                    "Fraud Detection"
+                ],
+                "summary": "Analyze user for fraud patterns",
+                "description": "Analyzes a user for fraud patterns and risk",
+                "operationId": "fraudDetectionAnalyzeUser",
+                "parameters": [
+                    {
+                        "name": "user",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful operation"
+                    },
+                    "500": {
+                        "description": "Server error"
+                    },
+                    "403": {
+                        "description": "Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/fraud/detection/score/{fraudScore}": {
+            "get": {
+                "tags": [
+                    "Fraud Detection"
+                ],
+                "summary": "Get fraud score details",
+                "description": "Returns detailed fraud score information",
+                "operationId": "fraudDetectionGetFraudScore",
+                "parameters": [
+                    {
+                        "name": "fraudScore",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful operation"
+                    },
+                    "500": {
+                        "description": "Server error"
+                    },
+                    "403": {
+                        "description": "Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/fraud/detection/score/{fraudScore}/outcome": {
+            "put": {
+                "tags": [
+                    "Fraud Detection"
+                ],
+                "summary": "Update fraud score outcome",
+                "description": "Updates fraud score outcome for ML training",
+                "operationId": "fraudDetectionUpdateOutcome",
+                "parameters": [
+                    {
+                        "name": "fraudScore",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful operation"
+                    },
+                    "500": {
+                        "description": "Server error"
+                    },
+                    "403": {
+                        "description": "Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/fraud/detection/statistics": {
+            "get": {
+                "tags": [
+                    "Fraud Detection"
+                ],
+                "summary": "Get fraud statistics",
+                "description": "Returns fraud detection statistics",
+                "operationId": "fraudDetectionGetStatistics",
+                "responses": {
+                    "200": {
+                        "description": "Successful operation"
+                    },
+                    "500": {
+                        "description": "Server error"
+                    },
+                    "403": {
+                        "description": "Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/fraud/detection/model/metrics": {
+            "get": {
+                "tags": [
+                    "Fraud Detection"
+                ],
+                "summary": "Get ML model metrics",
+                "description": "Returns machine learning model performance metrics",
+                "operationId": "fraudDetectionGetModelMetrics",
+                "responses": {
+                    "200": {
+                        "description": "Successful operation"
+                    },
+                    "500": {
+                        "description": "Server error"
+                    },
+                    "403": {
+                        "description": "Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/fraud/rules": {
+            "get": {
+                "tags": [
+                    "Fraud Rules"
+                ],
+                "summary": "List fraud rules",
+                "description": "Returns paginated list of fraud rules with filters",
+                "operationId": "fraudRulesIndex",
+                "responses": {
+                    "200": {
+                        "description": "Successful operation"
+                    },
+                    "500": {
+                        "description": "Server error"
+                    },
+                    "403": {
+                        "description": "Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Fraud Rules"
+                ],
+                "summary": "Create fraud rule",
+                "description": "Creates a new fraud detection rule",
+                "operationId": "fraudRulesStore",
+                "responses": {
+                    "201": {
+                        "description": "Successful operation"
+                    },
+                    "500": {
+                        "description": "Server error"
+                    },
+                    "403": {
+                        "description": "Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/fraud/rules/{rule}": {
+            "get": {
+                "tags": [
+                    "Fraud Rules"
+                ],
+                "summary": "Get fraud rule details",
+                "description": "Returns detailed information about a fraud rule",
+                "operationId": "fraudRulesShow",
+                "parameters": [
+                    {
+                        "name": "rule",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful operation"
+                    },
+                    "500": {
+                        "description": "Server error"
+                    },
+                    "403": {
+                        "description": "Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            },
+            "put": {
+                "tags": [
+                    "Fraud Rules"
+                ],
+                "summary": "Update fraud rule",
+                "description": "Updates an existing fraud detection rule",
+                "operationId": "fraudRulesUpdate",
+                "parameters": [
+                    {
+                        "name": "rule",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful operation"
+                    },
+                    "500": {
+                        "description": "Server error"
+                    },
+                    "403": {
+                        "description": "Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Fraud Rules"
+                ],
+                "summary": "Delete fraud rule",
+                "description": "Deletes a fraud detection rule",
+                "operationId": "fraudRulesDestroy",
+                "parameters": [
+                    {
+                        "name": "rule",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful operation"
+                    },
+                    "500": {
+                        "description": "Server error"
+                    },
+                    "403": {
+                        "description": "Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/fraud/rules/{rule}/toggle": {
+            "post": {
+                "tags": [
+                    "Fraud Rules"
+                ],
+                "summary": "Toggle rule status",
+                "description": "Toggles the active status of a fraud rule",
+                "operationId": "fraudRulesToggleStatus",
+                "parameters": [
+                    {
+                        "name": "rule",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful operation"
+                    },
+                    "500": {
+                        "description": "Server error"
+                    },
+                    "403": {
+                        "description": "Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/fraud/rules/{rule}/test": {
+            "post": {
+                "tags": [
+                    "Fraud Rules"
+                ],
+                "summary": "Test fraud rule",
+                "description": "Tests a fraud rule against provided context",
+                "operationId": "fraudRulesTest",
+                "parameters": [
+                    {
+                        "name": "rule",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful operation"
+                    },
+                    "500": {
+                        "description": "Server error"
+                    },
+                    "403": {
+                        "description": "Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/fraud/rules/statistics": {
+            "get": {
+                "tags": [
+                    "Fraud Rules"
+                ],
+                "summary": "Get rule statistics",
+                "description": "Returns fraud rule statistics",
+                "operationId": "fraudRulesStatistics",
+                "responses": {
+                    "200": {
+                        "description": "Successful operation"
+                    },
+                    "500": {
+                        "description": "Server error"
+                    },
+                    "403": {
+                        "description": "Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/fraud/rules/create-defaults": {
+            "post": {
+                "tags": [
+                    "Fraud Rules"
+                ],
+                "summary": "Create default rules",
+                "description": "Creates default fraud detection rules",
+                "operationId": "fraudRulesCreateDefaults",
+                "responses": {
+                    "200": {
+                        "description": "Successful operation"
+                    },
+                    "500": {
+                        "description": "Server error"
+                    },
+                    "403": {
+                        "description": "Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/fraud/rules/export/all": {
+            "get": {
+                "tags": [
+                    "Fraud Rules"
+                ],
+                "summary": "Export rules",
+                "description": "Exports all fraud rules as JSON",
+                "operationId": "fraudRulesExport",
+                "responses": {
+                    "200": {
+                        "description": "Successful operation"
+                    },
+                    "500": {
+                        "description": "Server error"
+                    },
+                    "403": {
+                        "description": "Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/fraud/rules/import": {
+            "post": {
+                "tags": [
+                    "Fraud Rules"
+                ],
+                "summary": "Import rules",
+                "description": "Imports fraud rules from JSON",
+                "operationId": "fraudRulesImport",
+                "responses": {
+                    "200": {
+                        "description": "Successful operation"
+                    },
+                    "500": {
+                        "description": "Server error"
+                    },
+                    "403": {
+                        "description": "Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
         "/api/ai/query/transactions": {
             "post": {
                 "tags": [
@@ -24800,169 +25628,6 @@
                                             "items": {
                                                 "type": "object"
                                             }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized"
-                    },
-                    "403": {
-                        "description": "Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)"
-                    }
-                },
-                "security": [
-                    {
-                        "sanctum": []
-                    }
-                ]
-            }
-        },
-        "/api/fraud/cases": {
-            "get": {
-                "tags": [
-                    "Fraud Detection"
-                ],
-                "summary": "List all fraud cases",
-                "operationId": "fraudGetCases",
-                "responses": {
-                    "200": {
-                        "description": "Success",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "type": "array",
-                                            "items": {
-                                                "type": "object"
-                                            }
-                                        },
-                                        "meta": {
-                                            "type": "object",
-                                            "properties": {
-                                                "total": {
-                                                    "type": "integer"
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized"
-                    },
-                    "403": {
-                        "description": "Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)"
-                    }
-                },
-                "security": [
-                    {
-                        "sanctum": []
-                    }
-                ]
-            }
-        },
-        "/api/fraud/cases/{id}": {
-            "get": {
-                "tags": [
-                    "Fraud Detection"
-                ],
-                "summary": "Get details of a specific fraud case",
-                "operationId": "fraudGetCaseDetails",
-                "parameters": [
-                    {
-                        "name": "id",
-                        "in": "path",
-                        "description": "Case ID",
-                        "required": true,
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Success",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "type": "object"
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized"
-                    },
-                    "403": {
-                        "description": "Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)"
-                    }
-                },
-                "security": [
-                    {
-                        "sanctum": []
-                    }
-                ]
-            },
-            "put": {
-                "tags": [
-                    "Fraud Detection"
-                ],
-                "summary": "Update a fraud case",
-                "operationId": "fraudUpdateCase",
-                "parameters": [
-                    {
-                        "name": "id",
-                        "in": "path",
-                        "description": "Case ID",
-                        "required": true,
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                ],
-                "requestBody": {
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "type": "object",
-                                "properties": {
-                                    "status": {
-                                        "type": "string"
-                                    },
-                                    "notes": {
-                                        "type": "string"
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    "required": true
-                },
-                "responses": {
-                    "200": {
-                        "description": "Success",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "message": {
-                                            "type": "string"
-                                        },
-                                        "data": {
-                                            "type": "object"
                                         }
                                     }
                                 }
@@ -63388,6 +64053,18 @@
     },
     "tags": [
         {
+            "name": "Fraud Cases",
+            "description": "Fraud case management, investigation, and resolution"
+        },
+        {
+            "name": "Fraud Detection",
+            "description": "Fraud detection: alerts, patterns, cases, and investigation workflows"
+        },
+        {
+            "name": "Fraud Rules",
+            "description": "Fraud rule management, testing, import/export"
+        },
+        {
             "name": "AI Query",
             "description": "AI-powered natural language transaction queries and spending analysis"
         },
@@ -63538,10 +64215,6 @@
         {
             "name": "Audit",
             "description": "Audit trail: logs, events, reports, entity trails, and user activity"
-        },
-        {
-            "name": "Fraud Detection",
-            "description": "Fraud detection: alerts, patterns, cases, and investigation workflows"
         },
         {
             "name": "Risk Management",

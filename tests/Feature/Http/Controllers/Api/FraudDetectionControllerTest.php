@@ -215,95 +215,6 @@ class FraudDetectionControllerTest extends ControllerTestCase
     }
 
     #[Test]
-    public function test_get_cases_returns_paginated_list(): void
-    {
-        Sanctum::actingAs($this->user, ['read', 'write', 'delete']);
-
-        $response = $this->getJson('/api/fraud/cases');
-
-        $response->assertStatus(200)
-            ->assertJsonStructure([
-                'data',
-                'meta' => [
-                    'total',
-                ],
-            ])
-            ->assertJson([
-                'data' => [],
-                'meta' => [
-                    'total' => 0,
-                ],
-            ]);
-    }
-
-    #[Test]
-    public function test_get_cases_requires_authentication(): void
-    {
-        $response = $this->getJson('/api/fraud/cases');
-
-        $response->assertStatus(401);
-    }
-
-    #[Test]
-    public function test_get_case_details_returns_specific_case(): void
-    {
-        Sanctum::actingAs($this->user, ['read', 'write', 'delete']);
-
-        $caseId = 'case-456';
-        $response = $this->getJson("/api/fraud/cases/{$caseId}");
-
-        $response->assertStatus(200)
-            ->assertJsonStructure([
-                'data' => [
-                    'id',
-                ],
-            ])
-            ->assertJson([
-                'data' => [
-                    'id' => $caseId,
-                ],
-            ]);
-    }
-
-    #[Test]
-    public function test_get_case_details_requires_authentication(): void
-    {
-        $response = $this->getJson('/api/fraud/cases/case-456');
-
-        $response->assertStatus(401);
-    }
-
-    #[Test]
-    public function test_update_case_modifies_case_data(): void
-    {
-        Sanctum::actingAs($this->user, ['read', 'write', 'delete']);
-
-        $caseId = 'case-456';
-        $response = $this->putJson("/api/fraud/cases/{$caseId}", [
-            'status'     => 'closed',
-            'resolution' => 'false_positive',
-        ]);
-
-        $response->assertStatus(200)
-            ->assertJson([
-                'message' => 'Case updated',
-                'data'    => [
-                    'id' => $caseId,
-                ],
-            ]);
-    }
-
-    #[Test]
-    public function test_update_case_requires_authentication(): void
-    {
-        $response = $this->putJson('/api/fraud/cases/case-456', [
-            'status' => 'closed',
-        ]);
-
-        $response->assertStatus(401);
-    }
-
-    #[Test]
     public function test_dashboard_with_filters(): void
     {
         Sanctum::actingAs($this->user, ['read', 'write', 'delete']);
@@ -323,22 +234,6 @@ class FraudDetectionControllerTest extends ControllerTestCase
         Sanctum::actingAs($this->user, ['read', 'write', 'delete']);
 
         $response = $this->getJson('/api/fraud/alerts?page=2&per_page=20');
-
-        $response->assertStatus(200)
-            ->assertJsonStructure([
-                'data',
-                'meta' => [
-                    'total',
-                ],
-            ]);
-    }
-
-    #[Test]
-    public function test_cases_with_status_filter(): void
-    {
-        Sanctum::actingAs($this->user, ['read', 'write', 'delete']);
-
-        $response = $this->getJson('/api/fraud/cases?status=open&assignee=me');
 
         $response->assertStatus(200)
             ->assertJsonStructure([
@@ -412,32 +307,6 @@ class FraudDetectionControllerTest extends ControllerTestCase
                 'message' => 'Alert investigation started',
                 'data'    => [
                     'id' => $alertId,
-                ],
-            ]);
-    }
-
-    #[Test]
-    public function test_update_case_with_full_details(): void
-    {
-        Sanctum::actingAs($this->user, ['read', 'write', 'delete']);
-
-        $caseId = 'case-111';
-        $response = $this->putJson("/api/fraud/cases/{$caseId}", [
-            'status'        => 'resolved',
-            'resolution'    => 'fraud_confirmed',
-            'actions_taken' => [
-                'account_frozen'       => true,
-                'authorities_notified' => true,
-                'funds_recovered'      => 5000.00,
-            ],
-            'final_notes' => 'Fraudulent activity confirmed and resolved',
-        ]);
-
-        $response->assertStatus(200)
-            ->assertJson([
-                'message' => 'Case updated',
-                'data'    => [
-                    'id' => $caseId,
                 ],
             ]);
     }

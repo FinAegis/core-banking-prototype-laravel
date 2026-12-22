@@ -5,6 +5,9 @@ namespace App\Http\Controllers\API\Fraud;
 use App\Domain\Fraud\Models\FraudCase;
 use App\Domain\Fraud\Services\FraudCaseService;
 use App\Http\Controllers\Controller;
+use App\Models\User;
+use App\Support\StaffRoles;
+use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use OpenApi\Attributes as OA;
@@ -23,7 +26,7 @@ class FraudCaseController extends Controller
     }
 
         #[OA\Get(
-            path: '/api/v2/fraud/cases',
+            path: '/api/fraud/cases',
             operationId: 'fraudCasesIndex',
             tags: ['Fraud Cases'],
             summary: 'List fraud cases',
@@ -37,6 +40,10 @@ class FraudCaseController extends Controller
     #[OA\Response(
         response: 500,
         description: 'Server error'
+    )]
+    #[OA\Response(
+        response: 403,
+        description: 'Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)'
     )]
     public function index(Request $request): JsonResponse
     {
@@ -59,11 +66,19 @@ class FraudCaseController extends Controller
 
         $cases = $this->caseService->searchCases($request->all());
 
-        return response()->json($cases);
+        return response()->json([
+            'data' => $cases->items(),
+            'meta' => [
+                'total'        => $cases->total(),
+                'per_page'     => $cases->perPage(),
+                'current_page' => $cases->currentPage(),
+                'last_page'    => $cases->lastPage(),
+            ],
+        ]);
     }
 
         #[OA\Get(
-            path: '/api/v2/fraud/cases/{caseId}',
+            path: '/api/fraud/cases/{caseId}',
             operationId: 'fraudCasesShow',
             tags: ['Fraud Cases'],
             summary: 'Get fraud case details',
@@ -81,20 +96,16 @@ class FraudCaseController extends Controller
         response: 500,
         description: 'Server error'
     )]
+    #[OA\Response(
+        response: 403,
+        description: 'Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)'
+    )]
     public function show(string $caseId): JsonResponse
     {
-        $case = FraudCase::with(
-            [
-                'fraudScore',
-                'fraudScore.entity',
-            ]
-        )->findOrFail($caseId);
-
-        // Ensure user can view this case
-        $this->authorize('view', $case);
+        $case = FraudCase::query()->allTeams()->with('fraudScore')->findOrFail($caseId);
 
         // Get similar cases
-        $similarCases = $this->caseService->linkSimilarCases($case);
+        $similarCases = $this->caseService->similarCases($case);
 
         return response()->json(
             [
@@ -115,7 +126,7 @@ class FraudCaseController extends Controller
     }
 
         #[OA\Put(
-            path: '/api/v2/fraud/cases/{caseId}',
+            path: '/api/fraud/cases/{caseId}',
             operationId: 'fraudCasesUpdate',
             tags: ['Fraud Cases'],
             summary: 'Update fraud case',
@@ -133,28 +144,28 @@ class FraudCaseController extends Controller
         response: 500,
         description: 'Server error'
     )]
+    #[OA\Response(
+        response: 403,
+        description: 'Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)'
+    )]
     public function update(Request $request, string $caseId): JsonResponse
     {
-        $request->validate(
+        $data = $request->validate(
             [
                 'status'               => 'nullable|in:pending,investigating,confirmed,false_positive,resolved',
                 'severity'             => 'nullable|in:low,medium,high,critical',
-                'assigned_to'          => 'nullable|uuid',
+                'assigned_to'          => ['nullable', 'uuid', $this->complianceStaff('uuid')],
                 'note'                 => 'nullable|string|max:1000',
                 'note_type'            => 'nullable|in:investigation,analysis,action,resolution',
                 'evidence'             => 'nullable|array',
                 'evidence.type'        => 'required_with:evidence|string',
                 'evidence.description' => 'required_with:evidence|string',
-                'evidence.file_path'   => 'nullable|string',
             ]
         );
 
-        $case = FraudCase::findOrFail($caseId);
+        $case = FraudCase::query()->allTeams()->findOrFail($caseId);
 
-        // Ensure user can update this case
-        $this->authorize('update', $case);
-
-        $updatedCase = $this->caseService->updateInvestigation($case, $request->all());
+        $updatedCase = $this->caseService->updateInvestigation($case, $data);
 
         return response()->json(
             [
@@ -165,7 +176,7 @@ class FraudCaseController extends Controller
     }
 
         #[OA\Post(
-            path: '/api/v2/fraud/cases/{caseId}/resolve',
+            path: '/api/fraud/cases/{caseId}/resolve',
             operationId: 'fraudCasesResolve',
             tags: ['Fraud Cases'],
             summary: 'Resolve fraud case',
@@ -176,32 +187,27 @@ class FraudCaseController extends Controller
             ]
         )]
     #[OA\Response(
-        response: 201,
+        response: 200,
         description: 'Successful operation'
     )]
     #[OA\Response(
         response: 500,
         description: 'Server error'
     )]
+    #[OA\Response(
+        response: 403,
+        description: 'Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)'
+    )]
     public function resolve(Request $request, string $caseId): JsonResponse
     {
         $request->validate(
             [
-                'resolution'      => 'required|string|max:500',
-                'outcome'         => 'required|in:fraud,legitimate,unknown',
-                'recovery_amount' => 'nullable|numeric|min:0',
+                'resolution' => 'required|string|max:500',
+                'outcome'    => 'required|in:fraud,legitimate,unknown',
             ]
         );
 
-        $case = FraudCase::findOrFail($caseId);
-
-        // Ensure user can resolve this case
-        $this->authorize('resolve', $case);
-
-        // Update recovery amount if provided
-        if ($request->has('recovery_amount')) {
-            $case->update(['recovery_amount' => $request->recovery_amount]);
-        }
+        $case = FraudCase::query()->allTeams()->findOrFail($caseId);
 
         $resolvedCase = $this->caseService->resolveCase(
             $case,
@@ -218,7 +224,7 @@ class FraudCaseController extends Controller
     }
 
         #[OA\Post(
-            path: '/api/v2/fraud/cases/{caseId}/escalate',
+            path: '/api/fraud/cases/{caseId}/escalate',
             operationId: 'fraudCasesEscalate',
             tags: ['Fraud Cases'],
             summary: 'Escalate fraud case',
@@ -229,12 +235,16 @@ class FraudCaseController extends Controller
             ]
         )]
     #[OA\Response(
-        response: 201,
+        response: 200,
         description: 'Successful operation'
     )]
     #[OA\Response(
         response: 500,
         description: 'Server error'
+    )]
+    #[OA\Response(
+        response: 403,
+        description: 'Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)'
     )]
     public function escalate(Request $request, string $caseId): JsonResponse
     {
@@ -244,10 +254,7 @@ class FraudCaseController extends Controller
             ]
         );
 
-        $case = FraudCase::findOrFail($caseId);
-
-        // Ensure user can escalate this case
-        $this->authorize('escalate', $case);
+        $case = FraudCase::query()->allTeams()->findOrFail($caseId);
 
         $escalatedCase = $this->caseService->escalateCase($case, $request->reason);
 
@@ -260,7 +267,7 @@ class FraudCaseController extends Controller
     }
 
         #[OA\Get(
-            path: '/api/v2/fraud/cases/statistics',
+            path: '/api/fraud/cases/statistics',
             operationId: 'fraudCasesStatistics',
             tags: ['Fraud Cases'],
             summary: 'Get fraud case statistics',
@@ -274,6 +281,10 @@ class FraudCaseController extends Controller
     #[OA\Response(
         response: 500,
         description: 'Server error'
+    )]
+    #[OA\Response(
+        response: 403,
+        description: 'Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)'
     )]
     public function statistics(Request $request): JsonResponse
     {
@@ -290,7 +301,7 @@ class FraudCaseController extends Controller
     }
 
         #[OA\Post(
-            path: '/api/v2/fraud/cases/{caseId}/assign',
+            path: '/api/fraud/cases/{caseId}/assign',
             operationId: 'fraudCasesAssign',
             tags: ['Fraud Cases'],
             summary: 'Assign case to investigator',
@@ -301,33 +312,29 @@ class FraudCaseController extends Controller
             ]
         )]
     #[OA\Response(
-        response: 201,
+        response: 200,
         description: 'Successful operation'
     )]
     #[OA\Response(
         response: 500,
         description: 'Server error'
     )]
+    #[OA\Response(
+        response: 403,
+        description: 'Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)'
+    )]
     public function assign(Request $request, string $caseId): JsonResponse
     {
         $request->validate(
             [
-                'investigator_id' => 'required|integer|exists:users,id',
+                'investigator_id' => ['required', 'integer', $this->complianceStaff('id')],
             ]
         );
 
-        $case = FraudCase::findOrFail($caseId);
+        $case = FraudCase::query()->allTeams()->findOrFail($caseId);
 
-        // Ensure user can assign this case
-        $this->authorize('assign', $case);
-
-        $case->update(['assigned_to' => $request->investigator_id]);
-
-        $case->addInvestigationNote(
-            "Case assigned to investigator ID: {$request->investigator_id}",
-            auth()->user()->name ?? 'System',
-            'assignment'
-        );
+        $investigator = User::query()->findOrFail($request->integer('investigator_id'));
+        $case = $this->caseService->assignCase($case, $investigator);
 
         return response()->json(
             [
@@ -338,7 +345,7 @@ class FraudCaseController extends Controller
     }
 
         #[OA\Post(
-            path: '/api/v2/fraud/cases/{caseId}/evidence',
+            path: '/api/fraud/cases/{caseId}/evidence',
             operationId: 'fraudCasesAddEvidence',
             tags: ['Fraud Cases'],
             summary: 'Add evidence to case',
@@ -349,12 +356,16 @@ class FraudCaseController extends Controller
             ]
         )]
     #[OA\Response(
-        response: 201,
+        response: 200,
         description: 'Successful operation'
     )]
     #[OA\Response(
         response: 500,
         description: 'Server error'
+    )]
+    #[OA\Response(
+        response: 403,
+        description: 'Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)'
     )]
     public function addEvidence(Request $request, string $caseId): JsonResponse
     {
@@ -367,10 +378,7 @@ class FraudCaseController extends Controller
             ]
         );
 
-        $case = FraudCase::findOrFail($caseId);
-
-        // Ensure user can add evidence to this case
-        $this->authorize('update', $case);
+        $case = FraudCase::query()->allTeams()->findOrFail($caseId);
 
         $evidenceData = [
             'type'        => $request->type,
@@ -380,7 +388,8 @@ class FraudCaseController extends Controller
 
         // Handle file upload
         if ($request->hasFile('file')) {
-            $path = $request->file('file')->store('fraud-evidence', 'private');
+            $path = $request->file('file')->store('fraud-evidence', 'local');
+            abort_if($path === false, 500, 'The evidence file could not be stored.');
             $evidenceData['file_path'] = $path;
         }
 
@@ -400,7 +409,7 @@ class FraudCaseController extends Controller
     }
 
         #[OA\Get(
-            path: '/api/v2/fraud/cases/{caseId}/timeline',
+            path: '/api/fraud/cases/{caseId}/timeline',
             operationId: 'fraudCasesTimeline',
             tags: ['Fraud Cases'],
             summary: 'Get case timeline',
@@ -418,18 +427,19 @@ class FraudCaseController extends Controller
         response: 500,
         description: 'Server error'
     )]
+    #[OA\Response(
+        response: 403,
+        description: 'Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)'
+    )]
     public function timeline(string $caseId): JsonResponse
     {
-        $case = FraudCase::findOrFail($caseId);
-
-        // Ensure user can view this case
-        $this->authorize('view', $case);
+        $case = FraudCase::query()->allTeams()->findOrFail($caseId);
 
         $timeline = [];
 
         // Case created
         $timeline[] = [
-            'timestamp'   => $case->created_at,
+            'timestamp'   => $case->created_at?->toIso8601String(),
             'type'        => 'case_created',
             'description' => 'Fraud case created',
             'actor'       => 'System',
@@ -453,5 +463,15 @@ class FraudCaseController extends Controller
         usort($timeline, fn ($a, $b) => $a['timestamp'] <=> $b['timestamp']);
 
         return response()->json(['timeline' => $timeline]);
+    }
+
+    /** The user must be able to open the case that is given to them. */
+    private function complianceStaff(string $column): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail) use ($column): void {
+            if (! StaffRoles::userHasAny(User::query()->where($column, $value)->first(), StaffRoles::COMPLIANCE)) {
+                $fail('The investigator must be a member of the compliance staff.');
+            }
+        };
     }
 }

@@ -107,6 +107,9 @@ class FraudRule extends Model
 
     public const SEVERITY_CRITICAL = 'critical';
 
+    /** The text order of the names would put critical last. */
+    public const SEVERITY_RANK = "CASE severity WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'medium' THEN 2 ELSE 1 END";
+
     public const ACTION_BLOCK = 'block';
 
     public const ACTION_FLAG = 'flag';
@@ -158,9 +161,14 @@ class FraudRule extends Model
             default                  => 'FR',
         };
 
-        $count = static::where('code', 'like', $prefix . '-%')->count();
+        $number = static::where('code', 'like', $prefix . '-%')->count() + 1;
 
-        return sprintf('%s-%03d', $prefix, $count + 1);
+        // A deleted rule leaves a gap, so the counted code may still be taken.
+        while (static::where('code', sprintf('%s-%03d', $prefix, $number))->exists()) {
+            $number++;
+        }
+
+        return sprintf('%s-%03d', $prefix, $number);
     }
 
     public function isActive(): bool
@@ -198,13 +206,49 @@ class FraudRule extends Model
         }
     }
 
+    /**
+     * Counts a decision about a payment that this rule flagged. A decision
+     * that replaces an earlier one is moved, not counted twice.
+     */
+    public function recordDecision(?bool $wasFraud, ?bool $isFraud): void
+    {
+        if ($wasFraud === $isFraud) {
+            return;
+        }
+
+        // A rule that was deleted and imported again starts from zero.
+        $counted = $wasFraud ? 'true_positives' : 'false_positives';
+        if ($wasFraud !== null && $this->{$counted} > 0) {
+            $this->decrement($counted);
+        }
+
+        if ($isFraud !== null) {
+            $this->increment($isFraud ? 'true_positives' : 'false_positives');
+        }
+
+        $this->updatePrecisionRate();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function getPerformanceMetrics(): array
+    {
+        return [
+            'triggers_count'    => $this->triggers_count,
+            'true_positives'    => $this->true_positives,
+            'false_positives'   => $this->false_positives,
+            'precision_rate'    => $this->precision_rate,
+            'effectiveness'     => $this->precision_rate === null ? null : $this->getEffectiveness(),
+            'last_triggered_at' => $this->last_triggered_at,
+        ];
+    }
+
     public function updatePrecisionRate(): void
     {
         $total = $this->true_positives + $this->false_positives;
-        if ($total > 0) {
-            $this->precision_rate = round(($this->true_positives / $total) * 100, 2);
-            $this->save();
-        }
+        $this->precision_rate = $total > 0 ? round(($this->true_positives / $total) * 100, 2) : null;
+        $this->save();
     }
 
     public function getEffectiveness(): string
