@@ -7,6 +7,7 @@ namespace App\Domain\Auth\Services;
 use App\Domain\Compliance\Models\AuditLog;
 use App\Domain\User\Exceptions\RegistrationNotAllowedException;
 use App\Domain\User\Services\ApiRegistrationGate;
+use App\Infrastructure\Database\Savepoint;
 use App\Models\User;
 use App\Support\UserSignIns;
 use Illuminate\Database\Eloquent\Collection;
@@ -89,7 +90,7 @@ final class PrivyAccountLinker
         }
 
         try {
-            return $this->create($privyUserId, $email, $name, $timezone);
+            return Savepoint::forModel(User::class, fn () => $this->create($privyUserId, $email, $name, $timezone));
         } catch (UniqueConstraintViolationException $e) {
             // A concurrent first sign-in for the same identity or address
             // inserted its row first. Use that row instead of failing.

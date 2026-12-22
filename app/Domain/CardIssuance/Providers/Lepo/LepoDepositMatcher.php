@@ -9,6 +9,7 @@ use App\Domain\CardIssuance\Models\CardFundingAccount;
 use App\Domain\CardIssuance\Models\Cardholder;
 use App\Domain\CardIssuance\Models\CardTopUp;
 use App\Domain\CardIssuance\Providers\CardProviderException;
+use App\Infrastructure\Database\Savepoint;
 use App\Infrastructure\Lepo\LepoApiException;
 use App\Infrastructure\Lepo\LepoClient;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -113,7 +114,7 @@ final class LepoDepositMatcher
         $usdc = $deposit['currency'] === self::CURRENCY;
 
         try {
-            $changed = CardTopUp::query()->whereKey($topup->id)
+            $changed = Savepoint::forModel($topup, fn () => CardTopUp::query()->whereKey($topup->id)
                 ->whereIn('status', [CardTopUp::STATUS_AWAITING_DEPOSIT, CardTopUp::STATUS_EXPIRED])
                 ->whereNull('provider_deposit_id')
                 ->update([
@@ -124,7 +125,7 @@ final class LepoDepositMatcher
                     'step_started_at'     => null,
                     'last_error'          => $usdc ? null : 'WRONG_CURRENCY',
                     'updated_at'          => now(),
-                ]);
+                ]));
         } catch (UniqueConstraintViolationException) {
             return false;
         }

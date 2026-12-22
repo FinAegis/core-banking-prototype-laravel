@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Infrastructure\Database\PostgresConnection;
+use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\ServiceProvider;
 use Kreait\Firebase\Contract\Messaging;
@@ -19,6 +21,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        // On PostgreSQL a malformed identifier finds nothing, as on MySQL and MariaDB.
+        Connection::resolverFor('pgsql', fn (...$arguments) => new PostgresConnection(...$arguments));
+
         if ($this->app->environment() !== 'testing') {
             $this->app->register(WaterlineServiceProvider::class);
         }

@@ -29,8 +29,10 @@ use App\Domain\Subscription\Models\SubscriptionConsentLog;
 use App\Domain\Subscription\Projections\SubscriptionProjection;
 use App\Domain\Subscription\Services\ConsentLogWriter;
 use App\Domain\Subscription\Services\SubscriptionService;
+use App\Infrastructure\Database\Savepoint;
 use App\Models\User;
 use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -912,7 +914,7 @@ final class IapSubscriptionService
         }
 
         try {
-            IapReceipt::query()->create($data);
+            Savepoint::forModel(IapReceipt::class, fn () => IapReceipt::query()->create($data));
         } catch (QueryException $e) {
             // Duplicate receipt row for the same originalTransactionId is fine
             // (mobile retry storm). Log and move on — the subscription row is
@@ -1009,12 +1011,17 @@ final class IapSubscriptionService
 
     /**
      * A unique-index violation, and nothing else: MySQL and MariaDB driver
-     * code 1062, or SQLite's "UNIQUE constraint failed". Other integrity
+     * code 1062, SQLite's "UNIQUE constraint failed", or the framework's own
+     * exception for it, which also covers PostgreSQL. Other integrity
      * errors (SQLSTATE 23000 also covers NOT NULL and foreign keys) are bugs,
      * not races.
      */
     private function isDuplicateKeyError(QueryException $e): bool
     {
+        if ($e instanceof UniqueConstraintViolationException) {
+            return true;
+        }
+
         $driverCode = $e->errorInfo[1] ?? null;
         if ((int) $driverCode === 1062) {
             return true;

@@ -12,6 +12,7 @@ use App\Domain\Governance\Models\Vote;
 use App\Domain\Governance\Strategies\AssetWeightedVoteStrategy;
 use App\Domain\Governance\Strategies\OneUserOneVoteStrategy;
 use App\Domain\Governance\ValueObjects\PollResult;
+use App\Infrastructure\Database\Savepoint;
 use App\Models\User;
 use Exception;
 use Illuminate\Database\Eloquent\Collection;
@@ -336,7 +337,8 @@ class GovernanceService
         );
 
         try {
-            $workflowResult = match ($poll->execution_workflow) {
+            // completePoll() goes on after a failed workflow, in the same transaction.
+            $workflowResult = Savepoint::run(DB::connection(), fn (): array => match ($poll->execution_workflow) {
                 'AddAssetWorkflow' => app(\App\Domain\Governance\Workflows\AddAssetWorkflow::class)
                     ->execute($poll, $result),
                 'FeatureToggleWorkflow' => app(\App\Domain\Governance\Workflows\FeatureToggleWorkflow::class)
@@ -348,7 +350,7 @@ class GovernanceService
                     'message'   => "Unknown workflow: {$poll->execution_workflow}",
                     'poll_uuid' => $poll->uuid,
                 ]
-            };
+            });
 
             // Update poll metadata with workflow execution result
             $poll->update(

@@ -7,6 +7,7 @@ namespace App\Domain\Governance\Workflows;
 use App\Domain\Asset\Models\Asset;
 use App\Domain\Governance\Models\Poll;
 use App\Domain\Governance\ValueObjects\PollResult;
+use App\Infrastructure\Database\Savepoint;
 use Exception;
 use Temporal\Workflow\WorkflowInterface;
 use Temporal\Workflow\WorkflowMethod;
@@ -40,7 +41,7 @@ class AddAssetWorkflow
 
         try {
             // Create the new asset
-            $asset = Asset::create(
+            $asset = Savepoint::forModel(Asset::class, fn () => Asset::create(
                 [
                     'code'      => $assetData['code'],
                     'name'      => $assetData['name'],
@@ -56,7 +57,7 @@ class AddAssetWorkflow
                         ]
                     ),
                 ]
-            );
+            ));
 
             // Log the governance action
             logger()->info(

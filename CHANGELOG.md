@@ -16,6 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - All migrations, including the tenant ones, now run on PostgreSQL. They build the same tables, columns, indexes and foreign keys as on MariaDB, apart from a short list of explained differences in `database/schema-parity-allowlist.php`. Not every feature works on PostgreSQL yet, so MySQL and MariaDB remain the supported databases for now.
 - `php artisan db:schema-parity` compares the schemas of two migrated databases and lists what differs. It only reads, and it says what it does not compare, such as column defaults and unsigned numbers. A new workflow runs it on every change, together with the tests on PostgreSQL 15. The workflow does not block a merge yet.
 - The tenancy connections use PostgreSQL when `DB_CONNECTION` is `pgsql`. `DB_TENANCY_DRIVER` sets their driver directly. Existing installations keep MariaDB without any change.
+- On PostgreSQL, a lookup with an identifier that is not valid now finds nothing, as on MySQL and MariaDB. Before, the database refused such a lookup, and the user saw a server error instead of a "not found" answer.
+- On PostgreSQL, code that expects a database error and goes on now does so in a savepoint, because otherwise PostgreSQL refuses every later statement of the same transaction. A test finds new places that catch such an error without a savepoint. Neither change does anything on MySQL, MariaDB or SQLite.
+
+### Fixed
+- A failure while a request is being traced no longer replaces the answer of that request. The failure is logged with its type only.
+- The activity feed ignores a page cursor whose identifier is not a UUID.
 
 ### Changed
 - The zelta.app landing page offers the Android app on Google Play instead of the Android test. The iPhone version is still offered as a test. The page data for search engines and the FAQ say the same.

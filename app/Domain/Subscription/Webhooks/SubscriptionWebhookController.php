@@ -42,6 +42,7 @@ use App\Domain\Subscription\Models\SubscriptionConsentLog;
 use App\Domain\Subscription\Services\CueRepository;
 use App\Domain\Subscription\Services\SubscriptionService;
 use App\Domain\Subscription\Services\TrialFingerprintService;
+use App\Infrastructure\Database\Savepoint;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -625,11 +626,11 @@ final class SubscriptionWebhookController
         }
 
         try {
-            $user->newSubscription('default', $priceId)
+            Savepoint::run(DB::connection(), fn () => $user->newSubscription('default', $priceId)
                 ->trialDays(7)
                 ->create($paymentMethodId, [], [
                     'metadata' => $metadata,
-                ]);
+                ]));
         } catch (Throwable $e) {
             Log::error('subscription.checkout.subscription_create_failed', [
                 'event_id' => $eventId,

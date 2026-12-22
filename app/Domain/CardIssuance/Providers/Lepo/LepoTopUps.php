@@ -15,6 +15,7 @@ use App\Domain\CardIssuance\Providers\CardProviderSelector;
 use App\Domain\CardIssuance\Services\CardPushNotifications;
 use App\Domain\Pricing\Services\TopUpFeeClaims;
 use App\Domain\Pricing\Services\TopUpZeltaFee;
+use App\Infrastructure\Database\Savepoint;
 use App\Infrastructure\Lepo\LepoApiException;
 use App\Infrastructure\Lepo\LepoClient;
 use App\Models\User;
@@ -272,10 +273,10 @@ final class LepoTopUps
 
         // A conditional write: the deposit may be detected at the same moment.
         try {
-            $changed = CardTopUp::query()->whereKey($topup->id)
+            $changed = Savepoint::forModel($topup, fn () => CardTopUp::query()->whereKey($topup->id)
                 ->where('status', CardTopUp::STATUS_AWAITING_DEPOSIT)
                 ->whereNull('tx_hash')
-                ->update(['tx_hash' => strtolower($txHash), 'expires_at' => $expires, 'updated_at' => now()]);
+                ->update(['tx_hash' => strtolower($txHash), 'expires_at' => $expires, 'updated_at' => now()]));
         } catch (UniqueConstraintViolationException) {
             $changed = 0;
         }

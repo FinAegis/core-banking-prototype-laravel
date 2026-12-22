@@ -14,6 +14,7 @@ use App\Domain\CardIssuance\Providers\CardProviderSelector;
 use App\Domain\CardIssuance\Providers\Contracts\CardOnboardingProvider;
 use App\Domain\CardIssuance\Providers\KycStart;
 use App\Domain\CardIssuance\Support\PublicLink;
+use App\Infrastructure\Database\Savepoint;
 use App\Infrastructure\Lepo\LepoApiException;
 use App\Infrastructure\Lepo\LepoClient;
 use App\Models\User;
@@ -106,7 +107,7 @@ final class LepoCardOnboarding implements CardOnboardingProvider
         ]);
 
         try {
-            $cardholder->save();
+            Savepoint::forModel($cardholder, fn () => $cardholder->save());
         } catch (UniqueConstraintViolationException) {
             // A concurrent request created it first (Lepo answered it 201 and
             // this one 409): keep the single row.

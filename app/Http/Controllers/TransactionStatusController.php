@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Domain\Account\Models\Transaction;
+use App\Infrastructure\Database\Savepoint;
 use App\Models\User;
 use Carbon\Carbon;
 use Exception;
@@ -448,12 +449,12 @@ class TransactionStatusController extends Controller
         // Check payment requests (if table exists)
         try {
             if (Schema::hasTable('payment_requests')) {
-                $payment = DB::table('payment_requests')
+                $payment = Savepoint::run(DB::connection(), fn () => DB::table('payment_requests')
                     ->join('accounts', 'payment_requests.account_uuid', '=', 'accounts.uuid')
                     ->where('accounts.user_uuid', $user->uuid)
                     ->where('payment_requests.id', $transactionId)
                     ->select('payment_requests.*', 'accounts.name as account_name')
-                    ->first();
+                    ->first());
 
                 if ($payment) {
                     $payment->source = 'payment';
@@ -468,10 +469,10 @@ class TransactionStatusController extends Controller
         // Check bank transfers (if table exists)
         try {
             if (Schema::hasTable('bank_transfers')) {
-                $transfer = DB::table('bank_transfers')
+                $transfer = Savepoint::run(DB::connection(), fn () => DB::table('bank_transfers')
                     ->where('user_uuid', $user->uuid)
                     ->where('id', $transactionId)
-                    ->first();
+                    ->first());
 
                 if ($transfer) {
                     $transfer->source = 'bank_transfer';

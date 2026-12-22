@@ -7,6 +7,7 @@ namespace App\Domain\Sepa\Services;
 use App\Domain\Account\Models\Account;
 use App\Domain\Sepa\Models\SepaAccountIban;
 use App\Domain\Sepa\ValueObjects\Iban;
+use App\Infrastructure\Database\Savepoint;
 use Illuminate\Database\UniqueConstraintViolationException;
 use RuntimeException;
 
@@ -25,7 +26,7 @@ final class IbanAllocator
 
         if (! $row instanceof SepaAccountIban) {
             try {
-                $row = SepaAccountIban::query()->create(['account_uuid' => $account->uuid]);
+                $row = Savepoint::forModel(SepaAccountIban::class, fn () => SepaAccountIban::query()->create(['account_uuid' => $account->uuid]));
             } catch (UniqueConstraintViolationException) {
                 $row = SepaAccountIban::query()->where('account_uuid', $account->uuid)->firstOrFail();
             }
@@ -46,7 +47,7 @@ final class IbanAllocator
             }
 
             try {
-                SepaAccountIban::query()->whereKey($row->id)->whereNull('iban')->update(['iban' => $iban->value()]);
+                Savepoint::forModel($row, fn () => SepaAccountIban::query()->whereKey($row->id)->whereNull('iban')->update(['iban' => $iban->value()]));
             } catch (UniqueConstraintViolationException) {
                 continue;
             }

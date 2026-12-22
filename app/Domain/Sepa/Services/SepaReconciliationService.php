@@ -12,6 +12,7 @@ use App\Domain\Sepa\Models\SepaEvent;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Models\SepaReconciliation;
 use App\Domain\Sepa\Models\SepaStatementEntry;
+use App\Infrastructure\Database\Savepoint;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
@@ -49,7 +50,7 @@ final class SepaReconciliationService
         // The row is written first, so a second delivery of the same
         // statement stops here, even when both arrive at once.
         try {
-            $recon = SepaReconciliation::query()->create([
+            $recon = Savepoint::forModel(SepaReconciliation::class, fn () => SepaReconciliation::query()->create([
                 'statement_message_id' => mb_substr($statement->messageId, 0, 35),
                 'business_date'        => $businessDate,
                 'opening_cents'        => $opening,
@@ -59,7 +60,7 @@ final class SepaReconciliationService
                 'entry_count'          => 0,
                 'matched_count'        => 0,
                 'status'               => SepaReconciliation::PROCESSING,
-            ]);
+            ]));
         } catch (UniqueConstraintViolationException) {
             $this->flagIncomplete();
 

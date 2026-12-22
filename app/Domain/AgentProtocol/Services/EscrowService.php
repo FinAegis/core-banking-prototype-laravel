@@ -11,6 +11,7 @@ use App\Domain\AgentProtocol\Models\AgentWallet;
 use App\Domain\AgentProtocol\Models\Escrow;
 use App\Domain\AgentProtocol\Models\EscrowDispute;
 use App\Domain\Compliance\Services\ComplianceService;
+use App\Infrastructure\Database\Savepoint;
 use Exception;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -665,7 +666,7 @@ class EscrowService
         try {
             $aggregate = AgentTransactionAggregate::retrieve($transactionId);
             $aggregate->complete($status);
-            $aggregate->persist();
+            Savepoint::run(DB::connection(), fn () => $aggregate->persist());
         } catch (Exception $e) {
             Log::warning('Could not complete transaction', [
                 'transaction_id' => $transactionId,

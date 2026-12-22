@@ -37,6 +37,7 @@ use App\Domain\Subscription\Models\IapReceipt;
 use App\Domain\Subscription\Models\IapSubscription;
 use App\Domain\Subscription\Models\IapSubscriptionEvent;
 use App\Domain\Subscription\Models\ProcessedWebhookEvent;
+use App\Infrastructure\Database\Savepoint;
 use Firebase\JWT\JWK;
 use Firebase\JWT\JWT;
 use Illuminate\Http\Client\ConnectionException;
@@ -527,7 +528,7 @@ final class GooglePlayWebhookController
                 return;
             }
 
-            DB::table('closed_account_refunds')->insert([
+            Savepoint::run(DB::connection(), fn () => DB::table('closed_account_refunds')->insert([
                 'source'               => $source,
                 'iap_receipt_id'       => $receipt->id,
                 'original_tx_hash'     => $receipt->original_transaction_id_hash,
@@ -537,7 +538,7 @@ final class GooglePlayWebhookController
                 'amount_currency'      => $receipt->amount_currency,
                 'created_at'           => now(),
                 'updated_at'           => now(),
-            ]);
+            ]));
         } catch (Throwable $e) {
             Log::warning('iap.webhook.closed_account_refund.write_failed', [
                 'source' => $source,

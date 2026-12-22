@@ -15,6 +15,7 @@ use App\Domain\Sepa\Models\SepaCustomerScreeningEvent;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\Sepa\Models\SepaSanctionsReport;
+use App\Infrastructure\Database\Savepoint;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
@@ -198,7 +199,7 @@ final class SanctionsReports
         };
 
         try {
-            $report = SepaSanctionsReport::query()->create([
+            $report = Savepoint::forModel(SepaSanctionsReport::class, fn () => SepaSanctionsReport::query()->create([
                 'uuid'             => (string) Str::uuid(),
                 'kind'             => $kind,
                 'exception_id'     => $case->id,
@@ -209,7 +210,7 @@ final class SanctionsReports
                 'due_at'           => LithuanianCalendar::endOfWorkingDay($started, $days),
                 'escalate_at'      => LithuanianCalendar::morningOfWorkingDay($started, $days - 1),
                 'amounts_at_start' => $amounts,
-            ]);
+            ]));
         } catch (UniqueConstraintViolationException) {
             return null;
         }

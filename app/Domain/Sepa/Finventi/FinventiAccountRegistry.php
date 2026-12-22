@@ -10,6 +10,7 @@ use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaFinventiAccount;
 use App\Domain\Sepa\Services\SepaExceptionQueue;
 use App\Domain\Sepa\Services\SepaIdentityCheck;
+use App\Infrastructure\Database\Savepoint;
 use App\Models\User;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -212,12 +213,12 @@ final class FinventiAccountRegistry
         }
 
         try {
-            return SepaFinventiAccount::query()->create([
+            return Savepoint::forModel(SepaFinventiAccount::class, fn () => SepaFinventiAccount::query()->create([
                 'sepa_account_iban_id' => $row->id,
                 'iban'                 => (string) $row->iban,
                 'idempotency_key'      => FinventiIds::key('account', (string) $row->id),
                 'status'               => SepaFinventiAccount::PENDING,
-            ]);
+            ]));
         } catch (UniqueConstraintViolationException) {
             return SepaFinventiAccount::query()->where('sepa_account_iban_id', $row->id)->firstOrFail();
         }

@@ -11,6 +11,7 @@ use App\Domain\CardIssuance\Providers\CardProviderException;
 use App\Domain\CardIssuance\Providers\Lepo\Withdrawals\Amounts;
 use App\Domain\CardIssuance\Providers\Lepo\Withdrawals\WithdrawalJournal;
 use App\Domain\CardIssuance\Providers\Lepo\Withdrawals\WithdrawalRefused;
+use App\Infrastructure\Database\Savepoint;
 use App\Infrastructure\Lepo\LepoApiException;
 use App\Infrastructure\Lepo\LepoClient;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -700,7 +701,7 @@ final class LepoWithdrawalPipeline
         $extra = ['received_amount' => $received, 'tx_hash' => $hash, 'completed_at' => now()];
 
         try {
-            $this->withdrawals->transition($withdrawal, CardWithdrawal::STATUS_COMPLETED, null, WithdrawalJournal::ACTOR_JOB, $extra);
+            Savepoint::forModel($withdrawal, fn () => $this->withdrawals->transition($withdrawal, CardWithdrawal::STATUS_COMPLETED, null, WithdrawalJournal::ACTOR_JOB, $extra));
         } catch (UniqueConstraintViolationException) {
             // The hash already completes another withdrawal: keep this one
             // without it rather than claim the same transfer twice.

@@ -12,6 +12,7 @@ use App\Domain\Wallet\Exceptions\AddressRegistrationRateLimitedException;
 use App\Domain\Wallet\Exceptions\AddressRegistrationRejectedException;
 use App\Domain\Wallet\Helpers\Crypto\Base58;
 use App\Domain\Wallet\Services\SmartAccount\SimpleAccountV06;
+use App\Infrastructure\Database\Savepoint;
 use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -319,7 +320,7 @@ class PrivyAddressRegistrar
         }
 
         try {
-            return BlockchainAddress::create([
+            return Savepoint::forModel(BlockchainAddress::class, fn () => BlockchainAddress::create([
                 'user_uuid'       => $user->uuid,
                 'chain'           => $chain,
                 'address'         => $address,
@@ -328,7 +329,7 @@ class PrivyAddressRegistrar
                 'label'           => $label,
                 'derivation_path' => null,
                 'metadata'        => $metadata,
-            ]);
+            ]));
         } catch (UniqueConstraintViolationException) {
             // Another user's concurrent registration claimed the address
             // between the look-up above and this insert (the per-user lock

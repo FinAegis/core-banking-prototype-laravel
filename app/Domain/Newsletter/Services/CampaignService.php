@@ -6,6 +6,7 @@ namespace App\Domain\Newsletter\Services;
 
 use App\Domain\Newsletter\Models\Campaign;
 use App\Domain\Newsletter\Models\Subscriber;
+use App\Infrastructure\Database\Savepoint;
 use DateTimeInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -92,13 +93,14 @@ class CampaignService
             foreach ($subscribers->cursor() as $subscriber) {
                 $totalCount++;
                 try {
-                    Mail::to($subscriber->email)->queue(
+                    // The queue can be a database table.
+                    Savepoint::run(DB::connection(), fn () => Mail::to($subscriber->email)->queue(
                         new \App\Domain\Newsletter\Mail\SubscriberNewsletter(
                             $subscriber,
                             $locked->subject,
                             $locked->content,
                         )
-                    );
+                    ));
                     $queuedCount++;
                 } catch (Throwable $e) {
                     Log::warning('Campaign email queue failed', [

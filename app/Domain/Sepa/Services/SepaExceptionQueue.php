@@ -12,6 +12,7 @@ use App\Domain\Sepa\Finventi\FinventiTenant;
 use App\Domain\Sepa\Models\SepaException;
 use App\Domain\Sepa\Models\SepaPayment;
 use App\Domain\User\Values\UserRoles;
+use App\Infrastructure\Database\Savepoint;
 use App\Models\User;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -36,7 +37,7 @@ final class SepaExceptionQueue
         }
 
         try {
-            $case = SepaException::query()->create([
+            $case = Savepoint::forModel(SepaException::class, fn () => SepaException::query()->create([
                 'uuid'            => (string) Str::uuid(),
                 'type'            => $type,
                 'sepa_payment_id' => $payment?->id,
@@ -44,7 +45,7 @@ final class SepaExceptionQueue
                 'status'          => SepaException::OPEN,
                 'open_marker'     => true,
                 'details'         => $details,
-            ]);
+            ]));
         } catch (UniqueConstraintViolationException) {
             $raced = $this->openCase($type, $payment);
             if ($raced instanceof SepaException) {

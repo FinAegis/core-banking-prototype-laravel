@@ -19,6 +19,7 @@ namespace App\Domain\Subscription\Jobs;
 
 use App\Domain\Subscription\Models\RevenueEvent;
 use App\Domain\Subscription\Models\RevenueOutboxEvent;
+use App\Infrastructure\Database\Savepoint;
 use App\Models\User;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -78,67 +79,7 @@ final class ProjectRevenueOutbox implements ShouldQueue
             $row->forceFill(['attempts' => $row->attempts + 1])->save();
 
             try {
-                $eventType = $this->mapOutboxKindToRevenueEvent($row->source_type, $row->event_kind);
-
-                if ($eventType === null) {
-                    Log::info('revenue_outbox.unmapped_event', [
-                        'source_type' => $row->source_type,
-                        'event_kind'  => $row->event_kind,
-                    ]);
-
-                    $row->forceFill([
-                        'status'       => RevenueOutboxEvent::STATUS_DELIVERED,
-                        'delivered_at' => now(),
-                    ])->save();
-
-                    return;
-                }
-
-                $payload = $row->payload;
-                $userId = isset($payload['userId']) && is_int($payload['userId']) ? $payload['userId'] : null;
-                $aggregateId = isset($payload['aggregateId']) ? (string) $payload['aggregateId'] : null;
-                $amount = isset($payload['amount']) ? (int) $payload['amount'] : 0;
-                $decimals = isset($payload['decimals']) ? (int) $payload['decimals'] : 2;
-                $denomination = isset($payload['denomination']) ? (string) $payload['denomination'] : 'EUR';
-                $emittedAt = isset($payload['emittedAt']) ? (string) $payload['emittedAt'] : now()->toIso8601String();
-
-                // Idempotent insert. uniq_revenue_event_source covers
-                // (source_type, source_event_id, event_type).
-                $event = RevenueEvent::query()->updateOrCreate(
-                    [
-                        'source_type'     => $row->source_type,
-                        'source_event_id' => $row->source_event_id,
-                        'event_type'      => $eventType,
-                    ],
-                    [
-                        'user_id'      => $userId,
-                        'user_id_hash' => $userId !== null
-                            ? hash_hmac('sha256', (string) $userId, (string) config('app.key'))
-                            : null,
-                        'aggregate_id'        => $aggregateId,
-                        'amount'              => $amount,
-                        'amount_decimals'     => $decimals,
-                        'amount_denomination' => $denomination,
-                        'payload'             => $payload,
-                        'emitted_at'          => $emittedAt,
-                    ]
-                );
-
-                $row->forceFill([
-                    'status'       => RevenueOutboxEvent::STATUS_DELIVERED,
-                    'delivered_at' => now(),
-                ])->save();
-
-                // Slice 4 — F-22: increment lifetime_spend_cents for AMLD5 threshold tracking.
-                // Only positive amounts (subscriptions, renewals) count; refunds are negative
-                // and should not decrement (lifetime gross spend per AMLD5 is unidirectional).
-                // Counted once per income event (a redelivered event adds nothing), and
-                // only for EUR amounts, scaled to cents: store purchases arrive in the
-                // buyer's currency with 3 (Apple) or 6 (Google) decimals.
-                $cents = $denomination === 'EUR' ? self::toCents($amount, $decimals) : 0;
-                if ($event->wasRecentlyCreated && $userId !== null && $cents > 0) {
-                    User::where('id', $userId)->increment('lifetime_spend_cents', $cents);
-                }
+                Savepoint::run(DB::connection(), fn () => $this->deliver($row));
             } catch (Throwable $e) {
                 Log::error('revenue_outbox.project_failed', [
                     'row_id'   => $rowId,
@@ -154,6 +95,71 @@ final class ProjectRevenueOutbox implements ShouldQueue
                 }
             }
         });
+    }
+
+    private function deliver(RevenueOutboxEvent $row): void
+    {
+        $eventType = $this->mapOutboxKindToRevenueEvent($row->source_type, $row->event_kind);
+
+        if ($eventType === null) {
+            Log::info('revenue_outbox.unmapped_event', [
+                'source_type' => $row->source_type,
+                'event_kind'  => $row->event_kind,
+            ]);
+
+            $row->forceFill([
+                'status'       => RevenueOutboxEvent::STATUS_DELIVERED,
+                'delivered_at' => now(),
+            ])->save();
+
+            return;
+        }
+
+        $payload = $row->payload;
+        $userId = isset($payload['userId']) && is_int($payload['userId']) ? $payload['userId'] : null;
+        $aggregateId = isset($payload['aggregateId']) ? (string) $payload['aggregateId'] : null;
+        $amount = isset($payload['amount']) ? (int) $payload['amount'] : 0;
+        $decimals = isset($payload['decimals']) ? (int) $payload['decimals'] : 2;
+        $denomination = isset($payload['denomination']) ? (string) $payload['denomination'] : 'EUR';
+        $emittedAt = isset($payload['emittedAt']) ? (string) $payload['emittedAt'] : now()->toIso8601String();
+
+        // Idempotent insert. uniq_revenue_event_source covers
+        // (source_type, source_event_id, event_type).
+        $event = RevenueEvent::query()->updateOrCreate(
+            [
+                'source_type'     => $row->source_type,
+                'source_event_id' => $row->source_event_id,
+                'event_type'      => $eventType,
+            ],
+            [
+                'user_id'      => $userId,
+                'user_id_hash' => $userId !== null
+                    ? hash_hmac('sha256', (string) $userId, (string) config('app.key'))
+                    : null,
+                'aggregate_id'        => $aggregateId,
+                'amount'              => $amount,
+                'amount_decimals'     => $decimals,
+                'amount_denomination' => $denomination,
+                'payload'             => $payload,
+                'emitted_at'          => $emittedAt,
+            ]
+        );
+
+        $row->forceFill([
+            'status'       => RevenueOutboxEvent::STATUS_DELIVERED,
+            'delivered_at' => now(),
+        ])->save();
+
+        // Slice 4 — F-22: increment lifetime_spend_cents for AMLD5 threshold tracking.
+        // Only positive amounts (subscriptions, renewals) count; refunds are negative
+        // and should not decrement (lifetime gross spend per AMLD5 is unidirectional).
+        // Counted once per income event (a redelivered event adds nothing), and
+        // only for EUR amounts, scaled to cents: store purchases arrive in the
+        // buyer's currency with 3 (Apple) or 6 (Google) decimals.
+        $cents = $denomination === 'EUR' ? self::toCents($amount, $decimals) : 0;
+        if ($event->wasRecentlyCreated && $userId !== null && $cents > 0) {
+            User::where('id', $userId)->increment('lifetime_spend_cents', $cents);
+        }
     }
 
     private function mapOutboxKindToRevenueEvent(string $sourceType, string $eventKind): ?string

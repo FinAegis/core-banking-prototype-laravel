@@ -22,6 +22,7 @@ use App\Domain\Sepa\Screening\ScreeningResult;
 use App\Domain\Sepa\Screening\ScreeningSubject;
 use App\Domain\Sepa\Screening\VerifiedIdentities;
 use App\Domain\Sepa\Screening\VerifiedIdentity;
+use App\Infrastructure\Database\Savepoint;
 use App\Models\Team;
 use App\Models\User;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -205,7 +206,7 @@ final class CustomerScreening
         $hash = self::subjectsHash($user, $subjects);
 
         try {
-            return $this->store($row, $user, $result, $hitSubject, $hash);
+            return Savepoint::forModel($row, fn () => $this->store($row, $user, $result, $hitSubject, $hash));
         } catch (UniqueConstraintViolationException) {
             // Another check stored this customer's first result meanwhile;
             // this result is applied to that row.

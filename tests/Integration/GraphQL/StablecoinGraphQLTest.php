@@ -23,7 +23,7 @@ describe('GraphQL Stablecoin API', function () {
         $user = User::factory()->create();
         $reserve = StablecoinReserve::create([
             'reserve_id'      => Str::uuid()->toString(),
-            'pool_id'         => 'pool-1',
+            'pool_id'         => Str::uuid()->toString(),
             'stablecoin_code' => 'USDC',
             'asset_code'      => 'USD',
             'amount'          => '1000000.000000000000000000',
@@ -58,7 +58,7 @@ describe('GraphQL Stablecoin API', function () {
         for ($i = 0; $i < 3; $i++) {
             StablecoinReserve::create([
                 'reserve_id'      => Str::uuid()->toString(),
-                'pool_id'         => 'pool-' . $i,
+                'pool_id'         => Str::uuid()->toString(),
                 'stablecoin_code' => 'USDC',
                 'asset_code'      => 'USD',
                 'amount'          => '100000.000000000000000000',
