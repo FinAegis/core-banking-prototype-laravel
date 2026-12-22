@@ -12,6 +12,7 @@ use App\Domain\Wallet\Constants\EvmTokens;
 use App\Domain\Wallet\Models\WalletSendRecord;
 use App\Domain\Wallet\Services\Conversion\ConversionActivity;
 use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -118,7 +119,7 @@ class EvmTransactionProcessor
                     ]
                 );
             } catch (QueryException $e) {
-                if ($e->getCode() === '23000') {
+                if ($e instanceof UniqueConstraintViolationException || $e->getCode() === '23000') {
                     // Concurrent webhook retry lost the (tx_hash, chain) race —
                     // the transaction is already persisted, nothing more to do.
                     return;

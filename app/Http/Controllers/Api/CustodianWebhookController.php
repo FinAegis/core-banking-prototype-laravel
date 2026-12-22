@@ -9,6 +9,7 @@ use App\Domain\Custodian\Models\CustodianWebhook;
 use App\Http\Controllers\Controller;
 use App\Infrastructure\Database\Savepoint;
 use Exception;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -206,7 +207,7 @@ class CustodianWebhookController extends Controller
             return response()->json(['status' => 'accepted'], 202);
         } catch (\Illuminate\Database\QueryException $e) {
             // Check if it's a duplicate key violation
-            if ($e->getCode() === '23000') {
+            if ($e instanceof UniqueConstraintViolationException || $e->getCode() === '23000') {
                 Log::info(
                     'Duplicate webhook received',
                     [

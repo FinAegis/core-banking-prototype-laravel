@@ -11,6 +11,7 @@ use App\Domain\MobilePayment\Models\ActivityFeedItem;
 use App\Domain\Wallet\Constants\SolanaTokens;
 use App\Domain\Wallet\Models\WalletSendRecord;
 use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -146,7 +147,7 @@ class HeliusTransactionProcessor
                     ]
                 );
             } catch (QueryException $e) {
-                if ($e->getCode() === '23000') {
+                if ($e instanceof UniqueConstraintViolationException || $e->getCode() === '23000') {
                     // Duplicate entry — race condition on concurrent webhook retries.
                     // The unique constraint on (tx_hash, chain) fired; fetch the winner.
                     $btx = BlockchainTransaction::where('tx_hash', $signature)

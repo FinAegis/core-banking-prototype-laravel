@@ -73,7 +73,10 @@ class MCPServer implements MCPServerInterface
                 'trace'  => $e->getTraceAsString(),
             ]);
 
-            return MCPResponse::error($e->getMessage(), $e->getCode() ?: 500);
+            // A database error carries its code as a text, such as "22P02".
+            $code = $e->getCode();
+
+            return MCPResponse::error($e->getMessage(), is_int($code) && $code !== 0 ? $code : 500);
         }
     }
 
