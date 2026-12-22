@@ -45,29 +45,36 @@ return new class () extends Migration {
         }
 
         foreach (self::KEYS as [$table, $column]) {
-            $keys = DB::select(<<<'SQL'
-                SELECT usages.CONSTRAINT_NAME AS name, rules.DELETE_RULE AS rule
-                FROM information_schema.KEY_COLUMN_USAGE AS usages
-                JOIN information_schema.REFERENTIAL_CONSTRAINTS AS rules
-                  ON rules.CONSTRAINT_SCHEMA = usages.CONSTRAINT_SCHEMA
-                 AND rules.CONSTRAINT_NAME = usages.CONSTRAINT_NAME
-                 AND rules.TABLE_NAME = usages.TABLE_NAME
-                WHERE usages.TABLE_SCHEMA = DATABASE()
-                  AND usages.TABLE_NAME = ?
-                  AND usages.COLUMN_NAME = ?
-                  AND usages.REFERENCED_TABLE_NAME = 'assets'
-                SQL, [$table, $column]);
+            $key = $this->key($table, $column);
 
-            foreach ($keys as $key) {
-                if ($key->rule !== $from) {
-                    continue;
-                }
-
-                // Two statements, because a key cannot be dropped and added
-                // again under the same name in one.
-                DB::statement("ALTER TABLE `{$table}` DROP FOREIGN KEY `{$key->name}`");
-                DB::statement("ALTER TABLE `{$table}` ADD CONSTRAINT `{$key->name}` FOREIGN KEY (`{$column}`) REFERENCES `assets` (`code`) ON DELETE {$to}");
+            if ($key !== null && $key->rule !== $from) {
+                continue;
             }
+
+            // MySQL commits each statement by itself, so an interrupted run
+            // can leave the key dropped. The next run adds it again.
+            if ($key !== null) {
+                DB::statement("ALTER TABLE `{$table}` DROP FOREIGN KEY `{$key->name}`");
+            }
+
+            $name = $key->name ?? "{$table}_{$column}_foreign";
+            DB::statement("ALTER TABLE `{$table}` ADD CONSTRAINT `{$name}` FOREIGN KEY (`{$column}`) REFERENCES `assets` (`code`) ON DELETE {$to}");
         }
+    }
+
+    private function key(string $table, string $column): ?object
+    {
+        return DB::selectOne(<<<'SQL'
+            SELECT usages.CONSTRAINT_NAME AS name, rules.DELETE_RULE AS rule
+            FROM information_schema.KEY_COLUMN_USAGE AS usages
+            JOIN information_schema.REFERENTIAL_CONSTRAINTS AS rules
+              ON rules.CONSTRAINT_SCHEMA = usages.CONSTRAINT_SCHEMA
+             AND rules.CONSTRAINT_NAME = usages.CONSTRAINT_NAME
+             AND rules.TABLE_NAME = usages.TABLE_NAME
+            WHERE usages.TABLE_SCHEMA = DATABASE()
+              AND usages.TABLE_NAME = ?
+              AND usages.COLUMN_NAME = ?
+              AND usages.REFERENCED_TABLE_NAME = 'assets'
+            SQL, [$table, $column]);
     }
 };

@@ -73,3 +73,18 @@ it('keeps every foreign key to assets from deleting rows', function (): void {
     expect(count($rules))->toBeGreaterThanOrEqual(7)
         ->and(array_values(array_filter($rules, fn (object $rule): bool => ! in_array($rule->r, ['RESTRICT', 'NO ACTION'], true))))->toBe([]);
 });
+
+it('adds a foreign key that is missing, so that an interrupted migration can run again', function (): void {
+    if (! in_array(DB::connection()->getDriverName(), ['mysql', 'mariadb'], true)) {
+        $this->markTestSkipped('The migration runs on MySQL and MariaDB only.');
+    }
+
+    $migration = require database_path('migrations/2026_12_22_000003_keep_records_when_an_asset_is_deleted.php');
+
+    // Nothing is read while pretending, so every key looks missing.
+    $statements = array_column(DB::pretend(fn () => $migration->up()), 'query');
+
+    expect(array_filter($statements, fn (string $sql): bool => str_contains($sql, 'ON DELETE RESTRICT')))->toHaveCount(6)
+        ->and(implode("\n", $statements))->toContain('ADD CONSTRAINT `settlements_asset_code_foreign` FOREIGN KEY (`asset_code`)')
+        ->and(implode("\n", $statements))->not->toContain('DROP FOREIGN KEY');
+});
