@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The tenancy connections use PostgreSQL when `DB_CONNECTION` is `pgsql`. `DB_TENANCY_DRIVER` sets their driver directly. Existing installations keep MariaDB without any change.
 
 ### Changed
+- The zelta.app landing page offers the Android app on Google Play instead of the Android test. The iPhone version is still offered as a test. The page data for search engines and the FAQ say the same.
 - A failed import of a sanctions list that is not in `SEPA_SANCTIONS_LISTS` no longer pages the person on call, because screening does not use that list yet and no payment stops. It is logged as a warning.
 - `sepa:sanctions-import` is no longer recorded by Telescope, whose request watcher would read the whole downloaded file into memory.
 

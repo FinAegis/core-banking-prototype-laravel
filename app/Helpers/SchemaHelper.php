@@ -96,7 +96,7 @@ class SchemaHelper
         $brand = config('brand.name', 'Zelta');
         $isZelta = self::isZeltaBrand();
 
-        // Zelta ships test versions on iPhone (TestFlight) and Android (Google Play testing).
+        // Zelta is on Google Play for Android and in testing on iPhone (TestFlight).
         $schema = [
             '@context'            => 'https://schema.org',
             '@type'               => 'MobileApplication',
@@ -117,7 +117,7 @@ class SchemaHelper
             ],
         ];
         $schema['description'] = $isZelta
-            ? $brand . ' is a self-custody wallet app for USDC and USDT on Polygon, Base, Arbitrum and Solana. You sign in with your email and Face ID or your fingerprint. Free test versions are available for iPhone and Android.'
+            ? $brand . ' is a self-custody wallet app for USDC and USDT on Polygon, Base, Arbitrum and Solana. You sign in with your email and Face ID or your fingerprint. The app is free. It is available on Google Play for Android, and the iPhone version is in testing.'
             : $brand . ' is open-source core banking software. It has modules for multi-asset accounts, payment rails and developer APIs.';
         $schema['developer'] = [
             '@type' => 'Organization',

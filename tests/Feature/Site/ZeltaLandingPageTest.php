@@ -96,12 +96,18 @@ describe('zelta.app landing page', function (): void {
         expect(stripos($html, 'passkey'))->toBeFalse();
     });
 
-    it('links both test versions', function (): void {
+    it('offers Android on Google Play and iPhone as a test', function (): void {
         $html = zeltaLandingHtml($this->get('/app'));
 
-        expect($html)->toContain('https://testflight.apple.com/join/uVmKx4UH');
-        expect($html)->toContain('https://play.google.com/apps/testing/com.zelta.wallet');
-        expect($html)->toContain('https://play.google.com/store/apps/details?id=com.zelta.wallet');
+        expect($html)->toContain('Zelta is available on Google Play for Android.')
+            ->toContain('https://play.google.com/store/apps/details?id=com.zelta.wallet')
+            ->toContain('https://testflight.apple.com/join/uVmKx4UH')
+            ->toContain('Join the iPhone test');
+
+        // Android left testing on 2026-12-04. Apple has not approved the App Store version.
+        foreach (['play.google.com/apps/testing', 'Item not found', 'Android test', 'Get the test app', 'App Store', 'test versions'] as $phrase) {
+            expect(str_contains($html, $phrase))->toBeFalse("The page must not say \"{$phrase}\".");
+        }
     });
 
     it('keeps the regulatory wording word for word', function (): void {
