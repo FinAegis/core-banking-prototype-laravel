@@ -28,12 +28,6 @@ return [
     'column pulse_values.key_hash: type binary on mariadb, uuid on pgsql'                                              => 'Laravel Pulse builds its key hash in the form each database supports.',
     'column security_audit_log.ip_address: type string(45) on mariadb, inet on pgsql'                                  => 'Laravel stores an IP address in the native type on PostgreSQL.',
     'column settlements.asset_code: nullable yes on mariadb, no on pgsql'                                              => 'The MariaDB branch of 2025_08_14_093523 dropped NOT NULL by accident. PostgreSQL keeps it.',
-    'foreign key basket_components (asset_code) -> assets(code): on delete cascade on mariadb, restrict on pgsql'      => 'The MariaDB branch of 2025_08_14_093523 changed the delete rule by accident. PostgreSQL keeps the original rule.',
-    'foreign key component_performances (asset_code) -> assets(code): on delete cascade on mariadb, restrict on pgsql' => 'The MariaDB branch of 2025_08_14_093523 changed the delete rule by accident. PostgreSQL keeps the original rule.',
-    'foreign key custodian_transfers (asset_code) -> assets(code): on delete cascade on mariadb, restrict on pgsql'    => 'The MariaDB branch of 2025_08_14_093523 changed the delete rule by accident. PostgreSQL keeps the original rule.',
-    'foreign key exchange_rates (from_asset_code) -> assets(code): on delete cascade on mariadb, restrict on pgsql'    => 'The MariaDB branch of 2025_08_14_093523 changed the delete rule by accident. PostgreSQL keeps the original rule.',
-    'foreign key exchange_rates (to_asset_code) -> assets(code): on delete cascade on mariadb, restrict on pgsql'      => 'The MariaDB branch of 2025_08_14_093523 changed the delete rule by accident. PostgreSQL keeps the original rule.',
-    'foreign key settlements (asset_code) -> assets(code): on delete cascade on mariadb, restrict on pgsql'            => 'The MariaDB branch of 2025_08_14_093523 changed the delete rule by accident. PostgreSQL keeps the original rule.',
     'index iap_subscriptions unique(active_user_id): only on mariadb'                                                  => 'One live store subscription per user: a generated column with a unique key on MariaDB, a partial unique index on PostgreSQL.',
     'index iap_subscriptions unique(user_id): only on pgsql'                                                           => 'One live store subscription per user: a generated column with a unique key on MariaDB, a partial unique index on PostgreSQL.',
 ];

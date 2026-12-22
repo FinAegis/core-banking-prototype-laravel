@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `php artisan db:schema-parity` compares the schemas of two migrated databases and lists what differs. It only reads, and it says what it does not compare, such as column defaults and unsigned numbers. A new workflow runs it on every change, together with the tests on PostgreSQL 15. The workflow does not block a merge yet.
 - The tenancy connections use PostgreSQL when `DB_CONNECTION` is `pgsql`. `DB_TENANCY_DRIVER` sets their driver directly. Existing installations keep MariaDB without any change.
 
+### Fixed
+- An asset can no longer be deleted together with its records. On MySQL and MariaDB, deleting an asset without account balances also deleted its settlements, custodian transfers, exchange rates and basket parts. The database now refuses to delete an asset that has any of them, as it originally did. The delete buttons for assets are gone from the admin panel; an asset is switched off there instead. The migration changes six foreign keys and no rows.
+
 ### Changed
 - A failed import of a sanctions list that is not in `SEPA_SANCTIONS_LISTS` no longer pages the person on call, because screening does not use that list yet and no payment stops. It is logged as a warning.
 - `sepa:sanctions-import` is no longer recorded by Telescope, whose request watcher would read the whole downloaded file into memory.
