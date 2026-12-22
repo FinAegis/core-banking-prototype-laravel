@@ -7,6 +7,7 @@ use App\Domain\CardIssuance\Models\Cardholder;
 use App\Domain\CardIssuance\Models\CardTopUp;
 use App\Models\User;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 
 function topUpCard(): Card
 {
@@ -49,6 +50,7 @@ it('refuses the same transaction hash twice on one network', function (): void {
     $hash = '0x' . str_repeat('b', 64);
     topUpRow($card, ['tx_hash' => $hash]);
 
-    expect(fn () => topUpRow($card, ['tx_hash' => $hash]))->toThrow(QueryException::class);
+    // A transaction of its own, so that PostgreSQL can go on after the refusal.
+    expect(fn () => DB::transaction(fn () => topUpRow($card, ['tx_hash' => $hash])))->toThrow(QueryException::class);
     expect(topUpRow($card, ['tx_hash' => $hash, 'network' => 'polygon'])->exists)->toBeTrue();
 });

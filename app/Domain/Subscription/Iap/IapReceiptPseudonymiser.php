@@ -22,6 +22,7 @@ namespace App\Domain\Subscription\Iap;
 
 use App\Domain\Compliance\Models\AuditLog;
 use App\Domain\Subscription\Models\IapReceipt;
+use App\Infrastructure\Database\Savepoint;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -118,7 +119,7 @@ final class IapReceiptPseudonymiser
     private function writeAuditRow(User $user, int $rowId, string $requestId): void
     {
         try {
-            AuditLog::log(
+            Savepoint::run(DB::connection(), fn () => AuditLog::log(
                 'gdpr.iap_receipt_pseudonymised',
                 $user,
                 null,
@@ -129,7 +130,7 @@ final class IapReceiptPseudonymiser
                     'table'      => 'iap_receipts',
                 ],
                 'gdpr,compliance,iap',
-            );
+            ));
         } catch (Throwable $e) {
             // AuditLog failure is not fatal — pseudonymisation already
             // succeeded. Log and continue.

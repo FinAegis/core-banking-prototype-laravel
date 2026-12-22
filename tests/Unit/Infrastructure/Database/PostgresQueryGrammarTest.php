@@ -51,6 +51,8 @@ describe('a value that cannot be in the column', function () {
         'more than a big number holds'     => ['user_id', '9223372036854775808'],
         'more than a normal number holds'  => ['batch_id', '2147483648'],
         'an object that is read as a text' => ['uuid', str('wallet_1')],
+        'an identifier in a number column' => ['user_id', GRAMMAR_TEST_UUID],
+        'a number in an identifier column' => ['uuid', 5],
     ]);
 
     it('finds the table of a column that is written with it', function (string $from, string $column) {
@@ -74,16 +76,22 @@ describe('a value that cannot be in the column', function () {
             ->toBe('"uuid"::text ' . $operator . ' ?');
     })->with(['!=', '<>']);
 
-    it('is compared as text inside a list', function () {
+    it('is left out of a list, and the other values are compared as usual', function () {
         expect(grammarTestWhere('events', fn (Builder $q) => $q->whereIn('uuid', [GRAMMAR_TEST_UUID, 'x'])))
-            ->toBe('"uuid"::text in (?, ?)')
-            ->and(grammarTestWhere('events', fn (Builder $q) => $q->whereNotIn('uuid', ['x'])))
-            ->toBe('"uuid"::text not in (?)');
+            ->toBe('("uuid" = ? or ?::text is null)')
+            ->and(grammarTestWhere('events', fn (Builder $q) => $q->whereNotIn('uuid', ['x', GRAMMAR_TEST_UUID])))
+            ->toBe('("uuid" is not null and not (?::text is null or "uuid" = ?))');
+    });
+
+    it('keeps rows without a value out of a negated condition', function () {
+        expect(grammarTestWhere('events', fn (Builder $q) => $q->whereNot('uuid', 'x')))->toBe('not "uuid"::text = ?');
     });
 
     it('is compared as text when the column type is not known', function () {
         expect(grammarTestWhere('events as e', fn (Builder $q) => $q->where('other.uuid', 'x')))
             ->toBe('"other"."uuid"::text = ?')
+            ->and(grammarTestWhere('events as e', fn (Builder $q) => $q->whereIn('other.uuid', ['x'])))
+            ->toBe('"other"."uuid"::text in (?)')
             ->and(grammarTestWhere('events as e', fn (Builder $q) => $q->where('other.id', '5')))
             ->toBe('"other"."id" = ?');
     });

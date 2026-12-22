@@ -12,6 +12,7 @@ use App\Domain\Relayer\Events\TransactionSponsored;
 use App\Domain\Relayer\Exceptions\RpcException;
 use App\Domain\Relayer\Models\SmartAccount;
 use App\Domain\Relayer\ValueObjects\UserOperation;
+use App\Infrastructure\Database\Savepoint;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -332,7 +333,7 @@ class GasStationService
     ): void {
         // Record fee in ledger for audit trail
         try {
-            DB::table('relayer_fee_ledger')->insert([
+            Savepoint::run(DB::connection(), fn () => DB::table('relayer_fee_ledger')->insert([
                 'id'           => Str::uuid()->toString(),
                 'user_address' => strtolower($userAddress),
                 'token'        => $token,
@@ -341,7 +342,7 @@ class GasStationService
                 'type'         => 'gas_sponsorship',
                 'user_op_hash' => $userOpHash,
                 'created_at'   => now(),
-            ]);
+            ]));
         } catch (Throwable $e) {
             // Log but don't fail the transaction — the on-chain fee is the source of truth
             Log::error('Failed to record fee in ledger', [
@@ -374,7 +375,7 @@ class GasStationService
         ?string $userOpHash = null,
     ): void {
         try {
-            DB::table('relayer_fee_ledger')->insert([
+            Savepoint::run(DB::connection(), fn () => DB::table('relayer_fee_ledger')->insert([
                 'id'           => Str::uuid()->toString(),
                 'user_address' => strtolower($userAddress),
                 'token'        => $token,
@@ -383,7 +384,7 @@ class GasStationService
                 'type'         => 'sponsored',
                 'user_op_hash' => $userOpHash,
                 'created_at'   => now(),
-            ]);
+            ]));
         } catch (Throwable $e) {
             Log::error('Failed to record sponsored fee in ledger', [
                 'user'   => $userAddress,

@@ -1,5 +1,11 @@
 <?php
 
+/**
+ * A caught database error breaks the whole open transaction on PostgreSQL,
+ * unless the statement ran in a savepoint. This test finds the places where
+ * the code catches such an error without one.
+ */
+
 declare(strict_types=1);
 
 use Illuminate\Support\Str;
@@ -7,12 +13,6 @@ use PhpParser\Node;
 use PhpParser\NodeFinder;
 use PhpParser\ParserFactory;
 use Symfony\Component\Finder\Finder;
-
-/**
- * A caught database error breaks the whole open transaction on PostgreSQL,
- * unless the statement ran in a savepoint. This test finds the places where
- * the code catches such an error without one.
- */
 
 /** Places that need no savepoint, each with its reason. */
 const CAUGHT_WITHOUT_SAVEPOINT = [

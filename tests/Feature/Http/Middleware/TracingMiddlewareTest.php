@@ -64,3 +64,19 @@ it('runs the request once', function () {
 
     expect($runs)->toBe(1);
 });
+
+it('ends the step as failed when its details cannot be saved', function (string $broken, Closure $request) {
+    $tracing = Mockery::mock(TracingService::class)->shouldIgnoreMissing();
+    $tracing->shouldReceive('startTrace')->andReturn('trace-1');
+    $tracing->shouldReceive($broken)->andThrow(new LogicException('broken'));
+    $tracing->shouldReceive('endSpan')->once()->with('trace-1', 'error');
+
+    try {
+        (new TracingMiddleware($tracing))->handle(Request::create('/test'), $request);
+    } catch (RuntimeException) {
+        // The request's own error, checked above.
+    }
+})->with([
+    'a refused request' => ['setAttribute', fn () => response('no', 422)],
+    'a failed request'  => ['recordError', fn () => throw new RuntimeException('The real error.')],
+]);

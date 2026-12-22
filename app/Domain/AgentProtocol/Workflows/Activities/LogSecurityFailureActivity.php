@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\AgentProtocol\Workflows\Activities;
 
+use App\Infrastructure\Database\Savepoint;
 use App\Models\SecurityAuditLog;
 use Exception;
 use Illuminate\Support\Facades\DB;
@@ -189,13 +190,13 @@ class LogSecurityFailureActivity extends Activity
     private function suspendAgent(string $agentId, string $reason): void
     {
         try {
-            DB::table('agents')
+            Savepoint::run(DB::connection(), fn () => DB::table('agents')
                 ->where('agent_id', $agentId)
                 ->update([
                     'is_suspended'      => true,
                     'suspension_reason' => $reason,
                     'suspended_at'      => now(),
-                ]);
+                ]));
 
             Log::warning('Agent suspended due to security failure', [
                 'agent_id' => $agentId,
@@ -215,13 +216,13 @@ class LogSecurityFailureActivity extends Activity
     private function blockTransaction(string $transactionId): void
     {
         try {
-            DB::table('agent_transactions')
+            Savepoint::run(DB::connection(), fn () => DB::table('agent_transactions')
                 ->where('transaction_id', $transactionId)
                 ->update([
                     'status'         => 'blocked',
                     'blocked_reason' => 'Security failure',
                     'blocked_at'     => now(),
-                ]);
+                ]));
 
             Log::info('Transaction blocked due to security failure', [
                 'transaction_id' => $transactionId,

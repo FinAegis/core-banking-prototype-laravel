@@ -8,6 +8,7 @@ use App\Domain\CardIssuance\Services\CardTopUpSends;
 use App\Domain\MobilePayment\Enums\ActivityItemType;
 use App\Domain\MobilePayment\Models\ActivityFeedItem;
 use App\Domain\MobilePayment\Models\PaymentIntent;
+use Illuminate\Support\Str;
 
 class ActivityFeedService
 {
@@ -131,7 +132,7 @@ class ActivityFeedService
         }
 
         // Validate id is a valid UUID string
-        if (! is_string($decoded['id']) || strlen($decoded['id']) > 36) {
+        if (! Str::isUuid($decoded['id'])) {
             return null;
         }
 

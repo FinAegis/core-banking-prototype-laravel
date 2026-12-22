@@ -15,8 +15,12 @@ use Stringable;
  * an identifier, and the refusal breaks the open transaction. MySQL and
  * MariaDB find nothing. This grammar makes PostgreSQL find nothing too.
  *
- * Conditions with a real identifier or a number are compiled exactly as the
+ * Conditions with a value that fits its column are compiled exactly as the
  * framework compiles them, so they keep using their indexes.
+ *
+ * The rule covers =, !=, <> and lists. A comparison such as < needs a checked
+ * value from the caller. Inside a negated group a malformed value also lets
+ * through the rows where the column is empty.
  */
 class PostgresQueryGrammar extends PostgresGrammar
 {
@@ -31,10 +35,12 @@ class PostgresQueryGrammar extends PostgresGrammar
         $operator = $where['operator'];
 
         if (in_array($operator, ['=', '!=', '<>'], true) && $this->isMalformed($query, $where['column'], $where['value'])) {
-            // The value is never null, so the first form is false for every row
-            // and needs no scan of the table. It still uses its binding.
-            return $operator === '=' && $this->typeOf($query, $where['column']) !== null
-                ? '(' . $this->parameter($where['value']) . '::text is null)'
+            $canMatchNothing = $operator === '='
+                && ! str_contains($where['boolean'], 'not')
+                && $this->typeOf($query, $where['column']) !== null;
+
+            return $canMatchNothing
+                ? '(' . $this->matchesNothing($where['value']) . ')'
                 : $this->wrap($where['column']) . '::text ' . $operator . ' ' . $this->parameter($where['value']);
         }
 
@@ -46,7 +52,17 @@ class PostgresQueryGrammar extends PostgresGrammar
      */
     protected function whereIn(Builder $query, $where): string
     {
-        return $this->listAsText($query, $where, 'in') ?? parent::whereIn($query, $where);
+        $malformed = $this->malformedValues($query, $where);
+
+        if ($malformed === []) {
+            return parent::whereIn($query, $where);
+        }
+
+        if ($this->typeOf($query, $where['column']) === null) {
+            return $this->wrap($where['column']) . '::text in (' . $this->parameterize($where['values']) . ')';
+        }
+
+        return '(' . $this->anyOf($where, $malformed) . ')';
     }
 
     /**
@@ -54,25 +70,68 @@ class PostgresQueryGrammar extends PostgresGrammar
      */
     protected function whereNotIn(Builder $query, $where): string
     {
-        return $this->listAsText($query, $where, 'not in') ?? parent::whereNotIn($query, $where);
+        $malformed = $this->malformedValues($query, $where);
+
+        if ($malformed === []) {
+            return parent::whereNotIn($query, $where);
+        }
+
+        if ($this->typeOf($query, $where['column']) === null) {
+            return $this->wrap($where['column']) . '::text not in (' . $this->parameterize($where['values']) . ')';
+        }
+
+        return '(' . $this->wrap($where['column']) . ' is not null and not (' . $this->anyOf($where, $malformed) . '))';
+    }
+
+    /**
+     * The list written value by value, in the order of its bindings.
+     *
+     * @param  array<string, mixed>  $where
+     * @param  array<array-key, true>  $malformed
+     */
+    private function anyOf(array $where, array $malformed): string
+    {
+        $conditions = [];
+        foreach ($where['values'] as $key => $value) {
+            $conditions[] = isset($malformed[$key])
+                ? $this->matchesNothing($value)
+                : $this->wrap($where['column']) . ' = ' . $this->parameter($value);
+        }
+
+        return implode(' or ', $conditions);
+    }
+
+    /**
+     * A condition that is false for every row. The value is never null, so
+     * the table is not read, and the binding is still used.
+     */
+    private function matchesNothing(mixed $value): string
+    {
+        return $this->parameter($value) . '::text is null';
     }
 
     /**
      * @param  array<string, mixed>  $where
+     * @return array<array-key, true> the keys of the malformed values
      */
-    private function listAsText(Builder $query, array $where, string $operator): ?string
+    private function malformedValues(Builder $query, array $where): array
     {
-        foreach ($where['values'] as $value) {
+        $malformed = [];
+        foreach ($where['values'] as $key => $value) {
             if ($this->isMalformed($query, $where['column'], $value)) {
-                return $this->wrap($where['column']) . '::text ' . $operator . ' (' . $this->parameterize($where['values']) . ')';
+                $malformed[$key] = true;
             }
         }
 
-        return null;
+        return $malformed;
     }
 
     /**
      * Whether PostgreSQL would refuse to compare the column with the value.
+     *
+     * The column type is asked for only when the name and the value do not
+     * settle it: a real identifier in a column named uuid needs no question,
+     * but one in a column named id does, because that key may be a number.
      */
     private function isMalformed(Builder $query, mixed $column, mixed $value): bool
     {
@@ -84,16 +143,27 @@ class PostgresQueryGrammar extends PostgresGrammar
             $value = (string) $value;
         }
 
-        if (! is_string($value) || Str::isUuid($value)) {
+        $isNamedUuid = str_ends_with($column, 'uuid');
+
+        if (is_int($value)) {
+            return $isNamedUuid && $this->typeOf($query, $column) === 'uuid';
+        }
+
+        if (! is_string($value)) {
+            return false;
+        }
+
+        $isUuid = Str::isUuid($value);
+        if ($isUuid && $isNamedUuid) {
             return false;
         }
 
         $type = $this->typeOf($query, $column);
 
         return match (true) {
-            $type === 'uuid'                => true,
+            $type === 'uuid'                => ! $isUuid,
             isset(self::MAX_INTEGER[$type]) => ! ctype_digit($value) || bccomp($value, self::MAX_INTEGER[$type]) > 0,
-            $type === null                  => ! ctype_digit($value),
+            $type === null                  => ! $isUuid && ! ctype_digit($value),
             default                         => false,
         };
     }

@@ -32,6 +32,24 @@ it('still finds a row by a number written as text', function () {
         ->and(User::query()->where('uuid', $user->uuid)->first()?->is($user))->toBeTrue();
 });
 
+it('finds a user by an identifier or a number', function () {
+    $user = User::factory()->create();
+    $find = fn (string $id) => User::query()->where('uuid', $id)->orWhere('id', $id)->first();
+
+    expect($find($user->uuid)?->is($user))->toBeTrue()
+        ->and($find((string) $user->id)?->is($user))->toBeTrue()
+        ->and($find('x'))->toBeNull();
+});
+
+it('finds the real rows of a list that holds a malformed identifier', function () {
+    [$first, $second] = User::factory()->count(2)->create()->all();
+    $names = fn ($query) => $query->whereIn('id', [$first->id, $second->id])->pluck('id')->all();
+
+    expect($names(User::query()->whereIn('uuid', [strtoupper($first->uuid), 'x', 5])))->toBe([$first->id])
+        ->and($names(User::query()->whereNotIn('uuid', ['x', strtoupper($first->uuid)])))->toBe([$second->id])
+        ->and($names(User::query()->whereNot('uuid', 'x')))->toBe([$first->id, $second->id]);
+});
+
 it('reads the column type once', function () {
     $connection = DB::connection();
     assert($connection instanceof PostgresConnection);

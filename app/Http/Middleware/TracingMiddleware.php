@@ -77,9 +77,8 @@ class TracingMiddleware
                 if (is_string($content)) {
                     $this->tracingService->setAttribute($traceId, 'http.response_size', strlen($content));
                 }
-
-                $this->tracingService->endSpan($traceId, $response->getStatusCode() >= 400 ? 'error' : 'ok');
             });
+            $this->quietly(fn () => $this->tracingService->endSpan($traceId, $response->getStatusCode() >= 400 ? 'error' : 'ok'));
 
             // Send the trace context back in the response headers
             $this->quietly(function () use ($response): void {
@@ -105,8 +104,8 @@ class TracingMiddleware
                         'input'  => Arr::except($request->all(), self::REDACTED),
                     ],
                 ]);
-                $this->tracingService->endSpan($traceId, 'error');
             });
+            $this->quietly(fn () => $this->tracingService->endSpan($traceId, 'error'));
         }
 
         $this->quietly(fn () => $this->tracingService->endTrace());

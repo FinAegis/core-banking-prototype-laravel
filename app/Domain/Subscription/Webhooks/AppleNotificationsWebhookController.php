@@ -31,6 +31,7 @@ use App\Domain\Subscription\Models\IapReceipt;
 use App\Domain\Subscription\Models\IapSubscription;
 use App\Domain\Subscription\Models\IapSubscriptionEvent;
 use App\Domain\Subscription\Models\ProcessedWebhookEvent;
+use App\Infrastructure\Database\Savepoint;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -769,7 +770,7 @@ final class AppleNotificationsWebhookController
                 return;
             }
 
-            DB::table('closed_account_refunds')->insert([
+            Savepoint::run(DB::connection(), fn () => DB::table('closed_account_refunds')->insert([
                 'source'               => $source,
                 'iap_receipt_id'       => $receipt->id,
                 'original_tx_hash'     => $receipt->original_transaction_id_hash,
@@ -779,7 +780,7 @@ final class AppleNotificationsWebhookController
                 'amount_currency'      => strtoupper((string) ($tx['currency'] ?? 'EUR')),
                 'created_at'           => now(),
                 'updated_at'           => now(),
-            ]);
+            ]));
         } catch (Throwable $e) {
             Log::warning('iap.webhook.closed_account_refund.write_failed', [
                 'source' => $source,

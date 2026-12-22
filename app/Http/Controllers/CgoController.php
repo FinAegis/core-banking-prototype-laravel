@@ -13,6 +13,7 @@ use App\Domain\Cgo\Services\StripePaymentService;
 use App\Domain\Newsletter\Exceptions\SubscriptionThrottledException;
 use App\Domain\Newsletter\Models\Subscriber;
 use App\Domain\Newsletter\Services\SubscriberEmailService;
+use App\Infrastructure\Database\Savepoint;
 use App\Infrastructure\Domain\DomainManager;
 use Exception;
 use Illuminate\Http\Request;
@@ -435,11 +436,11 @@ class CgoController extends Controller
             $session = $stripeService->createCheckoutSession($investment);
 
             // Store the session ID for later verification
-            $investment->update(
+            Savepoint::run(DB::connection(), fn () => $investment->update(
                 [
                     'stripe_session_id' => $session->id,
                 ]
-            );
+            ));
 
             return redirect($session->url);
         } catch (Exception $e) {

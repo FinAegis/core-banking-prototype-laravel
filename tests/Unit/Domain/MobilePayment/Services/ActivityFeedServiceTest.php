@@ -44,7 +44,7 @@ describe('ActivityFeedService', function (): void {
         $decodeMethod = $reflection->getMethod('decodeCursor');
 
         $item = new ActivityFeedItem();
-        $item->id = 'test-uuid-123';
+        $item->id = '0b1c5f0e-7f0a-4c53-9d0b-3a5b8f7f2a11';
         $item->occurred_at = Carbon\Carbon::parse('2026-02-07T10:00:00Z');
 
         $cursor = $encodeMethod->invoke($service, $item);
@@ -52,8 +52,15 @@ describe('ActivityFeedService', function (): void {
 
         $decoded = $decodeMethod->invoke($service, $cursor);
         expect($decoded)->toBeArray();
-        expect($decoded['id'])->toBe('test-uuid-123');
+        expect($decoded['id'])->toBe('0b1c5f0e-7f0a-4c53-9d0b-3a5b8f7f2a11');
         expect($decoded['occurred_at'])->toContain('2026-02-07');
+    });
+
+    it('refuses a cursor with an id that is not a UUID', function (): void {
+        $decode = new ReflectionMethod(ActivityFeedService::class, 'decodeCursor');
+        $cursor = base64_encode((string) json_encode(['t' => '2026-02-07T10:00:00Z', 'id' => 'abc']));
+
+        expect($decode->invoke(app(ActivityFeedService::class), $cursor))->toBeNull();
     });
 });
 
