@@ -33,11 +33,11 @@ jobs:
       matrix:
         include:
           - shard: api
-            reports: junit/api-1.xml
+            logs: events/api-1.txt
           - shard: core
-            reports: junit/core-1.xml junit/core-2.xml junit/core-3.xml
+            logs: events/core-1.txt events/core-2.txt events/core-3.txt
           - shard: extended
-            reports: junit/extended-1.xml
+            logs: events/extended-1.txt
 
     services:
       redis:
@@ -140,10 +140,10 @@ jobs:
           SHARD: ${{ matrix.shard }}
         run: |
           chmod +x ./bin/pest-batch ./bin/pest-rest
-          mkdir -p junit
+          mkdir -p events
           status=0
           batch() {
-            PEST_JUNIT_FILE="junit/${SHARD}-$1.xml" "${@:2}" || status=1
+            PEST_EVENTS_FILE="events/${SHARD}-$1.txt" "${@:2}" || status=1
           }
           case "$SHARD" in
             api)
@@ -168,7 +168,7 @@ jobs:
         if: always()
         run: |
           status=0
-          ./bin/junit-failures "Feature tests on PostgreSQL 15 (${{ matrix.shard }})" ${{ matrix.reports }} >> "$GITHUB_STEP_SUMMARY" || status=$?
+          ./bin/test-failures "Feature tests on PostgreSQL 15 (${{ matrix.shard }})" ${{ matrix.logs }} >> "$GITHUB_STEP_SUMMARY" || status=$?
           cat "$GITHUB_STEP_SUMMARY"
           exit "$status"
 
@@ -278,18 +278,18 @@ jobs:
           PEST_STOP_ON_FAILURE: 'false'
         run: |
           chmod +x ./bin/pest-batch
-          mkdir -p junit
+          mkdir -p events
           status=0
-          PEST_JUNIT_FILE=junit/integration.xml ./bin/pest-batch tests/Integration || status=1
-          PEST_JUNIT_FILE=junit/security.xml CONFIG_FILE=phpunit.security.xml ./bin/pest-batch tests/Security || status=1
-          PEST_JUNIT_FILE=junit/multi-connection.xml ./bin/pest-batch tests/MultiConnection || status=1
+          PEST_EVENTS_FILE=events/integration.txt ./bin/pest-batch tests/Integration || status=1
+          PEST_EVENTS_FILE=events/security.txt CONFIG_FILE=phpunit.security.xml ./bin/pest-batch tests/Security || status=1
+          PEST_EVENTS_FILE=events/multi-connection.txt ./bin/pest-batch tests/MultiConnection || status=1
           exit "$status"
 
       - name: List PostgreSQL failures
         if: always()
         run: |
           status=0
-          ./bin/junit-failures "Integration, security and multi-connection tests on PostgreSQL 15" junit/integration.xml junit/security.xml junit/multi-connection.xml >> "$GITHUB_STEP_SUMMARY" || status=$?
+          ./bin/test-failures "Integration, security and multi-connection tests on PostgreSQL 15" events/integration.txt events/security.txt events/multi-connection.txt >> "$GITHUB_STEP_SUMMARY" || status=$?
           cat "$GITHUB_STEP_SUMMARY"
           exit "$status"
 

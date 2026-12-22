@@ -373,17 +373,17 @@ Also add any migration, normaliser mapping and test from Step 6 to this commit o
 
 **Files:**
 - Create: `.github/workflows/postgresql-compat.yml`
-- Create: `bin/junit-failures` (Python 3, executable)
-- Modify: `.github/workflows/mariadb-compat.yml` (its "List MariaDB failures" step calls `bin/junit-failures`)
+- Create: `bin/test-failures` (Python 3, executable)
+- Modify: `.github/workflows/mariadb-compat.yml` (its "List MariaDB failures" step calls `bin/test-failures`)
 - Modify: `CHANGELOG.md` (`## [Unreleased]`)
 
 **Interfaces:**
 - Consumes: the `db:schema-parity` command from Task 5.
-- Produces: `bin/junit-failures "<title>" "<glob>"` writes a markdown summary to stdout (title, test case count, failing count, a table of at most 200 rows with file, test and the first SQLSTATE or message line) and exits 2 when the glob holds no test case.
+- Produces: `bin/test-failures "<title>" "<glob>"` writes a markdown summary to stdout (title, test case count, failing count, a table of at most 200 rows with file, test and the first SQLSTATE or message line) and exits 2 when the glob holds no test case.
 
 - [ ] **Step 1: Check the summary script on its edge cases**
 
-Write `bin/junit-failures` by moving the Python from `mariadb-compat.yml`, plus the case count and the exit code. Run it on a JUnit file with one failure, on a JUnit file with only passes, and on an empty directory, all made by hand in `$S`.
+Write `bin/test-failures` by moving the Python from `mariadb-compat.yml`, plus the case count and the exit code. Run it on a JUnit file with one failure, on a JUnit file with only passes, and on an empty directory, all made by hand in `$S`.
 Expected: "Failing tests: 1" with one row; "Failing tests: 0" and exit 0; exit 2.
 
 - [ ] **Step 2: Write the workflow**
@@ -392,7 +392,7 @@ Three jobs, all `continue-on-error: true`, on `pull_request`, `push` to `main` a
 - `feature-tests-postgresql`: the same `api`, `core` and `extended` shards and commands as `mariadb-compat.yml`.
 - `other-suites-postgresql`: `./bin/pest-batch tests/Integration`, then `CONFIG_FILE=phpunit.security.xml ./bin/pest-batch tests/Security`, then `./vendor/bin/pest --testsuite=MultiConnection --log-junit=junit/multi.xml`, each with its own JUnit file and none stopping the next.
 - `schema-parity`: a `mariadb:11.4` service as in `mariadb-compat.yml` with a `parity` database, plus PostgreSQL as above with `POSTGRES_DB=parity`; `migrate:fresh` on each with its own env in its own step; then `php artisan db:schema-parity mariadb://root:root@127.0.0.1:3306/parity pgsql://postgres:postgres@127.0.0.1:5432/parity`.
-The first two jobs end with `bin/junit-failures` into `$GITHUB_STEP_SUMMARY`.
+The first two jobs end with `bin/test-failures` into `$GITHUB_STEP_SUMMARY`. (Changed while building: the script reads PHPUnit's event log and not a JUnit report, because after a test whose preparation fails Pest 3 leaves every later test out of the report.)
 
 - [ ] **Step 3: Validate the YAML and run the jobs' commands locally**
 
@@ -403,7 +403,7 @@ Expected: they run to the end; failures are allowed and are counted for the pull
 
 - [ ] **Step 4: Record the baseline for part 2**
 
-Run in the background: the three feature shards' commands locally with the `PG` prefix, five processes (`PEST_PARALLEL=true`), JUnit files in `$S/part1-junit/`, then `bin/junit-failures "Feature tests on PostgreSQL" "$S/part1-junit/*.xml" > $S/part1-baseline.md`.
+Run in the background: the three feature shards' commands locally with the `PG` prefix, five processes (`PEST_PARALLEL=true`), JUnit files in `$S/part1-junit/`, then `bin/test-failures "Feature tests on PostgreSQL" "$S/part1-junit/*.xml" > $S/part1-baseline.md`.
 Expected: fewer failures than the recon (about 230), with no "value too long" failures for asset or basket codes left. The count and the top causes go into the pull request description.
 
 - [ ] **Step 5: CHANGELOG and commit**
@@ -411,7 +411,7 @@ Expected: fewer failures than the recon (about 230), with no "value too long" fa
 `## [Unreleased]` gets one entry under Added, in plain sentences: FinAegis now builds its whole schema on PostgreSQL 15 or newer, a new non-blocking workflow tests every change on PostgreSQL, and a schema check compares it with MariaDB.
 
 ```bash
-git add .github/workflows/postgresql-compat.yml .github/workflows/mariadb-compat.yml bin/junit-failures CHANGELOG.md
+git add .github/workflows/postgresql-compat.yml .github/workflows/mariadb-compat.yml bin/test-failures CHANGELOG.md
 git commit -m "ci: PostgreSQL compatibility workflow and schema parity job"
 ```
 
