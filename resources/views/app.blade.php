@@ -19,7 +19,7 @@
         $isFinAegisSite = app()->environment('demo') || config('brand.show_promo_pages');
 
         $pageTitle = 'Stablecoin wallet without a seed phrase | ' . $brand;
-        $pageDescription = $brand . ' is a self-custody wallet for USDC and USDT. You sign in with your email and Face ID or your fingerprint, with no seed phrase. Get the free test app.';
+        $pageDescription = $brand . ' is a self-custody wallet for USDC and USDT. You sign in with your email and Face ID or your fingerprint, with no seed phrase. The app is free.';
 
         // Regulatory copy kit, word for word (docs/REGULATORY-CLAIMS.md).
         $z1 = 'Zelta is non-custodial wallet software. Zelta and its operator are not a bank, electronic money institution, payment institution or crypto-asset service provider, and do not hold, exchange or transmit users\' funds. Any card or off-ramp services will be provided by licensed third parties under their own terms.';
@@ -46,8 +46,7 @@
         ];
 
         $testFlightUrl = 'https://testflight.apple.com/join/uVmKx4UH';
-        $androidUtm = 'utm_source=zelta_landing&utm_medium=cta&utm_campaign=android_open_test';
-        $androidOptInUrl = 'https://play.google.com/apps/testing/com.zelta.wallet?' . $androidUtm;
+        $androidUtm = 'utm_source=zelta_landing&utm_medium=cta&utm_campaign=android_play';
         $androidInstallUrl = 'https://play.google.com/store/apps/details?id=com.zelta.wallet&' . $androidUtm;
     @endphp
 
@@ -287,11 +286,11 @@
                 <div class="mt-8 flex flex-wrap items-center gap-4">
                     <a href="#get-the-app"
                        class="btn-hover rounded-full px-8 py-3.5 text-base font-bold bru-card bg-acid text-obsidian">
-                        Get the test app &rarr;
+                        Get the app &rarr;
                     </a>
                 </div>
                 <p class="mt-4 text-sm font-medium font-body text-text-sec">
-                    The test versions for iPhone and Android are free.
+                    {{ $brand }} is on Google Play for Android and in testing on iPhone. It is free on both.
                 </p>
             </div>
 
@@ -608,7 +607,7 @@
     ═══════════════════════════════════════════════════════════════ --}}
     @php
     $steps = [
-        ['bg' => 'bg-acid', 'title' => 'Install the app', 'text' => 'Install the test version on your iPhone or your Android phone.'],
+        ['bg' => 'bg-acid', 'title' => 'Install the app', 'text' => 'Install ' . $brand . ' from Google Play on your Android phone, or join the test on your iPhone.'],
         ['bg' => 'bg-lavender', 'title' => 'Sign in with your email', 'text' => 'Enter your email address and type the code that we send you.'],
         ['bg' => 'bg-mint', 'title' => 'Turn on Face ID or your fingerprint', 'text' => 'You use it to approve each payment. Your wallet is then ready.'],
     ];
@@ -631,7 +630,7 @@
 
 
     {{-- ═══════════════════════════════════════════════════════════════
-         GET THE APP — iPhone (TestFlight) and Android (Google Play testing)
+         GET THE APP — iPhone (TestFlight) and Android (Google Play)
 
          Layout-critical rules are scoped to #get-the-app so that drift in the
          pre-compiled app-landing.css cannot break the section.
@@ -651,29 +650,21 @@
         #get-the-app .gta-tag .dot { width: 0.5rem; height: 0.5rem; border-radius: 9999px; background: #ccff00; }
         #get-the-app .gta-platform { font-family: 'Space Grotesk', system-ui, sans-serif; font-weight: 900; letter-spacing: -0.03em; line-height: 1.1; font-size: 1.75rem; margin: 0; }
         #get-the-app .gta-body { margin: 0.5rem 0 0; font-size: 0.95rem; color: #444; }
-        #get-the-app .gta-steps { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: 1.25rem; }
-        #get-the-app .gta-step-head { display: flex; align-items: center; gap: 0.75rem; }
-        #get-the-app .gta-num { display: inline-flex; width: 2rem; height: 2rem; align-items: center; justify-content: center; border: 3px solid #0a0a0a; border-radius: 0.6rem; font-family: 'Space Grotesk', system-ui, sans-serif; font-weight: 900; font-size: 1rem; flex-shrink: 0; }
-        #get-the-app .gta-num-1 { background: #ccff00; }
-        #get-the-app .gta-num-2 { background: #c8a8f0; }
-        #get-the-app .gta-step-text { margin: 0; font-size: 0.95rem; color: #444; }
         #get-the-app .gta-cta { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; align-self: flex-start; margin-top: 1.25rem; padding: 0.85rem 1.4rem; border: 3px solid #0a0a0a; border-radius: 9999px; background: #0a0a0a; color: #fff; font-weight: 700; font-size: 1rem; text-decoration: none; box-shadow: 6px 6px 0 #0a0a0a; transition: transform 0.15s, box-shadow 0.15s; }
         #get-the-app .gta-cta:hover { transform: translate(-2px, -2px); box-shadow: 8px 8px 0 #0a0a0a; }
         #get-the-app .gta-cta:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0 #0a0a0a; }
-        #get-the-app .gta-step .gta-cta { margin-top: 0.75rem; }
         #get-the-app .gta-play { display: inline-flex; align-self: flex-start; margin-top: 0.75rem; padding: 0.4rem 0.6rem; background: #0a0a0a; border: 3px solid #0a0a0a; border-radius: 0.75rem; box-shadow: 6px 6px 0 #0a0a0a; transition: transform 0.15s, box-shadow 0.15s; }
         #get-the-app .gta-play:hover { transform: translate(-2px, -2px); box-shadow: 8px 8px 0 #0a0a0a; }
         #get-the-app .gta-play img { display: block; height: 40px; width: auto; }
-        #get-the-app .gta-note { margin-top: 1rem; font-size: 0.85rem; color: #666; }
     </style>
 
     <section id="get-the-app" class="relative px-5 py-20 md:py-28 overflow-hidden">
         <div class="gta-inner">
 
             <header class="gta-header">
-                <h2 class="gta-title">Get the test app</h2>
+                <h2 class="gta-title">Get the app</h2>
                 <p class="gta-lead">
-                    {{ $brand }} is in testing on iPhone and Android. Anyone with the link can join, and the test versions are free.
+                    {{ $brand }} is available on Google Play for Android. The iPhone version is in testing, and anyone with the link can join. Both are free.
                 </p>
             </header>
 
@@ -692,33 +683,16 @@
                     </a>
                 </div>
 
-                {{-- Android: Google Play testing, two steps --}}
+                {{-- Android: Google Play --}}
                 <div class="gta-card">
-                    <span class="gta-tag"><span class="dot"></span>Test version</span>
+                    <span class="gta-tag"><span class="dot"></span>Available</span>
                     <h3 class="gta-platform">Android</h3>
-                    <p class="gta-body">The Android test version comes through Google Play. It takes two steps.</p>
-                    <ol class="gta-steps">
-                        <li class="gta-step">
-                            <div class="gta-step-head">
-                                <span class="gta-num gta-num-1" aria-hidden="true">1</span>
-                                <p class="gta-step-text">Join the test on your phone or your computer.</p>
-                            </div>
-                            <a href="{{ $androidOptInUrl }}" target="_blank" rel="noopener noreferrer" class="gta-cta">
-                                Join the Android test
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M7 17L17 7M17 7H8M17 7v9"/></svg>
-                            </a>
-                        </li>
-                        <li class="gta-step">
-                            <div class="gta-step-head">
-                                <span class="gta-num gta-num-2" aria-hidden="true">2</span>
-                                <p class="gta-step-text">Then install {{ $brand }} from Google Play on your Android phone.</p>
-                            </div>
-                            <a href="{{ $androidInstallUrl }}" target="_blank" rel="noopener noreferrer" aria-label="Get {{ $brand }} on Google Play" class="gta-play">
-                                <img src="https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png" alt="Get it on Google Play" loading="lazy">
-                            </a>
-                        </li>
-                    </ol>
-                    <p class="gta-note">Google Play shows &ldquo;Item not found&rdquo; until you join the test.</p>
+                    <p class="gta-body">
+                        {{ $brand }} is available on Google Play. Open the link on your Android phone and install the app.
+                    </p>
+                    <a href="{{ $androidInstallUrl }}" target="_blank" rel="noopener noreferrer" aria-label="Get {{ $brand }} on Google Play" class="gta-play">
+                        <img src="https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png" alt="Get it on Google Play" loading="lazy">
+                    </a>
                 </div>
             </div>
         </div>
