@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Tests\MultiConnection;
 
 use Closure;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
+use ReflectionProperty;
 use Tests\CreatesApplication;
 use Tests\MultiConnection\Concerns\RequiresDatabaseServer;
 use Tests\MultiConnection\Concerns\TruncatesAllConnections;
@@ -50,6 +52,7 @@ abstract class MultiConnectionTestCase extends BaseTestCase
         $this->skipIfDatabaseServerUnavailable();
 
         Config::set('database.force_real_tenant_connection', true);
+        Config::set('cache.default', 'array');
 
         DB::purge((string) Config::get('database.default'));
         DB::purge('tenant');
@@ -92,11 +95,10 @@ abstract class MultiConnectionTestCase extends BaseTestCase
         $second = DB::connection(self::SECOND_CONNECTION);
         $this->setLockWait($second, $lockWaitSeconds);
 
-        $use = function (array $connections): void {
-            (function () use ($connections): void {
-                /** @var DatabaseManager $this */
-                $this->connections = array_merge($this->connections, $connections);
-            })->call(DB::getFacadeRoot());
+        $open = new ReflectionProperty(DatabaseManager::class, 'connections');
+        $use = function (array $connections) use ($open): void {
+            $manager = DB::getFacadeRoot();
+            $open->setValue($manager, array_merge($open->getValue($manager), $connections));
         };
 
         $use([$default => $second, 'tenant' => $second]);
@@ -107,6 +109,28 @@ abstract class MultiConnectionTestCase extends BaseTestCase
             $use($first);
             Config::set('database.connections.tenant', $tenant);
             DB::purge(self::SECOND_CONNECTION);
+        }
+    }
+
+    /**
+     * Lets another request do the same thing at the same moment. Returns the
+     * lock timeout when this request made it wait, or null when it went
+     * through. Any other error is thrown.
+     *
+     * @param  Closure(): mixed  $sameThing
+     */
+    protected function competeWith(Closure $sameThing): ?Throwable
+    {
+        try {
+            $this->asAnotherRequest($sameThing, 1);
+
+            return null;
+        } catch (Throwable $e) {
+            if ($e instanceof LockTimeoutException || $this->wasLockTimeout($e)) {
+                return $e;
+            }
+
+            throw $e;
         }
     }
 

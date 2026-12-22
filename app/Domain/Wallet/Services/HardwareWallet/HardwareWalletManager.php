@@ -14,6 +14,7 @@ use App\Domain\Wallet\ValueObjects\HardwareWalletDevice;
 use App\Domain\Wallet\ValueObjects\PendingSigningRequest as PendingSigningRequestVO;
 use App\Domain\Wallet\ValueObjects\SignedTransaction;
 use App\Domain\Wallet\ValueObjects\TransactionData;
+use App\Models\User;
 use Exception;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -119,17 +120,20 @@ class HardwareWalletManager
         TransactionData $transaction
     ): PendingSigningRequest {
         return DB::transaction(function () use ($association, $transaction) {
-            // Check pending request limit with row locking to prevent race conditions
-            $pendingCount = PendingSigningRequest::where('user_id', $association->user_id)
+            // Lock the user first: they may have no open request to lock yet.
+            User::query()->whereKey($association->user_id)->lockForUpdate()->first(['id']);
+
+            // PostgreSQL does not lock the rows behind a count, so read them.
+            $pending = PendingSigningRequest::where('user_id', $association->user_id)
                 ->whereIn('status', [
                     PendingSigningRequestVO::STATUS_PENDING,
                     PendingSigningRequestVO::STATUS_AWAITING_DEVICE,
                 ])
                 ->lockForUpdate()
-                ->count();
+                ->pluck('id');
 
             $maxPending = (int) config('blockchain.hardware_wallets.security.max_pending_requests', 5);
-            if ($pendingCount >= $maxPending) {
+            if ($pending->count() >= $maxPending) {
                 throw new InvalidArgumentException("Maximum pending requests ({$maxPending}) reached");
             }
 

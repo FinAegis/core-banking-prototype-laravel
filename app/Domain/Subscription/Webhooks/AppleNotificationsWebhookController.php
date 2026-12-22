@@ -38,7 +38,6 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Str;
 use Throwable;
 
 final class AppleNotificationsWebhookController
@@ -272,7 +271,7 @@ final class AppleNotificationsWebhookController
             $sub->last_event_id = $notificationUuid;
             $sub->save();
 
-            $this->appendEvent($sub, 'AppleSubscriptionResubscribed', $tx);
+            IapSubscriptionEvent::record($sub, 'AppleSubscriptionResubscribed', $tx);
             // A paid purchase: income once per transaction, shared with verify.
             $this->writeTransactionIncome($sub, 'iap_subscription_resubscribed', $tx);
             $this->dispatchTierChange($sub, 'apple_iap.subscribed.resubscribe');
@@ -340,7 +339,7 @@ final class AppleNotificationsWebhookController
             $sub->save();
         }
 
-        $this->appendEvent($sub, $isOlder ? 'AppleSubscriptionRenewedOutOfOrder' : 'AppleSubscriptionRenewed', $tx);
+        IapSubscriptionEvent::record($sub, $isOlder ? 'AppleSubscriptionRenewedOutOfOrder' : 'AppleSubscriptionRenewed', $tx);
 
         $this->writeOutbox($sub, $notificationUuid, 'iap_subscription_renewal', $tx);
         $this->dispatchTierChange($sub, 'apple_iap.did_renew');
@@ -371,7 +370,7 @@ final class AppleNotificationsWebhookController
         $sub->last_event_id = $notificationUuid;
         $sub->save();
 
-        $this->appendEvent($sub, 'AppleSubscriptionRenewalStatusChanged', [
+        IapSubscriptionEvent::record($sub, 'AppleSubscriptionRenewalStatusChanged', [
             'subtype' => $subtype,
         ]);
     }
@@ -417,7 +416,7 @@ final class AppleNotificationsWebhookController
         $sub->last_event_id = $notificationUuid;
         $sub->save();
 
-        $this->appendEvent($sub, 'AppleSubscriptionRenewalPrefChanged', [
+        IapSubscriptionEvent::record($sub, 'AppleSubscriptionRenewalPrefChanged', [
             'subtype'   => $subtype,
             'productId' => (string) ($tx['productId'] ?? ''),
             'plan'      => $sub->plan,
@@ -473,7 +472,7 @@ final class AppleNotificationsWebhookController
         $sub->last_event_id = $notificationUuid;
         $sub->save();
 
-        $this->appendEvent($sub, 'AppleSubscriptionDidFailToRenew', $tx);
+        IapSubscriptionEvent::record($sub, 'AppleSubscriptionDidFailToRenew', $tx);
         $this->dispatchTierChange($sub, 'apple_iap.did_fail_to_renew');
 
         // Slice 4 owns the grace_period_started cue dispatch (see
@@ -535,7 +534,7 @@ final class AppleNotificationsWebhookController
         $sub->last_event_id = $notificationUuid;
         $sub->save();
 
-        $this->appendEvent($sub, 'AppleSubscriptionRefunded', $tx);
+        IapSubscriptionEvent::record($sub, 'AppleSubscriptionRefunded', $tx);
 
         // Negative-amount outbox row per ADR-0004 sign-prefix.
         $payload = $this->outboxPayloadFromAppleTx($sub, $tx);
@@ -574,7 +573,7 @@ final class AppleNotificationsWebhookController
             $sub->last_event_id = $notificationUuid;
             $sub->save();
 
-            $this->appendEvent($sub, 'AppleRefundDeclined', $tx);
+            IapSubscriptionEvent::record($sub, 'AppleRefundDeclined', $tx);
             $this->dispatchTierChange($sub, 'apple_iap.refund_declined');
         }
     }
@@ -618,7 +617,7 @@ final class AppleNotificationsWebhookController
         $sub->last_event_id = $notificationUuid;
         $sub->save();
 
-        $this->appendEvent($sub, $eventClass, $tx);
+        IapSubscriptionEvent::record($sub, $eventClass, $tx);
 
         // Tier may have flipped on any status change (active ↔ expired ↔
         // refunded ↔ revoked). Listeners (Compliance/Kyc dev-fee PATCH per
@@ -651,30 +650,6 @@ final class AppleNotificationsWebhookController
         $data = (array) ($payload['data'] ?? []);
 
         return (array) ($data['transactionInfo'] ?? []);
-    }
-
-    /**
-     * @param array<string, mixed> $payload
-     */
-    private function appendEvent(IapSubscription $aggregate, string $eventClass, array $payload): void
-    {
-        /** @var int $max */
-        $max = (int) IapSubscriptionEvent::query()
-            ->where('aggregate_uuid', $aggregate->id)
-            ->max('aggregate_version');
-
-        IapSubscriptionEvent::query()->create([
-            'id'                => (string) Str::uuid(),
-            'aggregate_uuid'    => $aggregate->id,
-            'aggregate_version' => $max + 1,
-            'event_class'       => $eventClass,
-            'event_payload'     => $payload,
-            'metadata'          => [
-                'store'      => $aggregate->store,
-                'recordedAt' => now()->toIso8601String(),
-            ],
-            'created_at' => Carbon::now()->format('Y-m-d H:i:s.u'),
-        ]);
     }
 
     /**

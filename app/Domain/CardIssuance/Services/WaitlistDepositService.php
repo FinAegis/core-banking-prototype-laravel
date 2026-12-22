@@ -241,6 +241,9 @@ final class WaitlistDepositService
             DB::transaction(function () use ($user, $depositId, $quote, $sessionId, $consentLogId, $expectedCents, $expectedDecimals, $expectedCurrency): void {
                 // Re-check the single-active-deposit invariant under a lock
                 // to close the race between Step 5 and the INSERT.
+                // Lock the user first: they may have no deposit to lock yet.
+                User::query()->whereKey($user->id)->lockForUpdate()->first(['id']);
+
                 $activeUnderLock = CardWaitlistDeposit::query()
                     ->where('user_id', $user->id)
                     ->whereIn('status', CardWaitlistDeposit::ACTIVE_STATUSES)

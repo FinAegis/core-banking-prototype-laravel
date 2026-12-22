@@ -8,7 +8,7 @@ use App\Domain\CardIssuance\Models\CardWaitlist;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Cache;
 
 class CardWaitlistController extends Controller
 {
@@ -24,32 +24,21 @@ class CardWaitlistController extends Controller
         /** @var \App\Models\User $user */
         $user = $request->user();
 
-        $existing = CardWaitlist::where('user_id', $user->id)->first();
-
-        if ($existing !== null) {
-            return response()->json([
-                'id'       => 'wl_' . $existing->id,
-                'position' => $existing->position,
-                'joinedAt' => $existing->joined_at->toIso8601String(),
-            ], 409);
-        }
-
-        $entry = DB::transaction(function () use ($user) {
-            $position = CardWaitlist::lockForUpdate()->max('position') ?? 0;
-            $position++;
-
-            return CardWaitlist::create([
-                'user_id'   => $user->id,
-                'position'  => $position,
+        // One person joins at a time, so the next position is free. There is no
+        // row to lock for this, and PostgreSQL does not lock behind a maximum.
+        $entry = Cache::lock('card-waitlist:position', 10)->block(5, fn (): CardWaitlist => CardWaitlist::query()->firstOrCreate(
+            ['user_id' => $user->id],
+            [
+                'position'  => (int) CardWaitlist::query()->max('position') + 1,
                 'joined_at' => now(),
-            ]);
-        });
+            ],
+        ));
 
         return response()->json([
             'id'       => 'wl_' . $entry->id,
             'position' => $entry->position,
             'joinedAt' => $entry->joined_at->toIso8601String(),
-        ], 201);
+        ], $entry->wasRecentlyCreated ? 201 : 409);
     }
 
     /**

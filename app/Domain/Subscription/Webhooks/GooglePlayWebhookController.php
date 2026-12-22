@@ -43,13 +43,11 @@ use Firebase\JWT\JWT;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Str;
 use Throwable;
 
 final class GooglePlayWebhookController
@@ -292,7 +290,7 @@ final class GooglePlayWebhookController
         $sub->save();
         Event::dispatch(new SubscriptionTierChanged(userId: (int) $sub->user_id, source: 'google_play.rtdn_' . $notificationType));
 
-        $this->appendEvent($sub, 'GoogleSubscription_' . $notificationType, [
+        IapSubscriptionEvent::record($sub, 'GoogleSubscription_' . $notificationType, [
             'notificationType' => $notificationType,
             'state'            => $verified->state,
             'previousStatus'   => $previousStatus,
@@ -486,30 +484,6 @@ final class GooglePlayWebhookController
         $type = (int) ($sub['notificationType'] ?? 0);
 
         return $type === 0 ? 'unknown' : 'google_rtdn_' . $type;
-    }
-
-    /**
-     * @param array<string, mixed> $payload
-     */
-    private function appendEvent(IapSubscription $aggregate, string $eventClass, array $payload): void
-    {
-        /** @var int $max */
-        $max = (int) IapSubscriptionEvent::query()
-            ->where('aggregate_uuid', $aggregate->id)
-            ->max('aggregate_version');
-
-        IapSubscriptionEvent::query()->create([
-            'id'                => (string) Str::uuid(),
-            'aggregate_uuid'    => $aggregate->id,
-            'aggregate_version' => $max + 1,
-            'event_class'       => $eventClass,
-            'event_payload'     => $payload,
-            'metadata'          => [
-                'store'      => $aggregate->store,
-                'recordedAt' => now()->toIso8601String(),
-            ],
-            'created_at' => Carbon::now()->format('Y-m-d H:i:s.u'),
-        ]);
     }
 
     private function recordClosedAccountRefund(

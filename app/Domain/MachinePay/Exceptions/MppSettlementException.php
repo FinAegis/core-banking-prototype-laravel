@@ -24,6 +24,11 @@ class MppSettlementException extends MppException
         return new self("Settlement failed for reference '{$reference}': {$detail}");
     }
 
+    public static function alreadyInProgress(string $challengeId): self
+    {
+        return new self("The payment for challenge '{$challengeId}' is already being settled.");
+    }
+
     public static function spendingLimitExceeded(string $agentId, int $requested, int $limit): self
     {
         return new self(

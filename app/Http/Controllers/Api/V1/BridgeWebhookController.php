@@ -201,6 +201,14 @@ class BridgeWebhookController extends Controller
         }
 
         DB::transaction(function () use ($normalized, $payload): void {
+            $isVirtualAccount = str_starts_with((string) $normalized['session_id'], 'bridge_va_');
+
+            // Lock the customer first: a deposit nobody announced has no
+            // session to lock yet, and two events about it may arrive at once.
+            $customer = $isVirtualAccount
+                ? BridgeCustomer::where('virtual_account_id', $this->virtualAccountId($normalized))->lockForUpdate()->first()
+                : null;
+
             $session = RampSession::where('provider', BridgeProvider::PROVIDER_NAME)
                 ->where('provider_session_id', $normalized['session_id'])
                 ->lockForUpdate()
@@ -210,8 +218,8 @@ class BridgeWebhookController extends Controller
                 // Unsolicited-deposit case (handover §6 lock): auto-create a
                 // retroactive ramp_sessions row for virtual_account.activity
                 // events that arrived without a preceding POST /ramp/session.
-                if (str_starts_with((string) $normalized['session_id'], 'bridge_va_')) {
-                    $this->createRetroactiveSession($normalized, $payload);
+                if ($isVirtualAccount) {
+                    $this->createRetroactiveSession($customer, $normalized, $payload);
                 } else {
                     Log::warning('Bridge ramp webhook: session not found', [
                         'session_id' => $normalized['session_id'],
@@ -255,15 +263,11 @@ class BridgeWebhookController extends Controller
      * @param  array{session_id: string, status: string, crypto_amount: string|null, raw: array<string, mixed>}  $normalized
      * @param  array<string, mixed>  $payload
      */
-    private function createRetroactiveSession(array $normalized, array $payload): void
+    private function createRetroactiveSession(?BridgeCustomer $customer, array $normalized, array $payload): void
     {
-        $virtualAccountId = (string) ($normalized['raw']['virtual_account_id']
-            ?? $normalized['raw']['id'] ?? '');
-
-        $customer = BridgeCustomer::where('virtual_account_id', $virtualAccountId)->first();
         if ($customer === null) {
             Log::warning('Bridge ramp webhook: no bridge_customer for unsolicited deposit', [
-                'virtual_account_id' => $virtualAccountId,
+                'virtual_account_id' => $this->virtualAccountId($normalized),
             ]);
 
             return;
@@ -297,5 +301,13 @@ class BridgeWebhookController extends Controller
                 ],
             ],
         ]);
+    }
+
+    /**
+     * @param  array{session_id: string, status: string, crypto_amount: string|null, raw: array<string, mixed>}  $normalized
+     */
+    private function virtualAccountId(array $normalized): string
+    {
+        return (string) ($normalized['raw']['virtual_account_id'] ?? $normalized['raw']['id'] ?? '');
     }
 }
