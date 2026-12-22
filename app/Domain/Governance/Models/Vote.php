@@ -106,7 +106,15 @@ class Vote extends Model
     {
         $allocations = $this->selected_options['allocations'] ?? null;
 
-        return is_array($allocations) ? $allocations : null;
+        if (! is_array($allocations)) {
+            return null;
+        }
+
+        // The largest share first. MySQL does not keep the order of the keys.
+        ksort($allocations);
+        arsort($allocations);
+
+        return $allocations;
     }
 
     /**

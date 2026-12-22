@@ -118,7 +118,7 @@ it('completes a basket poll, where a vote divides the basket between currencies'
         ->and($result->totalVotingPower)->toBe(4)
         ->and($result->getOptionResult('basket_weights')['votes'] ?? null)->toBe(2)
         ->and($poll->fresh()?->status)->toBe(PollStatus::CLOSED)
-        ->and($vote->toArray()['selected_options_string'])->toBe('USD 40%, EUR 60%');
+        ->and($vote->toArray()['selected_options_string'])->toBe('EUR 60%, USD 40%');
 });
 
 it('works out the basket from the votes', function (): void {
