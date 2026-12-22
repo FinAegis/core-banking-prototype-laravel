@@ -308,14 +308,6 @@ class FraudCase extends Model
         ];
     }
 
-    /**
-     * Scope to get cases for all teams.
-     */
-    public function scopeAllTeams($query)
-    {
-        return $query;
-    }
-
     public function load($relations)
     {
         return $this->loadMissing($relations);

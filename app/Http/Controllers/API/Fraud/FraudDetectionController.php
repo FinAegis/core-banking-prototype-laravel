@@ -25,7 +25,7 @@ class FraudDetectionController extends Controller
     }
 
         #[OA\Post(
-            path: '/api/v2/fraud/detection/analyze/transaction/{transaction}',
+            path: '/api/fraud/detection/analyze/transaction/{transaction}',
             operationId: 'fraudDetectionAnalyzeTransaction',
             tags: ['Fraud Detection'],
             summary: 'Analyze transaction for fraud',
@@ -36,7 +36,7 @@ class FraudDetectionController extends Controller
             ]
         )]
     #[OA\Response(
-        response: 201,
+        response: 200,
         description: 'Successful operation'
     )]
     #[OA\Response(
@@ -103,7 +103,7 @@ class FraudDetectionController extends Controller
     }
 
         #[OA\Post(
-            path: '/api/v2/fraud/detection/analyze/user/{user}',
+            path: '/api/fraud/detection/analyze/user/{user}',
             operationId: 'fraudDetectionAnalyzeUser',
             tags: ['Fraud Detection'],
             summary: 'Analyze user for fraud patterns',
@@ -114,7 +114,7 @@ class FraudDetectionController extends Controller
             ]
         )]
     #[OA\Response(
-        response: 201,
+        response: 200,
         description: 'Successful operation'
     )]
     #[OA\Response(
@@ -154,7 +154,7 @@ class FraudDetectionController extends Controller
     }
 
         #[OA\Get(
-            path: '/api/v2/fraud/detection/score/{fraudScore}',
+            path: '/api/fraud/detection/score/{fraudScore}',
             operationId: 'fraudDetectionGetFraudScore',
             tags: ['Fraud Detection'],
             summary: 'Get fraud score details',
@@ -178,10 +178,7 @@ class FraudDetectionController extends Controller
     )]
     public function getFraudScore(string $fraudScoreId): JsonResponse
     {
-        $fraudScore = FraudScore::with(['fraudCase'])->findOrFail($fraudScoreId);
-
-        // Ensure user can view this fraud score
-        $this->authorize('view', $fraudScore);
+        $fraudScore = FraudScore::with(['fraudCase' => fn ($query) => $query->withoutGlobalScope('team')])->findOrFail($fraudScoreId);
 
         return response()->json(
             [
@@ -193,7 +190,7 @@ class FraudDetectionController extends Controller
     }
 
         #[OA\Put(
-            path: '/api/v2/fraud/detection/score/{fraudScore}/outcome',
+            path: '/api/fraud/detection/score/{fraudScore}/outcome',
             operationId: 'fraudDetectionUpdateOutcome',
             tags: ['Fraud Detection'],
             summary: 'Update fraud score outcome',
@@ -226,16 +223,9 @@ class FraudDetectionController extends Controller
 
         $fraudScore = FraudScore::findOrFail($fraudScoreId);
 
-        // Ensure user can update this fraud score
-        $this->authorize('update', $fraudScore);
-
-        $fraudScore->update(
-            [
-                'outcome'            => $request->outcome,
-                'outcome_updated_at' => now(),
-                'outcome_updated_by' => auth()->id(),
-            ]
-        );
+        /** @var User $user */
+        $user = $request->user();
+        $fraudScore->confirmOutcome((string) $request->input('outcome'), $user, $request->input('notes'));
 
         // Train ML model with feedback
         app(\App\Domain\Fraud\Services\MachineLearningService::class)
@@ -250,7 +240,7 @@ class FraudDetectionController extends Controller
     }
 
         #[OA\Get(
-            path: '/api/v2/fraud/detection/statistics',
+            path: '/api/fraud/detection/statistics',
             operationId: 'fraudDetectionGetStatistics',
             tags: ['Fraud Detection'],
             summary: 'Get fraud statistics',
@@ -323,7 +313,7 @@ class FraudDetectionController extends Controller
     }
 
         #[OA\Get(
-            path: '/api/v2/fraud/detection/model/metrics',
+            path: '/api/fraud/detection/model/metrics',
             operationId: 'fraudDetectionGetModelMetrics',
             tags: ['Fraud Detection'],
             summary: 'Get ML model metrics',

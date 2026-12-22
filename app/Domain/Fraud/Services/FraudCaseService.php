@@ -16,10 +16,12 @@ use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Cache;
 use InvalidArgumentException;
 
 /**
- * Opens and works fraud cases on the fraud_cases table.
+ * Opens and works fraud cases on the fraud_cases table. Compliance staff work
+ * the cases of every team, so the team scope never applies here.
  *
  * What the table has no column for (the fraud score's details, investigator
  * notes, escalations, links to similar cases) goes into the two JSON logs the
@@ -62,7 +64,8 @@ class FraudCaseService
         /** @var list<string> $rules */
         $rules = array_values(array_filter((array) ($fraudScore->triggered_rules ?? []), 'is_string'));
 
-        $case = FraudCase::create([
+        // One case at a time gets the next number.
+        $case = Cache::lock('fraud-case:number', 10)->block(5, fn (): FraudCase => FraudCase::create([
             'case_number'          => $this->generateCaseNumber(),
             'type'                 => $isTransaction ? FraudCase::TYPE_TRANSACTION_FRAUD : FraudCase::TYPE_OTHER,
             'status'               => FraudCase::STATUS_PENDING,
@@ -94,7 +97,7 @@ class FraudCaseService
             'detected_at'    => now(),
             'actions_taken'  => [['action' => 'created', 'by' => 'system', 'timestamp' => now()->toIso8601String()]],
             'fraud_score_id' => $fraudScore->id,
-        ]);
+        ]));
 
         event(new FraudCaseCreated($case));
 
@@ -163,7 +166,12 @@ class FraudCaseService
 
         $score = $case->fraudScore;
         if ($score instanceof FraudScore) {
-            $score->update(['outcome' => $outcome]);
+            $user = auth()->user();
+            if ($user instanceof User) {
+                $score->confirmOutcome($outcome, $user, $resolution);
+            } else {
+                $score->update(['outcome' => $outcome]);
+            }
             $this->machineLearning->trainWithFeedback($score, $outcome);
         }
 
@@ -183,7 +191,7 @@ class FraudCaseService
      */
     public function searchCases(array $filters): LengthAwarePaginator
     {
-        $query = FraudCase::query();
+        $query = FraudCase::query()->allTeams();
 
         foreach (['status', 'type', 'assigned_to'] as $column) {
             if (is_string($filters[$column] ?? null)) {
@@ -227,7 +235,7 @@ class FraudCaseService
      */
     public function getCaseStatistics(array $filters = []): array
     {
-        $base = FraudCase::query();
+        $base = FraudCase::query()->allTeams();
         $this->applyPeriod($base, $filters);
 
         $byStatus = [];
@@ -283,24 +291,46 @@ class FraudCaseService
         return $case;
     }
 
+    public function assignCase(FraudCase $case, User $investigator): FraudCase
+    {
+        $case->update(['assigned_to' => $investigator->uuid]);
+        if ($case->isPending()) {
+            $case->update(['status' => FraudCase::STATUS_INVESTIGATING]);
+        }
+        $case->recordAction('assigned', ['note' => "Assigned to {$investigator->name}", 'by' => $this->actorName()]);
+
+        event(new FraudCaseUpdated($case));
+
+        return $case;
+    }
+
     /**
-     * Cases about the same account, newest first, and a log entry that links
-     * them.
+     * Cases about the same account, newest first.
      *
      * @return Collection<int, FraudCase>
      */
-    public function linkSimilarCases(FraudCase $case): Collection
+    public function similarCases(FraudCase $case): Collection
     {
         if ($case->subject_account_uuid === null) {
             return new Collection();
         }
 
-        $similar = FraudCase::query()
+        return FraudCase::query()->allTeams()
             ->whereKeyNot($case->getKey())
             ->where('subject_account_uuid', $case->subject_account_uuid)
             ->orderByDesc('created_at')
             ->limit(10)
             ->get();
+    }
+
+    /**
+     * The similar cases, and a log entry that links them.
+     *
+     * @return Collection<int, FraudCase>
+     */
+    public function linkSimilarCases(FraudCase $case): Collection
+    {
+        $similar = $this->similarCases($case);
 
         if ($similar->isNotEmpty()) {
             $case->recordAction('linked_similar_cases', ['case_ids' => $similar->modelKeys()]);
@@ -316,7 +346,7 @@ class FraudCaseService
     {
         $prefix = 'FC-' . now()->format('Ym') . '-';
 
-        $last = FraudCase::query()
+        $last = FraudCase::query()->allTeams()
             ->where('case_number', 'like', $prefix . '%')
             ->orderByDesc('case_number')
             ->value('case_number');
@@ -396,7 +426,7 @@ class FraudCaseService
             return;
         }
 
-        $ownerUuid = Account::query()->where('uuid', $case->subject_account_uuid)->value('user_uuid');
+        $ownerUuid = Account::query()->allTeams()->where('uuid', $case->subject_account_uuid)->value('user_uuid');
         if (is_string($ownerUuid)) {
             User::query()->where('uuid', $ownerUuid)->update(['risk_rating' => 'high']);
         }

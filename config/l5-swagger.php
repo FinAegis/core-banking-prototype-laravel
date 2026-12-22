@@ -54,6 +54,7 @@ return [
                 'annotations' => array_merge(
                     [
                         base_path('app/Http/Controllers/Api'),
+                        base_path('app/Http/Controllers/API/Fraud'),
                         base_path('app/Http/Resources'),
                     ],
                     glob(base_path('app/Domain/*/Http/Controllers'), GLOB_ONLYDIR) ?: [],

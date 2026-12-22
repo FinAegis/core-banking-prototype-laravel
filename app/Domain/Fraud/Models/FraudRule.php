@@ -158,9 +158,14 @@ class FraudRule extends Model
             default                  => 'FR',
         };
 
-        $count = static::where('code', 'like', $prefix . '-%')->count();
+        $number = static::where('code', 'like', $prefix . '-%')->count() + 1;
 
-        return sprintf('%s-%03d', $prefix, $count + 1);
+        // A deleted rule leaves a gap, so the counted code may still be taken.
+        while (static::where('code', sprintf('%s-%03d', $prefix, $number))->exists()) {
+            $number++;
+        }
+
+        return sprintf('%s-%03d', $prefix, $number);
     }
 
     public function isActive(): bool
@@ -196,6 +201,42 @@ class FraudRule extends Model
             }
             $this->updatePrecisionRate();
         }
+    }
+
+    /**
+     * Counts a decision about a payment that this rule flagged. A decision
+     * that replaces an earlier one is moved, not counted twice.
+     */
+    public function recordDecision(?bool $wasFraud, ?bool $isFraud): void
+    {
+        if ($wasFraud === $isFraud) {
+            return;
+        }
+
+        if ($wasFraud !== null) {
+            $this->decrement($wasFraud ? 'true_positives' : 'false_positives');
+        }
+
+        if ($isFraud !== null) {
+            $this->increment($isFraud ? 'true_positives' : 'false_positives');
+        }
+
+        $this->updatePrecisionRate();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function getPerformanceMetrics(): array
+    {
+        return [
+            'triggers_count'    => $this->triggers_count,
+            'true_positives'    => $this->true_positives,
+            'false_positives'   => $this->false_positives,
+            'precision_rate'    => $this->precision_rate,
+            'effectiveness'     => $this->precision_rate === null ? null : $this->getEffectiveness(),
+            'last_triggered_at' => $this->last_triggered_at,
+        ];
     }
 
     public function updatePrecisionRate(): void

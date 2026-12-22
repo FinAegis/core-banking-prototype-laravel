@@ -3,11 +3,17 @@
 namespace App\Http\Controllers\API\Fraud;
 
 use App\Domain\Fraud\Models\FraudRule;
+use App\Domain\Fraud\Services\RuleEngineService;
 use App\Http\Controllers\Controller;
+use Carbon\Exceptions\InvalidFormatException;
+use ErrorException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use OpenApi\Attributes as OA;
+use TypeError;
 
 #[OA\Tag(
     name: 'Fraud Rules',
@@ -15,8 +21,37 @@ use OpenApi\Attributes as OA;
 )]
 class FraudRuleController extends Controller
 {
+    public function __construct(
+        private readonly RuleEngineService $ruleEngine,
+    ) {
+    }
+
+    /**
+     * What a request may write to a rule, apart from its name and code. The
+     * counters are ours. A rule may have no conditions, only thresholds.
+     *
+     * @return array<string, string>
+     */
+    private function fields(string $required, string $present): array
+    {
+        return [
+            'description' => "{$required}|string",
+            'category'    => "{$required}|in:velocity,pattern,amount,geography,device,behavior",
+            'severity'    => "{$required}|in:low,medium,high,critical",
+            'conditions'  => "{$present}|array",
+            'thresholds'  => 'nullable|array',
+            'time_window' => 'nullable|in:1h,24h,7d,30d',
+            'actions'     => "{$required}|array",
+            'actions.*'   => 'in:block,flag,review,notify,challenge',
+            'base_score'  => "{$required}|integer|min:0|max:100",
+            'weight'      => 'sometimes|required|numeric|min:0|max:10',
+            'is_blocking' => 'sometimes|required|boolean',
+            'is_active'   => 'sometimes|required|boolean',
+        ];
+    }
+
         #[OA\Get(
-            path: '/api/v2/fraud/rules',
+            path: '/api/fraud/rules',
             operationId: 'fraudRulesIndex',
             tags: ['Fraud Rules'],
             summary: 'List fraud rules',
@@ -84,7 +119,7 @@ class FraudRuleController extends Controller
     }
 
         #[OA\Get(
-            path: '/api/v2/fraud/rules/{rule}',
+            path: '/api/fraud/rules/{rule}',
             operationId: 'fraudRulesShow',
             tags: ['Fraud Rules'],
             summary: 'Get fraud rule details',
@@ -119,7 +154,7 @@ class FraudRuleController extends Controller
     }
 
         #[OA\Post(
-            path: '/api/v2/fraud/rules',
+            path: '/api/fraud/rules',
             operationId: 'fraudRulesStore',
             tags: ['Fraud Rules'],
             summary: 'Create fraud rule',
@@ -127,7 +162,7 @@ class FraudRuleController extends Controller
             security: [['sanctum' => []]]
         )]
     #[OA\Response(
-        response: 201,
+        response: 200,
         description: 'Successful operation'
     )]
     #[OA\Response(
@@ -140,30 +175,13 @@ class FraudRuleController extends Controller
     )]
     public function store(Request $request): JsonResponse
     {
-        $request->validate(
-            [
-                'name'            => 'required|string|max:255|unique:fraud_rules',
-                'code'            => 'required|string|max:50|unique:fraud_rules',
-                'description'     => 'required|string',
-                'category'        => 'required|in:velocity,pattern,amount,geography,device,behavior',
-                'severity'        => 'required|in:low,medium,high,critical',
-                'conditions'      => 'required|array',
-                'thresholds'      => 'nullable|array',
-                'actions'         => 'required|array',
-                'actions.*'       => 'in:block,flag,notify,challenge',
-                'base_score'      => 'required|integer|min:0|max:100',
-                'score_modifiers' => 'nullable|array',
-                'is_blocking'     => 'boolean',
-                'is_active'       => 'boolean',
-                'tags'            => 'nullable|array',
-                'tags.*'          => 'string|max:50',
-            ]
-        );
+        $data = $request->validate([
+            'name' => 'required|string|max:255|unique:fraud_rules',
+            'code' => 'required|string|max:50|unique:fraud_rules',
+            ...$this->fields('required', 'present'),
+        ]);
 
-        // Ensure user can create fraud rules
-        $this->authorize('create', FraudRule::class);
-
-        $rule = FraudRule::create($request->all());
+        $rule = FraudRule::create($data)->refresh();
 
         // Clear rules cache
         Cache::forget('active_fraud_rules');
@@ -178,7 +196,7 @@ class FraudRuleController extends Controller
     }
 
         #[OA\Put(
-            path: '/api/v2/fraud/rules/{rule}',
+            path: '/api/fraud/rules/{rule}',
             operationId: 'fraudRulesUpdate',
             tags: ['Fraud Rules'],
             summary: 'Update fraud rule',
@@ -202,31 +220,14 @@ class FraudRuleController extends Controller
     )]
     public function update(Request $request, string $ruleId): JsonResponse
     {
-        $request->validate(
-            [
-                'name'            => 'nullable|string|max:255|unique:fraud_rules,name,' . $ruleId,
-                'description'     => 'nullable|string',
-                'category'        => 'nullable|in:velocity,pattern,amount,geography,device,behavior',
-                'severity'        => 'nullable|in:low,medium,high,critical',
-                'conditions'      => 'nullable|array',
-                'thresholds'      => 'nullable|array',
-                'actions'         => 'nullable|array',
-                'actions.*'       => 'in:block,flag,notify,challenge',
-                'base_score'      => 'nullable|integer|min:0|max:100',
-                'score_modifiers' => 'nullable|array',
-                'is_blocking'     => 'nullable|boolean',
-                'is_active'       => 'nullable|boolean',
-                'tags'            => 'nullable|array',
-                'tags.*'          => 'string|max:50',
-            ]
-        );
-
         $rule = FraudRule::findOrFail($ruleId);
 
-        // Ensure user can update fraud rules
-        $this->authorize('update', $rule);
+        $data = $request->validate([
+            'name' => ['sometimes', 'required', 'string', 'max:255', Rule::unique('fraud_rules')->ignore($rule->id)],
+            ...$this->fields('sometimes|required', 'sometimes|present'),
+        ]);
 
-        $rule->update($request->all());
+        $rule->update($data);
 
         // Clear rules cache
         Cache::forget('active_fraud_rules');
@@ -240,7 +241,7 @@ class FraudRuleController extends Controller
     }
 
         #[OA\Delete(
-            path: '/api/v2/fraud/rules/{rule}',
+            path: '/api/fraud/rules/{rule}',
             operationId: 'fraudRulesDestroy',
             tags: ['Fraud Rules'],
             summary: 'Delete fraud rule',
@@ -266,9 +267,6 @@ class FraudRuleController extends Controller
     {
         $rule = FraudRule::findOrFail($ruleId);
 
-        // Ensure user can delete fraud rules
-        $this->authorize('delete', $rule);
-
         $rule->delete();
 
         // Clear rules cache
@@ -282,7 +280,7 @@ class FraudRuleController extends Controller
     }
 
         #[OA\Post(
-            path: '/api/v2/fraud/rules/{rule}/toggle',
+            path: '/api/fraud/rules/{rule}/toggle',
             operationId: 'fraudRulesToggleStatus',
             tags: ['Fraud Rules'],
             summary: 'Toggle rule status',
@@ -293,7 +291,7 @@ class FraudRuleController extends Controller
             ]
         )]
     #[OA\Response(
-        response: 201,
+        response: 200,
         description: 'Successful operation'
     )]
     #[OA\Response(
@@ -307,9 +305,6 @@ class FraudRuleController extends Controller
     public function toggleStatus(string $ruleId): JsonResponse
     {
         $rule = FraudRule::findOrFail($ruleId);
-
-        // Ensure user can update fraud rules
-        $this->authorize('update', $rule);
 
         $rule->update(['is_active' => ! $rule->is_active]);
 
@@ -325,7 +320,7 @@ class FraudRuleController extends Controller
     }
 
         #[OA\Post(
-            path: '/api/v2/fraud/rules/{rule}/test',
+            path: '/api/fraud/rules/{rule}/test',
             operationId: 'fraudRulesTest',
             tags: ['Fraud Rules'],
             summary: 'Test fraud rule',
@@ -336,7 +331,7 @@ class FraudRuleController extends Controller
             ]
         )]
     #[OA\Response(
-        response: 201,
+        response: 200,
         description: 'Successful operation'
     )]
     #[OA\Response(
@@ -357,11 +352,16 @@ class FraudRuleController extends Controller
 
         $rule = FraudRule::findOrFail($ruleId);
 
-        // Ensure user can test fraud rules
-        $this->authorize('test', $rule);
+        /** @var array<string, mixed> $context */
+        $context = $request->input('context');
 
-        $triggered = $rule->evaluate($request->context);
-        $score = $triggered ? $rule->calculateScore($request->context) : 0;
+        try {
+            $triggered = $this->ruleEngine->evaluateRule($rule, $context);
+        } catch (TypeError | ErrorException | InvalidFormatException) {
+            throw ValidationException::withMessages(['context' => 'The rule cannot read a value in this context.']);
+        }
+
+        $score = $triggered ? $rule->calculateScore($context) : 0;
 
         return response()->json(
             [
@@ -379,7 +379,7 @@ class FraudRuleController extends Controller
     }
 
         #[OA\Get(
-            path: '/api/v2/fraud/rules/statistics',
+            path: '/api/fraud/rules/statistics',
             operationId: 'fraudRulesStatistics',
             tags: ['Fraud Rules'],
             summary: 'Get rule statistics',
@@ -417,29 +417,25 @@ class FraudRuleController extends Controller
             $query->where('created_at', '<=', $request->date_to);
         }
 
+        $count = fn (string $column) => (clone $query)->groupBy($column)->selectRaw("{$column}, COUNT(*) as count")->pluck('count', $column);
+        $mostTriggered = (clone $query)->orderByDesc('triggers_count')->take(10);
+
         $statistics = [
-            'total_rules'    => FraudRule::count(),
-            'active_rules'   => FraudRule::where('is_active', true)->count(),
-            'blocking_rules' => FraudRule::where('is_blocking', true)->count(),
-            'by_category'    => FraudRule::groupBy('category')
-                ->selectRaw('category, COUNT(*) as count')
-                ->pluck('count', 'category'),
-            'by_severity' => FraudRule::groupBy('severity')
-                ->selectRaw('severity, COUNT(*) as count')
-                ->pluck('count', 'severity'),
-            'recently_triggered' => FraudRule::where('last_triggered_at', '>=', now()->subDays(7))
-                ->count(),
-            'never_triggered' => FraudRule::whereNull('last_triggered_at')->count(),
-            'most_triggered'  => FraudRule::orderBy('trigger_count', 'desc')
-                ->take(10)
-                ->get(['id', 'name', 'code', 'trigger_count', 'last_triggered_at']),
+            'total_rules'        => (clone $query)->count(),
+            'active_rules'       => (clone $query)->where('is_active', true)->count(),
+            'blocking_rules'     => (clone $query)->where('is_blocking', true)->count(),
+            'by_category'        => $count('category'),
+            'by_severity'        => $count('severity'),
+            'recently_triggered' => (clone $query)->where('last_triggered_at', '>=', now()->subDays(7))->count(),
+            'never_triggered'    => (clone $query)->whereNull('last_triggered_at')->count(),
+            'most_triggered'     => $mostTriggered->get(['id', 'name', 'code', 'triggers_count', 'last_triggered_at']),
         ];
 
         return response()->json(['statistics' => $statistics]);
     }
 
         #[OA\Post(
-            path: '/api/v2/fraud/rules/create-defaults',
+            path: '/api/fraud/rules/create-defaults',
             operationId: 'fraudRulesCreateDefaults',
             tags: ['Fraud Rules'],
             summary: 'Create default rules',
@@ -447,7 +443,7 @@ class FraudRuleController extends Controller
             security: [['sanctum' => []]]
         )]
     #[OA\Response(
-        response: 201,
+        response: 200,
         description: 'Successful operation'
     )]
     #[OA\Response(
@@ -460,11 +456,8 @@ class FraudRuleController extends Controller
     )]
     public function createDefaults(): JsonResponse
     {
-        // Ensure user can create fraud rules
-        $this->authorize('create', FraudRule::class);
 
-        $ruleEngine = app(\App\Domain\Fraud\Services\RuleEngineService::class);
-        $ruleEngine->createDefaultRules();
+        $created = $this->ruleEngine->createDefaultRules();
 
         // Clear rules cache
         Cache::forget('active_fraud_rules');
@@ -472,13 +465,13 @@ class FraudRuleController extends Controller
         return response()->json(
             [
                 'message'       => 'Default fraud rules created successfully',
-                'rules_created' => FraudRule::count(),
+                'rules_created' => $created,
             ]
         );
     }
 
         #[OA\Get(
-            path: '/api/v2/fraud/rules/export/all',
+            path: '/api/fraud/rules/export/all',
             operationId: 'fraudRulesExport',
             tags: ['Fraud Rules'],
             summary: 'Export rules',
@@ -499,25 +492,23 @@ class FraudRuleController extends Controller
     )]
     public function export(): JsonResponse
     {
-        // Ensure user can export fraud rules
-        $this->authorize('export', FraudRule::class);
 
         $rules = FraudRule::all()->map(
             function ($rule) {
                 return [
-                    'name'            => $rule->name,
-                    'code'            => $rule->code,
-                    'description'     => $rule->description,
-                    'category'        => $rule->category,
-                    'severity'        => $rule->severity,
-                    'conditions'      => $rule->conditions,
-                    'thresholds'      => $rule->thresholds,
-                    'actions'         => $rule->actions,
-                    'base_score'      => $rule->base_score,
-                    'score_modifiers' => $rule->score_modifiers,
-                    'is_blocking'     => $rule->is_blocking,
-                    'is_active'       => $rule->is_active,
-                    'tags'            => $rule->tags,
+                    'name'        => $rule->name,
+                    'code'        => $rule->code,
+                    'description' => $rule->description,
+                    'category'    => $rule->category,
+                    'severity'    => $rule->severity,
+                    'conditions'  => $rule->conditions,
+                    'thresholds'  => $rule->thresholds,
+                    'actions'     => $rule->actions,
+                    'base_score'  => $rule->base_score,
+                    'time_window' => $rule->time_window,
+                    'weight'      => $rule->weight,
+                    'is_blocking' => $rule->is_blocking,
+                    'is_active'   => $rule->is_active,
                 ];
             }
         );
@@ -532,7 +523,7 @@ class FraudRuleController extends Controller
     }
 
         #[OA\Post(
-            path: '/api/v2/fraud/rules/import',
+            path: '/api/fraud/rules/import',
             operationId: 'fraudRulesImport',
             tags: ['Fraud Rules'],
             summary: 'Import rules',
@@ -540,7 +531,7 @@ class FraudRuleController extends Controller
             security: [['sanctum' => []]]
         )]
     #[OA\Response(
-        response: 201,
+        response: 200,
         description: 'Successful operation'
     )]
     #[OA\Response(
@@ -553,26 +544,18 @@ class FraudRuleController extends Controller
     )]
     public function import(Request $request): JsonResponse
     {
-        $request->validate(
-            [
-                'rules'              => 'required|array',
-                'rules.*.name'       => 'required|string|max:255',
-                'rules.*.code'       => 'required|string|max:50',
-                'rules.*.category'   => 'required|in:velocity,pattern,amount,geography,device,behavior',
-                'rules.*.severity'   => 'required|in:low,medium,high,critical',
-                'rules.*.conditions' => 'required|array',
-                'rules.*.actions'    => 'required|array',
-                'rules.*.base_score' => 'required|integer|min:0|max:100',
-            ]
-        );
-
-        // Ensure user can import fraud rules
-        $this->authorize('import', FraudRule::class);
+        $fields = $this->fields('required', 'present');
+        $data = $request->validate([
+            'rules'        => 'required|array',
+            'rules.*.name' => 'required|string|max:255',
+            'rules.*.code' => 'required|string|max:50',
+            ...array_combine(array_map(fn (string $field): string => "rules.*.{$field}", array_keys($fields)), $fields),
+        ]);
 
         $imported = 0;
         $skipped = 0;
 
-        foreach ($request->rules as $ruleData) {
+        foreach ($data['rules'] as $ruleData) {
             // Skip if rule with same code exists
             if (FraudRule::where('code', $ruleData['code'])->exists()) {
                 $skipped++;

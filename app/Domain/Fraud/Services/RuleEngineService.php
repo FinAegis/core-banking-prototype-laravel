@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Fraud\Services;
 
 use App\Domain\Fraud\Models\FraudRule;
+use Carbon\Carbon;
 use Exception;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -90,9 +91,10 @@ class RuleEngineService
     }
 
     /**
-     * Evaluate a single rule.
+     * Whether a rule fires for this context. Nothing is recorded, and an
+     * inactive rule is checked too, so staff can try it before it is used.
      */
-    protected function evaluateRule(FraudRule $rule, array $context): bool
+    public function evaluateRule(FraudRule $rule, array $context): bool
     {
         // Check category-specific evaluation
         switch ($rule->category) {
@@ -445,7 +447,7 @@ class RuleEngineService
 
         // Different country within short time
         if ($currentLocation['country'] !== $lastLocation['country']) {
-            $timeDiff = $currentLocation['timestamp']->diffInHours($lastLocation['timestamp']);
+            $timeDiff = Carbon::parse($currentLocation['timestamp'])->diffInHours(Carbon::parse($lastLocation['timestamp']), true);
 
             // Less than 2 hours between different countries (impossible travel)
             if ($timeDiff < 2) {
@@ -552,8 +554,10 @@ class RuleEngineService
 
     /**
      * Create default fraud rules.
+     *
+     * @return int how many of them did not exist yet
      */
-    public function createDefaultRules(): void
+    public function createDefaultRules(): int
     {
         $defaultRules = [
             [
@@ -593,8 +597,10 @@ class RuleEngineService
             ],
         ];
 
+        $created = 0;
+
         foreach ($defaultRules as $ruleData) {
-            FraudRule::firstOrCreate(
+            $rule = FraudRule::firstOrCreate(
                 ['name' => $ruleData['name']],
                 array_merge(
                     ['conditions' => []],
@@ -605,7 +611,10 @@ class RuleEngineService
                     ]
                 )
             );
+            $created += $rule->wasRecentlyCreated ? 1 : 0;
         }
+
+        return $created;
     }
 
     // ── v2.9.0 Velocity Anomaly Enhancements ──

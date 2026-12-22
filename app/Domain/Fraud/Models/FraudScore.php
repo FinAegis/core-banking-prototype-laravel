@@ -277,6 +277,13 @@ class FraudScore extends Model
 
     public function confirmOutcome(string $outcome, User $user, ?string $notes = null): void
     {
+        $finding = fn (?string $value): ?bool => match ($value) {
+            self::OUTCOME_FRAUD      => true,
+            self::OUTCOME_LEGITIMATE => false,
+            default                  => null,
+        };
+        $before = $finding($this->outcome);
+
         $this->update(
             [
                 'outcome'              => $outcome,
@@ -288,12 +295,10 @@ class FraudScore extends Model
 
         // Update rule effectiveness based on outcome
         if ($this->triggered_rules) {
-            $isPositive = $outcome === self::OUTCOME_FRAUD;
-
             foreach ($this->triggered_rules as $ruleCode) {
-                /** @var Model|null $rule */
+                /** @var FraudRule|null $rule */
                 $rule = FraudRule::where('code', $ruleCode)->first();
-                $rule?->recordTrigger($isPositive);
+                $rule?->recordDecision($before, $finding($outcome));
             }
         }
     }
