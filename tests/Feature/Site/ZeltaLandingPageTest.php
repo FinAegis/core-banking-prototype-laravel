@@ -76,11 +76,12 @@ describe('zelta.app landing page', function (): void {
         expect(str_contains($html, 'id="agentic"'))->toBeFalse();
     });
 
-    it('names the buying providers with the store wording and shows the real tab bar', function (): void {
+    it('does not offer to buy crypto while the app has no way to buy it, and shows the real tab bar', function (): void {
         $html = zeltaLandingHtml($this->get('/app'));
 
-        expect($html)->toContain('Third-party providers handle the purchase under their own terms.');
-        expect(str_contains($html, 'Licensed third-party providers'))->toBeFalse();
+        foreach (['buy crypto', 'bank transfer', 'or a card'] as $claim) {
+            expect(stripos($html, $claim))->toBeFalse();
+        }
 
         preg_match_all('#<span class="phone-tab-label [^"]*">(.*?)</span>#', $html, $tabs);
         expect($tabs[1])->toBe(['Home', 'Wallet', 'Activity', 'Profile']);

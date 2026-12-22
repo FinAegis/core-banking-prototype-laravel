@@ -31,7 +31,6 @@
             ['q' => 'Does ' . $brand . ' hold my money?', 'a' => 'No. ' . $brand . ' is non-custodial, so only you hold the keys to your wallet. ' . $brand . ' never holds your money. Every payment needs your approval with Face ID or your fingerprint.'],
             ['q' => 'Is ' . $brand . ' a bank?', 'a' => 'No. ' . $z1],
             ['q' => 'Which coins and networks can I use?', 'a' => 'You can hold USDC and USDT. You can send and receive them on Polygon, Base, Arbitrum and Solana. Please use only these four networks with ' . $brand . '.'],
-            ['q' => 'How do I buy crypto?', 'a' => 'You can buy crypto in the app with a bank transfer or a card. Third-party providers handle the purchase under their own terms. The offers you see depend on your country.'],
             ['q' => 'Is there a ' . $brand . ' card?', 'a' => 'A virtual card is being tested with a small group of people. It is not open to everyone.'],
             ['q' => 'What are Zelta Trust levels?', 'a' => 'Zelta Trust levels are an optional part of the app. They show how much of your identity you have chosen to confirm. ' . $z4],
             ['q' => 'Can I delete my account?', 'a' => 'Yes. You can delete your account from the Profile tab in the app.'],
@@ -552,14 +551,13 @@
         ['icon' => '/icons/globe.svg', 'bg' => '#a8f0c4', 'title' => 'Hold USDC and USDT', 'text' => 'You keep both stablecoins in one wallet that only you control. ' . $brand . ' works on Polygon, Base, Arbitrum and Solana.'],
         ['icon' => '/icons/qr-code.svg', 'bg' => '#c8a8f0', 'title' => 'Send with a QR code', 'text' => 'You scan a friend\'s wallet QR code to send them money. You check the amount and approve it with Face ID or your fingerprint.'],
         ['icon' => '/icons/arrow-down-left.svg', 'bg' => '#a8c8f0', 'title' => 'Get paid', 'text' => 'You show your own QR code or share your wallet address. The payment then appears in your activity list.'],
-        ['icon' => '/icons/credit-card.svg', 'bg' => '#f9a8d4', 'title' => 'Buy crypto', 'text' => 'You can buy crypto in the app with a bank transfer or a card. Third-party providers handle the purchase under their own terms.'],
     ];
     @endphp
     <section id="features" class="px-5 py-20 md:py-28 bg-bg-tertiary">
         <div class="mx-auto max-w-6xl">
             <h2 class="z-h2">What you can do with {{ $brand }}</h2>
             <p class="z-lead">{{ $brand }} lets you hold, send and receive stablecoins from your phone.</p>
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
                 @foreach($features as $card)
                 <div class="z-card" style="background: {{ $card['bg'] }};">
                     <div class="z-card-icon"><img src="{{ $card['icon'] }}" alt="" loading="lazy"></div>
