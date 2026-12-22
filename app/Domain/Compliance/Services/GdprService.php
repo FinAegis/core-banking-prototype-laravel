@@ -370,9 +370,6 @@ class GdprService
                     'gdpr,compliance,deletion'
                 );
 
-                // Anonymize user data instead of hard delete
-                $this->anonymizeUser($user);
-
                 // Delete KYC documents if requested
                 if ($options['delete_documents'] ?? false) {
                     $this->deleteKycDocuments($user);
@@ -391,21 +388,28 @@ class GdprService
                 $this->eraseDeviceData($user);
                 $this->eraseApiAuditData($user);
 
-                // Log the deletion completion
-                AuditLog::log(
-                    'gdpr.deletion_completed',
-                    $user,
-                    null,
-                    null,
-                    ['options' => $options],
-                    'gdpr,compliance,deletion'
-                );
+                // Anonymize user data instead of hard delete. This is the last
+                // step on purpose: it changes unique columns of the users row,
+                // and audit_logs.user_uuid refers to that row from the tenant
+                // connection. On PostgreSQL an audit row written after this
+                // step would wait for this very transaction, without an end.
+                $this->anonymizeUser($user);
             }
         );
 
         // Card data lives on the tenant connection, so it is erased after the
         // default-connection transaction above, never inside it.
         $this->eraseCardData($user);
+
+        // Log the deletion completion
+        AuditLog::log(
+            'gdpr.deletion_completed',
+            $user,
+            null,
+            null,
+            ['options' => $options],
+            'gdpr,compliance,deletion'
+        );
     }
 
     /**

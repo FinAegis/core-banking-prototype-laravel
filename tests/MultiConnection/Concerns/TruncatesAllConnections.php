@@ -47,14 +47,24 @@ trait TruncatesAllConnections
             return;
         }
 
-        DB::connection()->statement('SET FOREIGN_KEY_CHECKS=0');
+        $connection = DB::connection();
+
+        if ($connection->getDriverName() === 'pgsql') {
+            // Whatever refers to these tables is either empty or in the list too.
+            $names = implode(', ', array_map(fn (string $table): string => $connection->getQueryGrammar()->wrapTable($table), $tables));
+            $connection->statement("TRUNCATE {$names} RESTART IDENTITY CASCADE");
+
+            return;
+        }
+
+        $connection->statement('SET FOREIGN_KEY_CHECKS=0');
 
         try {
             foreach ($tables as $table) {
-                DB::connection()->table($table)->truncate();
+                $connection->table($table)->truncate();
             }
         } finally {
-            DB::connection()->statement('SET FOREIGN_KEY_CHECKS=1');
+            $connection->statement('SET FOREIGN_KEY_CHECKS=1');
         }
     }
 
@@ -63,10 +73,8 @@ trait TruncatesAllConnections
      */
     private function resolveTablesToTruncate(): array
     {
-        $all = array_map(
-            fn (object $row) => array_values((array) $row)[0],
-            DB::connection()->select('SHOW TABLES')
-        );
+        $schema = DB::connection()->getSchemaBuilder();
+        $all = $schema->getTableListing($schema->getCurrentSchemaListing(), schemaQualified: false);
 
         $candidates = array_filter(
             $all,
