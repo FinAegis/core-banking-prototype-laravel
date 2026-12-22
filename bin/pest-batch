@@ -9,7 +9,7 @@
 #   PEST_PARALLEL     - Enable parallel execution (default: false)
 #   PARALLEL_PROCS    - Number of parallel processes (default: 2)
 #   PEST_STOP_ON_FAILURE - Stop at the first failure (default: true)
-#   PEST_JUNIT_FILE   - Write a JUnit report to this path (default: none)
+#   PEST_EVENTS_FILE  - Write PHPUnit's event log to this path, for bin/test-failures (default: none)
 
 set -euo pipefail
 
@@ -22,9 +22,9 @@ STOP_FLAG="--stop-on-failure"
 if [ "${PEST_STOP_ON_FAILURE:-true}" = "false" ]; then
     STOP_FLAG=""
 fi
-JUNIT_FLAG=""
-if [ -n "${PEST_JUNIT_FILE:-}" ]; then
-    JUNIT_FLAG="--log-junit=$PEST_JUNIT_FILE"
+EVENTS_FLAG=""
+if [ -n "${PEST_EVENTS_FILE:-}" ]; then
+    EVENTS_FLAG="--log-events-text=$PEST_EVENTS_FILE"
 fi
 
 # Export CI environment variables
@@ -96,7 +96,7 @@ php -d memory_limit=$MEMORY_LIMIT -d max_execution_time=0 ./vendor/bin/pest "${V
     --configuration=$CONFIG_FILE \
     --no-coverage \
     $STOP_FLAG \
-    $JUNIT_FLAG \
+    $EVENTS_FLAG \
     $PARALLEL_FLAGS
 EXIT_CODE=$?
 set -e

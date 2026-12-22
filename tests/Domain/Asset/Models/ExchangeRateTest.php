@@ -59,7 +59,12 @@ it('can check if rate is expired', function () {
 
 it('can scope to valid rates', function () {
     ExchangeRate::factory()->expired()->count(2)->create();
-    ExchangeRate::factory()->valid()->count(3)->create();
+    // Random pairs can repeat, and a pair may have only one rate per moment.
+    ExchangeRate::factory()->valid()->count(3)->sequence(
+        ['valid_at' => now()->subMinutes(1)],
+        ['valid_at' => now()->subMinutes(2)],
+        ['valid_at' => now()->subMinutes(3)],
+    )->create();
 
     $validRates = ExchangeRate::valid()->get();
 

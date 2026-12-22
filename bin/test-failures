@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""Writes a markdown list of the failing tests in PHPUnit event logs.
+
+Usage: bin/test-failures "<title>" <events.txt> [<events.txt> ...]
+
+The logs come from --log-events-text (PEST_EVENTS_FILE in bin/pest-batch). A
+JUnit report will not do: after a test whose preparation fails, Pest 3 leaves
+every later test out of it, the failing ones too.
+
+Name every log the job should have written. The script exits with 2 when one of
+them is missing, stops half way or holds no test that ran, so that tests which
+never started cannot look like tests without failures.
+"""
+import re
+import sys
+
+if len(sys.argv) < 3:
+    sys.exit(__doc__)
+
+title, *paths = sys.argv[1:]
+event = re.compile(r"^Test (Preparation Started|Skipped|Errored|Failed) \((.*)\)\s*$")
+ran = 0
+skipped = 0
+failures = {}
+problems = []
+
+for path in paths:
+    try:
+        with open(path, encoding="utf-8", errors="replace") as log:
+            lines = log.read().splitlines()
+    except FileNotFoundError:
+        problems.append(f"The log {path} is missing, so its tests did not run.")
+        continue
+    seen = {"Preparation Started": set(), "Skipped": set()}
+    for number, line in enumerate(lines):
+        match = event.match(line)
+        if match is None:
+            continue
+        kind, test = match.groups()
+        if kind in seen:
+            seen[kind].add(test)
+        else:
+            message = lines[number + 1] if number + 1 < len(lines) else ""
+            failures.setdefault(test, " ".join(re.sub(r" \(Connection: .*", "", message).split())[:220])
+    ran_here = len(seen["Preparation Started"] - seen["Skipped"])
+    ran += ran_here
+    skipped += len(seen["Skipped"])
+    if "Test Runner Execution Finished" not in lines:
+        problems.append(f"The log {path} stops half way, so some of its tests did not run.")
+    elif ran_here == 0:
+        problems.append(f"No test ran in the log {path}. Skipped tests: {len(seen['Skipped'])}.")
+
+print(f"## {title}\n")
+print(f"Tests that ran: {ran}\n")
+print(f"Skipped tests: {skipped}\n")
+print(f"Failing tests: {len(failures)}")
+
+for problem in problems:
+    print(f"\n**{problem}**")
+
+if failures:
+    print("\n| Class | Test | Error |\n|---|---|---|")
+    for test, error in list(failures.items())[:200]:
+        name, _, method = test.partition("::")
+        cells = (re.sub(r"^P\\", "", name), method.replace("__pest_evaluable_", "").replace("_", " "), error)
+        print("| " + " | ".join(cell.replace("|", "/") for cell in cells) + " |")
+    if len(failures) > 200:
+        print(f"\nThe table shows the first 200 of {len(failures)} failing tests.")
+
+if problems:
+    sys.exit(2)

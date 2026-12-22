@@ -22,6 +22,13 @@ $backupDump = [
     ],
 ];
 
+/*
+ * The driver of the tenancy connections (central, tenant_template and tenant).
+ * They follow the main database when it is PostgreSQL. Everywhere else they
+ * stay on MariaDB unless DB_TENANCY_DRIVER says otherwise.
+ */
+$tenancyDriver = (string) env('DB_TENANCY_DRIVER') ?: (env('DB_CONNECTION') === 'pgsql' ? 'pgsql' : 'mariadb');
+
 return [
 
     /*
@@ -73,40 +80,44 @@ return [
         */
 
         'central' => [
-            'driver'         => 'mariadb',
+            'driver'         => $tenancyDriver,
             'url'            => env('DB_URL'),
             'host'           => env('DB_HOST', '127.0.0.1'),
-            'port'           => env('DB_PORT', '3306'),
+            'port'           => env('DB_PORT', $tenancyDriver === 'pgsql' ? '5432' : '3306'),
             'database'       => env('DB_DATABASE', 'finaegis'),
             'username'       => env('DB_USERNAME', 'root'),
             'password'       => env('DB_PASSWORD', ''),
             'unix_socket'    => env('DB_SOCKET', ''),
-            'charset'        => env('DB_CHARSET', 'utf8mb4'),
+            'charset'        => env('DB_CHARSET', $tenancyDriver === 'pgsql' ? 'utf8' : 'utf8mb4'),
             'collation'      => env('DB_COLLATION', 'utf8mb4_unicode_ci'),
             'prefix'         => '',
             'prefix_indexes' => true,
             'strict'         => true,
             'engine'         => null,
+            'search_path'    => 'public',
+            'sslmode'        => 'prefer',
             'options'        => extension_loaded('pdo_mysql') ? array_filter([
                 Pdo\Mysql::ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
             ]) : [],
         ],
 
         'tenant_template' => [
-            'driver'         => 'mariadb',
+            'driver'         => $tenancyDriver,
             'url'            => env('DB_URL'),
             'host'           => env('DB_HOST', '127.0.0.1'),
-            'port'           => env('DB_PORT', '3306'),
+            'port'           => env('DB_PORT', $tenancyDriver === 'pgsql' ? '5432' : '3306'),
             'database'       => null, // Set dynamically by stancl/tenancy
             'username'       => env('DB_USERNAME', 'root'),
             'password'       => env('DB_PASSWORD', ''),
             'unix_socket'    => env('DB_SOCKET', ''),
-            'charset'        => env('DB_CHARSET', 'utf8mb4'),
+            'charset'        => env('DB_CHARSET', $tenancyDriver === 'pgsql' ? 'utf8' : 'utf8mb4'),
             'collation'      => env('DB_COLLATION', 'utf8mb4_unicode_ci'),
             'prefix'         => '',
             'prefix_indexes' => true,
             'strict'         => true,
             'engine'         => null,
+            'search_path'    => 'public',
+            'sslmode'        => 'prefer',
             'options'        => extension_loaded('pdo_mysql') ? array_filter([
                 Pdo\Mysql::ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
             ]) : [],
@@ -126,20 +137,22 @@ return [
         |
         */
         'tenant' => [
-            'driver'         => 'mariadb',
+            'driver'         => $tenancyDriver,
             'url'            => env('DB_URL'),
             'host'           => env('DB_HOST', '127.0.0.1'),
-            'port'           => env('DB_PORT', '3306'),
+            'port'           => env('DB_PORT', $tenancyDriver === 'pgsql' ? '5432' : '3306'),
             'database'       => env('DB_DATABASE', 'finaegis'),
             'username'       => env('DB_USERNAME', 'root'),
             'password'       => env('DB_PASSWORD', ''),
             'unix_socket'    => env('DB_SOCKET', ''),
-            'charset'        => env('DB_CHARSET', 'utf8mb4'),
+            'charset'        => env('DB_CHARSET', $tenancyDriver === 'pgsql' ? 'utf8' : 'utf8mb4'),
             'collation'      => env('DB_COLLATION', 'utf8mb4_unicode_ci'),
             'prefix'         => '',
             'prefix_indexes' => true,
             'strict'         => true,
             'engine'         => null,
+            'search_path'    => 'public',
+            'sslmode'        => 'prefer',
             'options'        => extension_loaded('pdo_mysql') ? array_filter([
                 Pdo\Mysql::ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
             ]) : [],

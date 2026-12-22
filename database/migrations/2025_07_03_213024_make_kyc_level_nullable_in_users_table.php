@@ -19,8 +19,9 @@ return new class () extends Migration {
             // First, remove the default constraint
             DB::statement('ALTER TABLE users ALTER COLUMN kyc_level DROP DEFAULT');
 
-            // Add new value to the enum type
-            DB::statement("ALTER TYPE users_kyc_level_enum ADD VALUE IF NOT EXISTS 'none'");
+            // Laravel builds an enum on PostgreSQL as a text column with a check constraint.
+            DB::statement('ALTER TABLE users DROP CONSTRAINT IF EXISTS users_kyc_level_check');
+            DB::statement("ALTER TABLE users ADD CONSTRAINT users_kyc_level_check CHECK (kyc_level IN ('none', 'basic', 'enhanced', 'full'))");
 
             // Make column nullable
             DB::statement('ALTER TABLE users ALTER COLUMN kyc_level DROP NOT NULL');

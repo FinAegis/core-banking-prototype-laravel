@@ -21,11 +21,9 @@ return new class () extends Migration {
             // First, remove the default constraint
             DB::statement('ALTER TABLE cgo_investments ALTER COLUMN status DROP DEFAULT');
 
-            // Add new values to the enum type
-            DB::statement("ALTER TYPE cgo_investments_status_enum ADD VALUE IF NOT EXISTS 'kyc_required'");
-            DB::statement("ALTER TYPE cgo_investments_status_enum ADD VALUE IF NOT EXISTS 'aml_review'");
-            DB::statement("ALTER TYPE cgo_investments_status_enum ADD VALUE IF NOT EXISTS 'payment_failed'");
-            DB::statement("ALTER TYPE cgo_investments_status_enum ADD VALUE IF NOT EXISTS 'expired'");
+            // Laravel builds an enum on PostgreSQL as a text column with a check constraint.
+            DB::statement('ALTER TABLE cgo_investments DROP CONSTRAINT IF EXISTS cgo_investments_status_check');
+            DB::statement("ALTER TABLE cgo_investments ADD CONSTRAINT cgo_investments_status_check CHECK (status IN ('pending', 'confirmed', 'cancelled', 'refunded', 'kyc_required', 'aml_review', 'payment_failed', 'expired'))");
 
             // Re-add the default
             DB::statement("ALTER TABLE cgo_investments ALTER COLUMN status SET DEFAULT 'pending'");

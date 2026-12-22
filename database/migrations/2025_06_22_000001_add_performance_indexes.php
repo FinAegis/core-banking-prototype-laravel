@@ -60,6 +60,10 @@ return new class () extends Migration {
             return false;
         }
 
+        if (DB::getDriverName() === 'pgsql') {
+            return Schema::hasIndex($table, $index);
+        }
+
         $indexes = DB::select("SHOW INDEX FROM {$table} WHERE Key_name = ?", [$index]);
 
         return count($indexes) > 0;
