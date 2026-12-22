@@ -8,6 +8,7 @@ use App\Domain\Monitoring\Services\TracingService;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
@@ -25,13 +26,33 @@ class TracingMiddleware
     ) {
     }
 
+    /**
+     * Tracing only watches the request. Whatever goes wrong in it, the caller
+     * gets the request's own response or the request's own error.
+     */
     public function handle(Request $request, Closure $next): Response
     {
-        // Extract trace context from incoming request headers
-        $this->tracingService->extractContext($request->headers->all());
+        $traceId = $this->start($request);
 
-        // Start a new trace for this request
-        $traceId = $this->tracingService->startTrace(
+        try {
+            $response = $next($request);
+        } catch (Throwable $e) {
+            $this->finishWithError($traceId, $request, $e);
+
+            throw $e;
+        }
+
+        $this->finish($traceId, $response);
+
+        return $response;
+    }
+
+    private function start(Request $request): ?string
+    {
+        // Continue the trace of the caller, if it sent one
+        $this->quietly(fn () => $this->tracingService->extractContext($request->headers->all()));
+
+        return $this->quietly(fn (): string => $this->tracingService->startTrace(
             $request->method() . ' ' . $request->path(),
             [
                 'http.method'     => $request->method(),
@@ -43,50 +64,72 @@ class TracingMiddleware
                 'http.client_ip'  => $request->ip(),
                 'user.id'         => $request->user()?->id,
             ]
-        );
+        ));
+    }
 
+    private function finish(?string $traceId, Response $response): void
+    {
+        if ($traceId !== null) {
+            $this->quietly(function () use ($traceId, $response): void {
+                $this->tracingService->setAttribute($traceId, 'http.status_code', $response->getStatusCode());
+                // Streamed and file responses have no buffered body (getContent() is false).
+                $content = $response->getContent();
+                if (is_string($content)) {
+                    $this->tracingService->setAttribute($traceId, 'http.response_size', strlen($content));
+                }
+
+                $this->tracingService->endSpan($traceId, $response->getStatusCode() >= 400 ? 'error' : 'ok');
+            });
+
+            // Send the trace context back in the response headers
+            $this->quietly(function () use ($response): void {
+                $headers = [];
+                $this->tracingService->injectContext($headers);
+                foreach ($headers as $key => $value) {
+                    $response->headers->set($key, $value);
+                }
+            });
+        }
+
+        $this->quietly(fn () => $this->tracingService->endTrace());
+    }
+
+    private function finishWithError(?string $traceId, Request $request, Throwable $error): void
+    {
+        if ($traceId !== null) {
+            $this->quietly(function () use ($traceId, $request, $error): void {
+                $this->tracingService->recordError($traceId, $error, [
+                    'request' => [
+                        'method' => $request->method(),
+                        'path'   => $request->path(),
+                        'input'  => Arr::except($request->all(), self::REDACTED),
+                    ],
+                ]);
+                $this->tracingService->endSpan($traceId, 'error');
+            });
+        }
+
+        $this->quietly(fn () => $this->tracingService->endTrace());
+    }
+
+    /**
+     * Runs a tracing call and logs its failure instead of throwing it. The
+     * log names only the kind of the error, because the message can hold the
+     * content of the request.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $call
+     * @return T|null
+     */
+    private function quietly(Closure $call): mixed
+    {
         try {
-            // Process the request
-            $response = $next($request);
-
-            // Set response attributes
-            $this->tracingService->setAttribute($traceId, 'http.status_code', $response->getStatusCode());
-            // Streamed and file responses have no buffered body (getContent() is false).
-            $content = $response->getContent();
-            if (is_string($content)) {
-                $this->tracingService->setAttribute($traceId, 'http.response_size', strlen($content));
-            }
-
-            // End span with success status
-            $status = $response->getStatusCode() >= 400 ? 'error' : 'ok';
-            $this->tracingService->endSpan($traceId, $status);
-
-            // Inject trace context into response headers for distributed tracing
-            $headers = [];
-            $this->tracingService->injectContext($headers);
-            foreach ($headers as $key => $value) {
-                $response->headers->set($key, $value);
-            }
-
-            return $response;
+            return $call();
         } catch (Throwable $e) {
-            // Record error
-            $this->tracingService->recordError($traceId, $e, [
-                'request' => [
-                    'method' => $request->method(),
-                    'path'   => $request->path(),
-                    'input'  => Arr::except($request->all(), self::REDACTED),
-                ],
-            ]);
+            Log::warning('Tracing failed', ['error' => $e::class]);
 
-            // End span with error status
-            $this->tracingService->endSpan($traceId, 'error');
-
-            // Re-throw the exception
-            throw $e;
-        } finally {
-            // Ensure trace is ended
-            $this->tracingService->endTrace();
+            return null;
         }
     }
 }
