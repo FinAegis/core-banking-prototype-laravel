@@ -22,11 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - A failure while a request is being traced no longer replaces the answer of that request. The failure is logged with its type only.
 - The activity feed ignores a page cursor whose identifier is not a UUID.
-
-### Fixed
 - An asset can no longer be deleted together with its records. On MySQL and MariaDB, deleting an asset without account balances also deleted its settlements, custodian transfers, exchange rates and basket parts. The database now refuses to delete an asset that has any of them, as it originally did. The delete buttons for assets are gone from the admin panel; an asset is switched off there instead. The migration changes six foreign keys and no rows.
 
 ### Changed
+- The zelta.app page no longer says that crypto can be bought in the app. Bank transfers are not switched on there, and the app has no card purchase.
 - The zelta.app landing page offers the Android app on Google Play instead of the Android test. The iPhone version is still offered as a test. The page data for search engines and the FAQ say the same.
 - A failed import of a sanctions list that is not in `SEPA_SANCTIONS_LISTS` no longer pages the person on call, because screening does not use that list yet and no payment stops. It is logged as a warning.
 - `sepa:sanctions-import` is no longer recorded by Telescope, whose request watcher would read the whole downloaded file into memory.
