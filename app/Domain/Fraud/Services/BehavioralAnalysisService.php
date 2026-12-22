@@ -9,6 +9,7 @@ use App\Domain\Fraud\Models\BehavioralProfile;
 use App\Domain\Fraud\Models\FraudScore;
 use App\Models\User;
 use DateTimeInterface;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class BehavioralAnalysisService
@@ -84,13 +85,19 @@ class BehavioralAnalysisService
         // Calculate behavioral deviation score
         $deviationScore = $profile->calculateBehaviorScore(
             [
-                'hour'        => $transaction->created_at->hour,
-                'amount'      => $transaction->amount,
+                'hour'        => $transaction->eventTime()->hour,
+                'amount'      => abs($transaction->eventAmount() ?? 0),
                 'country'     => $context['ip_country'] ?? null,
                 'device_id'   => $context['device_data']['fingerprint_id'] ?? null,
                 'daily_count' => $context['daily_transaction_count'] ?? 0,
             ]
         );
+
+        // Remember the location only now: the checks above compare with the
+        // habits as they were before this transaction.
+        if (isset($context['ip_country'])) {
+            $profile->updateLocationHistory($context['ip_country'], $context['ip_city'] ?? null, $context['ip_address'] ?? null);
+        }
 
         // Combine scores
         $finalScore = min(100, ($riskScore + $deviationScore) / 2);
@@ -123,6 +130,9 @@ class BehavioralAnalysisService
             [
                 'typical_transaction_times' => array_fill(0, 24, 0),
                 'typical_transaction_days'  => array_fill(0, 7, 0),
+                'common_locations'          => [],
+                'location_history'          => [],
+                'trusted_devices'           => [],
                 'profile_established_at'    => now(),
             ]
         );
@@ -133,8 +143,8 @@ class BehavioralAnalysisService
      */
     protected function analyzeTransactionTiming(BehavioralProfile $profile, Transaction $transaction): array
     {
-        $hour = $transaction->created_at->hour;
-        $dayOfWeek = $transaction->created_at->dayOfWeek;
+        $hour = $transaction->eventTime()->hour;
+        $dayOfWeek = $transaction->eventTime()->dayOfWeek;
 
         $isUnusualTime = $profile->isTransactionTimeUnusual($hour);
         $isUnusualDay = false;
@@ -173,7 +183,7 @@ class BehavioralAnalysisService
      */
     protected function analyzeTransactionAmount(BehavioralProfile $profile, Transaction $transaction): array
     {
-        $amount = $transaction->event_properties['amount'] ?? 0;
+        $amount = abs($transaction->eventAmount() ?? 0);
         $isUnusual = $profile->isTransactionAmountUnusual($amount);
 
         $riskContribution = 0;
@@ -237,9 +247,6 @@ class BehavioralAnalysisService
                 $riskContribution = 15; // New city in same country
             }
         }
-
-        // Update location history
-        $profile->updateLocationHistory($country, $city, $context['ip_address'] ?? null);
 
         return [
             'is_unusual'        => $isUnusual,
@@ -379,8 +386,8 @@ class BehavioralAnalysisService
      */
     protected function analyzeRecipient(BehavioralProfile $profile, Transaction $transaction): array
     {
-        $recipientId = $transaction->metadata['recipient_account_id'] ?? null;
-        $merchantId = $transaction->metadata['merchant_id'] ?? null;
+        $recipientId = $transaction->event_properties['metadata']['recipient_account_id'] ?? null;
+        $merchantId = $transaction->event_properties['metadata']['merchant_id'] ?? null;
 
         if (! $recipientId && ! $merchantId) {
             return [
@@ -428,7 +435,7 @@ class BehavioralAnalysisService
 
                 // Update device trust if legitimate
                 if ($fraudScore->decision === FraudScore::DECISION_ALLOW) {
-                    $deviceId = $transaction->metadata['device_fingerprint_id'] ?? null;
+                    $deviceId = $transaction->event_properties['metadata']['device_fingerprint_id'] ?? null;
                     if ($deviceId && ! in_array($deviceId, $profile->trusted_devices ?? [])) {
                         $profile->addTrustedDevice($deviceId);
                     }
@@ -441,7 +448,6 @@ class BehavioralAnalysisService
                             'last_suspicious_activity' => now(),
                         ]
                     );
-                    $profile->increment('suspicious_activities_count');
                 }
 
                 // Update profile maturity
@@ -460,6 +466,7 @@ class BehavioralAnalysisService
         $ownerUuid = User::query()->whereKey($profile->user_id)->value('uuid');
 
         // Get recent transactions for statistics
+        /** @var Collection<int, Transaction> $recentTransactions */
         $recentTransactions = Transaction::whereHas(
             'account',
             function ($query) use ($ownerUuid) {
@@ -471,15 +478,25 @@ class BehavioralAnalysisService
             ->limit(100)
             ->get();
 
-        $profile->updateTransactionStats($recentTransactions->toArray());
+        $profile->updateTransactionStats(
+            $recentTransactions
+                ->filter(fn (Transaction $recent): bool => $recent->eventAmount() !== null)
+                ->map(fn (Transaction $recent): array => [
+                    'amount'     => abs((int) $recent->eventAmount()),
+                    'created_at' => $recent->eventTime(),
+                ])
+                ->values()
+                ->all()
+        );
 
         // Update counts
         $profile->increment('total_transaction_count');
-        $profile->increment('total_transaction_volume', $transaction->amount);
+        $amount = abs($transaction->eventAmount() ?? 0);
+        $profile->increment('total_transaction_volume', $amount);
 
         // Update maximums
-        if ($transaction->amount > $profile->max_transaction_amount) {
-            $profile->update(['max_transaction_amount' => $transaction->amount]);
+        if ($amount > $profile->max_transaction_amount) {
+            $profile->update(['max_transaction_amount' => $amount]);
         }
 
         // Update daily counts
@@ -502,7 +519,7 @@ class BehavioralAnalysisService
      */
     protected function updateProfileMaturity(BehavioralProfile $profile): void
     {
-        $daysSinceFirst = $profile->created_at->diffInDays(now());
+        $daysSinceFirst = (int) $profile->created_at->diffInDays(now());
 
         $profile->update(
             [
@@ -568,15 +585,16 @@ class BehavioralAnalysisService
      */
     protected function detectAccountDraining(Transaction $transaction, array $context): bool
     {
-        if ($transaction->type !== 'withdrawal') {
+        if (($context['type'] ?? null) !== 'withdrawal') {
             return false;
         }
 
-        $balance = $context['account_balance'] ?? 0;
-        $amount = $transaction->amount;
+        // The event is already booked, so the balance is what is left after it.
+        $amount = abs($transaction->eventAmount() ?? 0);
+        $balanceBefore = ($context['account_balance'] ?? 0) + $amount;
 
         // Withdrawing more than 80% of balance
-        return $balance > 0 && ($amount / $balance) > 0.8;
+        return $balanceBefore > 0 && ($amount / $balanceBefore) > 0.8;
     }
 
     /**
@@ -654,6 +672,7 @@ class BehavioralAnalysisService
      */
     public function getHistoricalBehavior(User $user, DateTimeInterface $startDate, DateTimeInterface $endDate): array
     {
+        /** @var Collection<int, Transaction> $transactions */
         $transactions = Transaction::whereHas('account', function ($query) use ($user) {
                 $query->where('user_uuid', $user->uuid);
         })
@@ -670,16 +689,12 @@ class BehavioralAnalysisService
 
         // Check for rapid transactions
         $rapidTransactions = 0;
-        for ($i = 1; $i < $transactionCount; $i++) {
-            $prevCreatedAt = $transactions[$i - 1]->created_at;
-            $currCreatedAt = $transactions[$i]->created_at;
-
-            if ($prevCreatedAt instanceof DateTimeInterface && $currCreatedAt instanceof DateTimeInterface) {
-                $timeDiff = \Carbon\Carbon::instance($prevCreatedAt)->diffInMinutes(\Carbon\Carbon::instance($currCreatedAt));
-                if ($timeDiff < 5) {
-                    $rapidTransactions++;
-                }
+        $previous = null;
+        foreach ($transactions as $transaction) {
+            if ($previous instanceof Transaction && $previous->eventTime()->diffInMinutes($transaction->eventTime(), true) < 5) {
+                $rapidTransactions++;
             }
+            $previous = $transaction;
         }
 
         if ($rapidTransactions > 3) {

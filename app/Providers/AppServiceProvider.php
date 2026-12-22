@@ -28,6 +28,11 @@ class AppServiceProvider extends ServiceProvider
             $this->app->register(WaterlineServiceProvider::class);
         }
 
+        // Without a binding the container leaves the optional constructor
+        // argument of FraudDetectionService empty. The check itself is still
+        // off until FRAUD_ANOMALY_DETECTION_ENABLED is set.
+        $this->app->bind(\App\Domain\Fraud\Services\AnomalyDetectionOrchestrator::class);
+
         // Register voting power strategies
         $this->app->bind('asset_weighted_vote', \App\Domain\Governance\Strategies\AssetWeightedVoteStrategy::class);
         $this->app->bind('one_user_one_vote', \App\Domain\Governance\Strategies\OneUserOneVoteStrategy::class);

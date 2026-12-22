@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domain\Governance\Models;
 
-use App\Domain\Governance\Database\Factories\VoteFactory;
 use App\Domain\Shared\Traits\UsesTenantConnection;
 use App\Models\User;
+use Database\Factories\VoteFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -93,9 +93,55 @@ class Vote extends Model
         return $this->belongsTo(User::class, 'user_uuid', 'uuid');
     }
 
+    /**
+     * The option of a basket poll. A vote for it divides the basket between
+     * currencies: {"allocations": {"USD": 40, "EUR": 60}}.
+     */
+    public const string BASKET_OPTION = 'basket_weights';
+
+    /**
+     * @return array<string, int|float|string>|null  currency => percent, or null when this is not a basket vote
+     */
+    public function basketAllocations(): ?array
+    {
+        $allocations = $this->selected_options['allocations'] ?? null;
+
+        if (! is_array($allocations)) {
+            return null;
+        }
+
+        // The largest share first. MySQL does not keep the order of the keys.
+        ksort($allocations);
+        arsort($allocations);
+
+        return $allocations;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function selectedOptionIds(): array
+    {
+        if ($this->basketAllocations() !== null) {
+            return [self::BASKET_OPTION];
+        }
+
+        return array_values(array_map(strval(...), array_filter($this->selected_options ?? [], is_scalar(...))));
+    }
+
     public function getSelectedOptionsAsString(): string
     {
-        return implode(', ', $this->selected_options ?? []);
+        $allocations = $this->basketAllocations();
+
+        if ($allocations !== null) {
+            return implode(', ', array_map(
+                fn (string $currency, int|float|string $percent): string => "{$currency} {$percent}%",
+                array_keys($allocations),
+                $allocations,
+            ));
+        }
+
+        return implode(', ', $this->selectedOptionIds());
     }
 
     public function hasSelectedOption(string $optionId): bool

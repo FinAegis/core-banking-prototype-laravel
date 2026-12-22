@@ -2,7 +2,7 @@
 
 namespace App\Domain\Governance\Activities;
 
-use App\Models\Poll;
+use App\Domain\Governance\Models\Poll;
 use Workflow\Activity;
 
 class GetPollActivity extends Activity

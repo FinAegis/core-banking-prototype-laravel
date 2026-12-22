@@ -169,14 +169,16 @@ class BehavioralProfile extends Model
         }
 
         $amounts = collect($transactions)->pluck('amount');
+        $average = (float) $amounts->average();
+        $variance = (float) $amounts->average(fn ($amount): float => ((float) $amount - $average) ** 2);
         $timestamps = collect($transactions)->pluck('created_at');
 
         $this->update(
             [
-                'avg_transaction_amount'     => $amounts->average(),
+                'avg_transaction_amount'     => $average,
                 'median_transaction_amount'  => $amounts->median(),
                 'max_transaction_amount'     => $amounts->max(),
-                'transaction_amount_std_dev' => $amounts->count() > 1 ? $amounts->std() : 0,
+                'transaction_amount_std_dev' => sqrt($variance),
                 'typical_transaction_times'  => $this->calculateTimeDistribution($timestamps),
                 'typical_transaction_days'   => $this->calculateDayDistribution($timestamps),
             ]

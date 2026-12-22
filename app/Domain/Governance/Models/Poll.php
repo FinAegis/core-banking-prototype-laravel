@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace App\Domain\Governance\Models;
 
-use App\Domain\Governance\Database\Factories\PollFactory;
 use App\Domain\Governance\Enums\PollStatus;
 use App\Domain\Governance\Enums\PollType;
+use App\Domain\Governance\ValueObjects\PollResult;
 use App\Domain\Shared\Traits\UsesTenantConnection;
 use App\Models\User;
+use Database\Factories\PollFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -146,10 +147,14 @@ class Poll extends Model
 
     public function calculateResults(): PollResult
     {
-        $votes = $this->votes()
-            ->selectRaw('selected_options, voting_power')
-            ->get()
-            ->toArray();
+        $votes = Vote::query()
+            ->where('poll_id', $this->id)
+            ->get(['id', 'selected_options', 'voting_power'])
+            ->map(fn (Vote $vote): array => [
+                'selected_options' => $vote->selectedOptionIds(),
+                'voting_power'     => $vote->voting_power,
+            ])
+            ->all();
 
         // Calculate total eligible voting power
         // For now, we'll use the sum of all votes as a baseline

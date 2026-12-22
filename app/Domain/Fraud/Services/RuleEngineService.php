@@ -496,7 +496,7 @@ class RuleEngineService
      */
     protected function isDeviceTrusted(string $deviceId): bool
     {
-        $device = \App\Models\DeviceFingerprint::find($deviceId);
+        $device = \App\Domain\Fraud\Models\DeviceFingerprint::find($deviceId);
 
         return $device && $device->isTrusted();
     }
@@ -506,7 +506,7 @@ class RuleEngineService
      */
     protected function isNewDevice(string $deviceId): bool
     {
-        $device = \App\Models\DeviceFingerprint::find($deviceId);
+        $device = \App\Domain\Fraud\Models\DeviceFingerprint::find($deviceId);
 
         return $device && $device->isNew();
     }
@@ -597,6 +597,7 @@ class RuleEngineService
             FraudRule::firstOrCreate(
                 ['name' => $ruleData['name']],
                 array_merge(
+                    ['conditions' => []],
                     $ruleData,
                     [
                         'description' => "Default rule: {$ruleData['name']}",

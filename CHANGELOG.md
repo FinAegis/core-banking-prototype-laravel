@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On PostgreSQL, code that expects a database error and goes on now does so in a savepoint, because otherwise PostgreSQL refuses every later statement of the same transaction. A test finds new places that catch such an error without a savepoint. Neither change does anything on MySQL, MariaDB or SQLite.
 
 ### Fixed
+- A governance poll can be completed again, and its result can be read through the API. Before, both ended in an error on every database. This includes polls with numbered options and the monthly basket poll. When completing a poll fails, the poll stays open and can be completed again.
+- The real-time fraud check of a transaction works again. It read fields that the transaction table does not have, so on MySQL and MariaDB it always ended in an error. New users now get a behaviour profile, and a decision to block a transaction is no longer replaced with a review. A failure after the decision, such as a fraud case that cannot be opened, no longer changes the decision either. Compliance staff can start the check of a transaction or a user through the API, which refused everyone before. A withdrawal that empties an account is now noticed. `FRAUD_ANOMALY_DETECTION_ENABLED` now also applies to the real-time check, and it stays off by default.
+- Fraud scores can be saved on MariaDB and PostgreSQL. Their tables now accept the numeric identifiers of transactions and users.
+- The default fraud rules can be created on MySQL and MariaDB.
 - A failure while a request is being traced no longer replaces the answer of that request. The failure is logged with its type only.
 - The activity feed ignores a page cursor whose identifier is not a UUID.
 - An asset can no longer be deleted together with its records. On MySQL and MariaDB, deleting an asset without account balances also deleted its settlements, custodian transfers, exchange rates and basket parts. The database now refuses to delete an asset that has any of them, as it originally did. The delete buttons for assets are gone from the admin panel; an asset is switched off there instead. The migration changes six foreign keys and no rows.
@@ -29,6 +33,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The zelta.app landing page offers the Android app on Google Play instead of the Android test. The iPhone version is still offered as a test. The page data for search engines and the FAQ say the same.
 - A failed import of a sanctions list that is not in `SEPA_SANCTIONS_LISTS` no longer pages the person on call, because screening does not use that list yet and no payment stops. It is logged as a warning.
 - `sepa:sanctions-import` is no longer recorded by Telescope, whose request watcher would read the whole downloaded file into memory.
+
+### Removed
+- The asset page in the admin panel no longer lets an administrator add, change or delete an account balance by hand. The page still shows the balances. A balance changes only through the ledger.
 
 ## [7.20.14] - 2026-12-20
 

@@ -51,8 +51,17 @@ class FraudDetectionController extends Controller
     {
         $transaction = Transaction::findOrFail($transactionId);
 
-        // Ensure user can analyze this transaction
-        $this->authorize('analyze', $transaction);
+        // The route group lets in only compliance staff (StaffRoles::COMPLIANCE).
+        $request->validate([
+            'device_data'                => 'sometimes|array',
+            'device_data.fingerprint_id' => 'sometimes|nullable|string|max:255',
+            'ip_address'                 => 'sometimes|nullable|ip',
+            'ip_country'                 => 'sometimes|nullable|string|max:255',
+            'ip_city'                    => 'sometimes|nullable|string|max:255',
+            'ip_region'                  => 'sometimes|nullable|string|max:255',
+            'isp'                        => 'sometimes|nullable|string|max:255',
+            'user_agent'                 => 'sometimes|nullable|string|max:1000',
+        ]);
 
         // Get additional context from request
         $context = $request->only(
@@ -120,9 +129,7 @@ class FraudDetectionController extends Controller
     {
         $user = User::findOrFail($userId);
 
-        // Ensure user can analyze this user
-        $this->authorize('analyze', $user);
-
+        // The route group lets in only compliance staff (StaffRoles::COMPLIANCE).
         $context = $request->only(['reason', 'trigger']);
 
         $fraudScore = $this->fraudService->analyzeUser($user, $context);
