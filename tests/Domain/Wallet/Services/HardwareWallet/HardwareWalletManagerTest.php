@@ -26,8 +26,6 @@ class HardwareWalletManagerTest extends TestCase
 {
     private HardwareWalletManager $manager;
 
-    private User $user;
-
     private LedgerSignerService $ledgerService;
 
     private TrezorSignerService $trezorService;
