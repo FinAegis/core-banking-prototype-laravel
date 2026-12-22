@@ -12,13 +12,14 @@ use App\Domain\Fraud\Events\TransactionBlocked;
 use App\Domain\Fraud\Models\FraudScore;
 use App\Infrastructure\Database\Savepoint;
 use App\Models\User;
+use Closure;
 use DateTimeInterface;
-use Exception;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
+use Throwable;
 
 class FraudDetectionService
 {
@@ -82,7 +83,7 @@ class FraudDetectionService
 
                 try {
                     // The catch below goes on after a failed step, in the same transaction.
-                    return Savepoint::forModel($fraudScore, function () use ($transaction, $user, $analysisContext, $fraudScore): FraudScore {
+                    Savepoint::forModel($fraudScore, function () use ($transaction, $user, $analysisContext, $fraudScore): void {
                         // 1. Rule-based analysis
                         $ruleResults = $this->ruleEngine->evaluate($analysisContext);
 
@@ -165,16 +166,8 @@ class FraudDetectionService
                             'decision_at'        => now(),
                             'analysis_results'   => $analysisResults,
                         ]);
-
-                        // 9. Take action based on decision
-                        $this->executeDecision($transaction, $fraudScore, $decision);
-
-                        // 10. Update behavioral profile
-                        $this->behavioralAnalysis->updateProfile($user, $transaction, $fraudScore);
-
-                        return $fraudScore;
                     });
-                } catch (Exception $e) {
+                } catch (Throwable $e) {
                     Log::error(
                         'Fraud detection failed',
                         [
@@ -197,8 +190,34 @@ class FraudDetectionService
 
                     return $fraudScore;
                 }
+
+                // The decision is saved. Nothing that fails from here on may change it.
+                $this->afterDecision('mark the transaction', $fraudScore, $transaction, fn () => $this->executeDecision($transaction, $fraudScore, $fraudScore->decision));
+                $this->afterDecision('update the habits of the user', $fraudScore, $transaction, fn () => $this->behavioralAnalysis->updateProfile($user, $transaction, $fraudScore));
+
+                return $fraudScore;
             }
         );
+    }
+
+    /**
+     * Runs one step that follows a decision. A failure is logged for the
+     * operators and leaves the decision and the other steps as they are.
+     *
+     * @param  Closure(): void  $step
+     */
+    private function afterDecision(string $name, FraudScore $fraudScore, Transaction $transaction, Closure $step): void
+    {
+        try {
+            Savepoint::forModel($fraudScore, $step);
+        } catch (Throwable $e) {
+            Log::critical("Fraud detection could not {$name}", [
+                'transaction_id' => $transaction->id,
+                'fraud_score_id' => $fraudScore->id,
+                'decision'       => $fraudScore->decision,
+                'error'          => $e->getMessage(),
+            ]);
+        }
     }
 
     /**
@@ -284,7 +303,7 @@ class FraudDetectionService
                 'account'     => $account->toArray(),
                 'amount'      => $transaction->event_properties['amount'] ?? 0,
                 'currency'    => $transaction->event_properties['assetCode'] ?? 'USD',
-                'type'        => $transaction->meta_data['type'] ?? 'unknown',
+                'type'        => $transaction->eventType(),
                 'timestamp'   => $transaction->eventTime(),
                 'metadata'    => $transaction->event_properties['metadata'] ?? [],
 
@@ -318,7 +337,7 @@ class FraudDetectionService
             'transaction_id' => $transaction->id,
             'amount'         => $transaction->event_properties['amount'] ?? 0,
             'currency'       => $transaction->event_properties['assetCode'] ?? 'USD',
-            'type'           => $transaction->meta_data['type'] ?? 'unknown',
+            'type'           => $transaction->eventType(),
             'status'         => $transaction->meta_data['status'] ?? 'completed',
             'account_id'     => $transaction->aggregate_uuid,
             'user_id'        => $transaction->account->user_uuid,
@@ -412,7 +431,9 @@ class FraudDetectionService
 
         // Create fraud case for high-risk transactions
         if ($fraudScore->isHighRisk()) {
-            $this->caseService->createFromFraudScore($fraudScore);
+            $this->afterDecision('open a fraud case', $fraudScore, $transaction, function () use ($fraudScore): void {
+                $this->caseService->createFromFraudScore($fraudScore);
+            });
         }
     }
 
@@ -568,7 +589,7 @@ class FraudDetectionService
                 'id'         => $transaction->id,
                 'amount'     => $transaction->eventAmount(),
                 'currency'   => $transaction->event_properties['assetCode'] ?? 'USD',
-                'type'       => $transaction->meta_data['type'] ?? 'unknown',
+                'type'       => $transaction->eventType(),
                 'status'     => $transaction->meta_data['status'] ?? 'completed',
                 'created_at' => $transaction->eventTime()->toDateTimeString(),
             ])

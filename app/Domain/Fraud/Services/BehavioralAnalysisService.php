@@ -93,6 +93,12 @@ class BehavioralAnalysisService
             ]
         );
 
+        // Remember the location only now: the checks above compare with the
+        // habits as they were before this transaction.
+        if (isset($context['ip_country'])) {
+            $profile->updateLocationHistory($context['ip_country'], $context['ip_city'] ?? null, $context['ip_address'] ?? null);
+        }
+
         // Combine scores
         $finalScore = min(100, ($riskScore + $deviationScore) / 2);
 
@@ -241,9 +247,6 @@ class BehavioralAnalysisService
                 $riskContribution = 15; // New city in same country
             }
         }
-
-        // Update location history
-        $profile->updateLocationHistory($country, $city, $context['ip_address'] ?? null);
 
         return [
             'is_unusual'        => $isUnusual,
@@ -586,11 +589,12 @@ class BehavioralAnalysisService
             return false;
         }
 
-        $balance = $context['account_balance'] ?? 0;
+        // The event is already booked, so the balance is what is left after it.
         $amount = abs($transaction->eventAmount() ?? 0);
+        $balanceBefore = ($context['account_balance'] ?? 0) + $amount;
 
         // Withdrawing more than 80% of balance
-        return $balance > 0 && ($amount / $balance) > 0.8;
+        return $balanceBefore > 0 && ($amount / $balanceBefore) > 0.8;
     }
 
     /**

@@ -20,8 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On PostgreSQL, code that expects a database error and goes on now does so in a savepoint, because otherwise PostgreSQL refuses every later statement of the same transaction. A test finds new places that catch such an error without a savepoint. Neither change does anything on MySQL, MariaDB or SQLite.
 
 ### Fixed
-- A governance poll can be completed again, and its result can be read through the API. Before, both ended in an error on every database.
-- The real-time fraud check of a transaction works again. It read fields that the transaction table does not have, so on MySQL and MariaDB it always ended in an error. New users now get a behaviour profile, and a decision to block a transaction is no longer replaced with a review.
+- A governance poll can be completed again, and its result can be read through the API. Before, both ended in an error on every database. This includes polls with numbered options and the monthly basket poll. When completing a poll fails, the poll stays open and can be completed again.
+- The real-time fraud check of a transaction works again. It read fields that the transaction table does not have, so on MySQL and MariaDB it always ended in an error. New users now get a behaviour profile, and a decision to block a transaction is no longer replaced with a review. A failure after the decision, such as a fraud case that cannot be opened, no longer changes the decision either. Compliance staff can start the check of a transaction or a user through the API, which refused everyone before. A withdrawal that empties an account is now noticed. `FRAUD_ANOMALY_DETECTION_ENABLED` now also applies to the real-time check, and it stays off by default.
 - Fraud scores can be saved on MariaDB and PostgreSQL. Their tables now accept the numeric identifiers of transactions and users.
 - The default fraud rules can be created on MySQL and MariaDB.
 - A failure while a request is being traced no longer replaces the answer of that request. The failure is logged with its type only.

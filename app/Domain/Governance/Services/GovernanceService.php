@@ -14,9 +14,7 @@ use App\Domain\Governance\Strategies\OneUserOneVoteStrategy;
 use App\Domain\Governance\ValueObjects\PollResult;
 use App\Infrastructure\Database\Savepoint;
 use App\Models\User;
-use Exception;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use RuntimeException;
 use Throwable;
@@ -40,31 +38,28 @@ class GovernanceService
 
     public function createPoll(array $data): Poll
     {
-        DB::beginTransaction();
-
         try {
-            $poll = Poll::create(
-                [
-                    'title'                  => $data['title'],
-                    'description'            => $data['description'] ?? null,
-                    'type'                   => PollType::from($data['type']),
-                    'options'                => $data['options'],
-                    'start_date'             => $data['start_date'],
-                    'end_date'               => $data['end_date'],
-                    'status'                 => PollStatus::from($data['status'] ?? 'draft'),
-                    'required_participation' => $data['required_participation'] ?? null,
-                    'voting_power_strategy'  => $data['voting_power_strategy'] ?? 'one_user_one_vote',
-                    'execution_workflow'     => $data['execution_workflow'] ?? null,
-                    'created_by'             => $data['created_by'],
-                    'metadata'               => $data['metadata'] ?? [],
-                ]
-            );
+            return (new Poll())->getConnection()->transaction(function () use ($data) {
+                $poll = Poll::create(
+                    [
+                        'title'                  => $data['title'],
+                        'description'            => $data['description'] ?? null,
+                        'type'                   => PollType::from($data['type']),
+                        'options'                => $data['options'],
+                        'start_date'             => $data['start_date'],
+                        'end_date'               => $data['end_date'],
+                        'status'                 => PollStatus::from($data['status'] ?? 'draft'),
+                        'required_participation' => $data['required_participation'] ?? null,
+                        'voting_power_strategy'  => $data['voting_power_strategy'] ?? 'one_user_one_vote',
+                        'execution_workflow'     => $data['execution_workflow'] ?? null,
+                        'created_by'             => $data['created_by'],
+                        'metadata'               => $data['metadata'] ?? [],
+                    ]
+                );
 
-            DB::commit();
-
-            return $poll;
+                return $poll;
+            });
         } catch (Throwable $e) {
-            DB::rollBack();
             throw new RuntimeException('Failed to create poll: ' . $e->getMessage(), 0, $e);
         }
     }
@@ -110,29 +105,26 @@ class GovernanceService
 
         $this->validateSelectedOptions($poll, $selectedOptions);
 
-        DB::beginTransaction();
-
         try {
-            $vote = Vote::create(
-                [
-                    'poll_id'          => $poll->id,
-                    'user_uuid'        => $user->uuid,
-                    'selected_options' => $selectedOptions,
-                    'voting_power'     => $votingPower,
-                    'voted_at'         => now(),
-                    'metadata'         => [
-                        'strategy_used' => $poll->voting_power_strategy,
-                        'user_agent'    => request()->userAgent(),
-                        'ip_address'    => request()->ip(),
-                    ],
-                ]
-            );
+            return $poll->getConnection()->transaction(function () use ($poll, $user, $selectedOptions, $votingPower) {
+                $vote = Vote::create(
+                    [
+                        'poll_id'          => $poll->id,
+                        'user_uuid'        => $user->uuid,
+                        'selected_options' => $selectedOptions,
+                        'voting_power'     => $votingPower,
+                        'voted_at'         => now(),
+                        'metadata'         => [
+                            'strategy_used' => $poll->voting_power_strategy,
+                            'user_agent'    => request()->userAgent(),
+                            'ip_address'    => request()->ip(),
+                        ],
+                    ]
+                );
 
-            DB::commit();
-
-            return $vote;
+                return $vote;
+            });
         } catch (Throwable $e) {
-            DB::rollBack();
             throw new RuntimeException('Failed to cast vote: ' . $e->getMessage(), 0, $e);
         }
     }
@@ -147,34 +139,31 @@ class GovernanceService
             throw new InvalidArgumentException('Poll has not expired yet');
         }
 
-        DB::beginTransaction();
-
         try {
-            $result = $poll->calculateResults();
+            return $poll->getConnection()->transaction(function () use ($poll) {
+                $result = $poll->calculateResults();
 
-            $poll->update(
-                [
-                    'status'   => PollStatus::CLOSED,
-                    'metadata' => array_merge(
-                        $poll->metadata ?? [],
-                        [
-                            'results'      => $result->toArray(),
-                            'completed_at' => now()->toISOString(),
-                        ]
-                    ),
-                ]
-            );
+                $poll->update(
+                    [
+                        'status'   => PollStatus::CLOSED,
+                        'metadata' => array_merge(
+                            $poll->metadata ?? [],
+                            [
+                                'results'      => $result->toArray(),
+                                'completed_at' => now()->toISOString(),
+                            ]
+                        ),
+                    ]
+                );
 
-            // Execute workflow if configured and requirements met
-            if ($poll->execution_workflow && $this->shouldExecuteWorkflow($poll, $result)) {
-                $this->executeWorkflow($poll, $result);
-            }
+                // Execute workflow if configured and requirements met
+                if ($poll->execution_workflow && $this->shouldExecuteWorkflow($poll, $result)) {
+                    $this->executeWorkflow($poll, $result);
+                }
 
-            DB::commit();
-
-            return $result;
+                return $result;
+            });
         } catch (Throwable $e) {
-            DB::rollBack();
             throw new RuntimeException('Failed to complete poll: ' . $e->getMessage(), 0, $e);
         }
     }
@@ -339,7 +328,7 @@ class GovernanceService
 
         try {
             // completePoll() goes on after a failed workflow, in the same transaction.
-            $workflowResult = Savepoint::run(DB::connection(), fn (): array => match ($poll->execution_workflow) {
+            $workflowResult = Savepoint::forModel($poll, fn (): array => match ($poll->execution_workflow) {
                 'AddAssetWorkflow' => app(\App\Domain\Governance\Workflows\AddAssetWorkflow::class)
                     ->execute($poll, $result),
                 'FeatureToggleWorkflow' => app(\App\Domain\Governance\Workflows\FeatureToggleWorkflow::class)
@@ -378,7 +367,7 @@ class GovernanceService
                     'result'    => $workflowResult,
                 ]
             );
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             logger()->error(
                 'Poll workflow execution failed',
                 [

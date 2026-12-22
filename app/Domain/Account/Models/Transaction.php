@@ -2,6 +2,10 @@
 
 namespace App\Domain\Account\Models;
 
+use App\Domain\Account\Events\AssetBalanceAdded;
+use App\Domain\Account\Events\AssetBalanceSubtracted;
+use App\Domain\Account\Events\MoneyAdded;
+use App\Domain\Account\Events\MoneySubtracted;
 use App\Domain\Shared\EventSourcing\TenantAwareStoredEvent;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -84,6 +88,25 @@ class Transaction extends TenantAwareStoredEvent
         $amount = $this->event_properties['amount'] ?? null;
 
         return is_numeric($amount) ? (int) $amount : null;
+    }
+
+    /**
+     * "deposit" when money came in, "withdrawal" when it went out. A type in
+     * the metadata of the event record comes first.
+     */
+    public function eventType(): string
+    {
+        $type = $this->meta_data['type'] ?? null;
+
+        if (is_string($type) && $type !== '') {
+            return $type;
+        }
+
+        return match ($this->event_class) {
+            'asset_balance_added', 'money_added', AssetBalanceAdded::class, MoneyAdded::class                     => 'deposit',
+            'asset_balance_subtracted', 'money_subtracted', AssetBalanceSubtracted::class, MoneySubtracted::class => 'withdrawal',
+            default                                                                                               => 'unknown',
+        };
     }
 
     /**

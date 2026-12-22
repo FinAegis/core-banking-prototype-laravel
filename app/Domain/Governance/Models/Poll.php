@@ -147,10 +147,14 @@ class Poll extends Model
 
     public function calculateResults(): PollResult
     {
-        $votes = $this->votes()
-            ->selectRaw('selected_options, voting_power')
-            ->get()
-            ->toArray();
+        $votes = Vote::query()
+            ->where('poll_id', $this->id)
+            ->get(['id', 'selected_options', 'voting_power'])
+            ->map(fn (Vote $vote): array => [
+                'selected_options' => $vote->selectedOptionIds(),
+                'voting_power'     => $vote->voting_power,
+            ])
+            ->all();
 
         // Calculate total eligible voting power
         // For now, we'll use the sum of all votes as a baseline

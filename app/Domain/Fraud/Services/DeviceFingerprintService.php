@@ -7,6 +7,7 @@ namespace App\Domain\Fraud\Services;
 use App\Domain\Fraud\Models\DeviceFingerprint;
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 
 class DeviceFingerprintService
 {
@@ -63,7 +64,10 @@ class DeviceFingerprintService
             ];
         }
 
-        $fingerprint = DeviceFingerprint::find($deviceData['fingerprint_id']);
+        // PostgreSQL and MariaDB refuse a value that is not a UUID.
+        $fingerprint = Str::isUuid($deviceData['fingerprint_id'])
+            ? DeviceFingerprint::find($deviceData['fingerprint_id'])
+            : null;
 
         if (! $fingerprint) {
             return [
