@@ -55,6 +55,8 @@ it('sorts portfolio snapshots by their value as a number, and finds them by name
 it('lists only the votes without power or without a choice as invalid', function (): void {
     $this->actingAs(jsonQueriesAdmin());
     $valid = Vote::factory()->create(['voting_power' => 5, 'selected_options' => ['yes'], 'voted_at' => now()]);
+    // The votes about a basket are kept by asset, not as a list.
+    $basket = Vote::factory()->create(['voting_power' => 5, 'selected_options' => ['allocations' => ['USD' => 100]], 'voted_at' => now()]);
     $powerless = Vote::factory()->create(['voting_power' => 0, 'selected_options' => ['yes'], 'voted_at' => now()]);
     $empty = Vote::factory()->create(['voting_power' => 5, 'selected_options' => [], 'voted_at' => now()]);
     $old = Vote::factory()->create(['voting_power' => 5, 'selected_options' => [], 'voted_at' => now()->subMonth()]);
@@ -62,11 +64,11 @@ it('lists only the votes without power or without a choice as invalid', function
     Livewire::test(ListVotes::class)
         ->filterTable('invalid_votes')
         ->assertCanSeeTableRecords([$powerless, $empty, $old])
-        ->assertCanNotSeeTableRecords([$valid])
+        ->assertCanNotSeeTableRecords([$valid, $basket])
         // Both filters apply, not one or the other.
         ->filterTable('recent_votes')
         ->assertCanSeeTableRecords([$powerless, $empty])
-        ->assertCanNotSeeTableRecords([$valid, $old]);
+        ->assertCanNotSeeTableRecords([$valid, $basket, $old]);
 });
 
 it('treats a reversal reason of null as no reason', function (): void {

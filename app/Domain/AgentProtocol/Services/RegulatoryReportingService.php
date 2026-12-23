@@ -503,7 +503,7 @@ class RegulatoryReportingService
         $statistics = RegulatoryReport::where('report_type', $type)
             ->whereBetween('generated_at', [$startDate, $endDate])
             ->toBase()
-            ->selectRaw('count(*) as total, sum(' . Sql::jsonNumber('report_data', $amount) . ') as total_amount')
+            ->selectRaw('count(*) as total, sum(' . Sql::jsonNumber('report_data', $amount, (new RegulatoryReport())->getConnection()) . ') as total_amount')
             ->first();
 
         // The database adds the amounts up exactly. The sum goes into the

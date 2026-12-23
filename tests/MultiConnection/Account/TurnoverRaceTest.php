@@ -9,26 +9,28 @@ use App\Domain\Account\Models\Turnover;
 use App\Domain\Account\Repositories\TurnoverRepository;
 use Tests\MultiConnection\MultiConnectionTestCase;
 
-// The turnover is raised by the database in one statement. A booking of
-// another request that this one has not read yet is still counted.
-it('counts a booking that another request makes at the same moment', function (): void {
+// The turnover is raised by the database in one statement. This request has
+// read the day before another request books; that booking is still counted.
+it('counts a booking that another request makes at the same moment', function (bool $first): void {
     /** @var MultiConnectionTestCase $this */
     $account = Account::factory()->create();
     $turnovers = app(TurnoverRepository::class);
+    if (! $first) {
+        $turnovers->incrementForDateById(now(), $account->uuid, 5);
+    }
 
-    $connection = (new Turnover())->getConnection();
-    $connection->beginTransaction();
-    // This request has seen the day without a turnover.
-    expect(Turnover::where('account_uuid', $account->uuid)->count())->toBe(0);
-    $this->asAnotherRequest(fn () => $turnovers->incrementForDateById(now(), $account->uuid, 100));
-    $connection->commit();
-
-    $connection->transaction(fn () => $turnovers->incrementForDateById(now(), $account->uuid, -30));
-    $this->asAnotherRequest(fn () => $turnovers->incrementForDateById(now(), $account->uuid, 5));
+    (new Turnover())->getConnection()->transaction(function () use ($account, $turnovers, $first): void {
+        expect(Turnover::where('account_uuid', $account->uuid)->count())->toBe($first ? 0 : 1);
+        $this->asAnotherRequest(fn () => $turnovers->incrementForDateById(now(), $account->uuid, 100));
+        $turnovers->incrementForDateById(now(), $account->uuid, -30);
+    });
 
     $turnover = Turnover::where('account_uuid', $account->uuid)->sole();
-    expect((int) $turnover->count)->toBe(3)
-        ->and((int) $turnover->amount)->toBe(75)
-        ->and((int) $turnover->credit)->toBe(105)
+    expect((int) $turnover->count)->toBe($first ? 2 : 3)
+        ->and((int) $turnover->amount)->toBe($first ? 70 : 75)
+        ->and((int) $turnover->credit)->toBe($first ? 100 : 105)
         ->and((int) $turnover->debit)->toBe(30);
-});
+})->with([
+    'the first bookings of a day' => [true],
+    'later bookings of a day'     => [false],
+]);

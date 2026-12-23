@@ -11,9 +11,12 @@ declare(strict_types=1);
  * of a column on PostgreSQL. Text goes in single quotes.
  */
 
-const SQL_OF_ONE_DATABASE = '/\b(TIMESTAMPDIFF|DATE_FORMAT|JSON_EXTRACT|JSON_UNQUOTE|CURDATE|strftime|JULIANDAY)\s*\(|\bON\s+DUPLICATE\s+KEY\b|\bSHOW\s+(STATUS|INDEX)\b|\binformation_schema\.processlist\b/i';
+const SQL_OF_ONE_DATABASE = '/\b(TIMESTAMPDIFF|IFNULL|GROUP_CONCAT|UNIX_TIMESTAMP|DATE_SUB|DATE_FORMAT|JSON_EXTRACT|JSON_UNQUOTE|CURDATE|strftime|JULIANDAY)\s*\(|\bON\s+DUPLICATE\s+KEY\b|\bSHOW\s+(GLOBAL\s+)?(STATUS|INDEX)\b|\binformation_schema\.processlist\b/i';
 
-const RAW_QUERY_METHODS = ['raw', 'selectraw', 'whereraw', 'orwhereraw', 'orderbyraw', 'havingraw', 'orhavingraw', 'groupbyraw', 'fromraw'];
+const RAW_QUERY_METHODS = ['raw', 'selectraw', 'whereraw', 'orwhereraw', 'orderbyraw', 'havingraw', 'orhavingraw', 'groupbyraw', 'fromraw', 'selectone', 'scalar', 'statement', 'unprepared', 'affectingstatement'];
+
+/** On DB:: these take SQL; on a query builder they take columns and values. */
+const DIRECT_QUERY_METHODS = ['select', 'insert', 'update', 'delete'];
 
 /**
  * The lines of a PHP file that hold SQL for one database only.
@@ -31,7 +34,10 @@ function linesWithUnportableSql(string $code): array
             $lines[] = $token->line;
         }
 
-        if (! $token->is(T_STRING) || ! in_array(strtolower($token->text), RAW_QUERY_METHODS, true) || ($tokens[$i + 1]->text ?? '') !== '(') {
+        $method = strtolower($token->text);
+        $takesSql = in_array($method, RAW_QUERY_METHODS, true)
+            || (in_array($method, DIRECT_QUERY_METHODS, true) && ($tokens[$i - 1]->text ?? '') === '::' && ($tokens[$i - 2]->text ?? '') === 'DB');
+        if (! $token->is(T_STRING) || ! $takesSql || ($tokens[$i + 1]->text ?? '') !== '(') {
             continue;
         }
 
@@ -94,6 +100,7 @@ it('finds SQL that only one database understands', function (string $statement):
     'a status variable'        => ['DB::select("SHOW STATUS LIKE \'x\'");'],
     'the list of connections'  => ['DB::table("information_schema.processlist")->count();'],
     'text in double quotes'    => ['$q->whereRaw(\'status = "done"\');'],
+    'a direct query'           => ['DB::select(\'SELECT 1 FROM t WHERE status = "done"\');'],
     'escaped double quotes'    => ['DB::raw("SUM(CASE WHEN status = \"done\" THEN 1 END)");'],
     'double quotes after more' => ['DB::raw(\'COUNT(*)\' . \', "x"\');'],
 ]);
@@ -105,5 +112,6 @@ it('accepts SQL that every database understands', function (string $statement): 
     'a value with quotes'    => ['$q->whereRaw(\'name = ?\', [\'"quoted"\']);'],
     'a validation rule'      => ['$rules = [\'day\' => \'date_format:Y-m-d\'];'],
     'a comment'              => ['// TIMESTAMPDIFF is only on MySQL'],
+    'an update of a value'   => ['$q->update([\'state\' => \'"x"\']);'],
     'quotes in another call' => ['$q->where(\'state\', \'"x"\');'],
 ]);

@@ -16,8 +16,8 @@ beforeEach(function (): void {
     Schema::create('sql_samples', function (Blueprint $table): void {
         $table->temporary();
         $table->integer('id');
-        $table->timestamp('started_at')->nullable();
-        $table->timestamp('ended_at')->nullable();
+        $table->timestamp('started_at', 6)->nullable();
+        $table->timestamp('ended_at', 6)->nullable();
         $table->json('data')->nullable();
     });
 });
@@ -36,9 +36,24 @@ it('gives the whole seconds between two moments', function (?string $from, ?stri
     'a minute and a half'  => ['2026-12-22 12:00:00', '2026-12-22 12:01:30', 90],
     'a tenth of a day'     => ['2026-12-22 00:00:00', '2026-12-22 02:24:00', 8640],
     'one second'           => ['2026-12-22 12:00:00', '2026-12-22 12:00:01', 1],
+    'less than a second'   => ['2026-12-22 12:00:00.900', '2026-12-22 12:00:01.100', 0],
+    'a second and a half'  => ['2026-12-22 12:00:00.700', '2026-12-22 12:00:02.200', 1],
+    'parts, end earlier'   => ['2026-12-22 12:00:02.200', '2026-12-22 12:00:00.700', -1],
     'over the new year'    => ['2026-12-31 23:59:59', '2027-01-01 00:00:01', 2],
     'the end is earlier'   => ['2026-12-22 12:01:30', '2026-12-22 12:00:00', -90],
     'the end is not known' => ['2026-12-22 12:00:00', null, null],
+]);
+
+it('knows an empty JSON value', function (?string $data, bool $empty): void {
+    DB::table('sql_samples')->insert(['id' => 1, 'data' => $data]);
+
+    expect(DB::table('sql_samples')->whereRaw(Sql::jsonIsEmpty('data'))->exists())->toBe($empty);
+})->with([
+    'an empty list'   => ['[]', true],
+    'an empty object' => ['{ }', true],
+    'a list'          => ['["yes"]', false],
+    'an object'       => ['{"allocations": {}}', false],
+    'nothing'         => [null, false],
 ]);
 
 it('groups a moment by a period', function (string $moment, string $unit, string $period): void {

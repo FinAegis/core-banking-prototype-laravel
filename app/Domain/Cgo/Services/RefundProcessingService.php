@@ -311,7 +311,7 @@ class RefundProcessingService
      */
     public function getRefundStatistics(): array
     {
-        $duration = Sql::secondsBetween('created_at', 'processed_at');
+        $duration = Sql::secondsBetween('created_at', 'processed_at', (new CgoRefund())->getConnection());
 
         $stats = CgoRefund::selectRaw(
             "

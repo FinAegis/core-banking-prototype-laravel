@@ -31,7 +31,7 @@ final class Sql
         return match (self::driver($connection)) {
             'mysql'  => "TIMESTAMPDIFF(SECOND, {$from}, {$to})",
             'pgsql'  => "CAST(TRUNC(EXTRACT(EPOCH FROM ({$to} - {$from}))) AS bigint)",
-            'sqlite' => "(CAST(strftime('%s', {$to}) AS INTEGER) - CAST(strftime('%s', {$from}) AS INTEGER))",
+            'sqlite' => '((' . self::sqliteMilliseconds($to) . ' - ' . self::sqliteMilliseconds($from) . ') / 1000)',
         };
     }
 
@@ -100,6 +100,21 @@ final class Sql
     }
 
     /**
+     * True for a JSON column that holds an empty list or an empty object.
+     */
+    public static function jsonIsEmpty(string $column, ?Connection $connection = null): string
+    {
+        $connection ??= DB::connection();
+        $column = self::column($column, $connection);
+
+        return match (self::driver($connection)) {
+            'mysql'  => "JSON_LENGTH({$column}) = 0",
+            'pgsql'  => "CAST({$column} AS jsonb) IN ('[]'::jsonb, '{}'::jsonb)",
+            'sqlite' => "json({$column}) IN ('[]', '{}')",
+        };
+    }
+
+    /**
      * How many connections the database server has open, or null when the
      * database has no such number.
      */
@@ -112,6 +127,11 @@ final class Sql
             'pgsql'  => (int) $connection->scalar('SELECT SUM(numbackends) FROM pg_stat_database'),
             'sqlite' => null,
         };
+    }
+
+    private static function sqliteMilliseconds(string $column): string
+    {
+        return "(CAST(strftime('%s', {$column}) AS INTEGER) * 1000 + CAST(substr(strftime('%f', {$column}), 4) AS INTEGER))";
     }
 
     /**
