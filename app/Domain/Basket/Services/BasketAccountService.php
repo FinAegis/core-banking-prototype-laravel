@@ -247,7 +247,7 @@ class BasketAccountService
     {
         $valuation = $this->valueCalculationService->calculateValue($basket, useCache: false)->component_values;
         $baseValue = $this->decimal((float) ($valuation['_metadata']['base_value'] ?? 0));
-        $components = $basket->activeComponents()->get();
+        $components = $basket->activeComponents()->orderBy('id')->get();
         $precisions = Asset::query()
             ->whereIn('code', [$basket->code, ...$components->pluck('asset_code')->all()])
             ->pluck('precision', 'code');
