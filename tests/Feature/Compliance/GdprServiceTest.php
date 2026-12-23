@@ -105,7 +105,7 @@ function gdpr_seed_user_data_graph(User $user): array
     ]);
 
     $fingerprint = TrialCardFingerprint::create([
-        'fingerprint_hash' => 'fp-hash-gdpr',
+        'fingerprint_hash' => hash('sha256', 'gdpr card'),
         'first_user_id'    => $user->id,
         'last_user_id'     => $user->id,
         'first_used_at'    => now(),
@@ -622,7 +622,7 @@ test('erasure applies the per-table legal action to every post-v7.13 table', fun
     $fp = $refs['fingerprint']->refresh();
     expect($fp->first_user_id)->toBeNull();
     expect($fp->last_user_id)->toBeNull();
-    expect($fp->fingerprint_hash)->toBe('fp-hash-gdpr');
+    expect($fp->fingerprint_hash)->toBe(hash('sha256', 'gdpr card'));
 
     // cues: transient UI state — hard deleted
     expect(Cue::where('user_id', $this->user->id)->exists())->toBeFalse();

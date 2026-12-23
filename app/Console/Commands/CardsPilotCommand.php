@@ -128,7 +128,7 @@ class CardsPilotCommand extends Command
         foreach ($entries as $entry) {
             $user = str_contains($entry, '@')
                 ? $this->userByEmail($entry)
-                : User::query()->whereRaw('LOWER(uuid) = ?', [$entry])->first();
+                : User::query()->where('uuid', strtolower($entry))->first();
             if ($user === null) {
                 $missing++;
 

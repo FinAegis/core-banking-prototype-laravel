@@ -184,12 +184,14 @@ class AccountResource extends Resource
                                     return $query;
                                 }
 
-                                $cents = bcmul($amount, '100', 6);
-                                if (bccomp($cents, bcadd($cents, '0', 0), 6) === 0) {
-                                    $cents = bcadd($cents, '0', 0);
+                                $operator = $data['balance_operator'] ?? '>';
+                                if (! in_array($operator, ['>', '<', '='], true)) {
+                                    return $query;
                                 }
 
-                                return $query->where('balance', $data['balance_operator'] ?? '>', $cents);
+                                // The typed amount may have a part of a cent. The cast
+                                // lets a column of whole cents be compared with it.
+                                return $query->whereRaw("balance {$operator} CAST(? AS DECIMAL(65, 6))", [bcmul($amount, '100', 6)]);
                             }
                         )
                         ->indicateUsing(

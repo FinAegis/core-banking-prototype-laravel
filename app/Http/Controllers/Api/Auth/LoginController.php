@@ -647,6 +647,7 @@ class LoginController extends Controller
             $user->tokens()
                 ->where('abilities', '!=', '["refresh"]')
                 ->orderBy('created_at', 'asc')
+                ->orderBy('id', 'asc') // two sign-ins within one second
                 ->limit($tokensToDelete)
                 ->delete();
         }

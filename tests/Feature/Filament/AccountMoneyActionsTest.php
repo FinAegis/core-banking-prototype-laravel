@@ -103,4 +103,8 @@ it('filters balances on the exact number of cents', function (int $balance, stri
     'greater than 21,474,836.46' => [2147483647, '>', '21474836.46', true],
     'equal to 128.145'           => [12814, '=', '128.145', false],
     'less than 128.145'          => [12814, '<', '128.145', true],
+    'greater than 128.145'       => [12814, '>', '128.145', false],
+    'greater than 128.135'       => [12814, '>', '128.135', true],
+    'less than a huge amount'    => [2147483647, '<', '99999999999999', true],
+    'an operator not on offer'   => [12814, '<>', '128.14', true],
 ]);
