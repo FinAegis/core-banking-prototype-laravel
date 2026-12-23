@@ -15,8 +15,11 @@ use Stringable;
  * an identifier, and the refusal breaks the open transaction. MySQL and
  * MariaDB find nothing. This grammar makes PostgreSQL find nothing too.
  *
- * Conditions with a value that fits its column are compiled exactly as the
- * framework compiles them, so they keep using their indexes.
+ * It also makes LIKE ignore letter case, as those two databases do for a text
+ * column. Inside JSON they compare letters exactly, and PostgreSQL finds more.
+ *
+ * Other conditions with a value that fits its column are compiled exactly as
+ * the framework compiles them, so they keep using their indexes.
  *
  * The rule covers =, !=, <> and lists. A comparison such as < needs a checked
  * value from the caller. Inside a negated group a malformed value also lets
@@ -42,6 +45,12 @@ class PostgresQueryGrammar extends PostgresGrammar
             return $canMatchNothing
                 ? '(' . $this->matchesNothing($where['value']) . ')'
                 : $this->wrap($where['column']) . '::text ' . $operator . ' ' . $this->parameter($where['value']);
+        }
+
+        // A search ignores letter case, as on MySQL and MariaDB. whereLike() names
+        // its own wish and arrives here with another type, so it stays as asked.
+        if ($where['type'] === 'Basic' && in_array(strtolower($operator), ['like', 'not like'], true)) {
+            $where['operator'] = str_replace('like', 'ilike', strtolower($operator));
         }
 
         return parent::whereBasic($query, $where);
@@ -161,9 +170,9 @@ class PostgresQueryGrammar extends PostgresGrammar
         $type = $this->typeOf($query, $column);
 
         return match (true) {
+            $type === null                  => ! $isUuid && ! ctype_digit($value),
             $type === 'uuid'                => ! $isUuid,
             isset(self::MAX_INTEGER[$type]) => ! ctype_digit($value) || bccomp($value, self::MAX_INTEGER[$type]) > 0,
-            $type === null                  => ! $isUuid && ! ctype_digit($value),
             default                         => false,
         };
     }

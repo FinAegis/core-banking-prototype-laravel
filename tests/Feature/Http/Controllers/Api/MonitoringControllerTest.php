@@ -324,7 +324,7 @@ describe('acknowledge alert endpoint', function () {
         expect($alert)->not->toBeNull();
         expect($alert)->toBeObject();
         /** @var stdClass $alert */
-        expect($alert->acknowledged)->toBe(1);
+        expect((bool) $alert->acknowledged)->toBeTrue();
         expect($alert->acknowledged_by)->toBe($this->user->id);
         expect($alert->acknowledged_at)->not->toBeNull();
     });

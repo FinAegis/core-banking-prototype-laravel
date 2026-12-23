@@ -343,7 +343,7 @@ it('records a new transaction with an insert that ignores a duplicate, without l
         ->pluck('query')
         ->filter(fn (string $sql): bool => str_contains($sql, 'sepa_finventi_transactions'))
         ->values();
-    expect($queries->first())->toMatch('/^insert (or )?ignore /i')
+    expect($queries->first())->toMatch('/^insert (or )?ignore |^insert .* on conflict do nothing$/i')
         ->and(SepaFinventiTransaction::query()->where('finventi_id', 4242)->value('status'))->toBe('ACCEPTED');
 });
 

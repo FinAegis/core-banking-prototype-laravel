@@ -359,7 +359,7 @@ class LiquidityForecastingTest extends TestCase
         Account::factory()->count(3)->create([
             'treasury_id'       => $this->treasuryId,
             'user_id'           => $this->user->id,
-            'available_balance' => fake()->randomFloat(2, 50000, 200000),
+            'available_balance' => fake()->numberBetween(50000, 200000),
         ]);
     }
 

@@ -586,8 +586,9 @@ describe('mobile Privy login links an existing account', function (): void {
 
     it('signs in instead of failing when a concurrent first sign-in creates the same new user first', function (): void {
         $done = false;
-        User::creating(function (User $creating) use (&$done): void {
-            if ($done || $creating->privy_user_id !== 'did:privy:palcreaterace') {
+        // The other sign-in arrives right after this one found no account.
+        DB::listen(function ($query) use (&$done): void {
+            if ($done || ! str_contains($query->sql, 'LOWER(email)')) {
                 return;
             }
             $done = true;

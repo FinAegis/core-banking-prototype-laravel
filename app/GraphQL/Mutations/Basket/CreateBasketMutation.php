@@ -39,7 +39,7 @@ class CreateBasketMutation
             'code'                => $code,
             'name'                => $args['name'],
             'description'         => $args['description'] ?? null,
-            'type'                => $args['type'] ?? 'static',
+            'type'                => $args['type'] ?? 'fixed',
             'rebalance_frequency' => $args['rebalance_frequency'] ?? 'never',
             'is_active'           => true,
             'created_by'          => $user->uuid ?? (string) $user->id,

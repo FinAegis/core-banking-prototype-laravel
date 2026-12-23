@@ -180,16 +180,18 @@ class AccountResource extends Resource
                                 // reaches the query as a 14-digit string, so
                                 // large balances compared wrongly.
                                 $amount = DecimalString::fromNumeric($data['balance_amount'] ?? null, 8);
-                                if ($amount === null || bccomp($amount, '0', 8) === 0) {
+                                if ($amount === null || strlen($amount) > 50 || bccomp($amount, '0', 8) === 0) {
                                     return $query;
                                 }
 
-                                $cents = bcmul($amount, '100', 6);
-                                if (bccomp($cents, bcadd($cents, '0', 0), 6) === 0) {
-                                    $cents = bcadd($cents, '0', 0);
+                                $operator = $data['balance_operator'] ?? '>';
+                                if (! in_array($operator, ['>', '<', '='], true)) {
+                                    return $query;
                                 }
 
-                                return $query->where('balance', $data['balance_operator'] ?? '>', $cents);
+                                // The typed amount may have a part of a cent. The cast
+                                // lets a column of whole cents be compared with it.
+                                return $query->whereRaw("balance {$operator} CAST(? AS DECIMAL(65, 6))", [bcmul($amount, '100', 6)]);
                             }
                         )
                         ->indicateUsing(

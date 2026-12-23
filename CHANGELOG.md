@@ -12,11 +12,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- On PostgreSQL, a search, an email address and a referral code ignore letter case, as they do on MySQL and MariaDB. An installation on PostgreSQL needs the extension `citext`, which comes with the standard package of PostgreSQL. The migration stops with a clear message when the server does not offer it, or when two accounts have the same address in different letters.
 - The queries that FinAegis writes by hand now give the same answer on PostgreSQL, MySQL, MariaDB and SQLite. The few expressions that differ between databases are in one class, `App\Infrastructure\Database\Sql`, and a test keeps them out of the rest of the code. MySQL and MariaDB remain the supported databases for now.
 - Compliance staff can download the file of a piece of evidence in a fraud case (`GET /api/fraud/cases/{case}/evidence/{evidence}/file`). The file keeps the name it was uploaded with, and the audit log records each download.
 - The audit log records every change of a fraud rule: who made it, what the rule was before and what it is now. A change that cannot be recorded is not made.
 
 ### Fixed
+- The GraphQL mutation `createBasket` works when no type is given, and it refuses an unknown type or rebalancing frequency with a clear message. Before, it failed without a type.
+- When a user signs in on more devices than allowed, the oldest session ends, also when several sessions started within one second.
 - The transaction and transfer history of an account now shows its movements of money (`GET /api/accounts/{uuid}/transactions`, `GET /api/accounts/{uuid}/transfers`, `GET /api/transfers/{uuid}` and the BIAN payment and account reports). Before, these endpoints searched a table that holds no movements, so the lists were empty. They now read the history that the ledger writes, name the currency, and apply the filters before they cut the list into pages. A last day given without a time counts whole.
 - The currency transaction report, the search for suspicious patterns and the monthly compliance summary now see deposits, withdrawals and transfers. Before, they found none. The limits are in dollars, so movements in other currencies are converted at the current rate. The transaction report names the currencies that have no rate.
 - The transaction charts in the admin panel, the rebalancing and performance history of a portfolio, and the identity check history in an agent's audit report are no longer empty.
