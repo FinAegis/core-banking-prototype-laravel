@@ -82,6 +82,8 @@ class EnhancedRegulatoryReportingService extends RegulatoryReportingService
      */
     public function generateEnhancedSAR(Carbon $startDate, Carbon $endDate): RegulatoryReport
     {
+        $endDate = $endDate->copy()->endOfDay();
+
         // Get all fraud cases in the period
         $fraudCases = FraudCase::whereBetween('created_at', [$startDate, $endDate])
             ->whereIn('severity', [FraudCase::SEVERITY_HIGH, FraudCase::SEVERITY_CRITICAL])
@@ -490,10 +492,15 @@ class EnhancedRegulatoryReportingService extends RegulatoryReportingService
         // Add pattern-based suspicious activities
         $patterns = $this->detectSuspiciousPatterns($startDate, $endDate);
         foreach ($patterns as $pattern) {
-            $activities->push($pattern);
+            $activities->push($pattern + [
+                'id'          => "{$pattern['pattern_type']}:{$pattern['account_uuid']}",
+                'type'        => $pattern['pattern_type'],
+                'entity_type' => 'account',
+                'entity_id'   => (string) $pattern['account_uuid'],
+            ]);
         }
 
-        return $activities->sortByDesc('risk_score');
+        return $activities->sortByDesc('risk_score')->values();
     }
 
     /**
@@ -508,7 +515,7 @@ class EnhancedRegulatoryReportingService extends RegulatoryReportingService
                 'critical' => $activities->where('risk_score', '>=', 90)->count(),
                 'high'     => $activities->whereBetween('risk_score', [70, 89])->count(),
                 'medium'   => $activities->whereBetween('risk_score', [50, 69])->count(),
-                'low'      => $activities->where('risk_score', '<', 50)->count(),
+                'low'      => $activities->whereNotNull('risk_score')->where('risk_score', '<', 50)->count(),
             ],
             'requires_immediate_filing' => $activities->where('priority', '>=', 4)->count() > 0,
             'estimated_loss'            => $activities->sum('loss_amount'),

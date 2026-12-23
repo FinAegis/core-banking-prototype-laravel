@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Domain\Account\Models\Account;
 use App\Domain\Account\Models\AccountBalance;
+use App\Domain\Account\Models\TransactionProjection;
 use App\Domain\Asset\Models\Asset;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -363,49 +364,15 @@ describe('POST /api/accounts/{uuid}/withdraw', function () {
 
 describe('GET /api/accounts/{uuid}/transactions', function () {
     beforeEach(function () {
-        // Create some test events in the stored_events table
-        DB::table('stored_events')->insert([
-            [
-                'id'                => 1,
-                'aggregate_uuid'    => $this->account->uuid,
-                'aggregate_version' => 1,
-                'event_version'     => 1,
-                'event_class'       => 'App\\Domain\\Account\\Events\\MoneyAdded',
-                'event_properties'  => json_encode([
-                    'money' => ['amount' => 10000],
-                    'hash'  => ['hash' => 'test-hash-1'],
-                ]),
-                'meta_data'  => '{}',
-                'created_at' => now()->subHours(2),
-            ],
-            [
-                'id'                => 2,
-                'aggregate_uuid'    => $this->account->uuid,
-                'aggregate_version' => 2,
-                'event_version'     => 1,
-                'event_class'       => 'App\\Domain\\Account\\Events\\AssetBalanceAdded',
-                'event_properties'  => json_encode([
-                    'amount'    => 5000000,
-                    'assetCode' => 'BTC',
-                    'hash'      => ['hash' => 'test-hash-2'],
-                ]),
-                'meta_data'  => '{}',
-                'created_at' => now()->subHour(),
-            ],
-            [
-                'id'                => 3,
-                'aggregate_uuid'    => $this->account->uuid,
-                'aggregate_version' => 3,
-                'event_version'     => 1,
-                'event_class'       => 'App\\Domain\\Account\\Events\\MoneySubtracted',
-                'event_properties'  => json_encode([
-                    'money' => ['amount' => 2000],
-                    'hash'  => ['hash' => 'test-hash-3'],
-                ]),
-                'meta_data'  => '{}',
-                'created_at' => now(),
-            ],
-        ]);
+        foreach ([['deposit', 'USD', 10000, 2], ['deposit', 'BTC', 5000000, 1], ['withdrawal', 'USD', 2000, 0]] as [$type, $asset, $amount, $hoursAgo]) {
+            TransactionProjection::factory()->create([
+                'account_uuid' => $this->account->uuid,
+                'type'         => $type,
+                'asset_code'   => $asset,
+                'amount'       => $amount,
+                'created_at'   => now()->subHours($hoursAgo),
+            ]);
+        }
     });
 
     it('successfully retrieves transaction history', function () {
@@ -517,26 +484,24 @@ describe('GET /api/accounts/{uuid}/transactions', function () {
         expect($response->json('data'))->toHaveCount(0);
     });
 
-    it('correctly transforms different event types', function () {
+    it('describes each kind of movement', function () {
         Sanctum::actingAs($this->user, ['read', 'write', 'delete']);
 
         $response = $this->getJson("/api/accounts/{$this->account->uuid}/transactions");
 
         $transactions = collect($response->json('data'));
 
-        // Check MoneyAdded event - transactions are ordered by created_at DESC, so oldest comes last
+        // The oldest movement comes last
         $moneyAdded = $transactions->where('description', 'Deposit')->where('asset_code', 'USD')->first();
         expect($moneyAdded['type'])->toBe('credit');
         expect($moneyAdded['amount'])->toBe(10000);
         expect($moneyAdded['asset_code'])->toBe('USD');
 
-        // Check AssetBalanceAdded event
         $assetAdded = $transactions->where('asset_code', 'BTC')->first();
         expect($assetAdded['type'])->toBe('credit');
         expect($assetAdded['amount'])->toBe(5000000);
         expect($assetAdded['asset_code'])->toBe('BTC');
 
-        // Check MoneySubtracted event
         $moneySubtracted = $transactions->where('description', 'Withdrawal')->first();
         expect($moneySubtracted['type'])->toBe('debit');
         expect($moneySubtracted['amount'])->toBe(2000);

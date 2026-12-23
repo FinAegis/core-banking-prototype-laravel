@@ -78,26 +78,22 @@ function ghsaRrUsd(): Asset
     );
 }
 
+/** Both history rows of one transfer, the way the ledger writes them; returns the posting's uuid. */
 function ghsaRrMoneyTransferred(string $fromUuid, string $toUuid, int $amount = 1500): string
 {
-    $eventUuid = (string) Str::uuid();
+    $postingUuid = (string) Str::uuid();
 
-    DB::table('stored_events')->insert([
-        'aggregate_uuid'    => $eventUuid,
-        'aggregate_version' => 1,
-        'event_version'     => 1,
-        'event_class'       => 'App\\Domain\\Account\\Events\\MoneyTransferred',
-        'event_properties'  => json_encode([
-            'from_uuid' => $fromUuid,
-            'to_uuid'   => $toUuid,
-            'money'     => ['amount' => $amount],
-            'hash'      => ['hash' => 'hash-' . $eventUuid],
-        ]),
-        'meta_data'  => '{}',
-        'created_at' => now(),
-    ]);
+    foreach ([['transfer_out', $fromUuid, $toUuid], ['transfer_in', $toUuid, $fromUuid]] as [$type, $account, $related]) {
+        TransactionProjection::factory()->create([
+            'type'                   => $type,
+            'account_uuid'           => $account,
+            'related_account_uuid'   => $related,
+            'amount'                 => $amount,
+            'transaction_group_uuid' => $postingUuid,
+        ]);
+    }
 
-    return $eventUuid;
+    return $postingUuid;
 }
 
 function ghsaRrIssueCertificate(string $subjectId): Certificate
@@ -120,15 +116,7 @@ describe('C04 account transaction history', function (): void {
     it('refuses another user\'s transaction history on v1 and v2', function (string $prefix): void {
         $victim = ghsaRrUser();
         $account = Account::factory()->forUser($victim)->create();
-        DB::table('stored_events')->insert([
-            'aggregate_uuid'    => $account->uuid,
-            'aggregate_version' => 1,
-            'event_version'     => 1,
-            'event_class'       => 'App\\Domain\\Account\\Events\\MoneyAdded',
-            'event_properties'  => json_encode(['money' => ['amount' => 99999], 'hash' => ['hash' => 'secret-hash']]),
-            'meta_data'         => '{}',
-            'created_at'        => now(),
-        ]);
+        TransactionProjection::factory()->deposit()->create(['account_uuid' => $account->uuid, 'amount' => 99999, 'hash' => 'secret-hash']);
 
         Sanctum::actingAs(ghsaRrUser(), ['read', 'write', 'delete']);
 
@@ -141,15 +129,7 @@ describe('C04 account transaction history', function (): void {
     it('still returns the owner\'s transaction history on v1 and v2', function (string $prefix): void {
         $owner = ghsaRrUser();
         $account = Account::factory()->forUser($owner)->create();
-        DB::table('stored_events')->insert([
-            'aggregate_uuid'    => $account->uuid,
-            'aggregate_version' => 1,
-            'event_version'     => 1,
-            'event_class'       => 'App\\Domain\\Account\\Events\\MoneyAdded',
-            'event_properties'  => json_encode(['money' => ['amount' => 4200], 'hash' => ['hash' => 'own-hash']]),
-            'meta_data'         => '{}',
-            'created_at'        => now(),
-        ]);
+        TransactionProjection::factory()->deposit()->create(['account_uuid' => $account->uuid, 'amount' => 4200, 'hash' => 'own-hash']);
 
         Sanctum::actingAs($owner, ['read', 'write', 'delete']);
 

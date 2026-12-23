@@ -2,7 +2,8 @@
 
 namespace App\Filament\Admin\Resources\AccountResource\Widgets;
 
-use App\Domain\Account\Models\Transaction as TransactionEvent;
+use App\Domain\Account\Ledger\MoneyHistory;
+use App\Domain\Account\Models\TransactionProjection;
 use App\Infrastructure\Database\Sql;
 use Filament\Widgets\ChartWidget;
 use Illuminate\Support\Facades\DB;
@@ -92,23 +93,15 @@ class RecentTransactionsChart extends ChartWidget
             default => $endDate->copy()->subDays(7),
         };
 
-        $groupBy = Sql::period('created_at', $period === '24h' ? 'hour' : 'day', (new TransactionEvent())->getConnection());
+        $groupBy = Sql::period('created_at', $period === '24h' ? 'hour' : 'day', (new TransactionProjection())->getConnection());
 
-        // Query stored events for transaction data
-        $transactions = TransactionEvent::select(
+        // One row per movement of money, from the history the ledger writes
+        $transactions = app(MoneyHistory::class)->movements()->select(
             DB::raw($groupBy . ' as date'),
-            DB::raw("COUNT(CASE WHEN event_class LIKE '%MoneyAdded' THEN 1 END) as deposits"),
-            DB::raw("COUNT(CASE WHEN event_class LIKE '%MoneySubtracted' THEN 1 END) as withdrawals"),
-            DB::raw("COUNT(CASE WHEN event_class LIKE '%MoneyTransferred' THEN 1 END) as transfers")
+            DB::raw("COUNT(CASE WHEN type = 'deposit' THEN 1 END) as deposits"),
+            DB::raw("COUNT(CASE WHEN type = 'withdrawal' THEN 1 END) as withdrawals"),
+            DB::raw("COUNT(CASE WHEN type = 'transfer_out' THEN 1 END) as transfers")
         )
-            ->whereIn(
-                'event_class',
-                [
-                    'App\\Domain\\Account\\Events\\MoneyAdded',
-                    'App\\Domain\\Account\\Events\\MoneySubtracted',
-                    'App\\Domain\\Account\\Events\\MoneyTransferred',
-                ]
-            )
             ->where('created_at', '>=', $startDate)
             ->where('created_at', '<=', $endDate)
             ->groupBy('date')

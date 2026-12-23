@@ -6,8 +6,9 @@ namespace App\Http\Controllers\Api;
 
 use App\Domain\Account\DataObjects\AccountUuid;
 use App\Domain\Account\DataObjects\Money;
+use App\Domain\Account\Ledger\MoneyHistory;
 use App\Domain\Account\Models\Account;
-use App\Domain\Account\Models\Transaction;
+use App\Domain\Account\Models\TransactionProjection;
 use App\Domain\Account\Workflows\DepositAccountWorkflow;
 use App\Domain\Account\Workflows\WithdrawAccountWorkflow;
 use App\Domain\Asset\Models\Asset;
@@ -15,7 +16,6 @@ use App\Domain\Asset\Workflows\AssetDepositWorkflow;
 use App\Domain\Asset\Workflows\AssetWithdrawWorkflow;
 use App\Http\Controllers\Concerns\ConvertsMajorUnitAmounts;
 use App\Http\Controllers\Controller;
-use DB;
 use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -248,7 +248,7 @@ class TransactionController extends Controller
             operationId: 'getAccountTransactions',
             tags: ['Transactions'],
             summary: 'Get transaction history for an account',
-            description: 'Retrieves paginated transaction history from event store',
+            description: 'Returns the movements of money on the account, newest first',
             security: [['sanctum' => []]],
             parameters: [
             new OA\Parameter(name: 'uuid', in: 'path', description: 'Account UUID', required: true, schema: new OA\Schema(type: 'string', format: 'uuid')),
@@ -275,7 +275,7 @@ class TransactionController extends Controller
         description: 'Account not found',
         content: new OA\JsonContent(ref: '#/components/schemas/Error')
     )]
-    public function history(Request $request, string $uuid): JsonResponse
+    public function history(Request $request, MoneyHistory $history, string $uuid): JsonResponse
     {
         $validated = $request->validate(
             [
@@ -299,121 +299,56 @@ class TransactionController extends Controller
             );
         }
 
-        // Build event classes to query based on filters
-        $eventClasses = [
-            'App\Domain\Account\Events\MoneyAdded',
-            'App\Domain\Account\Events\MoneySubtracted',
-            'App\Domain\Account\Events\MoneyTransferred',
-            'App\Domain\Account\Events\AssetBalanceAdded',
-            'App\Domain\Account\Events\AssetBalanceSubtracted',
-            'App\Domain\Account\Events\AssetTransferred',
-        ];
+        $query = $history->ofAccount($account->uuid);
 
-        $query = DB::table('stored_events')
-            ->where('aggregate_uuid', $uuid)
-            ->whereIn('event_class', $eventClasses)
-            ->orderBy('created_at', 'desc');
+        if (isset($validated['type'])) {
+            $query->whereIn('type', $validated['type'] === 'credit' ? MoneyHistory::INCOMING : MoneyHistory::OUTGOING);
+        }
 
-        $events = $query->paginate($validated['per_page'] ?? 50);
+        if (isset($validated['asset_code'])) {
+            $query->where('asset_code', $validated['asset_code']);
+        }
 
-        // Transform events to transaction format
-        $transactions = collect($events->items())->map(
-            function ($event) {
-                $properties = json_decode($event->event_properties, true);
-                $eventClass = class_basename($event->event_class);
+        $rows = $query->paginate($validated['per_page'] ?? 50);
 
-                // Default values
-                $transaction = [
-                    'id'           => $event->id,
-                    'account_uuid' => $event->aggregate_uuid,
-                    'type'         => $this->getTransactionType($eventClass),
-                    'amount'       => 0,
-                    'asset_code'   => 'USD',
-                    'description'  => $this->getTransactionDescription($eventClass),
-                    'hash'         => $properties['hash']['hash'] ?? null,
-                    'created_at'   => $event->created_at,
-                    'metadata'     => [],
-                ];
-
-                // Extract amount and asset based on event type
-                switch ($eventClass) {
-                    case 'MoneyAdded':
-                    case 'MoneySubtracted':
-                        $transaction['amount'] = $properties['money']['amount'] ?? 0;
-                        $transaction['asset_code'] = 'USD'; // Legacy events are USD
-                        break;
-
-                    case 'AssetBalanceAdded':
-                    case 'AssetBalanceSubtracted':
-                        $transaction['amount'] = $properties['amount'] ?? 0;
-                        $transaction['asset_code'] = $properties['assetCode'] ?? 'USD';
-                        break;
-
-                    case 'MoneyTransferred':
-                    case 'AssetTransferred':
-                        $transaction['amount'] = $properties['money']['amount'] ?? $properties['fromAmount'] ?? 0;
-                        $transaction['asset_code'] = $properties['fromAsset'] ?? 'USD';
-                        $transaction['metadata'] = [
-                            'to_account'   => $properties['toAccount']['uuid'] ?? null,
-                            'from_account' => $properties['fromAccount']['uuid'] ?? null,
-                        ];
-                        break;
-                }
-
-                return $transaction;
-            }
-        )->filter(
-            function ($transaction) use ($validated) {
-                // Apply filters
-                if (isset($validated['type']) && $transaction['type'] !== $validated['type']) {
-                    return false;
-                }
-
-                if (isset($validated['asset_code']) && $transaction['asset_code'] !== $validated['asset_code']) {
-                    return false;
-                }
-
-                return true;
-            }
-        )->values();
+        $transactions = collect($rows->items())->map(
+            fn (TransactionProjection $row): array => [
+                'id'           => $row->uuid,
+                'account_uuid' => $row->account_uuid,
+                'type'         => in_array($row->type, MoneyHistory::INCOMING, true) ? 'credit' : 'debit',
+                'amount'       => $row->amount,
+                'asset_code'   => $row->asset_code,
+                'description'  => $this->historyLabel($row),
+                'hash'         => $row->hash,
+                'created_at'   => $row->created_at?->toIso8601String(),
+                'metadata'     => $row->related_account_uuid === null ? [] : [
+                    'to_account'   => MoneyHistory::payeeUuid($row),
+                    'from_account' => MoneyHistory::payerUuid($row),
+                ],
+            ]
+        );
 
         return response()->json(
             [
                 'data' => $transactions,
                 'meta' => [
-                    'current_page' => $events->currentPage(),
-                    'last_page'    => $events->lastPage(),
-                    'per_page'     => $events->perPage(),
-                    'total'        => $events->total(),
+                    'current_page' => $rows->currentPage(),
+                    'last_page'    => $rows->lastPage(),
+                    'per_page'     => $rows->perPage(),
+                    'total'        => $rows->total(),
                     'account_uuid' => $uuid,
                 ],
             ]
         );
     }
 
-    /**
-     * Get transaction type from event class.
-     */
-    private function getTransactionType(string $eventClass): string
+    private function historyLabel(TransactionProjection $row): string
     {
-        return match ($eventClass) {
-            'MoneyAdded', 'AssetBalanceAdded'           => 'credit',
-            'MoneySubtracted', 'AssetBalanceSubtracted' => 'debit',
-            'MoneyTransferred', 'AssetTransferred'      => 'transfer',
-            default                                     => 'unknown',
-        };
-    }
-
-    /**
-     * Get transaction description from event class.
-     */
-    private function getTransactionDescription(string $eventClass): string
-    {
-        return match ($eventClass) {
-            'MoneyAdded', 'AssetBalanceAdded'           => 'Deposit',
-            'MoneySubtracted', 'AssetBalanceSubtracted' => 'Withdrawal',
-            'MoneyTransferred', 'AssetTransferred'      => 'Transfer',
-            default                                     => 'Transaction',
+        return match (true) {
+            $row->type === 'deposit'            => 'Deposit',
+            $row->type === 'withdrawal'         => 'Withdrawal',
+            $row->related_account_uuid === null => 'Conversion',
+            default                             => 'Transfer',
         };
     }
 }

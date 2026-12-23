@@ -8,6 +8,7 @@ use App\Domain\Account\Models\TransactionProjection;
 use App\Domain\Account\Models\Transfer;
 use App\Domain\AI\Contracts\MCPToolInterface;
 use App\Domain\AI\ValueObjects\ToolExecutionResult;
+use App\Domain\Shared\EventSourcing\StoredEventName;
 use App\Models\User;
 use Exception;
 use Illuminate\Support\Facades\Auth;
@@ -374,7 +375,7 @@ class PaymentStatusTool implements MCPToolInterface
                 ->get()
                 ->map(function ($event) {
                     return [
-                        'event'      => class_basename($event->event_class),
+                        'event'      => StoredEventName::short($event->event_class),
                         'version'    => $event->aggregate_version,
                         'created_at' => is_string($event->created_at)
                             ? $event->created_at
@@ -395,7 +396,7 @@ class PaymentStatusTool implements MCPToolInterface
     private function getTransferStatus(string $eventClass): string
     {
         // Map event classes to statuses
-        $eventName = class_basename($eventClass);
+        $eventName = StoredEventName::short($eventClass);
 
         return match ($eventName) {
             'TransferStarted', 'TransferInitiated'                       => 'pending',

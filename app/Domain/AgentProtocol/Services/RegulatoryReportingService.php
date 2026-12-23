@@ -7,16 +7,19 @@ namespace App\Domain\AgentProtocol\Services;
 use App\Domain\AgentProtocol\Events\AgentKycVerified;
 use App\Domain\AgentProtocol\Events\AgentTransactionLimitExceeded;
 use App\Domain\Compliance\Services\ComplianceAlertService;
+use App\Domain\Shared\EventSourcing\StoredEventName;
 use App\Infrastructure\Database\Sql;
 use App\Models\Agent;
 use App\Models\AgentTransaction;
 use App\Models\RegulatoryReport;
 use Carbon\Carbon;
 use Exception;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Spatie\EventSourcing\StoredEvents\Models\EloquentStoredEvent;
 
 /**
  * Service for regulatory reporting within the Agent Protocol.
@@ -272,11 +275,11 @@ class RegulatoryReportingService
             $agent = Agent::where('agent_id', $agentId)->first();
 
             // Get KYC history from event sourcing
-            $kycEvents = DB::table('agent_protocol_events')
-                ->where('aggregate_uuid', $agentId)
+            $kycEvents = $this->agentEvents()
+                ->where('event_properties->agentId', $agentId)
                 ->whereIn('event_class', [
-                    AgentKycVerified::class,
-                    AgentTransactionLimitExceeded::class,
+                    ...StoredEventName::all(AgentKycVerified::class),
+                    ...StoredEventName::all(AgentTransactionLimitExceeded::class),
                 ])
                 ->orderBy('created_at')
                 ->get();
@@ -292,7 +295,7 @@ class RegulatoryReportingService
                     'risk_score'         => $agent->risk_score,
                 ],
                 'kyc_timeline' => $kycEvents->map(fn ($event) => [
-                    'event'   => class_basename($event->event_class),
+                    'event'   => StoredEventName::short($event->event_class),
                     'date'    => $event->created_at,
                     'details' => json_decode($event->event_properties),
                 ]),
@@ -423,13 +426,22 @@ class RegulatoryReportingService
     }
 
     /**
+     * The store AgentProtocolEventRepository writes to: its parent takes the
+     * model from the event sourcing config, so agent_protocol_events is empty.
+     */
+    private function agentEvents(): Builder
+    {
+        return EloquentStoredEvent::query()->toBase();
+    }
+
+    /**
      * Get KYC statistics for period.
      */
     private function getKycStatistics(Carbon $startDate, Carbon $endDate): array
     {
         return [
-            'total_verifications' => DB::table('agent_protocol_events')
-                ->where('event_class', AgentKycVerified::class)
+            'total_verifications' => $this->agentEvents()
+                ->whereIn('event_class', StoredEventName::all(AgentKycVerified::class))
                 ->whereBetween('created_at', [$startDate, $endDate])
                 ->count(),
             'verification_levels' => Agent::whereBetween('kyc_verified_at', [$startDate, $endDate])

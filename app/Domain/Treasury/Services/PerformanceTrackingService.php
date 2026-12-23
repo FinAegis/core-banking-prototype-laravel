@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Domain\Treasury\Services;
 
+use App\Domain\Shared\EventSourcing\StoredEventName;
 use App\Domain\Treasury\Aggregates\PortfolioAggregate;
-use App\Domain\Treasury\Models\PortfolioEvent;
+use App\Domain\Treasury\Events\Portfolio\PerformanceRecorded;
+use App\Domain\Treasury\Models\TreasuryEvent;
 use App\Domain\Treasury\ValueObjects\PortfolioMetrics;
 use Exception;
 use Illuminate\Support\Collection;
@@ -72,8 +74,8 @@ class PerformanceTrackingService
         $cacheKey = "performance_history:{$portfolioId}";
 
         return Cache::remember($cacheKey, self::CACHE_TTL, function () use ($portfolioId) {
-            return PortfolioEvent::where('aggregate_uuid', $portfolioId)
-                ->where('event_class', 'App\Domain\Treasury\Events\Portfolio\PerformanceRecorded')
+            return TreasuryEvent::where('aggregate_uuid', $portfolioId)
+                ->whereIn('event_class', StoredEventName::all(PerformanceRecorded::class))
                 ->orderBy('created_at', 'desc')
                 ->get()
                 ->map(function ($event) {
@@ -179,7 +181,7 @@ class PerformanceTrackingService
                 }
 
                 $baselineValue = $baselineMetrics['totalValue'];
-                $totalReturn = ($currentValue - $baselineValue) / $baselineValue;
+                $totalReturn = $baselineValue > 0 ? ($currentValue - $baselineValue) / $baselineValue : 0.0;
                 $annualizedReturn = $this->annualizeReturn($totalReturn, $period);
 
                 // Calculate additional metrics
@@ -368,8 +370,8 @@ class PerformanceTrackingService
 
     private function getPortfolioPerformanceHistory(string $portfolioId): Collection
     {
-        return PortfolioEvent::where('aggregate_uuid', $portfolioId)
-            ->where('event_class', 'App\Domain\Treasury\Events\Portfolio\PerformanceRecorded')
+        return TreasuryEvent::where('aggregate_uuid', $portfolioId)
+            ->whereIn('event_class', StoredEventName::all(PerformanceRecorded::class))
             ->orderBy('created_at', 'asc')
             ->get()
             ->map(function ($event) {
