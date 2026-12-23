@@ -41,21 +41,23 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v7
 
-      - name: Build the image
+      - name: Prepare the settings
         run: |
           cp .env.example .env
-          docker compose build
+          sed -i "s#^APP_KEY=.*#APP_KEY=base64:$(openssl rand -base64 32)#" .env
 
-      - name: Set the application key
-        run: |
-          key=$(docker compose run --rm --no-deps -T app php artisan key:generate --show | grep -o 'base64:.*')
-          sed -i "s#^APP_KEY=.*#APP_KEY=${key}#" .env
+      - name: Build the image
+        run: docker compose build
 
       - name: Start the services
         run: docker compose up -d
 
       - name: Create the tables
         run: docker compose exec -T -u www-data app php artisan migrate --seed
+
+      # The tenancy connections have settings of their own, and no public page uses them.
+      - name: Use the tenancy connection
+        run: docker compose exec -T -u www-data app php artisan tinker --execute='echo App\Models\Tenant::count(), PHP_EOL;'
 
       - name: Open the pages
         run: |

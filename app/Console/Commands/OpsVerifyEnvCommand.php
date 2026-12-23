@@ -211,6 +211,36 @@ class OpsVerifyEnvCommand extends Command
                 $this->environmentName(),
             ));
         }
+
+        $this->checkTenancyDatabase();
+    }
+
+    /**
+     * The tenancy connections have settings of their own. A PostgreSQL
+     * installation that leaves them on MariaDB fails on the first tenant query.
+     */
+    private function checkTenancyDatabase(): void
+    {
+        $isPostgres = fn (string $connection): bool => $this->configString("database.connections.{$connection}.driver") === 'pgsql';
+        $default = $this->configString('database.default');
+
+        foreach (['TENANCY_CENTRAL_CONNECTION' => 'central_connection', 'TENANCY_TEMPLATE_CONNECTION' => 'template_tenant_connection'] as $key => $setting) {
+            $connection = $this->configString("tenancy.database.{$setting}");
+
+            if ($isPostgres($connection) !== $isPostgres($default)) {
+                $this->add(self::CATEGORY_CORE, 'database.tenancy', self::FAIL, sprintf(
+                    '%s=%s does not use the same kind of database as DB_CONNECTION=%s. Every tenant query fails. Set it to %s.',
+                    $key,
+                    $connection,
+                    $default,
+                    $default,
+                ));
+
+                return;
+            }
+        }
+
+        $this->add(self::CATEGORY_CORE, 'database.tenancy', self::PASS);
     }
 
     // ── Category: secrets ────────────────────────────────────────────────

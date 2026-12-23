@@ -77,7 +77,7 @@ class EncryptionVerificationService
         $dbConnection = Config::get('database.default');
         $dbConfig = Config::get("database.connections.{$dbConnection}", []);
         $sslEnabled = ! empty($dbConfig['options'][PdoMysql::ATTR_SSL_CA] ?? null)
-            || ! empty($dbConfig['sslmode'] ?? null);
+            || in_array($dbConfig['sslmode'] ?? null, ['require', 'verify-ca', 'verify-full'], true);
         $checks[] = [
             'name'     => 'Database connection encryption',
             'passed'   => $sslEnabled || Config::get('app.env') === 'local',

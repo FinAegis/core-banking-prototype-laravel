@@ -110,6 +110,7 @@ return [
             'engine'         => null,
             'search_path'    => 'public',
             'sslmode'        => env('DB_SSLMODE', 'prefer'),
+            'sslrootcert'    => env('DB_SSLROOTCERT'),
             'options'        => extension_loaded('pdo_mysql') ? array_filter([
                 Pdo\Mysql::ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
             ]) : [],
@@ -132,6 +133,7 @@ return [
             'engine'         => null,
             'search_path'    => 'public',
             'sslmode'        => env('DB_SSLMODE', 'prefer'),
+            'sslrootcert'    => env('DB_SSLROOTCERT'),
             'options'        => extension_loaded('pdo_mysql') ? array_filter([
                 Pdo\Mysql::ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
             ]) : [],
@@ -167,6 +169,7 @@ return [
             'engine'         => null,
             'search_path'    => 'public',
             'sslmode'        => env('DB_SSLMODE', 'prefer'),
+            'sslrootcert'    => env('DB_SSLROOTCERT'),
             'options'        => extension_loaded('pdo_mysql') ? array_filter([
                 Pdo\Mysql::ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
             ]) : [],
@@ -227,6 +230,7 @@ return [
             'prefix_indexes' => true,
             'search_path'    => 'public',
             'sslmode'        => env('DB_SSLMODE', 'prefer'),
+            'sslrootcert'    => env('DB_SSLROOTCERT'),
             'dump'           => $backupDumpPostgres,
         ],
 

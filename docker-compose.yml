@@ -22,6 +22,8 @@ services:
       - DB_DATABASE=finaegis
       - DB_USERNAME=finaegis
       - DB_PASSWORD=secret
+      - TENANCY_CENTRAL_CONNECTION=mysql
+      - TENANCY_TEMPLATE_CONNECTION=mysql
       - REDIS_HOST=redis
       - CACHE_STORE=redis
       - QUEUE_CONNECTION=redis

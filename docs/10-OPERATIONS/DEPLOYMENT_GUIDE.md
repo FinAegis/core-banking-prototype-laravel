@@ -149,10 +149,11 @@ The container runs the code that was built into the image, so build it again aft
 
 ```bash
 cp .env.example .env
-docker compose build
 
 # Print an application key, then set it as APP_KEY in .env
-docker compose run --rm --no-deps app php artisan key:generate --show
+echo "base64:$(openssl rand -base64 32)"
+
+docker compose build
 
 # Start the services and create the tables
 docker compose up -d
@@ -187,9 +188,12 @@ docker build -f docker/Dockerfile --target scheduler -t finaegis/core-banking-sc
 
 The Helm chart in `helm/finaegis` deploys the platform to Kubernetes. It has separate deployments for the web pods, Horizon and the scheduler. It also has a config map, autoscalers for the web pods and for Horizon, a pod disruption budget, an ingress, network policies, a Prometheus `ServiceMonitor` and Istio resources. Secrets can come from a secret store through External Secrets. `values-production.yaml` turns this on and reads from a Vault store.
 
+The chart is a starting point, and it has known gaps. The web deployment runs as user 82, but Supervisor in the production image starts as root and stops under another user. Settle that for your cluster before you use the chart.
+
 ```bash
 # Add Bitnami repo for dependencies
 helm repo add bitnami https://charts.bitnami.com/bitnami
+helm dependency update ./helm/finaegis
 
 # Install with staging values
 helm upgrade --install finaegis ./helm/finaegis \
@@ -278,11 +282,17 @@ DB_PORT=5432
 DB_DATABASE=finaegis
 DB_USERNAME=finaegis
 DB_PASSWORD=secure-password
-# Check the certificate of a database server on another host
+TENANCY_CENTRAL_CONNECTION=pgsql
+TENANCY_TEMPLATE_CONNECTION=pgsql
+
+# For a database server on another host: check its certificate
 DB_SSLMODE=verify-full
+DB_SSLROOTCERT=/etc/ssl/certs/ca-certificates.crt
 ```
 
-PHP needs the extension `pdo_pgsql`. After that, run the migrations as described above. The tenancy connections follow `DB_CONNECTION`, so they need no setting of their own.
+PHP needs the extension `pdo_pgsql`. After that, run the migrations as described above. The two tenancy settings must name PostgreSQL too, because the templates set them to `mariadb`. `php artisan ops:verify-env` reports a mismatch.
+
+`DB_SSLROOTCERT` names the file with the certificate of the authority that signed the server's certificate. The path above is the list of public authorities on Debian, Ubuntu and Alpine. Managed databases often have an authority of their own and offer its file for download.
 
 On Kubernetes, add `helm/finaegis/values-postgresql.yaml` after the values file of the environment. The chart does not install a PostgreSQL server.
 
@@ -290,10 +300,13 @@ On Kubernetes, add `helm/finaegis/values-postgresql.yaml` after the values file 
 helm upgrade --install finaegis ./helm/finaegis \
   --values ./helm/finaegis/values-production.yaml \
   --values ./helm/finaegis/values-postgresql.yaml \
+  --set image.tag=<a release newer than 7.20.16> \
   --namespace finaegis
 ```
 
 The nightly `backup:run` works the same way as on MariaDB. It calls `pg_dump`, so the app server needs the PostgreSQL client. `pg_dump` refuses a server that is newer than itself, so the client must be of the same major version as the server or newer. The production image contains the client that its Alpine release ships, which is version 19 at the moment. Its dumps can be restored into PostgreSQL 17 and newer. A server of version 15 or 16 refuses the line `SET transaction_timeout = 0;` in such a dump, so remove that line before you restore it there.
+
+`pg_dump` does not read `DB_SSLMODE`. When the database is on another host, set `PGSSLMODE` and `PGSSLROOTCERT` to the same values in the environment of the scheduler.
 
 The dump holds neither the owner nor the permissions, so it can be restored under any user name. Restore it into an empty database with `psql` of the same major version:
 
