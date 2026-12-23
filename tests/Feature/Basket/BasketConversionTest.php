@@ -186,7 +186,7 @@ it('does not create a basket that contains itself', function (): void {
     Sanctum::actingAs(User::factory()->withAdminRole()->create(), ['read', 'write', 'delete']);
 
     $this->postJson('/api/v2/baskets', [
-        'code' => 'EUR', 'name' => 'Loop', 'type' => 'fixed', 'rebalance_frequency' => 'never',
+        'code'       => 'EUR', 'name' => 'Loop', 'type' => 'fixed', 'rebalance_frequency' => 'never',
         'components' => [['asset_code' => 'USD', 'weight' => 50], ['asset_code' => 'EUR', 'weight' => 50]],
     ])->assertStatus(422)->assertJsonValidationErrors('components.1.asset_code');
 });
