@@ -5,7 +5,7 @@
 @section('seo')
     @include('partials.seo', [
         'title' => 'Changelog | ' . config('brand.name', 'Zelta'),
-        'description' => 'Release history for the ' . config('brand.name') . ' open-source core banking platform. Each entry lists what was added, changed and fixed from v7.0 to v7.20.14.',
+        'description' => 'Release history for the ' . config('brand.name') . ' open-source core banking platform. Each entry lists what was added, changed and fixed from v7.0 to v7.20.15.',
         'keywords' => 'changelog, release notes, updates, ' . config('brand.name', 'Zelta') . ', version history, core banking',
     ])
 
@@ -33,6 +33,21 @@
 
             @php
                 $releases = [
+                    [
+                        'version' => 'v7.20.15',
+                        'date' => 'December 23, 2026',
+                        'label' => 'Fixes',
+                        'label_color' => 'slate',
+                        'badge_color' => 'bg-slate-100 text-slate-700 border-slate-200',
+                        'dot_color' => 'bg-slate-500',
+                        'items' => [
+                            'Compliance staff can use the fraud rule, case and score endpoints, and the real-time fraud check runs to the end.',
+                            'An asset that has financial records can no longer be deleted.',
+                            'An administrator can no longer edit an account balance by hand. A balance changes only through the ledger.',
+                            'Governance polls can be completed again, and their results can be read through the API.',
+                            'The database migrations also run on PostgreSQL. MySQL and MariaDB remain the supported databases.',
+                        ],
+                    ],
                     [
                         'version' => 'v7.20.14',
                         'date' => 'December 20, 2026',

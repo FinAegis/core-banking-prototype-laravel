@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [7.20.15] - 2026-12-23
+
 ### Added
 - The queries that FinAegis writes by hand now give the same answer on PostgreSQL, MySQL, MariaDB and SQLite. The few expressions that differ between databases are in one class, `App\Infrastructure\Database\Sql`, and a test keeps them out of the rest of the code. MySQL and MariaDB remain the supported databases for now.
 
