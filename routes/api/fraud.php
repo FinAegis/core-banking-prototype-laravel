@@ -60,6 +60,9 @@ Route::middleware(['auth:sanctum', RoleMiddleware::using(StaffRoles::COMPLIANCE)
             ->name('fraud.cases.assign');
         Route::post('{case}/evidence', [FraudCaseController::class, 'addEvidence'])
             ->name('fraud.cases.evidence');
+        Route::get('{case}/evidence/{evidence}/file', [FraudCaseController::class, 'downloadEvidence'])
+            ->where('evidence', '[0-9]{1,6}')
+            ->name('fraud.cases.evidence.file');
         Route::get('{case}/timeline', [FraudCaseController::class, 'timeline'])
             ->name('fraud.cases.timeline');
     });

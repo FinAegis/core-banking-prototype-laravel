@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Domain\Account\Models\Account;
+use App\Domain\Compliance\Models\AuditLog;
 use App\Domain\Fraud\Models\FraudCase;
 use App\Domain\Fraud\Models\FraudRule;
 use App\Domain\Fraud\Models\FraudScore;
@@ -213,7 +214,7 @@ describe('cases', function (): void {
         $this->postJson("/api/fraud/cases/{$case->id}/resolve", ['resolution' => 'Confirmed by the bank', 'outcome' => 'fraud'])->assertOk()->assertJsonPath('case.status', 'confirmed');
 
         expect(array_column($this->getJson("/api/fraud/cases/{$case->id}/timeline")->assertOk()->json('timeline'), 'type'))
-            ->toBe(['case_created', 'assigned', 'note', 'escalated', 'resolved'])
+            ->toBe(['case_created', 'assigned', 'note', 'escalated', 'resolved', 'owner_risk_raised'])
             ->and($score->refresh()->outcome)->toBe('fraud')
             ->and((int) $score->confirmed_by)->toBe($this->officer->id);
     });
@@ -291,6 +292,131 @@ describe('cases', function (): void {
     });
 });
 
+describe('audit log of the rules', function (): void {
+    it('records who changed a rule and what the rule was before', function (): void {
+        $id = $this->postJson('/api/fraud/rules', amountRule())->assertCreated()->json('rule.id');
+        $this->putJson("/api/fraud/rules/{$id}", ['thresholds' => ['max_amount' => 5000], 'base_score' => 50])->assertOk();
+        $this->postJson("/api/fraud/rules/{$id}/toggle")->assertOk();
+        $this->deleteJson("/api/fraud/rules/{$id}")->assertOk();
+
+        $log = AuditLog::query()->where('auditable_type', FraudRule::class)->where('auditable_id', $id)->orderBy('id')->get();
+
+        expect($log->pluck('action')->all())->toBe(['fraud_rule.created', 'fraud_rule.updated', 'fraud_rule.updated', 'fraud_rule.deleted'])
+            ->and($log->pluck('user_uuid')->unique()->all())->toBe([$this->officer->uuid])
+            ->and($log[0]->old_values)->toBeNull()
+            ->and($log[0]->new_values['code'] ?? null)->toBe('AMT-900')
+            ->and($log[0]->new_values['is_active'] ?? null)->toBeTrue()
+            ->and($log[0]->new_values['weight'] ?? null)->toBe('1.00')
+            ->and($log[1]->old_values)->toEqual(['thresholds' => ['max_amount' => 1000]])
+            ->and($log[1]->new_values)->toEqual(['thresholds' => ['max_amount' => 5000]])
+            ->and($log[2]->old_values)->toBe(['is_active' => true])
+            ->and($log[2]->new_values)->toBe(['is_active' => false])
+            ->and($log[3]->old_values['thresholds'] ?? null)->toEqual(['max_amount' => 5000])
+            ->and($log[3]->new_values)->toBeNull();
+    });
+
+    it('records imported and default rules', function (): void {
+        $this->postJson('/api/fraud/rules/import', ['rules' => [amountRule()]])->assertOk();
+        $this->postJson('/api/fraud/rules/create-defaults')->assertOk();
+
+        expect(AuditLog::query()->where('action', 'fraud_rule.created')->count())->toBe(FraudRule::query()->count())
+            ->and(FraudRule::query()->count())->toBeGreaterThan(1);
+    });
+
+    it('does not record a rule that fires', function (): void {
+        $rule = FraudRule::query()->create(amountRule());
+
+        $rule->recordTrigger();
+
+        expect($rule->refresh()->triggers_count)->toBe(1)
+            ->and(AuditLog::query()->where('action', 'fraud_rule.updated')->count())->toBe(0);
+    });
+
+    it('does not change a rule when the change cannot be recorded', function (): void {
+        $rule = FraudRule::query()->create(amountRule());
+        AuditLog::creating(fn () => throw new RuntimeException('no audit log'));
+
+        $this->postJson('/api/fraud/rules', amountRule(['name' => 'Other', 'code' => 'AMT-901']))->assertServerError();
+        $this->putJson("/api/fraud/rules/{$rule->id}", ['base_score' => 1])->assertServerError();
+        $this->postJson("/api/fraud/rules/{$rule->id}/toggle")->assertServerError();
+        $this->deleteJson("/api/fraud/rules/{$rule->id}")->assertServerError();
+
+        $rules = FraudRule::query()->get();
+        expect($rules)->toHaveCount(1)
+            ->and($rules[0]->base_score)->toBe(50)
+            ->and($rules[0]->is_active)->toBeTrue();
+    });
+});
+
+describe('evidence files', function (): void {
+    beforeEach(function (): void {
+        Storage::fake('local');
+        $this->case = FraudCase::factory()->create(['evidence' => null]);
+        $this->file = "/api/fraud/cases/{$this->case->id}/evidence";
+    });
+
+    it('gives back the uploaded file under its own name', function (): void {
+        $this->postJson($this->file, ['type' => 'log', 'description' => 'A note without a file'])->assertOk();
+        $this->post($this->file, [
+            'type'        => 'document',
+            'description' => 'Statement of the bank',
+            'file'        => UploadedFile::fake()->createWithContent('Išrašas 12.pdf', 'the statement'),
+        ])->assertOk();
+
+        $response = $this->get("{$this->file}/1/file")->assertOk()->assertDownload();
+
+        expect($response->streamedContent())->toBe('the statement')
+            ->and($response->headers->get('Content-Disposition'))->toContain("filename*=utf-8''I%C5%A1ra%C5%A1as%2012.pdf")
+            ->and($response->headers->get('Content-Type'))->toBe('application/octet-stream')
+            ->and($response->headers->get('X-Content-Type-Options'))->toBe('nosniff');
+
+        $log = AuditLog::query()->where('action', 'fraud_case.evidence_downloaded')->sole();
+        expect($log->user_uuid)->toBe($this->officer->uuid)
+            ->and($log->auditable_id)->toBe((string) $this->case->id)
+            ->and($log->metadata)->toBe(['evidence' => 1]);
+    });
+
+    it('takes and gives back a file with an unusual name', function (string $name, string $shown): void {
+        $this->post($this->file, [
+            'type'        => 'document',
+            'description' => 'Contract',
+            'file'        => UploadedFile::fake()->createWithContent($name, 'the contract'),
+        ])->assertOk();
+
+        $response = $this->get("{$this->file}/0/file")->assertOk();
+
+        expect($response->streamedContent())->toBe('the contract')
+            ->and(rawurldecode((string) $response->headers->get('Content-Disposition')))->toContain($shown);
+    })->with([
+        'no letter in ASCII' => ["\u{5408}\u{540C}", 'filename'],
+        'another encoding'   => ["I\xF0ra\xF0as.pdf", 'I?ra?as.pdf'],
+        'folders'            => ['..\\..\\contract.pdf', 'contract.pdf'],
+    ]);
+
+    it('gives back a file that was uploaded before its name was kept', function (): void {
+        Storage::disk('local')->put('fraud-evidence/abc123.txt', 'old');
+        $this->case->update(['evidence' => [['type' => 'log', 'file_path' => 'fraud-evidence/abc123.txt']]]);
+
+        $this->get("{$this->file}/0/file")->assertOk()->assertDownload('abc123.txt');
+    });
+
+    it('finds nothing where there is no file', function (array $evidence, string $index): void {
+        Storage::disk('local')->put('secret.txt', 'not evidence');
+        $this->case->update(['evidence' => $evidence]);
+
+        $this->getJson("{$this->file}/{$index}/file")->assertNotFound();
+        expect(AuditLog::query()->where('action', 'fraud_case.evidence_downloaded')->exists())->toBeFalse();
+    })->with([
+        'no such entry'            => [[['type' => 'log']], '7'],
+        'an entry without a file'  => [[['type' => 'log']], '0'],
+        'a file that is gone'      => [[['file_path' => 'fraud-evidence/gone.txt']], '0'],
+        'a file of something else' => [[['file_path' => 'secret.txt']], '0'],
+        'a way out of the folder'  => [[['file_path' => 'fraud-evidence/../secret.txt']], '0'],
+        'a very large number'      => [[['type' => 'log']], '99999999999999999999'],
+        'not a number'             => [[['type' => 'log']], 'first'],
+    ]);
+});
+
 it('refuses every endpoint to a customer', function (string $method, string $path): void {
     Sanctum::actingAs(User::factory()->createOne(), ['read', 'write', 'delete']);
     $path = str_replace(['{case}', '{score}', '{rule}'], [
@@ -303,7 +429,7 @@ it('refuses every endpoint to a customer', function (string $method, string $pat
 })->with([
     ['GET', 'cases'], ['GET', 'cases/statistics'], ['GET', 'cases/{case}'], ['PUT', 'cases/{case}'],
     ['POST', 'cases/{case}/resolve'], ['POST', 'cases/{case}/escalate'], ['POST', 'cases/{case}/assign'],
-    ['POST', 'cases/{case}/evidence'], ['GET', 'cases/{case}/timeline'],
+    ['POST', 'cases/{case}/evidence'], ['GET', 'cases/{case}/evidence/0/file'], ['GET', 'cases/{case}/timeline'],
     ['GET', 'detection/score/{score}'], ['PUT', 'detection/score/{score}/outcome'],
     ['POST', 'rules'], ['PUT', 'rules/{rule}'], ['DELETE', 'rules/{rule}'], ['POST', 'rules/{rule}/toggle'],
     ['POST', 'rules/{rule}/test'], ['POST', 'rules/create-defaults'], ['GET', 'rules/export/all'], ['POST', 'rules/import'],
