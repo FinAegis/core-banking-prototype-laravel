@@ -15,7 +15,8 @@ use Stringable;
  * an identifier, and the refusal breaks the open transaction. MySQL and
  * MariaDB find nothing. This grammar makes PostgreSQL find nothing too.
  *
- * It also makes LIKE ignore letter case, as those two databases do.
+ * It also makes LIKE ignore letter case, as those two databases do for a text
+ * column. Inside JSON they compare letters exactly, and PostgreSQL finds more.
  *
  * Other conditions with a value that fits its column are compiled exactly as
  * the framework compiles them, so they keep using their indexes.
