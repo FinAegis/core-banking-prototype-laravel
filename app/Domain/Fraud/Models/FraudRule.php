@@ -101,7 +101,8 @@ class FraudRule extends Model
     protected static function booted(): void
     {
         static::created(function (self $rule): void {
-            AuditLog::log('fraud_rule.created', $rule, null, $rule->only(self::AUDITED), null, 'fraud,rule');
+            // Read again, for the values that the database fills in.
+            AuditLog::log('fraud_rule.created', $rule, null, $rule->fresh()?->only(self::AUDITED), null, 'fraud,rule');
         });
 
         static::updated(function (self $rule): void {

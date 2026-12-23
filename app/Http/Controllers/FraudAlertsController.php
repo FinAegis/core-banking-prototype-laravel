@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Domain\Fraud\Models\FraudCase;
+use App\Domain\Fraud\Services\FraudCaseService;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -189,25 +190,18 @@ class FraudAlertsController extends Controller
         response: 500,
         description: 'Server error'
     )]
-    public function updateStatus(Request $request, FraudCase $fraudCase)
+    public function updateStatus(Request $request, FraudCase $fraudCase, FraudCaseService $cases)
     {
         $this->authorize('manage_fraud_cases');
 
-        $request->validate(
+        $data = $request->validate(
             [
                 'status' => 'required|in:pending,investigating,confirmed,false_positive,resolved',
                 'notes'  => 'nullable|string|max:1000',
             ]
         );
 
-        $fraudCase->update(
-            [
-                'status'             => $request->status,
-                'investigator_notes' => $request->notes,
-                'investigated_by'    => Auth::id(),
-                'investigated_at'    => now(),
-            ]
-        );
+        $cases->updateInvestigation($fraudCase, ['status' => $data['status'], 'note' => $data['notes'] ?? null]);
 
         return redirect()->route('fraud.alerts.show', $fraudCase)
             ->with('success', 'Fraud case status updated successfully.');

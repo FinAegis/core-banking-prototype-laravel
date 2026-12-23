@@ -305,6 +305,8 @@ describe('audit log of the rules', function (): void {
             ->and($log->pluck('user_uuid')->unique()->all())->toBe([$this->officer->uuid])
             ->and($log[0]->old_values)->toBeNull()
             ->and($log[0]->new_values['code'] ?? null)->toBe('AMT-900')
+            ->and($log[0]->new_values['is_active'] ?? null)->toBeTrue()
+            ->and($log[0]->new_values['weight'] ?? null)->toBe('1.00')
             ->and($log[1]->old_values)->toEqual(['thresholds' => ['max_amount' => 1000]])
             ->and($log[1]->new_values)->toEqual(['thresholds' => ['max_amount' => 5000]])
             ->and($log[2]->old_values)->toBe(['is_active' => true])
@@ -374,6 +376,23 @@ describe('evidence files', function (): void {
             ->and($log->metadata)->toBe(['evidence' => 1]);
     });
 
+    it('takes and gives back a file with an unusual name', function (string $name, string $shown): void {
+        $this->post($this->file, [
+            'type'        => 'document',
+            'description' => 'Contract',
+            'file'        => UploadedFile::fake()->createWithContent($name, 'the contract'),
+        ])->assertOk();
+
+        $response = $this->get("{$this->file}/0/file")->assertOk();
+
+        expect($response->streamedContent())->toBe('the contract')
+            ->and(rawurldecode((string) $response->headers->get('Content-Disposition')))->toContain($shown);
+    })->with([
+        'no letter in ASCII' => ["\u{5408}\u{540C}", 'filename'],
+        'another encoding'   => ["I\xF0ra\xF0as.pdf", 'I?ra?as.pdf'],
+        'folders'            => ['..\\..\\contract.pdf', 'contract.pdf'],
+    ]);
+
     it('gives back a file that was uploaded before its name was kept', function (): void {
         Storage::disk('local')->put('fraud-evidence/abc123.txt', 'old');
         $this->case->update(['evidence' => [['type' => 'log', 'file_path' => 'fraud-evidence/abc123.txt']]]);
@@ -393,6 +412,7 @@ describe('evidence files', function (): void {
         'a file that is gone'      => [[['file_path' => 'fraud-evidence/gone.txt']], '0'],
         'a file of something else' => [[['file_path' => 'secret.txt']], '0'],
         'a way out of the folder'  => [[['file_path' => 'fraud-evidence/../secret.txt']], '0'],
+        'a very large number'      => [[['type' => 'log']], '99999999999999999999'],
         'not a number'             => [[['type' => 'log']], 'first'],
     ]);
 });

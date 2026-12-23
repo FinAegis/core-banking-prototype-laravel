@@ -12,6 +12,7 @@ use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -394,7 +395,7 @@ class FraudCaseController extends Controller
             $path = $request->file('file')->store('fraud-evidence', 'local');
             abort_if($path === false, 500, 'The evidence file could not be stored.');
             $evidenceData['file_path'] = $path;
-            $evidenceData['file_name'] = $request->file('file')->getClientOriginalName();
+            $evidenceData['file_name'] = mb_scrub($request->file('file')->getClientOriginalName());
         }
 
         $updatedCase = $this->caseService->updateInvestigation(
@@ -447,7 +448,12 @@ class FraudCaseController extends Controller
 
         AuditLog::log('fraud_case.evidence_downloaded', $case, null, null, ['evidence' => $evidence], 'fraud,evidence');
 
+        // A browser that cannot read the name needs one with ASCII letters.
         $name = $case->evidence[$evidence]['file_name'] ?? null;
+        $name = is_string($name) ? str_replace(['/', '\\'], '-', $name) : '';
+        if (trim(str_replace('%', '', Str::ascii($name))) === '') {
+            $name = basename($path);
+        }
 
         return response()->streamDownload(
             function () use ($disk, $path): void {
@@ -457,7 +463,7 @@ class FraudCaseController extends Controller
                     fclose($stream);
                 }
             },
-            is_string($name) && $name !== '' ? str_replace(['/', '\\'], '-', $name) : basename($path),
+            $name,
             ['Content-Type' => 'application/octet-stream', 'X-Content-Type-Options' => 'nosniff'],
         );
     }

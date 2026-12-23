@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - When a confirmed fraud case turns out not to be fraud, the account owner gets the earlier risk rating back. The rating stays high while another confirmed case of the same owner still holds. Cases that were confirmed before this version do not hold the earlier rating, so their owners keep the current one.
+- A status change on the web page of a fraud case is now written to the history of the case together with its note, and it changes the risk rating in the same way. Before, the note was lost.
 
 ## [7.20.15] - 2026-12-23
 
