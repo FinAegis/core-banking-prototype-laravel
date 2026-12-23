@@ -4,6 +4,7 @@ namespace App\Domain\Cgo\Services;
 
 use App\Domain\Cgo\Models\CgoInvestment;
 use App\Domain\Cgo\Models\CgoRefund;
+use App\Infrastructure\Database\Sql;
 use Exception;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -310,18 +311,20 @@ class RefundProcessingService
      */
     public function getRefundStatistics(): array
     {
+        $duration = Sql::secondsBetween('created_at', 'processed_at', (new CgoRefund())->getConnection());
+
         $stats = CgoRefund::selectRaw(
-            '
+            "
             COUNT(*) as total_refunds,
-            SUM(CASE WHEN status = "pending" THEN 1 ELSE 0 END) as pending_refunds,
-            SUM(CASE WHEN status = "processing" THEN 1 ELSE 0 END) as processing_refunds,
-            SUM(CASE WHEN status = "completed" THEN 1 ELSE 0 END) as completed_refunds,
-            SUM(CASE WHEN status = "failed" THEN 1 ELSE 0 END) as failed_refunds,
-            SUM(CASE WHEN status = "completed" THEN amount ELSE 0 END) as total_refunded_amount,
-            AVG(CASE WHEN status = "completed" AND processed_at IS NOT NULL 
-                THEN TIMESTAMPDIFF(HOUR, created_at, processed_at) 
-                ELSE NULL END) as avg_processing_hours
-        '
+            SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as pending_refunds,
+            SUM(CASE WHEN status = 'processing' THEN 1 ELSE 0 END) as processing_refunds,
+            SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed_refunds,
+            SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) as failed_refunds,
+            SUM(CASE WHEN status = 'completed' THEN amount ELSE 0 END) as total_refunded_amount,
+            AVG(CASE WHEN status = 'completed' AND processed_at IS NOT NULL
+                THEN {$duration}
+                ELSE NULL END) as avg_processing_seconds
+        "
         )->first();
 
         return [
@@ -331,8 +334,8 @@ class RefundProcessingService
             'completed_refunds'     => $stats->completed_refunds ?? 0,
             'failed_refunds'        => $stats->failed_refunds ?? 0,
             'total_refunded_amount' => $stats->total_refunded_amount ?? 0,
-            'avg_processing_time'   => $stats->avg_processing_hours ?
-                round($stats->avg_processing_hours, 1) . ' hours' : 'N/A',
+            'avg_processing_time'   => $stats->avg_processing_seconds ?
+                round($stats->avg_processing_seconds / 3600, 1) . ' hours' : 'N/A',
         ];
     }
 }

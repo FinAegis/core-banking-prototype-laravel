@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Domain\Account\Models\Transaction;
 use App\Infrastructure\Database\Savepoint;
+use App\Infrastructure\Database\Sql;
 use App\Models\User;
 use Carbon\Carbon;
 use Exception;
@@ -378,11 +379,7 @@ class TransactionStatusController extends Controller
      */
     private function getTransactionStatistics($user)
     {
-        $isTestingWithSqlite = config('database.default') === 'sqlite';
-
-        $avgCompletionTimeQuery = $isTestingWithSqlite
-            ? 'AVG(CASE WHEN status = "completed" THEN (julianday(transaction_projections.updated_at) - julianday(transaction_projections.created_at)) * 86400 END) as avg_completion_time'
-            : 'AVG(CASE WHEN status = "completed" THEN TIMESTAMPDIFF(SECOND, transaction_projections.created_at, transaction_projections.updated_at) END) as avg_completion_time';
+        $duration = Sql::secondsBetween('transaction_projections.created_at', 'transaction_projections.updated_at');
 
         $stats = DB::table('transaction_projections')
             ->join('accounts', 'transaction_projections.account_uuid', '=', 'accounts.uuid')
@@ -390,11 +387,11 @@ class TransactionStatusController extends Controller
             ->where('transaction_projections.created_at', '>=', now()->subDays(30))
             ->select(
                 DB::raw('COUNT(*) as total'),
-                DB::raw('SUM(CASE WHEN status = "completed" THEN 1 ELSE 0 END) as completed'),
-                DB::raw('SUM(CASE WHEN status = "pending" THEN 1 ELSE 0 END) as pending'),
-                DB::raw('SUM(CASE WHEN status = "processing" THEN 1 ELSE 0 END) as processing'),
-                DB::raw('SUM(CASE WHEN status = "failed" THEN 1 ELSE 0 END) as failed'),
-                DB::raw($avgCompletionTimeQuery)
+                DB::raw("SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed"),
+                DB::raw("SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as pending"),
+                DB::raw("SUM(CASE WHEN status = 'processing' THEN 1 ELSE 0 END) as processing"),
+                DB::raw("SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) as failed"),
+                DB::raw("AVG(CASE WHEN status = 'completed' THEN {$duration} END) as avg_completion_time")
             )
             ->first();
 

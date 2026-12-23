@@ -3,8 +3,9 @@
 namespace App\Filament\Admin\Resources\AccountResource\Widgets;
 
 use App\Domain\Account\Models\Account;
+use App\Infrastructure\Database\Sql;
 use Filament\Widgets\ChartWidget;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Carbon;
 
 class AccountGrowthChart extends ChartWidget
 {
@@ -116,47 +117,29 @@ class AccountGrowthChart extends ChartWidget
             default => ['interval' => 'day', 'format' => 'M d'],
         };
 
-        $dateFormat = match ($groupBy['interval']) {
-            'day'   => '%Y-%m-%d',
-            'week'  => '%Y-%W',
-            'month' => '%Y-%m',
-            default => '%Y-%m-%d',
-        };
-
-        $dateExpression = config('database.default') === 'mysql'
-            ? "DATE_FORMAT(created_at, '{$dateFormat}')"
-            : "strftime('{$dateFormat}', created_at)";
-
-        $accounts = Account::select(
-            DB::raw("{$dateExpression} as period"),
-            DB::raw('COUNT(*) as count'),
-            DB::raw('MIN(created_at) as period_start')
-        )
+        $accounts = Account::query()
+            ->selectRaw(Sql::period('created_at', $groupBy['interval'], (new Account())->getConnection()) . ' as period, COUNT(*) as count')
             ->where('created_at', '>=', $startDate)
             ->where('created_at', '<=', $endDate)
             ->groupBy('period')
-            ->orderBy('period_start')
-            ->get();
+            ->toBase()
+            ->pluck('count', 'period');
 
         $totalBefore = Account::where('created_at', '<', $startDate)->count();
 
         // Fill in missing periods with zeros
         $data = collect();
         $cumulative = $totalBefore;
-        $current = $startDate->copy();
+        // From the beginning of the first period, so that the last one is
+        // always the period of today.
+        $current = match ($groupBy['interval']) {
+            'week'  => $startDate->copy()->startOfWeek(Carbon::MONDAY),
+            'month' => $startDate->copy()->startOfMonth(),
+            default => $startDate->copy()->startOfDay(),
+        };
 
         while ($current <= $endDate) {
-            $periodKey = $current->format(
-                match ($groupBy['interval']) {
-                    'day'   => 'Y-m-d',
-                    'week'  => 'Y-W',
-                    'month' => 'Y-m',
-                    default => 'Y-m-d',
-                }
-            );
-
-            $account = $accounts->firstWhere('period', $periodKey);
-            $new = $account?->count ?? 0;
+            $new = (int) ($accounts[$current->format($groupBy['interval'] === 'month' ? 'Y-m' : 'Y-m-d')] ?? 0);
             $cumulative += $new;
 
             $data->push(

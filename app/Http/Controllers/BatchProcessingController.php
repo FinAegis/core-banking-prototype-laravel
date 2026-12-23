@@ -400,8 +400,8 @@ class BatchProcessingController extends Controller
                 DB::raw('SUM(total_items) as total_items'),
                 DB::raw('SUM(processed_items) as processed_items'),
                 DB::raw('SUM(failed_items) as failed_items'),
-                DB::raw('COUNT(CASE WHEN status = "completed" THEN 1 END) as completed_jobs'),
-                DB::raw('COUNT(CASE WHEN status = "failed" THEN 1 END) as failed_jobs')
+                DB::raw("COUNT(CASE WHEN status = 'completed' THEN 1 END) as completed_jobs"),
+                DB::raw("COUNT(CASE WHEN status = 'failed' THEN 1 END) as failed_jobs")
             )
             ->first();
     }

@@ -11,6 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- The queries that FinAegis writes by hand now give the same answer on PostgreSQL, MySQL, MariaDB and SQLite. The few expressions that differ between databases are in one class, `App\Infrastructure\Database\Sql`, and a test keeps them out of the rest of the code. MySQL and MariaDB remain the supported databases for now.
+
+### Fixed
+- The account growth chart always shows the newest accounts. Before, it could leave out the current week or month. The chart of the last 24 hours no longer adds yesterday's movements of the same hour to today's. Both charts now also work when the database connection is named `mariadb`.
+- On MariaDB, the payment history of an account now includes the payments it received. Before, only the payments it sent were found.
+- On MySQL and MariaDB, a transaction whose reversal reason is empty no longer counts as a reversal.
+- The average duration of workflows is no longer negative, and the averages have two decimals.
+- The summary of performance metrics no longer ends in an error on MySQL and MariaDB.
+- The filter for invalid votes in the admin panel works together with the other filters. The search by name in the list of portfolio snapshots works on MySQL.
+- The average time of a refund counts minutes too, not only whole hours.
+
 ## [7.20.15] - 2026-12-23
 
 ### Added

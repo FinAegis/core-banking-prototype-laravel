@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Monitoring\Services;
 
 use App\Domain\Shared\EventSourcing\EventRouterInterface;
+use App\Infrastructure\Database\Sql;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -366,16 +367,8 @@ class EventStoreService
             return [];
         }
 
-        $driver = DB::getDriverName();
-
-        if ($driver === 'sqlite') {
-            $minuteExpr = DB::raw("strftime('%Y-%m-%d %H:%M', created_at) as minute");
-        } else {
-            $minuteExpr = DB::raw("DATE_FORMAT(created_at, '%Y-%m-%d %H:%i') as minute");
-        }
-
         $results = DB::table($tableName)
-            ->select($minuteExpr, DB::raw('COUNT(*) as count'))
+            ->selectRaw(Sql::period('created_at', 'minute') . ' as minute, COUNT(*) as count')
             ->where('created_at', '>=', now()->subMinutes($minutes))
             ->groupBy('minute')
             ->orderBy('minute')

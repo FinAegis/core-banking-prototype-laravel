@@ -6,6 +6,7 @@ namespace App\Filament\Admin\Resources;
 
 use App\Domain\Treasury\Models\PortfolioSnapshot;
 use App\Filament\Admin\Resources\PortfolioSnapshotResource\Pages;
+use App\Infrastructure\Database\Sql;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
@@ -85,14 +86,14 @@ class PortfolioSnapshotResource extends Resource
                     Tables\Columns\TextColumn::make('state.name')
                         ->label('Name')
                         ->searchable(query: function ($query, string $search) {
-                            $query->where('state', 'like', "%\"name\":\"%{$search}%\"");
+                            $query->where('state->name', 'like', "%{$search}%");
                         })
                         ->placeholder('—'),
                     Tables\Columns\TextColumn::make('state.totalValue')
                         ->label('Total Value')
                         ->money('USD')
                         ->sortable(query: function ($query, string $direction) {
-                            $query->orderByRaw("JSON_EXTRACT(state, '$.totalValue') {$direction}");
+                            $query->orderByRaw(Sql::jsonNumber('state', 'totalValue', $query->getConnection()) . ($direction === 'desc' ? ' desc' : ' asc'));
                         })
                         ->placeholder('—'),
                     Tables\Columns\TextColumn::make('state.status')

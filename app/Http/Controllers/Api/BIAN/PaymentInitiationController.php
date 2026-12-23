@@ -581,8 +581,8 @@ class PaymentInitiationController extends Controller
             ->where(
                 function ($q) use ($accountReference) {
                     $q->where('aggregate_uuid', $accountReference)
-                        ->orWhereRaw("JSON_EXTRACT(event_properties, '$.to_uuid') = ?", [$accountReference])
-                        ->orWhereRaw("JSON_EXTRACT(event_properties, '$.from_uuid') = ?", [$accountReference]);
+                        ->orWhere('event_properties->to_uuid', $accountReference)
+                        ->orWhere('event_properties->from_uuid', $accountReference);
                 }
             );
 
