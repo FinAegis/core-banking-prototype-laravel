@@ -3254,6 +3254,21 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.21.0 — PostgreSQL Is a Supported Database (December 2026)
+
+**Theme**: A new installation can run on PostgreSQL, MySQL or MariaDB, and the test suite runs on all three.
+
+### Added
+- FinAegis can be installed on PostgreSQL 15 and newer, with Docker Compose, the Helm chart values and the installation, backup and restore guide (#1500). There is no tool that moves an existing installation from MySQL or MariaDB.
+- The tests on MariaDB and PostgreSQL are required before a change is merged (#1500).
+
+### Fixed
+- Composing and splitting a basket work, and both are one ledger posting (#1499).
+- A new transfer returns the identifier of the booked transfer (#1499).
+- The Docker setup starts, and the home page opens with the example settings (#1500).
+
+---
+
 ## Version 7.20.16 — Money History, Reports and PostgreSQL (December 2026)
 
 **Theme**: Pages and reports that were always empty show the booked movements, and PostgreSQL answers like MariaDB.
