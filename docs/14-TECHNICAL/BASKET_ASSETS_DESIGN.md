@@ -243,14 +243,14 @@ Basket assets are held in account balances like any other asset. `BasketAccountS
 ```php
 $basketService = app(BasketAccountService::class);
 
-// Turn component assets into 100 basket units
+// Turn component assets into 1 basket unit (a basket has four decimals by default)
 $basketService->composeBasket($account, 'STABLE_BASKET', 10000);
 
-// Turn 50 basket units back into their components
+// Turn half a basket unit back into their components
 $basketService->decomposeBasket($account, 'STABLE_BASKET', 5000);
 ```
 
-`BasketAccountService` writes the basket and component rows in `account_balances` directly. It does not go through `LedgerPostingService`. Since v7.19.0 that breaks the ledger rule, so a deployment with the Basket module on fails the daily `ledger:verify-balances` check. This is a known code issue. The Basket module is off in production.
+Each exchange is one `conversion` posting through `LedgerPostingService`, inside the account, so all balances change together or none does. One unit holds a fixed amount of each component, taken from the base of the valuation. Composing rounds the components up and splitting rounds them down. The two endpoints need `LEDGER_DIRECT_FUNDING_ENABLED`, which is off in production by default.
 
 ### Exchange Rates
 

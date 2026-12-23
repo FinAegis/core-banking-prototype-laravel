@@ -67,7 +67,8 @@ class AgentComplianceAggregate extends AggregateRoot
     }
 
     /**
-     * Initiate KYC process for agent.
+     * Initiate KYC process for agent, on the agent's own stream. The transaction
+     * limits are read from the same stream.
      */
     public static function initiateKyc(
         string $agentId,
@@ -75,7 +76,7 @@ class AgentComplianceAggregate extends AggregateRoot
         KycVerificationLevel $level,
         array $requiredDocuments = []
     ): self {
-        $aggregate = new self();
+        $aggregate = self::retrieve($agentId);
         $aggregate->recordThat(new AgentKycInitiated(
             agentId: $agentId,
             agentDid: $agentDid,

@@ -9,7 +9,7 @@
 The GCU demo — a reference implementation of a basket-referenced unit built with FinAegis — showcases:
 
 - **Event Sourcing** - Complete audit trail of all basket operations
-- **Workflow Orchestration** - Saga pattern for composition/decomposition
+- **One Posting per Exchange** - Composing or splitting a basket moves everything at once or nothing
 - **Governance Integration** - Simulated voting on basket composition (demo)
 - **Multi-Domain Coordination** - Integrates Account, Exchange, Compliance, Treasury
 
@@ -27,37 +27,17 @@ The GCU demo — a reference implementation of a basket-referenced unit built wi
 ## Architecture
 
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│                      Basket Domain                               │
-├─────────────────────────────────────────────────────────────────┤
-│                                                                  │
-│  ┌─────────────────┐     ┌─────────────────┐                    │
-│  │  BasketService  │────▶│    Workflows    │                    │
-│  │  (Entry Point)  │     │  Compose/Decompose│                  │
-│  └────────┬────────┘     └────────┬────────┘                    │
-│           │                       │                              │
-│  ┌────────▼────────┐     ┌────────▼────────┐                    │
-│  │   Calculation   │     │   Activities    │                    │
-│  │    Services     │     │ (Business Logic)│                    │
-│  └─────────────────┘     └────────┬────────┘                    │
-│                                   │                              │
-│  ┌────────────────────────────────▼────────────────────────────┐│
-│  │                    Account Domain                            ││
-│  │              (Balance Management)                            ││
-│  └──────────────────────────────────────────────────────────────┘│
-│                                                                  │
-└─────────────────────────────────────────────────────────────────┘
+BasketService                    entry point of the basket operations on an account
+ ├── BasketAccountService        composes and splits baskets
+ │    └── LedgerPostingService   books each exchange as one posting (Account domain)
+ ├── BasketRebalancingService    keeps the weights inside their limits
+ └── BasketValueCalculationService   values a basket
 ```
 
 ## Directory Structure
 
 ```
 app/Domain/Basket/
-├── Activities/                 # Workflow activities
-│   ├── ComposeBasketActivity.php
-│   ├── ComposeBasketBusinessActivity.php
-│   ├── DecomposeBasketActivity.php
-│   └── DecomposeBasketBusinessActivity.php
 ├── Console/Commands/           # Artisan commands
 │   ├── BasketsRebalanceCommand.php
 │   ├── CalculateBasketPerformance.php
@@ -79,9 +59,6 @@ app/Domain/Basket/
 │   ├── BasketPerformanceService.php
 │   ├── BasketRebalancingService.php
 │   └── BasketValueCalculationService.php
-├── Workflows/                  # Saga orchestration
-│   ├── ComposeBasketWorkflow.php
-│   └── DecomposeBasketWorkflow.php
 └── README.md                   # This file
 ```
 
@@ -145,35 +122,15 @@ if ($rebalanceService->shouldRebalance($basket)) {
 }
 ```
 
-## Workflows
+## Composing and splitting
 
-### ComposeBasketWorkflow
+Both operations exchange assets inside one account. `BasketAccountService` books each of them as one `conversion` posting through `LedgerPostingService`, so all balances change together or none does. A conversion is not a deposit or a withdrawal, so the compliance reports do not count it as money that came in or went out.
 
-Saga for converting component currencies into basket units:
+One unit of a basket holds a fixed amount of each part: its share of the base value at the base price, which `BasketValueCalculationService` keeps. The parts are therefore worth the same as the basket. An exchange is refused when a part has no price.
 
-```
-1. Validate inputs and balances
-2. Lock component currencies from account
-3. Calculate basket units to issue
-4. Credit basket units to account
-5. Record composition event
+Composing rounds each part up to a whole minor unit, and splitting rounds it down. Repeating the two can therefore never create money.
 
-On failure: Compensate by returning locked components
-```
-
-### DecomposeBasketWorkflow
-
-Saga for converting basket units back to components:
-
-```
-1. Validate basket balance
-2. Lock basket units from account
-3. Calculate component amounts
-4. Credit component currencies to account
-5. Record decomposition event
-
-On failure: Compensate by returning basket units
-```
+The endpoints work only while `LEDGER_DIRECT_FUNDING_ENABLED` is on. It is off in production by default.
 
 ## Events
 
@@ -279,7 +236,7 @@ $complianceService->validateAML($account);
 Test files:
 - `tests/Domain/Basket/Services/BasketServiceTest.php`
 - `tests/Domain/Basket/Services/BasketValueCalculationServiceTest.php`
-- `tests/Domain/Basket/Workflows/ComposeBasketWorkflowTest.php`
+- `tests/Feature/Basket/BasketConversionTest.php`
 
 ## Related Documentation
 

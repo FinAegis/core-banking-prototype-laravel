@@ -21,7 +21,8 @@ return [
     | Enables the demo-only endpoints that credit or debit internal account
     | balances directly, without an external payment rail: v1/v2 account
     | deposit/withdraw, account opening balances, the BIAN API, the mock
-    | custodian transfer, transaction reversal, the simulated web wallet
+    | custodian transfer, transaction reversal, composing and splitting
+    | baskets, the simulated web wallet
     | deposits (simulate, Open Banking, bank/manual/crypto pages), the web
     | wallet withdrawals and the ledger-moving GraphQL mutations.
     | Payment-backed web deposits do not depend on it: card deposits use

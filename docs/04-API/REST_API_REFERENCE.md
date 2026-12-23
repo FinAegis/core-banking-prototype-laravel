@@ -961,6 +961,8 @@ Request body:
 }
 ```
 
+Both exchanges answer 404 while `LEDGER_DIRECT_FUNDING_ENABLED` is off, which is the default in production.
+
 ## Compliance API
 
 The compliance endpoints are readiness tooling. They help an operator build Know Your Customer (KYC) and data protection processes, and they do not certify a deployment.

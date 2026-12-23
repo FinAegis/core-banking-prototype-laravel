@@ -155,7 +155,8 @@ class PaymentInitiationController extends Controller
                     $toUuid,
                     'USD', // assetCode
                     $validated['paymentAmount'], // amount as integer
-                    $validated['paymentPurpose'] ?? 'BIAN Payment Initiation'
+                    $validated['paymentPurpose'] ?? 'BIAN Payment Initiation',
+                    $crReferenceId
                 );
                 $status = 'completed';
             } catch (Exception $e) {

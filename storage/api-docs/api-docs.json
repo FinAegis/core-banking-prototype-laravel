@@ -11893,7 +11893,7 @@
                                     },
                                     "amount": {
                                         "type": "integer",
-                                        "description": "Amount in smallest unit",
+                                        "description": "The amount of the basket, in its smallest unit",
                                         "example": 10000
                                     }
                                 },
@@ -11931,6 +11931,9 @@
                                 }
                             }
                         }
+                    },
+                    "404": {
+                        "description": "The account does not exist, or direct changes of a balance are switched off"
                     },
                     "422": {
                         "description": "Validation error or insufficient balance"
@@ -11974,7 +11977,7 @@
                                     },
                                     "amount": {
                                         "type": "integer",
-                                        "description": "Amount of basket to create",
+                                        "description": "The amount of the basket to create, in its smallest unit",
                                         "example": 10000
                                     }
                                 },
@@ -12012,6 +12015,9 @@
                                 }
                             }
                         }
+                    },
+                    "404": {
+                        "description": "The account does not exist, or direct changes of a balance are switched off"
                     },
                     "422": {
                         "description": "Validation error or insufficient component balances"
@@ -46748,15 +46754,20 @@
                                         "data": {
                                             "type": "object",
                                             "properties": {
-                                                "transfer_uuid": {
+                                                "uuid": {
+                                                    "type": "string",
+                                                    "format": "uuid",
+                                                    "description": "The identifier of the transfer. GET /api/transfers/{uuid} finds the transfer as soon as it is booked, and answers 404 until then."
+                                                },
+                                                "status": {
+                                                    "type": "string",
+                                                    "example": "pending"
+                                                },
+                                                "from_account": {
                                                     "type": "string",
                                                     "format": "uuid"
                                                 },
-                                                "from_account_uuid": {
-                                                    "type": "string",
-                                                    "format": "uuid"
-                                                },
-                                                "to_account_uuid": {
+                                                "to_account": {
                                                     "type": "string",
                                                     "format": "uuid"
                                                 },
@@ -46765,9 +46776,17 @@
                                                     "description": "The amount as sent, in major units of the asset.",
                                                     "example": "25.00"
                                                 },
-                                                "status": {
+                                                "asset_code": {
                                                     "type": "string",
-                                                    "example": "pending"
+                                                    "example": "USD"
+                                                },
+                                                "reference": {
+                                                    "type": "string",
+                                                    "nullable": true
+                                                },
+                                                "created_at": {
+                                                    "type": "string",
+                                                    "format": "date-time"
                                                 }
                                             }
                                         },

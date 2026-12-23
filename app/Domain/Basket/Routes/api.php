@@ -38,8 +38,8 @@ Route::prefix('v2')->group(function () {
         // Basket operations on accounts
         Route::prefix('accounts/{uuid}/baskets')->group(function () {
             Route::get('/', [BasketAccountController::class, 'getBasketHoldings']);
-            Route::post('/decompose', [BasketAccountController::class, 'decompose']);
-            Route::post('/compose', [BasketAccountController::class, 'compose']);
+            Route::post('/decompose', [BasketAccountController::class, 'decompose'])->middleware(['feature:ledger.direct_funding_enabled', 'idempotency', 'scope:write']);
+            Route::post('/compose', [BasketAccountController::class, 'compose'])->middleware(['feature:ledger.direct_funding_enabled', 'idempotency', 'scope:write']);
         });
     });
 });

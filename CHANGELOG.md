@@ -11,6 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Composing a basket and splitting it now work (`POST /api/v2/accounts/{uuid}/baskets/compose` and `/decompose`). Before, both always answered with an error and moved nothing. Each exchange is now one ledger posting inside the account, so all balances change together or none does. The compliance reports do not count it as money that came in or went out. The parts are now worth the same as the basket: one unit holds a fixed amount of each asset, worked out from the prices and the number of decimals of the assets. Amounts are rounded so that repeating the two cannot create money. A basket cannot contain itself.
+- The identifier that a new transfer returns is now the identifier of the booked transfer, so `GET /api/transfers/{uuid}` finds it. Before, the answer held a random identifier that nothing knew. The same is fixed in the BIAN payment initiation and in the transfer and payment status tools of the assistant. The API documentation of `POST /api/transfers` now shows the fields that the endpoint really returns.
+- The identity check of a payment agent is written to the agent's own history. Before, the check had no agent identifier, so the second one failed, and the transaction limits could not see the first.
+- An event that holds a fixed choice, such as the level of an identity check, can be read back from the event store. Before, reading it failed. Events that are already stored are read too.
+
+### Changed
+- Composing and splitting baskets need the switch `LEDGER_DIRECT_FUNDING_ENABLED`, like the other endpoints that change a balance without a payment. The switch is off in production by default, and the endpoints then answer 404.
+
+### Removed
+- The classes `ComposeBasketWorkflow` and `DecomposeBasketWorkflow` and their activities. They could not run.
+
 ## [7.20.16] - 2026-12-23
 
 Version 7.20.15 was not installed or published separately. This version contains its changes too.

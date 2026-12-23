@@ -32,7 +32,7 @@ class CreateBasketMutation
         $code = 'BSK-' . strtoupper(Str::random(6));
 
         // Create basket through the model (event sourced via projectors).
-        // The BasketService composeBasket workflow handles composition;
+        // BasketService::composeBasket() turns its parts into the basket;
         // here we create the basket definition itself.
         /** @var BasketAsset $basket */
         $basket = BasketAsset::create([

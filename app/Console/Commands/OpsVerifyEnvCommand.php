@@ -98,7 +98,7 @@ class OpsVerifyEnvCommand extends Command
      * @var array<string, array{0: string, 1: string}>
      */
     private const PRODUCTION_SWITCHES = [
-        'ledger.direct_funding_enabled'      => ['LEDGER_DIRECT_FUNDING_ENABLED', 'the direct ledger funding endpoints (deposit/withdraw, BIAN, custodian transfer, reversal, ledger GraphQL mutations) move balances without a payment rail'],
+        'ledger.direct_funding_enabled'      => ['LEDGER_DIRECT_FUNDING_ENABLED', 'the direct ledger funding endpoints (deposit/withdraw, BIAN, custodian transfer, reversal, basket exchange, ledger GraphQL mutations) move balances without a payment rail'],
         'custodians.connectors.mock.enabled' => ['CUSTODIAN_MOCK_ENABLED', 'the Mock Bank custodian connector is enabled in config (MockBankConnector::isPermitted() still never registers it in production)'],
         'cards.waitlist_deposit_enabled'     => ['CARDS_WAITLIST_DEPOSIT_ENABLED', 'POST /api/v1/cards/waitlist/deposit accepts card waitlist deposits'],
         'relayer.generic_sponsor_enabled'    => ['RELAYER_GENERIC_SPONSOR_ENABLED', 'REST /api/v1/relayer/sponsor and GraphQL sponsorTransaction spend platform gas'],

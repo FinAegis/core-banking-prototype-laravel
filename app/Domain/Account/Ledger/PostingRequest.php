@@ -8,6 +8,9 @@ namespace App\Domain\Account\Ledger;
  * A balance change to book once. The reference is the caller's idempotency
  * key (at most 100 characters), the same for every attempt at the same
  * operation, for example "asset_transfer:{transferId}".
+ *
+ * The uuid is the identifier the posting gets, for a caller that has already
+ * told somebody how to find it. Without one the ledger makes it.
  */
 final readonly class PostingRequest
 {
@@ -22,6 +25,7 @@ final readonly class PostingRequest
         public string $kind,
         public array $legs,
         public array $metadata = [],
+        public ?string $uuid = null,
     ) {
     }
 

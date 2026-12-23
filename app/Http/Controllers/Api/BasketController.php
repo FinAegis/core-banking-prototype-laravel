@@ -196,7 +196,7 @@ class BasketController extends Controller
                 'type'                    => ['required', Rule::in(['fixed', 'dynamic'])],
                 'rebalance_frequency'     => ['required', Rule::in(['daily', 'weekly', 'monthly', 'quarterly', 'never'])],
                 'components'              => 'required|array|min:2',
-                'components.*.asset_code' => 'required|string|exists:assets,code',
+                'components.*.asset_code' => 'required|string|exists:assets,code|different:code',
                 'components.*.weight'     => 'required|numeric|min:0|max:100',
                 'components.*.min_weight' => 'nullable|numeric|min:0|max:100',
                 'components.*.max_weight' => 'nullable|numeric|min:0|max:100',
