@@ -263,10 +263,10 @@ class FundFlowController extends Controller
             ->whereBetween('transaction_projections.created_at', [$dateRange['start'], $dateRange['end']])
             ->where('transaction_projections.status', 'completed')
             ->select(
-                DB::raw('SUM(CASE WHEN transaction_projections.type = "deposit" THEN transaction_projections.amount ELSE 0 END) as total_inflow'),
-                DB::raw('SUM(CASE WHEN transaction_projections.type = "withdrawal" THEN transaction_projections.amount ELSE 0 END) as total_outflow'),
-                DB::raw('SUM(CASE WHEN transaction_projections.type = "transfer" AND transaction_projections.amount > 0 THEN transaction_projections.amount ELSE 0 END) as total_internal'),
-                DB::raw('COUNT(DISTINCT CASE WHEN transaction_projections.type = "deposit" THEN DATE(transaction_projections.created_at) END) as active_days'),
+                DB::raw("SUM(CASE WHEN transaction_projections.type = 'deposit' THEN transaction_projections.amount ELSE 0 END) as total_inflow"),
+                DB::raw("SUM(CASE WHEN transaction_projections.type = 'withdrawal' THEN transaction_projections.amount ELSE 0 END) as total_outflow"),
+                DB::raw("SUM(CASE WHEN transaction_projections.type = 'transfer' AND transaction_projections.amount > 0 THEN transaction_projections.amount ELSE 0 END) as total_internal"),
+                DB::raw("COUNT(DISTINCT CASE WHEN transaction_projections.type = 'deposit' THEN DATE(transaction_projections.created_at) END) as active_days"),
                 DB::raw('COUNT(*) as total_flows')
             );
 
@@ -390,8 +390,8 @@ class FundFlowController extends Controller
 
         $dailyData = $query->select(
             DB::raw('DATE(transaction_projections.created_at) as date'),
-            DB::raw('SUM(CASE WHEN transaction_projections.type = "deposit" THEN transaction_projections.amount ELSE 0 END) as inflow'),
-            DB::raw('SUM(CASE WHEN transaction_projections.type = "withdrawal" THEN transaction_projections.amount ELSE 0 END) as outflow'),
+            DB::raw("SUM(CASE WHEN transaction_projections.type = 'deposit' THEN transaction_projections.amount ELSE 0 END) as inflow"),
+            DB::raw("SUM(CASE WHEN transaction_projections.type = 'withdrawal' THEN transaction_projections.amount ELSE 0 END) as outflow"),
             DB::raw('COUNT(*) as transaction_count')
         )
             ->groupBy('date')
