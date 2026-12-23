@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [7.20.15] - 2026-12-23
+
 ### Added
 - SEPA sanctions screening can also use the OpenSanctions data, as a fourth list next to the European Union, United Nations and Lithuanian lists. It holds the entries of those three lists as OpenSanctions publishes them, with more spellings of the names, and the companies that those entries own or control. A company counts as controlled when listed owners hold more than half of it together, or when a listed owner's share is not known, also through other companies. The data is licensed, so the import downloads it only with the data delivery token, and the token never goes to another server. The import skips the download when the export has not changed and checks the file against its checksum. It is off by default and is not required in production; with `os` in `SEPA_SANCTIONS_LISTS`, the deployment check fails while the token is missing.
 - All migrations, including the tenant ones, now run on PostgreSQL. They build the same tables, columns, indexes and foreign keys as on MariaDB, apart from a short list of explained differences in `database/schema-parity-allowlist.php`. Not every feature works on PostgreSQL yet, so MySQL and MariaDB remain the supported databases for now.
