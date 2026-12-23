@@ -231,7 +231,7 @@ php artisan horizon
 
 `php artisan horizon` starts the queue workers for every queue defined in `config/horizon.php`.
 
-You need PHP 8.4 or newer, MySQL 8.0 or MariaDB, Redis and Node.js 20.19 or newer. CI runs the tests on MySQL 8.0 and on MariaDB 11.4.
+You need PHP 8.4 or newer, a database, Redis and Node.js 20.19 or newer. The database can be MySQL 8.0, MariaDB or PostgreSQL 15 or newer. CI runs the tests on MySQL 8.0, MariaDB 11.4 and PostgreSQL 15. The [Deployment Guide](docs/10-OPERATIONS/DEPLOYMENT_GUIDE.md#postgresql) explains how to run FinAegis on PostgreSQL.
 
 ### Modular installation
 
@@ -388,7 +388,7 @@ Clients that support remote servers can use `https://mcp.zelta.app/mcp` directly
 | **GraphQL** | Lighthouse PHP 6, schema-first, with subscriptions |
 | **Workflows** | Laravel Workflow with the Waterline dashboard |
 | **Multi-tenancy** | stancl/tenancy 3 |
-| **Database** | MySQL 8.0 or MariaDB |
+| **Database** | MySQL 8.0, MariaDB or PostgreSQL 15 and newer |
 | **Cache, queues and streaming** | Redis for cache, queues and Streams, with Laravel Horizon |
 | **Real-time** | Soketi (Pusher-compatible), Laravel Echo and Redis Streams |
 | **Testing** | Pest PHP with parallel runs and about 1,300 test files, plus PHPStan level 8 with larastan |

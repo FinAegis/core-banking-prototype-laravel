@@ -1,0 +1,39 @@
+# Runs the development setup on PostgreSQL instead of MySQL:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.pgsql.yml up -d
+#
+# It needs Docker Compose 2.24.4 or newer.
+services:
+  app:
+    depends_on: !override
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      - DB_CONNECTION=pgsql
+      - DB_HOST=postgres
+      - DB_PORT=5432
+
+  # Starts only when it is asked for by name.
+  mysql:
+    profiles: [mysql]
+
+  postgres:
+    image: postgres:17-alpine
+    ports:
+      - "127.0.0.1:5432:5432"
+    environment:
+      POSTGRES_DB: finaegis
+      POSTGRES_USER: finaegis
+      POSTGRES_PASSWORD: secret
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "finaegis", "-d", "finaegis"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:

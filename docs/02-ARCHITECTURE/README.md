@@ -19,7 +19,7 @@ This directory holds the technical architecture documents for the FinAegis platf
 - The REST API sits next to a GraphQL API built with Lighthouse PHP. `graphql/schema.graphql` imports 43 domain schemas plus the shared directives and subscriptions.
 - Team-based multi-tenancy uses stancl/tenancy. Models with the `UsesTenantConnection` trait run on the tenant connection.
 - Events are streamed through Redis Streams with a dead-letter queue and backpressure handling.
-- The stack is PHP 8.4, Laravel 12, MySQL 8 and Redis, with PHPStan at level 8.
+- The stack is PHP 8.4, Laravel 12, MySQL 8, MariaDB or PostgreSQL, and Redis, with PHPStan at level 8.
 
 ## What runs in production
 

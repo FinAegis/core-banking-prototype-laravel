@@ -1,0 +1,72 @@
+name: Docker Compose Check
+
+# Follows the Docker Compose steps of the Deployment Guide on MySQL and on
+# PostgreSQL: build the image, create the tables, open the pages. It runs only
+# when a file that shapes the containers changes, so it is not a required check.
+
+on:
+  pull_request:
+    paths:
+      - 'docker/**'
+      - 'docker-compose.yml'
+      - 'docker-compose.pgsql.yml'
+      - '.dockerignore'
+      - '.github/workflows/docker-compose-check.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-compose-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  start:
+    name: Start with Docker Compose (${{ matrix.database }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - database: MySQL
+            files: docker-compose.yml
+          - database: PostgreSQL
+            files: docker-compose.yml:docker-compose.pgsql.yml
+    env:
+      COMPOSE_FILE: ${{ matrix.files }}
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+
+      - name: Build the image
+        run: |
+          cp .env.example .env
+          docker compose build
+
+      - name: Set the application key
+        run: |
+          key=$(docker compose run --rm --no-deps -T app php artisan key:generate --show | grep -o 'base64:.*')
+          sed -i "s#^APP_KEY=.*#APP_KEY=${key}#" .env
+
+      - name: Start the services
+        run: docker compose up -d
+
+      - name: Create the tables
+        run: docker compose exec -T -u www-data app php artisan migrate --seed
+
+      - name: Open the pages
+        run: |
+          for page in api/monitoring/alive api/monitoring/ready login ''; do
+            curl --fail --silent --show-error --max-time 60 --retry 5 --retry-delay 3 --retry-connrefused \
+              --output /dev/null --write-out "/${page} %{http_code}\n" "http://127.0.0.1:8000/${page}"
+          done
+
+      - name: Show the logs
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --tail 100
+          docker compose exec -T app sh -c 'tail -n 100 storage/logs/*.log' || true

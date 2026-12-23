@@ -7,8 +7,7 @@ name: MariaDB Compatibility
 #
 # This workflow runs the feature suite on MariaDB 11.4 with the `mariadb`
 # driver, does not stop at the first failure, and lists every failing test in
-# the job summary. It is non-blocking (continue-on-error, separate workflow)
-# until the list is empty; then it can replace the MySQL service.
+# the job summary. The job MariaDB Status is a required check on main.
 
 on:
   pull_request:
@@ -25,10 +24,9 @@ concurrency:
 
 jobs:
   feature-tests-mariadb:
-    name: Feature Tests on MariaDB 11.4 (${{ matrix.shard }}, non-blocking)
+    name: Feature Tests on MariaDB 11.4 (${{ matrix.shard }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
@@ -169,3 +167,20 @@ jobs:
           ./bin/test-failures "Feature tests on MariaDB 11.4 (${{ matrix.shard }})" ${{ matrix.logs }} >> "$GITHUB_STEP_SUMMARY" || status=$?
           cat "$GITHUB_STEP_SUMMARY"
           exit "$status"
+
+  status:
+    name: MariaDB Status
+    needs: [feature-tests-mariadb]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # A cancelled or skipped job counts as a failure too.
+      - name: Require every job to succeed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do
+            [ "$result" = success ] || exit 1
+          done

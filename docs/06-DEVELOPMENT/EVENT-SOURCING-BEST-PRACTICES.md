@@ -437,7 +437,7 @@ CREATE INDEX idx_stored_events_replay ON stored_events(
 
 ### Partition Large Event Tables
 
-High-volume systems can partition the event table by month. The example below uses PostgreSQL syntax. FinAegis runs on MySQL 8 or MariaDB, where the same idea uses `PARTITION BY RANGE`.
+High-volume systems can partition the event table by month. The example below uses PostgreSQL syntax. On MySQL 8 and MariaDB the same idea uses `PARTITION BY RANGE`.
 
 ```sql
 -- Partition by month (PostgreSQL syntax)

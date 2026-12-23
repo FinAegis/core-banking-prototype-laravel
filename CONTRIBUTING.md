@@ -29,7 +29,7 @@ This project adheres to a [Code of Conduct](CODE_OF_CONDUCT.md). By participatin
 
 - PHP 8.4+
 - Composer 2.x
-- MySQL 8.0+ or PostgreSQL 13+
+- MySQL 8.0+, MariaDB or PostgreSQL 15+
 - Redis 6.0+
 - Node.js 18+
 - Git

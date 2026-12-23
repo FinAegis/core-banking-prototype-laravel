@@ -95,6 +95,8 @@ RUN apk add --no-cache \
     linux-headers \
     # Required for MySQL/MariaDB
     mariadb-client \
+    # Required for PostgreSQL (libpq, and pg_dump for the nightly backup)
+    postgresql-client \
     # Required for Redis
     libzip-dev \
     # Nginx
@@ -111,6 +113,7 @@ RUN apk add --no-cache \
 RUN apk add --no-cache --virtual .build-deps \
     autoconf \
     g++ \
+    libpq-dev \
     make
 
 # Install PHP extensions
@@ -121,6 +124,7 @@ RUN docker-php-ext-install \
     opcache \
     pcntl \
     pdo_mysql \
+    pdo_pgsql \
     zip \
     && pecl install redis \
     && docker-php-ext-enable redis \

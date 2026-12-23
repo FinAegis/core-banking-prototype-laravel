@@ -90,24 +90,33 @@ if [[ "$HTTP_OK" == "false" ]]; then
 fi
 
 # =============================================================================
-section "2. Database (MariaDB)"
+section "2. Database"
 # =============================================================================
 
+DB_CONNECTION=$(env_get DB_CONNECTION)
 DB_HOST=$(env_get DB_HOST)
+DB_PORT=$(env_get DB_PORT)
 DB_DATABASE=$(env_get DB_DATABASE)
 DB_USERNAME=$(env_get DB_USERNAME)
 DB_PASSWORD=$(env_get DB_PASSWORD)
 
 if [[ -n "$DB_HOST" && -n "$DB_DATABASE" ]]; then
+    if [[ "$DB_CONNECTION" == "pgsql" ]] && command -v psql &>/dev/null; then
+        DB_TEST=$(PGPASSWORD="$DB_PASSWORD" PGCONNECT_TIMEOUT=10 psql -h "$DB_HOST" -p "${DB_PORT:-5432}" -U "$DB_USERNAME" -d "$DB_DATABASE" -Atc "SELECT 1;" 2>/dev/null || echo "FAIL")
+        if [[ "$DB_TEST" == "1" ]]; then
+            pass "PostgreSQL connection (database: $DB_DATABASE)"
+        else
+            fail "PostgreSQL connection failed"
+        fi
     # Test with mysqladmin or mysql CLI
-    if command -v mysqladmin &>/dev/null; then
+    elif [[ "$DB_CONNECTION" != "pgsql" ]] && command -v mysqladmin &>/dev/null; then
         DB_PING=$(mysqladmin ping -h "$DB_HOST" -u "$DB_USERNAME" -p"$DB_PASSWORD" 2>/dev/null || echo "FAIL")
         if [[ "$DB_PING" == *"alive"* ]]; then
             pass "MariaDB connection (database: $DB_DATABASE)"
         else
             fail "MariaDB ping failed"
         fi
-    elif command -v mysql &>/dev/null; then
+    elif [[ "$DB_CONNECTION" != "pgsql" ]] && command -v mysql &>/dev/null; then
         DB_TEST=$(mysql -h "$DB_HOST" -u "$DB_USERNAME" -p"$DB_PASSWORD" "$DB_DATABASE" -e "SELECT 1;" 2>/dev/null || echo "FAIL")
         if [[ "$DB_TEST" == *"1"* ]]; then
             pass "MariaDB connection (database: $DB_DATABASE)"
@@ -115,12 +124,12 @@ if [[ -n "$DB_HOST" && -n "$DB_DATABASE" ]]; then
             fail "MariaDB connection failed"
         fi
     else
-        warn "No mysql CLI — checking via artisan"
+        warn "No database CLI — checking via artisan"
         MIGRATE=$(timeout 15 php artisan migrate:status 2>&1 | head -3 || echo "FAIL")
         if [[ "$MIGRATE" != *"FAIL"* && "$MIGRATE" != *"error"* ]]; then
-            pass "MariaDB connection via artisan"
+            pass "Database connection via artisan"
         else
-            fail "MariaDB connection failed"
+            fail "Database connection failed"
         fi
     fi
 else

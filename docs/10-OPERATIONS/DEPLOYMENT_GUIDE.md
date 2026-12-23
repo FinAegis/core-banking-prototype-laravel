@@ -29,15 +29,15 @@ This guide explains how to deploy FinAegis, from a local Docker setup to a Kuber
 | Memory | 4 GB | 8+ GB |
 | Storage | 20 GB | 100+ GB SSD |
 | PHP | 8.4 | 8.4 |
-| Database | MySQL 8.0 or MariaDB | MariaDB 11.4 |
+| Database | MySQL 8.0, MariaDB or PostgreSQL 15 | MariaDB 11.4 |
 | Redis | 6.0 | 7.0 |
 | Node.js | 20.19 | 22 |
 
-CI runs the test suite on MySQL 8.0 and on MariaDB 11.4. The production templates use MariaDB (`DB_CONNECTION=mariadb`). Node.js is needed only to build the frontend assets, and Vite 8 requires Node.js 20.19 or newer.
+CI runs the test suite on MySQL 8.0, MariaDB 11.4 and PostgreSQL 15. The production templates use MariaDB (`DB_CONNECTION=mariadb`). To use PostgreSQL, see [PostgreSQL](#postgresql). Node.js is needed only to build the frontend assets, and Vite 8 requires Node.js 20.19 or newer.
 
 ### Services
 
-- **Database.** MySQL 8.0 or MariaDB.
+- **Database.** MySQL 8.0, MariaDB, or PostgreSQL 15 or newer.
 - **Cache, queues and sessions.** Redis.
 - **Search (optional).** Laravel Scout uses Meilisearch by default (`SCOUT_DRIVER`).
 - **Object storage (optional).** Any S3-compatible store.
@@ -145,18 +145,28 @@ The [runbooks](../operations/) explain the settings for the ramp, deposits, subs
 
 The repository's `docker-compose.yml` starts four services. `app` is built from `docker/Dockerfile` and listens on port 8000. `mysql` runs MySQL 8.0, `redis` runs Redis 7 and `mailpit` catches outgoing mail on ports 8025 and 1025. The app waits until MySQL and Redis report healthy. `docker-compose.websocket.yml` adds a Soketi WebSocket server.
 
+The container runs the code that was built into the image, so build it again after a change.
+
 ```bash
-# Build images
-docker-compose build
+cp .env.example .env
+docker compose build
 
-# Start services
-docker-compose up -d
+# Print an application key, then set it as APP_KEY in .env
+docker compose run --rm --no-deps app php artisan key:generate --show
 
-# Run migrations
-docker-compose exec app php artisan migrate --seed
+# Start the services and create the tables
+docker compose up -d
+docker compose exec -u www-data app php artisan migrate --seed
 
 # View logs
-docker-compose logs -f app
+docker compose logs -f app
+```
+
+To run the same setup on PostgreSQL 17 instead of MySQL, add the second file. It needs Docker Compose 2.24.4 or newer.
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.pgsql.yml up -d
+docker compose -f docker-compose.yml -f docker-compose.pgsql.yml exec -u www-data app php artisan migrate --seed
 ```
 
 ### The production image
@@ -217,6 +227,8 @@ mysql -u root -p -e "GRANT ALL PRIVILEGES ON finaegis.* TO 'finaegis'@'%';"
 mysql -u root -p -e "FLUSH PRIVILEGES;"
 ```
 
+The commands above are for MySQL and MariaDB. The section [PostgreSQL](#postgresql) has the ones for PostgreSQL.
+
 ### Run migrations
 
 ```bash
@@ -246,6 +258,57 @@ mysqldump -h $DB_HOST -u $DB_USER -p$DB_PASS $DB_NAME | gzip > backup_$DATE.sql.
 # Upload to S3
 aws s3 cp backup_$DATE.sql.gz s3://your-bucket/backups/
 ```
+
+### PostgreSQL
+
+FinAegis runs on PostgreSQL 15 and newer. Only a new installation is supported. There is no tool that moves the data of an existing MySQL or MariaDB installation to PostgreSQL.
+
+FinAegis needs the extension `citext`, so that email addresses and searches ignore letter case as they do on MySQL. The extension comes with the standard contrib package of PostgreSQL. The migrations switch it on, and the owner of the database is allowed to do that. When the server does not offer the extension, the migration stops with a clear message.
+
+```bash
+# Create the user and the database
+sudo -u postgres psql -c "CREATE USER finaegis WITH PASSWORD 'secure-password';"
+sudo -u postgres psql -c "CREATE DATABASE finaegis OWNER finaegis ENCODING 'UTF8' TEMPLATE template0;"
+```
+
+```env
+DB_CONNECTION=pgsql
+DB_HOST=your-db-host
+DB_PORT=5432
+DB_DATABASE=finaegis
+DB_USERNAME=finaegis
+DB_PASSWORD=secure-password
+# Check the certificate of a database server on another host
+DB_SSLMODE=verify-full
+```
+
+PHP needs the extension `pdo_pgsql`. After that, run the migrations as described above. The tenancy connections follow `DB_CONNECTION`, so they need no setting of their own.
+
+On Kubernetes, add `helm/finaegis/values-postgresql.yaml` after the values file of the environment. The chart does not install a PostgreSQL server.
+
+```bash
+helm upgrade --install finaegis ./helm/finaegis \
+  --values ./helm/finaegis/values-production.yaml \
+  --values ./helm/finaegis/values-postgresql.yaml \
+  --namespace finaegis
+```
+
+The nightly `backup:run` works the same way as on MariaDB. It calls `pg_dump`, so the app server needs the PostgreSQL client. `pg_dump` refuses a server that is newer than itself, so the client must be of the same major version as the server or newer. The production image contains the client that its Alpine release ships, which is version 19 at the moment. Its dumps can be restored into PostgreSQL 17 and newer. A server of version 15 or 16 refuses the line `SET transaction_timeout = 0;` in such a dump, so remove that line before you restore it there.
+
+The dump holds neither the owner nor the permissions, so it can be restored under any user name. Restore it into an empty database with `psql` of the same major version:
+
+```bash
+sudo -u postgres psql -c "CREATE DATABASE finaegis_restored OWNER finaegis ENCODING 'UTF8' TEMPLATE template0;"
+
+7z e -so -p"$BACKUP_ARCHIVE_PASSWORD" latest_backup.zip 'db-dumps/*.sql' > database.sql
+psql -h your-db-host -U finaegis -d finaegis_restored -v ON_ERROR_STOP=1 --single-transaction -f database.sql
+
+# With DB_DATABASE=finaegis_restored in .env
+php artisan ledger:verify-balances
+php artisan app:verify-transaction-hashes
+```
+
+The two options make the restore complete or leave the database empty. Without them, `psql` carries on after an error.
 
 ---
 

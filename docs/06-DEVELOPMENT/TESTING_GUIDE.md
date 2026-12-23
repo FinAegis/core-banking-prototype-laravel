@@ -461,6 +461,7 @@ The tests run in several workflows under `.github/workflows/`:
 - `behat-tests.yml` runs the Behat features through `bin/behat-ci`.
 - `slow-tests.yml` runs the slow tests.
 - `mariadb-compat.yml` runs the feature tests on MariaDB 11.4, the production database, on pull requests.
+- `postgresql-compat.yml` runs the feature, integration, security and multi-connection tests on PostgreSQL 15 on pull requests. It also checks that the migrations build the same tables on MariaDB and PostgreSQL.
 
 ```yaml
 # .github/workflows/03-test-suite.yml (excerpt)

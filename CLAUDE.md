@@ -55,7 +55,7 @@ php artisan ops:verify-env --json    # exit 1 = blocked; FAILs only block in pro
 - **Multi-Tenancy**: Team-based isolation (`UsesTenantConnection` trait)
 - **Event Streaming**: Redis Streams publisher/consumer with DLQ + backpressure
 - **Hybrid encryption (experimental)**: `app/Domain/Security/Services/PostQuantum/`. `MlKemService` and `MlDsaService` are built on X25519 and Ed25519 with an extra hash-based layer. They are not standard ML-KEM-768 or ML-DSA-65 implementations and do not provide post-quantum security. Never describe them as post-quantum or quantum-safe
-- **Stack**: PHP 8.4 / Laravel 12 / MySQL 8 + MariaDB 11.4 (CI) / Redis / Pest / PHPStan Level 8 (phpstan 2.3.7, larastan 3.15)
+- **Stack**: PHP 8.4 / Laravel 12 / MySQL 8, MariaDB 11.4 and PostgreSQL 15 (all in CI; production runs MariaDB) / Redis / Pest / PHPStan Level 8 (phpstan 2.3.7, larastan 3.15)
 
 ## Code Conventions
 
@@ -91,6 +91,7 @@ namespace App\Domain\Exchange\Services;
 | PHPCS version | CI runs `vendor/bin/phpcs` from `composer.lock` (v4.0.4) — run `./vendor/bin/phpcs` locally to match before pushing |
 | PHPStan `numeric-string` | bcmath requires `numeric-string` type — use `bcadd($val, '0', 4)` to normalize, not `(float)` cast |
 | `assert()` as auth guard | Use `if (!$user instanceof User) return 401` — `assert()` compiled out with `zend.assertions=-1` |
+| SQL that differs between databases | Goes only into `App\Infrastructure\Database\Sql`; a guard test refuses it elsewhere. Always add `ORDER BY` when the order matters: MySQL 8, MariaDB and PostgreSQL return rows in different orders |
 | MariaDB UUID columns | Must be RFC 4122 (version=4 nibble, variant=10xx bits) — raw hashes rejected |
 | Webhook auth bypass | Use `app()->environment('local', 'testing')` — never `return true` for non-prod |
 | Solana addresses | Case-sensitive — never `strtolower()` (unlike EVM which lowercases) |
