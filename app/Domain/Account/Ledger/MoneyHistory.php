@@ -96,15 +96,20 @@ final class MoneyHistory
     public static function between(Builder $query, ?string $from, ?string $to): Builder
     {
         if ($from !== null) {
-            $query->where('created_at', '>=', Carbon::parse($from));
+            $query->where('created_at', '>=', self::moment($from));
         }
 
         if ($to !== null) {
-            $until = Carbon::parse($to);
-            $query->where('created_at', '<=', $until->isStartOfDay() ? $until->endOfDay() : $until);
+            $until = self::moment($to);
+            $query->where('created_at', '<=', date_parse($to)['hour'] === false ? $until->endOfDay() : $until);
         }
 
         return $query;
+    }
+
+    private static function moment(string $given): Carbon
+    {
+        return Carbon::parse($given)->setTimezone((string) config('app.timezone'));
     }
 
     /**

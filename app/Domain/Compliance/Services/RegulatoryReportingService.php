@@ -97,7 +97,7 @@ class RegulatoryReportingService
      */
     public function generateSARCandidates(Carbon $startDate, Carbon $endDate): string
     {
-        $suspiciousPatterns = $this->detectSuspiciousPatterns($startDate, $endDate);
+        $suspiciousPatterns = $this->detectSuspiciousPatterns($startDate, $endDate->copy()->endOfDay());
 
         $report = [
             'report_type'      => 'Suspicious Activity Report (SAR) Candidates',

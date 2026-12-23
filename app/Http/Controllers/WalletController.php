@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Domain\Account\Ledger\MoneyHistory;
-use App\Domain\Account\Models\Account;
+use App\Domain\Account\Models\TransactionProjection;
 use App\Domain\Asset\Models\Asset;
 use App\Domain\Asset\Models\ExchangeRate;
 use App\Models\User;
@@ -155,7 +155,7 @@ class WalletController extends Controller
         response: 500,
         description: 'Server error'
     )]
-    public function transactions()
+    public function transactions(MoneyHistory $history)
     {
         $account = Auth::user()->accounts()->first();
 
@@ -163,32 +163,27 @@ class WalletController extends Controller
             return view(
                 'wallet.transactions',
                 [
-                    'account'          => null,
-                    'transactions'     => collect(),
-                    'transactionsJson' => json_encode([]),
+                    'transactionRows'  => [],
+                    'transactionTotal' => 0,
                 ]
             );
         }
 
-        // Get transactions from the Account's transactions relationship
-        $transactions = $account->transactions()
-            ->orderBy('created_at', 'desc')
-            ->take(50)
-            ->get();
+        // The first page. The script on the page asks the API for the next ones.
+        $transactions = $history->ofAccount($account->uuid)->paginate(20, page: 1);
 
         // Transform transactions for the view
-        $transformedTransactions = $transactions->map(
-            function ($transaction) {
+        $rows = collect($transactions->items())->map(
+            function (TransactionProjection $transaction): array {
                 return [
-                    'id'            => $transaction->id,
-                    'created_at'    => $transaction->created_at?->toISOString(),
-                    'type'          => $this->mapTransactionType($transaction->type),
-                    'description'   => $transaction->description,
-                    'reference'     => $transaction->reference ?? '',
-                    'asset_code'    => $transaction->asset_code,
-                    'asset_symbol'  => $this->getAssetSymbol($transaction->asset_code),
-                    'amount'        => in_array($transaction->type, ['debit', 'transfer_debit', ...MoneyHistory::OUTGOING], true) ? -$transaction->amount : $transaction->amount,
-                    'balance_after' => $transaction->balance_after ?? 0,
+                    'id'           => $transaction->uuid,
+                    'created_at'   => $transaction->created_at?->toISOString(),
+                    'type'         => $transaction->type,
+                    'description'  => $transaction->description,
+                    'reference'    => $transaction->reference ?? '',
+                    'asset_code'   => $transaction->asset_code,
+                    'asset_symbol' => $this->getAssetSymbol($transaction->asset_code),
+                    'amount'       => in_array($transaction->type, MoneyHistory::OUTGOING, true) ? -$transaction->amount : $transaction->amount,
                 ];
             }
         );
@@ -196,24 +191,10 @@ class WalletController extends Controller
         return view(
             'wallet.transactions',
             [
-                'account'          => $account,
-                'transactions'     => $transactions,
-                'transactionsJson' => $transformedTransactions->toJson(),
+                'transactionRows'  => $rows->all(),
+                'transactionTotal' => $transactions->total(),
             ]
         );
-    }
-
-    private function mapTransactionType($type)
-    {
-        $typeMap = [
-            'credit'          => 'deposit',
-            'debit'           => 'withdrawal',
-            'transfer_credit' => 'transfer_in',
-            'transfer_debit'  => 'transfer_out',
-            'conversion'      => 'conversion',
-        ];
-
-        return $typeMap[$type] ?? $type;
     }
 
     private function getAssetSymbol($assetCode)

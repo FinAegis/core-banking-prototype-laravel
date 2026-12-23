@@ -181,7 +181,7 @@ class PerformanceTrackingService
                 }
 
                 $baselineValue = $baselineMetrics['totalValue'];
-                $totalReturn = ($currentValue - $baselineValue) / $baselineValue;
+                $totalReturn = $baselineValue > 0 ? ($currentValue - $baselineValue) / $baselineValue : 0.0;
                 $annualizedReturn = $this->annualizeReturn($totalReturn, $period);
 
                 // Calculate additional metrics

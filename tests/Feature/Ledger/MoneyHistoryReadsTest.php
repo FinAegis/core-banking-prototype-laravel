@@ -3,15 +3,20 @@
 declare(strict_types=1);
 
 use App\Domain\Account\Ledger\LedgerPostingService;
+use App\Domain\Account\Ledger\MoneyHistory;
 use App\Domain\Account\Ledger\PostingLeg;
 use App\Domain\Account\Ledger\PostingRequest;
 use App\Domain\Account\Models\Account;
+use App\Domain\Account\Models\TransactionProjection;
 use App\Domain\Asset\Models\Asset;
 use App\Domain\Asset\Models\ExchangeRate;
 use App\Domain\Compliance\Services\RegulatoryReportingService;
+use App\Domain\Regulatory\Models\RegulatoryReport;
+use App\Domain\Regulatory\Services\EnhancedRegulatoryReportingService;
 use App\Filament\Admin\Resources\AccountResource\Widgets\RecentTransactionsChart;
 use App\Filament\Admin\Resources\AccountResource\Widgets\SystemHealthWidget;
 use App\Models\User;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
@@ -288,7 +293,86 @@ it('shows outgoing money with a minus on the wallet page', function (): void {
     bookWithdrawal($this->account, 2000);
     $this->actingAs($this->owner);
 
-    $rows = json_decode((string) app(App\Http\Controllers\WalletController::class)->transactions()->getData()['transactionsJson'], true);
+    $rows = app()->call([app(App\Http\Controllers\WalletController::class), 'transactions'])->getData()['transactionRows'];
 
     expect(array_column($rows, 'amount'))->toBe([-2000, 10000]);
+});
+
+describe('wallet page', function (): void {
+    it('gives the script a list of the newest movements and their number', function (): void {
+        foreach (range(1, 22) as $amount) {
+            bookDeposit($this->account, $amount);
+        }
+        TransactionProjection::factory()->create(['account_uuid' => $this->account->uuid, 'type' => 'deposit', 'status' => 'failed']);
+
+        $page = $this->actingAs($this->owner)->get(route('wallet.transactions'))->assertOk();
+
+        // The list reaches the script as a list, not as a text that holds one.
+        $script = Str::between((string) $page->getContent(), 'transactions: ', 'failed:');
+        expect($script)->toMatch('/^(JSON\.parse\(|\[)/')
+            ->and(str_contains($script, '\\\\u0022'))->toBeFalse();
+        $page->assertViewHas('transactionRows', fn (array $rows): bool => count($rows) === 20)
+            ->assertViewHas('transactionTotal', 22)
+            ->assertDontSee('Transfer from John Doe');
+    });
+});
+
+describe('periods of the reports', function (): void {
+    beforeEach(function (): void {
+        Storage::fake();
+    });
+
+    it('includes the whole last day in both suspicious activity reports, and names the account', function (): void {
+        $this->travelTo('2026-12-22 14:00:00');
+        foreach (range(1, 11) as $ignored) {
+            bookDeposit($this->account, 100);
+        }
+        $this->travelTo('2026-12-23 09:00:00');
+        Sanctum::actingAs(User::factory()->withAdminRole()->create(), ['read', 'write', 'delete']);
+        $period = ['start_date' => '2026-12-22', 'end_date' => '2026-12-22'];
+
+        $this->postJson('/api/regulatory/reports/sar-candidates', $period)->assertOk();
+        app(EnhancedRegulatoryReportingService::class)->generateEnhancedSAR(Carbon::parse('2026-12-22'), Carbon::parse('2026-12-22'));
+
+        expect(complianceReport('regulatory/sar/sar_candidates_2026_12_22_2026_12_22.json')['total_candidates'])->toBe(1);
+        $enhanced = complianceReport('regulatory/sar/enhanced_sar_2026_12_22_2026_12_22.json');
+        $report = RegulatoryReport::query()->sole();
+        expect($enhanced['activities'][0]['type'])->toBe('rapid_transactions')
+            ->and($enhanced['summary']['risk_distribution']['low'])->toBe(0)
+            ->and(data_get($report->entities_included, '0.type'))->toBe('account')
+            ->and(data_get($report->entities_included, '0.id'))->toBe($this->account->uuid);
+    });
+
+    it('reports the last finished day and month when the schedule gives no date', function (): void {
+        $this->travelTo('2026-12-31 14:00:00');
+        bookDeposit($this->account, 1500000);
+        $this->travelTo('2027-01-01 04:00:00');
+
+        $this->artisan('compliance:generate-reports', ['--type' => 'ctr'])->assertSuccessful();
+        $this->artisan('compliance:generate-reports', ['--type' => 'sar'])->assertSuccessful();
+        $this->artisan('compliance:generate-reports', ['--type' => 'summary'])->assertSuccessful();
+
+        $files = implode("\n", Storage::allFiles());
+        expect(complianceReport('regulatory/ctr/ctr_2026_12_31.json')['total_transactions'] ?? null)->toBe(1)
+            ->and($files)->toContain('sar_candidates_2026_12_01_2026_12_31')
+            ->and($files)->toContain('2026_12');
+    });
+
+    it('reads a moment with its own time zone, and a midnight as a moment', function (): void {
+        $this->travelTo('2026-12-22 09:00:00');
+        bookDeposit($this->account, 100);
+        $found = fn (?string $from, ?string $to): int => MoneyHistory::between(app(MoneyHistory::class)->ofAccount($this->account->uuid), $from, $to)->count();
+
+        expect($found('2026-12-22T10:00:00+02:00', null))->toBe(1)
+            ->and($found('2026-12-22T10:00:00', null))->toBe(0)
+            ->and($found(null, '2026-12-22'))->toBe(1)
+            ->and($found(null, '2026-12-22T00:00:00'))->toBe(0);
+    });
+
+    it('leaves movements that did not complete out', function (): void {
+        TransactionProjection::factory()->create(['account_uuid' => $this->account->uuid, 'type' => 'deposit', 'status' => 'pending']);
+
+        expect(app(MoneyHistory::class)->ofAccount($this->account->uuid)->count())->toBe(0)
+            ->and(app(MoneyHistory::class)->movements()->count())->toBe(0);
+    });
 });
