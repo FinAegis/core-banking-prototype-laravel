@@ -14,6 +14,7 @@ use App\Support\DecimalString;
 use Exception;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Workflow\WorkflowStub;
 
 class TransferTool implements MCPToolInterface
@@ -155,20 +156,24 @@ class TransferTool implements MCPToolInterface
                 );
             }
 
+            // The transfer is booked under this identifier, so payment.status finds it.
+            $transferId = (string) Str::uuid();
+
             // The same workflow as the REST transfer endpoint, for every asset.
             WorkflowStub::make(WalletTransferWorkflow::class)->start(
                 new AccountUuid((string) $fromAccountUuid),
                 new AccountUuid((string) $toAccountUuid),
                 $currency,
                 $amountInMinorUnits,
-                $reference !== null ? (string) $reference : null
+                $reference !== null ? (string) $reference : null,
+                $transferId
             );
 
             $fromNewBalance = $fromAccount->fresh()?->getBalance($currency) ?? 0;
             $toNewBalance = $toAccount->fresh()?->getBalance($currency) ?? 0;
 
             $response = [
-                'transfer_id'            => \Illuminate\Support\Str::uuid()->toString(),
+                'transfer_id'            => $transferId,
                 'from_account_uuid'      => $fromAccountUuid,
                 'to_account_uuid'        => $toAccountUuid,
                 'amount'                 => $this->toMajorUnits($amountInMinorUnits, $precision),

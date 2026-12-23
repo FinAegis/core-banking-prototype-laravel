@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\AI\MCP\Tools\Payment;
 
+use App\Domain\Account\Ledger\MoneyHistory;
 use App\Domain\Account\Models\TransactionProjection;
 use App\Domain\Account\Models\Transfer;
 use App\Domain\AI\Contracts\MCPToolInterface;
@@ -168,6 +169,22 @@ class PaymentStatusTool implements MCPToolInterface
             return $transaction;
         }
 
+        // A transfer is known by the identifier of its posting, which both
+        // sides carry. The payer's side comes first when the user has both.
+        /** @var TransactionProjection|null $transaction */
+        $transaction = TransactionProjection::query()
+            ->where('transaction_group_uuid', $transactionId)
+            ->whereHas('account', function ($query) use ($user) {
+                /** @phpstan-ignore-next-line */
+                $query->where('user_uuid', $user->uuid);
+            })
+            ->orderByDesc('type')
+            ->first();
+
+        if ($transaction) {
+            return $transaction;
+        }
+
         // Try to find by reference
         /** @var TransactionProjection|null $transaction */
         $transaction = TransactionProjection::query()
@@ -286,8 +303,8 @@ class PaymentStatusTool implements MCPToolInterface
                 'description'        => $transaction->description,
                 'reference'          => $transaction->reference,
                 'external_reference' => $transaction->external_reference,
-                'from_account'       => $transaction->account_uuid,
-                'to_account'         => $transaction->related_account_uuid,
+                'from_account'       => $transaction->type === 'transfer_in' ? MoneyHistory::payerUuid($transaction) : $transaction->account_uuid,
+                'to_account'         => $transaction->type === 'transfer_in' ? MoneyHistory::payeeUuid($transaction) : $transaction->related_account_uuid,
                 'updated_at'         => $transaction->updated_at?->toIso8601String() ?? $transaction->created_at?->toIso8601String(),
                 'metadata'           => $transaction->metadata,
             ]);

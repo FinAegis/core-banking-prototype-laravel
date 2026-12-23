@@ -21,9 +21,9 @@ use Illuminate\Support\Facades\Route;
 | Demo-domain groups (baskets, banks, gcu governance/voting) gate on the
 | same MODULES_DISABLED flags as ModuleRouteLoader / routes/console.php —
 | this shared file bypassed the per-domain route loader (#1135 residual).
-| GCU trading uses the `module.enabled:Basket` middleware and account
-| deposit/withdraw the `feature:ledger.direct_funding_enabled` flag (both
-| evaluated per request). Core v2 surfaces (status, auth, accounts,
+| GCU trading uses the `module.enabled:Basket` middleware; account
+| deposit/withdraw and basket compose/decompose use the
+| `feature:ledger.direct_funding_enabled` flag (both evaluated per request). Core v2 surfaces (status, auth, accounts,
 | assets, ...) stay ungated.
 |
 */
@@ -170,8 +170,8 @@ Route::middleware(['auth.api_or_sanctum:read'])->group(function () {
         if (! DomainManager::isDisabledByConfig('Basket')) {
             Route::prefix('{uuid}/baskets')->group(function () {
                 Route::get('/', [App\Http\Controllers\Api\BasketAccountController::class, 'getBasketHoldings']);
-                Route::post('/decompose', [App\Http\Controllers\Api\BasketAccountController::class, 'decompose'])->middleware(['idempotency', 'auth.api_or_sanctum:write', EnforceApiKeyMoneyLimits::on(EnforceApiKeyMoneyLimits::BASKET)]);
-                Route::post('/compose', [App\Http\Controllers\Api\BasketAccountController::class, 'compose'])->middleware(['idempotency', 'auth.api_or_sanctum:write', EnforceApiKeyMoneyLimits::on(EnforceApiKeyMoneyLimits::BASKET)]);
+                Route::post('/decompose', [App\Http\Controllers\Api\BasketAccountController::class, 'decompose'])->middleware(['feature:ledger.direct_funding_enabled', 'idempotency', 'auth.api_or_sanctum:write', EnforceApiKeyMoneyLimits::on(EnforceApiKeyMoneyLimits::BASKET)]);
+                Route::post('/compose', [App\Http\Controllers\Api\BasketAccountController::class, 'compose'])->middleware(['feature:ledger.direct_funding_enabled', 'idempotency', 'auth.api_or_sanctum:write', EnforceApiKeyMoneyLimits::on(EnforceApiKeyMoneyLimits::BASKET)]);
             });
         }
     });

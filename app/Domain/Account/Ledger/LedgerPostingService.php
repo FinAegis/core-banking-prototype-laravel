@@ -259,7 +259,7 @@ final class LedgerPostingService
      */
     private function book(Connection $connection, PostingRequest $request, string $fingerprint): array
     {
-        $uuid = (string) Str::uuid();
+        $uuid = $request->uuid ?? (string) Str::uuid();
 
         $inserted = $connection->table('ledger_postings')->insertOrIgnore([
             'uuid'        => $uuid,
@@ -275,8 +275,12 @@ final class LedgerPostingService
         ]);
 
         if ($inserted === 0) {
-            /** @var LedgerPosting $existing */
-            $existing = LedgerPosting::query()->where('reference', $request->reference)->firstOrFail();
+            /** @var LedgerPosting|null $existing */
+            $existing = LedgerPosting::query()->where('reference', $request->reference)->first();
+
+            if ($existing === null) {
+                throw new PostingConflict("The identifier {$uuid} belongs to another posting.");
+            }
 
             if (! hash_equals($existing->fingerprint, $fingerprint)) {
                 throw new PostingConflict("The reference {$request->reference} was booked before with different legs.");
@@ -387,13 +391,25 @@ final class LedgerPostingService
             throw new PostingRefused("Unknown posting kind: {$request->kind}");
         }
 
+        if ($request->uuid !== null && ! Str::isUuid($request->uuid)) {
+            throw new PostingRefused('A posting identifier must be a UUID.');
+        }
+
+        // A conversion can have more legs: a basket is split into all its parts.
         $count = count($request->legs);
-        if ($count < 1 || $count > 2) {
+        if ($count < 1 || ($count > 2 && $request->kind !== 'conversion')) {
             throw new PostingRefused('A posting has one or two legs.');
         }
 
-        if (in_array($request->kind, ['transfer', 'conversion'], true) && $count !== 2) {
-            throw new PostingRefused("A {$request->kind} posting has two legs.");
+        if ($request->kind === 'transfer' && $count !== 2) {
+            throw new PostingRefused('A transfer posting has two legs.');
+        }
+
+        if ($request->kind === 'conversion') {
+            $accounts = array_unique(array_map(fn (PostingLeg $leg): string => $leg->accountUuid, $request->legs));
+            if ($count < 2 || count($accounts) !== 1) {
+                throw new PostingRefused('A conversion posting has two or more legs on one account.');
+            }
         }
 
         $seen = [];
@@ -418,10 +434,11 @@ final class LedgerPostingService
         $signs = array_map(fn (PostingLeg $leg): int => $leg->delta <=> 0, $request->legs);
         sort($signs);
         $valid = match ($request->kind) {
-            'deposit'                => ! in_array(-1, $signs, true),
-            'withdrawal'             => ! in_array(1, $signs, true),
-            'transfer', 'conversion' => $signs === [-1, 1],
-            default                  => true,
+            'deposit'    => ! in_array(-1, $signs, true),
+            'withdrawal' => ! in_array(1, $signs, true),
+            'transfer'   => $signs === [-1, 1],
+            'conversion' => in_array(-1, $signs, true) && in_array(1, $signs, true),
+            default      => true,
         };
         if (! $valid) {
             throw new PostingRefused("The legs of a {$request->kind} posting have the wrong signs.");

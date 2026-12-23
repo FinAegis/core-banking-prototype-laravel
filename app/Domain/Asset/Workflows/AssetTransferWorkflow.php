@@ -20,7 +20,8 @@ class AssetTransferWorkflow extends Workflow
         AccountUuid $toAccountUuid,
         string $assetCode,
         int $amount,
-        ?string $description = null
+        ?string $description = null,
+        ?string $transferUuid = null
     ): Generator {
         try {
             // For simple same-asset transfers, use our wallet workflows
@@ -30,7 +31,8 @@ class AssetTransferWorkflow extends Workflow
                 $toAccountUuid,
                 $assetCode,
                 $amount,
-                $description
+                $description,
+                $transferUuid
             );
 
             return yield $workflow;

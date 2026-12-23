@@ -550,6 +550,7 @@ return [
         Spatie\EventSourcing\Support\ModelIdentifierNormalizer::class,
         Symfony\Component\Serializer\Normalizer\DateTimeNormalizer::class,
         Symfony\Component\Serializer\Normalizer\ArrayDenormalizer::class,
+        App\Domain\Shared\EventSourcing\BackedEnumNormalizer::class,
         Spatie\EventSourcing\Support\ObjectNormalizer::class,
     ],
 

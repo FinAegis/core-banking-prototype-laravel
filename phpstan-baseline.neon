@@ -637,18 +637,6 @@ parameters:
 			path: app/Domain/Basket/Services/BasketValueCalculationService.php
 
 		-
-			message: '#^Parameter \$accountUuid of method App\\Domain\\Basket\\Workflows\\ComposeBasketWorkflow\:\:execute\(\) has invalid type App\\Domain\\Account\\ValueObjects\\AccountUuid\.$#'
-			identifier: class.notFound
-			count: 1
-			path: app/Domain/Basket/Workflows/ComposeBasketWorkflow.php
-
-		-
-			message: '#^Parameter \$accountUuid of method App\\Domain\\Basket\\Workflows\\DecomposeBasketWorkflow\:\:execute\(\) has invalid type App\\Domain\\Account\\ValueObjects\\AccountUuid\.$#'
-			identifier: class.notFound
-			count: 1
-			path: app/Domain/Basket/Workflows/DecomposeBasketWorkflow.php
-
-		-
 			message: '#^Parameter \#1 \$column of method Illuminate\\Database\\Eloquent\\Builder\<App\\Domain\\Batch\\Models\\BatchItem\>\:\:where\(\) expects array\<int\|model property of App\\Domain\\Batch\\Models\\BatchItem, mixed\>\|\(Closure\(Illuminate\\Database\\Eloquent\\Builder\<App\\Domain\\Batch\\Models\\BatchItem\>\)\: Illuminate\\Database\\Eloquent\\Builder\<App\\Domain\\Batch\\Models\\BatchItem\>\)\|\(Closure\(Illuminate\\Database\\Eloquent\\Builder\<App\\Domain\\Batch\\Models\\BatchItem\>\)\: void\)\|Illuminate\\Contracts\\Database\\Query\\Expression\|model property of App\\Domain\\Batch\\Models\\BatchItem, ''status'' given\.$#'
 			identifier: argument.type
 			count: 1
@@ -6423,18 +6411,6 @@ parameters:
 			path: tests/Domain/Basket/Services/BasketValueCalculationServiceTest.php
 
 		-
-			message: '#^Call to an undefined method ReflectionType\:\:getName\(\)\.$#'
-			identifier: method.notFound
-			count: 4
-			path: tests/Domain/Basket/Workflows/DecomposeBasketWorkflowTest.php
-
-		-
-			message: '#^Cannot call method getName\(\) on ReflectionClass\|false\.$#'
-			identifier: method.nonObject
-			count: 1
-			path: tests/Domain/Basket/Workflows/DecomposeBasketWorkflowTest.php
-
-		-
 			message: '#^Call to an undefined method App\\Domain\\Batch\\Activities\\ProcessBatchItemActivity\:\:calculateConversion\(\)\.$#'
 			identifier: method.notFound
 			count: 12
@@ -6763,30 +6739,6 @@ parameters:
 			identifier: method.alreadyNarrowedType
 			count: 1
 			path: tests/Feature/Domain/Account/Services/AccountServiceTest.php
-
-		-
-			message: '#^Call to an undefined method ReflectionType\:\:getName\(\)\.$#'
-			identifier: method.notFound
-			count: 3
-			path: tests/Feature/Domain/Basket/Activities/ComposeBasketActivityTest.php
-
-		-
-			message: '#^Parameter \#1 \$businessActivity of class App\\Domain\\Basket\\Activities\\ComposeBasketActivity constructor expects App\\Domain\\Basket\\Activities\\ComposeBasketBusinessActivity, Mockery\\MockInterface given\.$#'
-			identifier: argument.type
-			count: 4
-			path: tests/Feature/Domain/Basket/Activities/ComposeBasketActivityTest.php
-
-		-
-			message: '#^Call to an undefined method ReflectionType\:\:getName\(\)\.$#'
-			identifier: method.notFound
-			count: 3
-			path: tests/Feature/Domain/Basket/Activities/DecomposeBasketActivityTest.php
-
-		-
-			message: '#^Parameter \#1 \$businessActivity of class App\\Domain\\Basket\\Activities\\DecomposeBasketActivity constructor expects App\\Domain\\Basket\\Activities\\DecomposeBasketBusinessActivity, Mockery\\MockInterface given\.$#'
-			identifier: argument.type
-			count: 4
-			path: tests/Feature/Domain/Basket/Activities/DecomposeBasketActivityTest.php
 
 		-
 			message: '#^Call to an undefined method App\\Domain\\Basket\\Services\\BasketValueCalculationService\:\:shouldReceive\(\)\.$#'

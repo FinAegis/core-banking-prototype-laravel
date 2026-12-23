@@ -47,11 +47,14 @@ class TransferController extends Controller
         description: 'Transfer initiated successfully',
         content: new OA\JsonContent(properties: [
         new OA\Property(property: 'data', type: 'object', properties: [
-        new OA\Property(property: 'transfer_uuid', type: 'string', format: 'uuid'),
-        new OA\Property(property: 'from_account_uuid', type: 'string', format: 'uuid'),
-        new OA\Property(property: 'to_account_uuid', type: 'string', format: 'uuid'),
-        new OA\Property(property: 'amount', type: 'string', example: '25.00', description: 'The amount as sent, in major units of the asset.'),
+        new OA\Property(property: 'uuid', type: 'string', format: 'uuid', description: 'The identifier of the transfer. GET /api/transfers/{uuid} finds the transfer as soon as it is booked, and answers 404 until then.'),
         new OA\Property(property: 'status', type: 'string', example: 'pending'),
+        new OA\Property(property: 'from_account', type: 'string', format: 'uuid'),
+        new OA\Property(property: 'to_account', type: 'string', format: 'uuid'),
+        new OA\Property(property: 'amount', type: 'string', example: '25.00', description: 'The amount as sent, in major units of the asset.'),
+        new OA\Property(property: 'asset_code', type: 'string', example: 'USD'),
+        new OA\Property(property: 'reference', type: 'string', nullable: true),
+        new OA\Property(property: 'created_at', type: 'string', format: 'date-time'),
         ]),
         new OA\Property(property: 'message', type: 'string', example: 'Transfer initiated successfully'),
         ])
@@ -157,10 +160,14 @@ class TransferController extends Controller
         $fromUuid = new AccountUuid($fromAccountUuid);
         $toUuid = new AccountUuid($toAccountUuid);
 
+        // The transfer is booked under this identifier, so the caller can read it.
+        $transferUuid = Str::uuid()->toString();
+        $reference = $validated['reference'] ?? $validated['description'] ?? null;
+
         try {
             // Use our wallet transfer workflow for all assets
             $workflow = WorkflowStub::make(WalletTransferWorkflow::class);
-            $workflow->start($fromUuid, $toUuid, $validated['asset_code'], $amountInMinorUnits);
+            $workflow->start($fromUuid, $toUuid, $validated['asset_code'], $amountInMinorUnits, $reference, $transferUuid);
         } catch (Exception $e) {
             return response()->json(
                 [
@@ -171,10 +178,6 @@ class TransferController extends Controller
             );
         }
 
-        // Since we're using event sourcing, we don't have a traditional transfer record
-        // Just use the provided data for the response
-        $transferUuid = Str::uuid()->toString();
-
         return response()->json(
             [
                 'data' => [
@@ -184,7 +187,7 @@ class TransferController extends Controller
                     'to_account'   => $toAccountUuid,
                     'amount'       => $validated['amount'],
                     'asset_code'   => $validated['asset_code'],
-                    'reference'    => $validated['reference'] ?? $validated['description'] ?? null,
+                    'reference'    => $reference,
                     'created_at'   => now()->toISOString(),
                 ],
                 'message' => 'Transfer initiated successfully',

@@ -81,13 +81,7 @@ class BasketAccountServiceTest extends ServiceTestCase
     public function it_can_decompose_basket_into_components()
     {
         // Give account some basket holdings
-        AccountBalance::updateOrCreate(
-            [
-                'account_uuid' => $this->account->uuid,
-                'asset_code'   => 'STBL_BSKT',
-            ],
-            ['balance' => 10000]
-        ); // 100.00 basket units
+        LedgerBalances::seed($this->account->uuid, 'STBL_BSKT', 10000); // 100.00 basket units
 
         $result = $this->service->decomposeBasket($this->account, 'STBL_BSKT', 5000); // 50.00 units
 
@@ -103,21 +97,12 @@ class BasketAccountServiceTest extends ServiceTestCase
         $this->assertEquals(2000, $result['components']['USD']); // 40% of 5000
         $this->assertEquals(1750, $result['components']['EUR']); // 35% of 5000
         $this->assertEquals(1250, $result['components']['GBP']); // 25% of 5000
-
-        // Note: Balance updates happen asynchronously via event sourcing
-        // So we only verify the returned result structure, not the actual balance changes
     }
 
     #[Test]
     public function it_cannot_decompose_with_insufficient_balance()
     {
-        AccountBalance::updateOrCreate(
-            [
-                'account_uuid' => $this->account->uuid,
-                'asset_code'   => 'STBL_BSKT',
-            ],
-            ['balance' => 1000]
-        ); // 10.00 basket units
+        LedgerBalances::seed($this->account->uuid, 'STBL_BSKT', 1000); // 10.00 basket units
 
         $this->expectException(Exception::class);
         $this->expectExceptionMessage('Insufficient basket balance');
@@ -129,27 +114,9 @@ class BasketAccountServiceTest extends ServiceTestCase
     public function it_can_compose_basket_from_components()
     {
         // Give account component balances
-        AccountBalance::updateOrCreate(
-            [
-                'account_uuid' => $this->account->uuid,
-                'asset_code'   => 'USD',
-            ],
-            ['balance' => 4000]
-        );  // 40.00 USD
-        AccountBalance::updateOrCreate(
-            [
-                'account_uuid' => $this->account->uuid,
-                'asset_code'   => 'EUR',
-            ],
-            ['balance' => 3500]
-        );  // 35.00 EUR
-        AccountBalance::updateOrCreate(
-            [
-                'account_uuid' => $this->account->uuid,
-                'asset_code'   => 'GBP',
-            ],
-            ['balance' => 2500]
-        );  // 25.00 GBP
+        LedgerBalances::seed($this->account->uuid, 'USD', 4000);  // 40.00 USD
+        LedgerBalances::seed($this->account->uuid, 'EUR', 3500);  // 35.00 EUR
+        LedgerBalances::seed($this->account->uuid, 'GBP', 2500);  // 25.00 GBP
 
         $result = $this->service->composeBasket($this->account, 'STBL_BSKT', 5000); // 50.00 units
 
@@ -165,36 +132,15 @@ class BasketAccountServiceTest extends ServiceTestCase
         $this->assertEquals(2000, $result['components_used']['USD']); // 40% of 5000
         $this->assertEquals(1750, $result['components_used']['EUR']); // 35% of 5000
         $this->assertEquals(1250, $result['components_used']['GBP']); // 25% of 5000
-
-        // Note: Balance updates happen asynchronously via event sourcing
-        // So we only verify the returned result structure, not the actual balance changes
     }
 
     #[Test]
     public function it_cannot_compose_with_insufficient_components()
     {
         // Give account insufficient component balances
-        AccountBalance::updateOrCreate(
-            [
-                'account_uuid' => $this->account->uuid,
-                'asset_code'   => 'USD',
-            ],
-            ['balance' => 1000]
-        );  // 10.00 USD (need 20.00)
-        AccountBalance::updateOrCreate(
-            [
-                'account_uuid' => $this->account->uuid,
-                'asset_code'   => 'EUR',
-            ],
-            ['balance' => 3500]
-        );  // 35.00 EUR
-        AccountBalance::updateOrCreate(
-            [
-                'account_uuid' => $this->account->uuid,
-                'asset_code'   => 'GBP',
-            ],
-            ['balance' => 2500]
-        );  // 25.00 GBP
+        LedgerBalances::seed($this->account->uuid, 'USD', 1000);  // 10.00 USD (need 20.00)
+        LedgerBalances::seed($this->account->uuid, 'EUR', 3500);  // 35.00 EUR
+        LedgerBalances::seed($this->account->uuid, 'GBP', 2500);  // 25.00 GBP
 
         $this->expectException(Exception::class);
         $this->expectExceptionMessage('Insufficient USD balance');
@@ -264,13 +210,7 @@ class BasketAccountServiceTest extends ServiceTestCase
         // Deactivate EUR component
         $this->basket->components()->where('asset_code', 'EUR')->update(['is_active' => false]);
 
-        AccountBalance::updateOrCreate(
-            [
-                'account_uuid' => $this->account->uuid,
-                'asset_code'   => 'STBL_BSKT',
-            ],
-            ['balance' => 10000]
-        );
+        LedgerBalances::seed($this->account->uuid, 'STBL_BSKT', 10000);
 
         $result = $this->service->decomposeBasket($this->account, 'STBL_BSKT', 5000);
 

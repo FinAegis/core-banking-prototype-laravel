@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Domain\Basket\Services;
 
-use App\Domain\Account\DataObjects\AccountUuid;
 use App\Domain\Account\Ledger\Exceptions\InsufficientFunds;
 use App\Domain\Account\Ledger\LedgerPostingService;
 use App\Domain\Account\Ledger\PostingLeg;
@@ -13,16 +12,15 @@ use App\Domain\Account\Models\Account;
 use App\Domain\Account\Models\AccountBalance;
 use App\Domain\Basket\Events\BasketDecomposed;
 use App\Domain\Basket\Models\BasketAsset;
-use App\Domain\Wallet\Services\WalletService;
+use App\Domain\Basket\Models\BasketComponent;
 use Exception;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 class BasketAccountService
 {
     public function __construct(
         private readonly BasketValueCalculationService $valueCalculationService,
-        private readonly WalletService $walletService,
         private readonly LedgerPostingService $ledger,
     ) {
     }
@@ -102,170 +100,159 @@ class BasketAccountService
     }
 
     /**
-     * Decompose a basket into its component assets.
-     * This converts basket holdings into individual asset holdings.
+     * Split a basket into its parts, in one conversion posting inside the
+     * account: the basket leaves and all parts arrive, or nothing moves.
+     *
+     * @return array{basket_code: string, basket_amount: int, components: array<string, int>, decomposed_at: string|null}
      */
     public function decomposeBasket(Account $account, string $basketCode, int $amount): array
     {
-        /** @var BasketAsset|null $basket */
-        $basket = BasketAsset::where('code', $basketCode)->first();
+        $basket = $this->activeBasket($basketCode, $amount);
 
-        if (! $basket) {
-            throw new Exception("Basket not found: {$basketCode}");
+        // Weights below 100 percent are allowed, so an owner can always leave a
+        // basket. Weights above it would give out more than was put in.
+        $weight = '0';
+        foreach ($basket->activeComponents as $component) {
+            $weight = bcadd($weight, $this->weightOf($component), 2);
+        }
+        if (bccomp($weight, '100.01', 2) >= 0) {
+            throw new Exception("Basket {$basketCode} has invalid component weights");
         }
 
-        if (! $basket->is_active) {
-            throw new Exception("Basket {$basketCode} is not active");
+        // Rounded down here and up in composeBasket(), so no amount can be
+        // composed and split into more than was put in.
+        $components = array_filter($this->componentAmounts($basket, $amount, roundUp: false));
+        if ($components === []) {
+            throw new Exception('The amount is too small to split.');
         }
 
-        // Validate positive amount
-        if ($amount <= 0) {
-            throw new Exception('Amount must be positive');
-        }
+        $this->exchange($account, $basketCode, 'basket_decompose', "Split basket {$basketCode}", [$basketCode => -$amount] + $components);
 
-        // Note: We don't validate weights here since this is an operational function
-        // and users should be able to decompose even if basket weights are temporarily invalid
+        event(new BasketDecomposed(
+            accountUuid: (string) $account->uuid,
+            basketCode: $basketCode,
+            amount: $amount,
+            componentAmounts: $components,
+            decomposedAt: now()
+        ));
 
-        // Check sufficient balance
-        $basketBalance = $account->balances()
-            ->where('asset_code', $basketCode)
-            ->first();
-
-        if (! $basketBalance || $basketBalance->balance < $amount) {
-            $availableBalance = $basketBalance ? $basketBalance->balance : 0;
-            throw new Exception("Insufficient basket balance for decomposition. Required: {$amount}, Available: {$availableBalance}");
-        }
-
-        return DB::transaction(
-            function () use ($account, $basket, $basketCode, $amount) {
-                // Calculate component amounts based on weights
-                $componentAmounts = $this->calculateComponentAmounts($basket, $amount);
-
-                // Use WalletService for proper Service → Workflow → Activity → Aggregate architecture
-                $accountUuid = AccountUuid::fromString((string) $account->uuid);
-
-                // Subtract basket balance using WalletService
-                $this->walletService->withdraw($accountUuid, $basketCode, $amount);
-
-                // Add component balances using WalletService
-                foreach ($componentAmounts as $assetCode => $componentAmount) {
-                    $this->walletService->deposit($accountUuid, $assetCode, $componentAmount);
-                }
-
-                // Record decomposition event
-                event(
-                    new BasketDecomposed(
-                        accountUuid: (string) $account->uuid,
-                        basketCode: $basketCode,
-                        amount: $amount,
-                        componentAmounts: $componentAmounts,
-                        decomposedAt: now()
-                    )
-                );
-
-                Log::info(
-                    "Decomposed {$amount} of basket {$basketCode} for account {$account->uuid}",
-                    [
-                        'components' => $componentAmounts,
-                    ]
-                );
-
-                return [
-                    'basket_code'   => $basketCode,
-                    'basket_amount' => $amount,
-                    'components'    => $componentAmounts,
-                    'decomposed_at' => now()->toISOString(),
-                ];
-            }
-        );
+        return [
+            'basket_code'   => $basketCode,
+            'basket_amount' => $amount,
+            'components'    => $components,
+            'decomposed_at' => now()->toISOString(),
+        ];
     }
 
     /**
-     * Compose individual assets into a basket.
-     * This is the reverse of decomposition.
+     * Turn the parts of a basket into the basket, in one conversion posting
+     * inside the account. This is the reverse of decomposeBasket().
+     *
+     * @return array{basket_code: string, basket_amount: int, components_used: array<string, int>, composed_at: string|null}
      */
     public function composeBasket(Account $account, string $basketCode, int $amount): array
     {
-        /** @var BasketAsset|null $basket */
-        $basket = BasketAsset::where('code', $basketCode)->first();
+        $basket = $this->activeBasket($basketCode, $amount);
 
-        if (! $basket) {
-            throw new Exception("Basket not found: {$basketCode}");
-        }
-
-        if (! $basket->is_active) {
-            throw new Exception("Basket {$basketCode} is not active");
-        }
-
-        // Validate positive amount
-        if ($amount <= 0) {
-            throw new Exception('Amount must be positive');
-        }
-
-        // Validate basket weights
         if (! $basket->validateWeights()) {
             throw new Exception("Basket {$basketCode} has invalid component weights");
         }
 
-        return DB::transaction(
-            function () use ($account, $basket, $basketCode, $amount) {
-                // Calculate required component amounts
-                $requiredAmounts = $this->calculateComponentAmounts($basket, $amount);
+        $basket->toAsset();
+        $components = array_filter($this->componentAmounts($basket, $amount, roundUp: true));
+        $legs = array_map(fn (int $used): int => -$used, $components) + [$basketCode => $amount];
 
-                // Verify account has sufficient component balances
-                foreach ($requiredAmounts as $assetCode => $requiredAmount) {
-                    $balance = $account->balances()
-                        ->where('asset_code', $assetCode)
-                        ->first();
+        $this->exchange($account, $basketCode, 'basket_compose', "Composed basket {$basketCode}", $legs);
 
-                    if (! $balance || $balance->balance < $requiredAmount) {
-                        throw new Exception("Insufficient {$assetCode} balance. Required: {$requiredAmount}, Available: " . ($balance ? $balance->balance : 0));
-                    }
-                }
+        return [
+            'basket_code'     => $basketCode,
+            'basket_amount'   => $amount,
+            'components_used' => $components,
+            'composed_at'     => now()->toISOString(),
+        ];
+    }
 
-                // Use WalletService for proper Service → Workflow → Activity → Aggregate architecture
-                $accountUuid = AccountUuid::fromString((string) $account->uuid);
+    private function activeBasket(string $basketCode, int $amount): BasketAsset
+    {
+        /** @var BasketAsset|null $basket */
+        $basket = BasketAsset::where('code', $basketCode)->first();
 
-                // Subtract component balances using WalletService
-                foreach ($requiredAmounts as $assetCode => $requiredAmount) {
-                    $this->walletService->withdraw($accountUuid, $assetCode, $requiredAmount);
-                }
+        if (! $basket) {
+            throw new Exception("Basket not found: {$basketCode}");
+        }
 
-                // Add basket balance using WalletService
-                $this->walletService->deposit($accountUuid, $basketCode, $amount);
+        if (! $basket->is_active) {
+            throw new Exception("Basket {$basketCode} is not active");
+        }
 
-                Log::info(
-                    "Composed {$amount} of basket {$basketCode} for account {$account->uuid}",
-                    [
-                        'components_used' => $requiredAmounts,
-                    ]
-                );
+        if ($amount <= 0) {
+            throw new Exception('Amount must be positive');
+        }
 
-                return [
-                    'basket_code'     => $basketCode,
-                    'basket_amount'   => $amount,
-                    'components_used' => $requiredAmounts,
-                    'composed_at'     => now()->toISOString(),
-                ];
-            }
-        );
+        return $basket;
     }
 
     /**
-     * Calculate component amounts based on basket weights.
+     * @param  array<string, int>  $changes  signed minor units by asset code
      */
-    private function calculateComponentAmounts(BasketAsset $basket, int $basketAmount): array
+    private function exchange(Account $account, string $basketCode, string $subtype, string $description, array $changes): void
     {
-        $componentAmounts = [];
-        $components = $basket->activeComponents;
-
-        foreach ($components as $component) {
-            // Calculate proportional amount based on weight
-            $componentAmount = (int) round($basketAmount * ($component->weight / 100));
-            $componentAmounts[$component->asset_code] = $componentAmount;
+        $legs = [];
+        foreach ($changes as $assetCode => $delta) {
+            $legs[] = new PostingLeg(
+                (string) $account->uuid,
+                (string) $assetCode,
+                $delta,
+                $delta < 0 ? 'transfer_out' : 'transfer_in',
+                $description,
+                subtype: $subtype,
+            );
         }
 
-        return $componentAmounts;
+        try {
+            $this->ledger->post(new PostingRequest(
+                reference: "{$subtype}:" . Str::uuid(),
+                kind: 'conversion',
+                legs: $legs,
+                metadata: ['basket_code' => $basketCode],
+            ));
+        } catch (InsufficientFunds $refused) {
+            $asset = $refused->assetCode === $basketCode ? 'basket' : $refused->assetCode;
+
+            throw new Exception("Insufficient {$asset} balance. Required: {$refused->requested}, Available: {$refused->available}", 0, $refused);
+        }
+    }
+
+    /**
+     * How much of each part belongs to an amount of the basket.
+     *
+     * @return array<string, int>
+     */
+    private function componentAmounts(BasketAsset $basket, int $amount, bool $roundUp): array
+    {
+        $amounts = [];
+
+        foreach ($basket->activeComponents as $component) {
+            $share = bcmul((string) $amount, $this->weightOf($component), 2);
+            $whole = bcdiv($share, '100', 0);
+            if ($roundUp && bccomp(bcmul($whole, '100', 2), $share, 2) < 0) {
+                $whole = bcadd($whole, '1', 0);
+            }
+
+            $amounts[$component->asset_code] = (int) $whole;
+        }
+
+        return $amounts;
+    }
+
+    /**
+     * The weight in percent with the two decimals the column keeps.
+     *
+     * @return numeric-string
+     */
+    private function weightOf(BasketComponent $component): string
+    {
+        return number_format($component->weight, 2, '.', '');
     }
 
     /**
@@ -320,8 +307,9 @@ class BasketAccountService
     }
 
     /**
-     * Calculate the required component amounts for a given basket amount.
-     * Used for planning basket compositions.
+     * What composing an amount of the basket takes from the account.
+     *
+     * @return array<string, int>
      */
     public function calculateRequiredComponents(string $basketCode, int $amount): array
     {
@@ -331,14 +319,7 @@ class BasketAccountService
         if (! $basket) {
             throw new Exception("Basket not found: {$basketCode}");
         }
-        $components = $basket->activeComponents;
-        $required = [];
 
-        foreach ($components as $component) {
-            $requiredAmount = (int) round($amount * ($component->weight / 100));
-            $required[$component->asset_code] = $requiredAmount;
-        }
-
-        return $required;
+        return $this->componentAmounts($basket, $amount, roundUp: true);
     }
 }

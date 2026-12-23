@@ -46,6 +46,10 @@ class BasketAccountController extends Controller
         ])
     )]
     #[OA\Response(
+        response: 404,
+        description: 'The account does not exist, or direct changes of a balance are switched off'
+    )]
+    #[OA\Response(
         response: 422,
         description: 'Validation error or insufficient balance'
     )]
@@ -106,6 +110,10 @@ class BasketAccountController extends Controller
         new OA\Property(property: 'components_used', type: 'object'),
         new OA\Property(property: 'composed_at', type: 'string', format: 'date-time'),
         ])
+    )]
+    #[OA\Response(
+        response: 404,
+        description: 'The account does not exist, or direct changes of a balance are switched off'
     )]
     #[OA\Response(
         response: 422,

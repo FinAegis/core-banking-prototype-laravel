@@ -10117,42 +10117,6 @@ parameters:
 			path: app/Domain/Banking/Services/BankRoutingService.php
 
 		-
-			message: '#^Method App\\Domain\\Basket\\Activities\\ComposeBasketActivity\:\:execute\(\) return type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: app/Domain/Basket/Activities/ComposeBasketActivity.php
-
-		-
-			message: '#^Method App\\Domain\\Basket\\Activities\\ComposeBasketBusinessActivity\:\:calculateComponentAmounts\(\) return type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: app/Domain/Basket/Activities/ComposeBasketBusinessActivity.php
-
-		-
-			message: '#^Method App\\Domain\\Basket\\Activities\\ComposeBasketBusinessActivity\:\:execute\(\) return type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: app/Domain/Basket/Activities/ComposeBasketBusinessActivity.php
-
-		-
-			message: '#^Method App\\Domain\\Basket\\Activities\\DecomposeBasketActivity\:\:execute\(\) return type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: app/Domain/Basket/Activities/DecomposeBasketActivity.php
-
-		-
-			message: '#^Method App\\Domain\\Basket\\Activities\\DecomposeBasketBusinessActivity\:\:calculateComponentAmounts\(\) return type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: app/Domain/Basket/Activities/DecomposeBasketBusinessActivity.php
-
-		-
-			message: '#^Method App\\Domain\\Basket\\Activities\\DecomposeBasketBusinessActivity\:\:execute\(\) return type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: app/Domain/Basket/Activities/DecomposeBasketBusinessActivity.php
-
-		-
 			message: '#^Method App\\Domain\\Basket\\Console\\Commands\\BasketsRebalanceCommand\:\:handle\(\) has no return type specified\.$#'
 			identifier: missingType.return
 			count: 1
@@ -39918,12 +39882,6 @@ parameters:
 			path: tests/Domain/Basket/Models/BasketAssetTest.php
 
 		-
-			message: '#^Unable to resolve the template type TValue in call to function expect$#'
-			identifier: argument.templateType
-			count: 4
-			path: tests/Domain/Basket/Workflows/DecomposeBasketWorkflowTest.php
-
-		-
 			message: '#^Unable to resolve the template type TKey in call to function collect$#'
 			identifier: argument.templateType
 			count: 2
@@ -41074,54 +41032,6 @@ parameters:
 			identifier: missingType.return
 			count: 1
 			path: tests/Feature/Domain/Account/Services/BankAllocationServiceTest.php
-
-		-
-			message: '#^Method Tests\\Feature\\Domain\\Basket\\Activities\\ComposeBasketActivityTest\:\:test_activity_extends_workflow_activity\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: tests/Feature/Domain/Basket/Activities/ComposeBasketActivityTest.php
-
-		-
-			message: '#^Method Tests\\Feature\\Domain\\Basket\\Activities\\ComposeBasketActivityTest\:\:test_execute_method_calls_business_activity\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: tests/Feature/Domain/Basket/Activities/ComposeBasketActivityTest.php
-
-		-
-			message: '#^Method Tests\\Feature\\Domain\\Basket\\Activities\\ComposeBasketActivityTest\:\:test_execute_method_has_correct_signature\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: tests/Feature/Domain/Basket/Activities/ComposeBasketActivityTest.php
-
-		-
-			message: '#^Method Tests\\Feature\\Domain\\Basket\\Activities\\ComposeBasketActivityTest\:\:test_execute_method_returns_business_activity_result\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: tests/Feature/Domain/Basket/Activities/ComposeBasketActivityTest.php
-
-		-
-			message: '#^Method Tests\\Feature\\Domain\\Basket\\Activities\\DecomposeBasketActivityTest\:\:test_activity_extends_workflow_activity\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: tests/Feature/Domain/Basket/Activities/DecomposeBasketActivityTest.php
-
-		-
-			message: '#^Method Tests\\Feature\\Domain\\Basket\\Activities\\DecomposeBasketActivityTest\:\:test_execute_method_calls_business_activity\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: tests/Feature/Domain/Basket/Activities/DecomposeBasketActivityTest.php
-
-		-
-			message: '#^Method Tests\\Feature\\Domain\\Basket\\Activities\\DecomposeBasketActivityTest\:\:test_execute_method_has_correct_signature\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: tests/Feature/Domain/Basket/Activities/DecomposeBasketActivityTest.php
-
-		-
-			message: '#^Method Tests\\Feature\\Domain\\Basket\\Activities\\DecomposeBasketActivityTest\:\:test_execute_method_returns_business_activity_result\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: tests/Feature/Domain/Basket/Activities/DecomposeBasketActivityTest.php
 
 		-
 			message: '#^Method Tests\\Feature\\Domain\\Basket\\Services\\BasketRebalancingServiceTest\:\:it_checks_if_basket_needs_rebalancing\(\) has no return type specified\.$#'

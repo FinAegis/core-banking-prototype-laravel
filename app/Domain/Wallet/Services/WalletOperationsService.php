@@ -448,7 +448,8 @@ class WalletOperationsService implements WalletOperationsInterface
                 __account_uuid($toWalletId),
                 $assetCode,
                 $amount,
-                $reference
+                $reference,
+                $transactionId
             );
 
             $this->auditOperationSuccess('wallet_transfer', [

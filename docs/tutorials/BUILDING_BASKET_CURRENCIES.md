@@ -55,7 +55,7 @@ You do not write tables or services for a new basket. The Basket domain in `app/
 - The models are `BasketAsset`, `BasketComponent`, `BasketValue` and `BasketPerformance`.
 - `BasketValueCalculationService` values a basket in USD.
 - `BasketRebalancingService` keeps component weights inside their bounds.
-- `BasketService` composes and decomposes baskets through `ComposeBasketWorkflow` and `DecomposeBasketWorkflow`.
+- `BasketService` composes and splits baskets. `BasketAccountService` books each exchange as one ledger posting.
 - The REST API lives under `/api/v2/baskets`, and the GraphQL schema is `graphql/basket.graphql`.
 
 A new basket is data. You add the component assets, create the basket and its components, and then use the existing services.
@@ -288,7 +288,7 @@ Content-Type: application/json
 
 `POST /api/v2/accounts/{uuid}/baskets/decompose` takes the same body, and `GET /api/v2/accounts/{uuid}/baskets` lists the account's basket holdings. The account must belong to the signed-in user.
 
-In code, `BasketService::composeBasket()` checks the basket, its weights and the account's balances, and then starts `ComposeBasketWorkflow`.
+In code, `BasketService::composeBasket()` checks the basket and its weights, and then books the exchange. The ledger refuses it when a balance is too small.
 
 ```php
 use App\Domain\Basket\Services\BasketService;
@@ -300,41 +300,9 @@ $result = app(BasketService::class)->composeBasket(
 );
 ```
 
-`ComposeBasketWorkflow` runs `ComposeBasketActivity`. If a later step fails, its compensation runs `DecomposeBasketActivity` to undo the composition.
+The exchange is one `conversion` posting through `LedgerPostingService`, inside the account. All parts leave and the basket arrives together, or nothing changes. Composing rounds each part up to a whole minor unit, and splitting rounds it down, so repeating the two cannot create money.
 
-```php
-// app/Domain/Basket/Workflows/ComposeBasketWorkflow.php (shipped)
-
-class ComposeBasketWorkflow extends Workflow
-{
-    public function execute(AccountUuid $accountUuid, string $basketCode, int $amount): Generator
-    {
-        try {
-            $result = yield ActivityStub::make(
-                ComposeBasketActivity::class,
-                $accountUuid,
-                $basketCode,
-                $amount
-            );
-
-            // Add compensation to decompose the basket if composition fails later
-            $this->addCompensation(
-                fn () => ActivityStub::make(
-                    DecomposeBasketActivity::class,
-                    $accountUuid,
-                    $basketCode,
-                    $amount
-                )
-            );
-
-            return $result;
-        } catch (Throwable $th) {
-            yield from $this->compensate();
-            throw $th;
-        }
-    }
-}
-```
+Both endpoints work only while `LEDGER_DIRECT_FUNDING_ENABLED` is on. It is off in production by default, and the endpoints then answer 404.
 
 ---
 
@@ -465,8 +433,7 @@ it('values a 50/50 USD and EUR basket', function () {
 - `tests/Feature/Basket/BasketRebalancingServiceTest.php`
 - `tests/Feature/Basket/BasketAccountServiceTest.php`
 - `tests/Feature/Basket/GcuBasketValueLookupTest.php`
-- `tests/Feature/Domain/Basket/Activities/ComposeBasketActivityTest.php`
-- `tests/Domain/Basket/Workflows/DecomposeBasketWorkflowTest.php`
+- `tests/Feature/Basket/BasketConversionTest.php`
 - `tests/Integration/GraphQL/BasketGraphQLTest.php`
 
 ---

@@ -52,6 +52,27 @@ class AgentComplianceTest extends TestCase
     }
 
     /**
+     * Each agent has its own stream, so a second agent can start a check too,
+     * and the limits are read from the stream the check was written to.
+     */
+    public function test_every_agent_has_its_own_identity_check(): void
+    {
+        $agents = [Str::uuid()->toString(), Str::uuid()->toString()];
+
+        foreach ($agents as $agentId) {
+            AgentComplianceAggregate::initiateKyc(
+                agentId: $agentId,
+                agentDid: 'did:example:' . Str::random(32),
+                level: KycVerificationLevel::BASIC,
+            )->persist();
+        }
+
+        foreach ($agents as $agentId) {
+            $this->assertSame($agentId, AgentComplianceAggregate::retrieve($agentId)->getAgentId());
+        }
+    }
+
+    /**
      * Test KYC verification process.
      */
     public function test_can_verify_agent_kyc(): void

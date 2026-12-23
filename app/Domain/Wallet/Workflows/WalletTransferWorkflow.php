@@ -20,7 +20,8 @@ class WalletTransferWorkflow extends Workflow
         AccountUuid $toAccountUuid,
         string $assetCode,
         int $amount,
-        ?string $reference = null
+        ?string $reference = null,
+        ?string $transferUuid = null
     ): Generator {
         return yield ActivityStub::make(
             TransferAssetActivity::class,
@@ -28,7 +29,8 @@ class WalletTransferWorkflow extends Workflow
             $toAccountUuid,
             $assetCode,
             $amount,
-            $reference
+            $reference,
+            $transferUuid
         );
     }
 }
