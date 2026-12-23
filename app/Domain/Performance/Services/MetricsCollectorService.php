@@ -8,6 +8,7 @@ use App\Domain\Performance\Aggregates\PerformanceMetrics;
 use App\Domain\Performance\Models\PerformanceMetric;
 use App\Domain\Performance\ValueObjects\MetricType;
 use App\Domain\Performance\ValueObjects\PerformanceThreshold;
+use App\Infrastructure\Database\Sql;
 use DateTimeImmutable;
 use DateTimeInterface;
 use Illuminate\Support\Facades\Cache;
@@ -120,7 +121,7 @@ class MetricsCollectorService
         $this->recordMetric('system.disk_usage', $diskUsage, MetricType::DISK_USAGE);
 
         // Database connections
-        $dbConnections = DB::connection()->select('show status like "Threads_connected"')[0]->Value ?? 0;
+        $dbConnections = Sql::openConnections() ?? 0;
         $this->recordMetric('database.connections', (float) $dbConnections, MetricType::GAUGE);
     }
 
@@ -139,10 +140,10 @@ class MetricsCollectorService
         $summary = [];
         foreach ($metrics as $metric) {
             $summary[$metric->name] = [
-                'average' => round($metric->avg_value, 2),
-                'min'     => round($metric->min_value, 2),
-                'max'     => round($metric->max_value, 2),
-                'count'   => $metric->count,
+                'average' => round((float) $metric->avg_value, 2),
+                'min'     => round((float) $metric->min_value, 2),
+                'max'     => round((float) $metric->max_value, 2),
+                'count'   => (int) $metric->count,
             ];
         }
 
@@ -374,7 +375,7 @@ class MetricsCollectorService
         return [
             'avg_query_time'   => round((float) ($queries->avg_value ?? 0), 2),
             'max_query_time'   => round((float) ($queries->max_value ?? 0), 2),
-            'connection_count' => DB::connection()->select('show status like "Threads_connected"')[0]->Value ?? 0,
+            'connection_count' => Sql::openConnections() ?? 0,
         ];
     }
 }

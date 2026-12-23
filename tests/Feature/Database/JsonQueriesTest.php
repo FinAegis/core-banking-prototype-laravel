@@ -17,11 +17,12 @@ use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Livewire\Livewire;
 
-function jsonQueriesAdminPanel(): void
+function jsonQueriesAdmin(): User
 {
     Filament::setCurrentPanel(Filament::getPanel('admin'));
     Filament::setServingStatus(true);
-    test()->actingAs(User::factory()->withAdminRole()->createOne());
+
+    return User::factory()->withAdminRole()->createOne();
 }
 
 function jsonQueriesSnapshot(string $name, int|float $value): PortfolioSnapshot
@@ -38,7 +39,7 @@ function jsonQueriesSnapshot(string $name, int|float $value): PortfolioSnapshot
 }
 
 it('sorts portfolio snapshots by their value as a number, and finds them by name', function (): void {
-    jsonQueriesAdminPanel();
+    $this->actingAs(jsonQueriesAdmin());
     [$nine, $hundred, $twenty] = [jsonQueriesSnapshot('Growth', 9), jsonQueriesSnapshot('Income', 100.5), jsonQueriesSnapshot('Balanced', 20)];
 
     Livewire::test(ListPortfolioSnapshots::class)
@@ -52,7 +53,7 @@ it('sorts portfolio snapshots by their value as a number, and finds them by name
 });
 
 it('lists only the votes without power or without a choice as invalid', function (): void {
-    jsonQueriesAdminPanel();
+    $this->actingAs(jsonQueriesAdmin());
     $valid = Vote::factory()->create(['voting_power' => 5, 'selected_options' => ['yes'], 'voted_at' => now()]);
     $powerless = Vote::factory()->create(['voting_power' => 0, 'selected_options' => ['yes'], 'voted_at' => now()]);
     $empty = Vote::factory()->create(['voting_power' => 5, 'selected_options' => [], 'voted_at' => now()]);

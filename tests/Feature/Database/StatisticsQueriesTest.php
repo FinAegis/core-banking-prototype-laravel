@@ -18,13 +18,16 @@ beforeEach(function (): void {
 
 it('counts the batch jobs of a user', function (): void {
     foreach (['completed', 'completed', 'failed'] as $status) {
-        BatchJob::factory()->create([
+        (new BatchJob())->forceFill([
+            'uuid'            => (string) Str::uuid(),
+            'name'            => 'Payroll',
+            'type'            => 'transfer',
             'user_uuid'       => $this->user->uuid,
             'status'          => $status,
             'total_items'     => 10,
             'processed_items' => 8,
             'failed_items'    => 2,
-        ]);
+        ])->save();
     }
 
     $controller = app(BatchProcessingController::class);

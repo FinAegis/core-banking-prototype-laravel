@@ -12,6 +12,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- The queries that FinAegis writes by hand now give the same answer on PostgreSQL, MySQL, MariaDB and SQLite. The few expressions that differ between databases are in one class, `App\Infrastructure\Database\Sql`, and a test keeps them out of the rest of the code. MySQL and MariaDB remain the supported databases for now.
+
+### Fixed
+- The account growth chart always shows the newest accounts. Before, it could leave out the current week or month. The chart of the last 24 hours no longer adds yesterday's movements of the same hour to today's. Both charts now also work when the database connection is named `mariadb`.
+- On MariaDB, the payment history of an account now includes the payments it received. Before, only the payments it sent were found.
+- On MySQL and MariaDB, a transaction whose reversal reason is empty no longer counts as a reversal.
+- The average duration of workflows is no longer negative, and the averages have two decimals.
+- The summary of performance metrics no longer ends in an error on MySQL and MariaDB.
+- The filter for invalid votes in the admin panel works together with the other filters. The search by name in the list of portfolio snapshots works on MySQL.
+- The average time of a refund counts minutes too, not only whole hours.
+
+### Added
 - SEPA sanctions screening can also use the OpenSanctions data, as a fourth list next to the European Union, United Nations and Lithuanian lists. It holds the entries of those three lists as OpenSanctions publishes them, with more spellings of the names, and the companies that those entries own or control. A company counts as controlled when listed owners hold more than half of it together, or when a listed owner's share is not known, also through other companies. The data is licensed, so the import downloads it only with the data delivery token, and the token never goes to another server. The import skips the download when the export has not changed and checks the file against its checksum. It is off by default and is not required in production; with `os` in `SEPA_SANCTIONS_LISTS`, the deployment check fails while the token is missing.
 - All migrations, including the tenant ones, now run on PostgreSQL. They build the same tables, columns, indexes and foreign keys as on MariaDB, apart from a short list of explained differences in `database/schema-parity-allowlist.php`. Not every feature works on PostgreSQL yet, so MySQL and MariaDB remain the supported databases for now.
 - `php artisan db:schema-parity` compares the schemas of two migrated databases and lists what differs. It only reads, and it says what it does not compare, such as column defaults and unsigned numbers. A new workflow runs it on every change, together with the tests on PostgreSQL 15. The workflow does not block a merge yet.

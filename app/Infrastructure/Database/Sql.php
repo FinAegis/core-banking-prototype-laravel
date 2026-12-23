@@ -122,7 +122,7 @@ final class Sql
         return match ($driver = $connection->getDriverName()) {
             'mysql', 'mariadb' => 'mysql',
             'pgsql', 'sqlite'  => $driver,
-            default => throw new InvalidArgumentException("No SQL for the database driver {$driver}"),
+            default            => throw new InvalidArgumentException("No SQL for the database driver {$driver}"),
         };
     }
 

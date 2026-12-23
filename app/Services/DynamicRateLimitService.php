@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Infrastructure\Database\Sql;
 use App\Models\User;
 use DB;
 use Exception;
@@ -202,9 +203,10 @@ class DynamicRateLimitService
     private function getDatabaseLoad(): float
     {
         try {
-            // Count active connections (MySQL specific)
-            $result = DB::select("SHOW STATUS LIKE 'Threads_connected'");
-            $connections = $result[0]->Value ?? 10;
+            $connections = Sql::openConnections();
+            if ($connections === null) {
+                return 0.5; // The database has no server to ask.
+            }
 
             // Assume high load with many connections
             return min(1.0, $connections / 50);
