@@ -131,9 +131,10 @@ These runbooks are for operators of the hosted Zelta deployment.
 
 ## Platform status
 
-FinAegis is an open-source reference platform. The current release is v7.20.16, from 23 December 2026.
+FinAegis is an open-source reference platform. The current release is v7.21.0, from 23 December 2026.
 
 ### Recent releases
+- **v7.21.0** makes PostgreSQL 15 and newer a supported database for new installations. MySQL and MariaDB are supported as before. Composing and splitting a basket work, a new transfer returns the identifier of the booked transfer, and the Docker setup starts on MySQL and on PostgreSQL.
 - **v7.20.16** repairs the history of money. The transaction history of an account, the compliance reports and the charts in the admin panel show the movements that the ledger booked. A wrong fraud verdict gives the account owner the earlier risk rating back, and every change of a fraud rule is recorded. Searches, email addresses and referral codes ignore letter case on PostgreSQL too. MySQL and MariaDB remain the supported databases.
 - **v7.20.15** fixes the staff tools for fraud, the completion of governance polls and the deletion of assets. An asset with financial records can no longer be deleted, and a balance changes only through the ledger. The migrations now also run on PostgreSQL, but MySQL and MariaDB remain the supported databases.
 - **v7.20.14** adds sanctions controls for SEPA payments after a legal review. Customers are checked against more lists by their verified identity, a confirmed match freezes the whole customer, and every hold gets a report task with a deadline. Decisions that release money need a second person. A transaction ban and the European Union rules on Russia are enforced. Everything stays off until SEPA is switched on.

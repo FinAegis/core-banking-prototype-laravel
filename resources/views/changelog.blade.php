@@ -5,7 +5,7 @@
 @section('seo')
     @include('partials.seo', [
         'title' => 'Changelog | ' . config('brand.name', 'Zelta'),
-        'description' => 'Release history for the ' . config('brand.name') . ' open-source core banking platform. Each entry lists what was added, changed and fixed from v7.0 to v7.20.15.',
+        'description' => 'Release history for the ' . config('brand.name') . ' open-source core banking platform. Each entry lists what was added, changed and fixed from v7.0 to v7.21.',
         'keywords' => 'changelog, release notes, updates, ' . config('brand.name', 'Zelta') . ', version history, core banking',
     ])
 
@@ -33,6 +33,21 @@
 
             @php
                 $releases = [
+                    [
+                        'version' => 'v7.21.0',
+                        'date' => 'December 23, 2026',
+                        'label' => 'Platform',
+                        'label_color' => 'slate',
+                        'badge_color' => 'bg-slate-100 text-slate-700 border-slate-200',
+                        'dot_color' => 'bg-slate-500',
+                        'items' => [
+                            'A new installation can run on PostgreSQL 15 or newer. MySQL and MariaDB are supported as before.',
+                            'The deployment guide describes the installation, the backup and the restore on PostgreSQL.',
+                            'Composing and splitting a basket work. Each exchange is one posting in the ledger.',
+                            'A new transfer returns the identifier under which it can be found later.',
+                            'The Docker setup starts again, and an automatic check tries it on MySQL and on PostgreSQL.',
+                        ],
+                    ],
                     [
                         'version' => 'v7.20.16',
                         'date' => 'December 23, 2026',

@@ -2,7 +2,7 @@
 
 > FinAegis is open-source software. Using it does not make a deployment compliant. Licensing and regulatory compliance are the responsibility of the operator of each deployment. Nothing here is legal advice.
 
-This guide explains how to deploy FinAegis, from a local Docker setup to a Kubernetes cluster. It describes the files that ship in this repository: `docker-compose.yml`, `docker/Dockerfile`, the Helm chart in `helm/finaegis` and the environment templates. The release described here is v7.19.2.
+This guide explains how to deploy FinAegis, from a local Docker setup to a Kubernetes cluster. It describes the files that ship in this repository: `docker-compose.yml`, `docker/Dockerfile`, the Helm chart in `helm/finaegis` and the environment templates. The release described here is v7.21.0.
 
 ## Table of Contents
 
@@ -300,7 +300,7 @@ On Kubernetes, add `helm/finaegis/values-postgresql.yaml` after the values file 
 helm upgrade --install finaegis ./helm/finaegis \
   --values ./helm/finaegis/values-production.yaml \
   --values ./helm/finaegis/values-postgresql.yaml \
-  --set image.tag=<a release newer than 7.20.16> \
+  --set image.tag=7.21.0 \
   --namespace finaegis
 ```
 

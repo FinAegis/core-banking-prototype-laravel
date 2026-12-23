@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [7.21.0] - 2026-12-23
+
 ### Added
 - FinAegis can now be installed on PostgreSQL 15 and newer. MySQL and MariaDB are supported as before, and MariaDB stays the default. Only a new installation is supported, because there is no tool that moves the data of an existing installation from MySQL or MariaDB. The [Deployment Guide](docs/10-OPERATIONS/DEPLOYMENT_GUIDE.md#postgresql) describes the installation, the backup and the restore.
 - A developer can start the local environment on PostgreSQL with `docker-compose.pgsql.yml`, and a Kubernetes installation uses `helm/finaegis/values-postgresql.yaml`. The production image contains the PHP extension and the client tools for PostgreSQL.
