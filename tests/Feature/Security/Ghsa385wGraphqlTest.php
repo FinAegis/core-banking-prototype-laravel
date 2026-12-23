@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Domain\Account\DataObjects\Money;
 use App\Domain\Account\Models\Account;
+use App\Domain\Account\Models\TransactionProjection;
 use App\Domain\Asset\Models\Asset;
 use App\Domain\CardIssuance\Enums\CardNetwork;
 use App\Domain\CardIssuance\Enums\CardStatus;
@@ -25,7 +26,6 @@ use App\Domain\Relayer\Services\SmartAccountService;
 use App\Domain\Wallet\Exceptions\AddressRegistrationRejectedException;
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
@@ -260,31 +260,30 @@ function g385wDemoCard(string $token): VirtualCard
 }
 
 /**
- * Store a MoneyTransferred event between two accounts, as the ledger does.
+ * Both history rows of one completed transfer, as the ledger writes them.
+ *
+ * @return string the uuid of the posting, by which the transfer is read
  */
-function g385wTransferEvent(Account $from, Account $to): void
+function g385wTransfer(Account $from, Account $to): string
 {
-    DB::table('stored_events')->insert([
-        'aggregate_uuid'    => $from->uuid,
-        'aggregate_version' => 1,
-        'event_version'     => 1,
-        'event_class'       => 'App\\Domain\\Account\\Events\\MoneyTransferred',
-        'event_properties'  => json_encode([
-            'from_uuid' => $from->uuid,
-            'to_uuid'   => $to->uuid,
-            'money'     => ['amount' => 2500],
-            'hash'      => ['hash' => 'g385w-hash'],
-        ]),
-        'meta_data'  => '{}',
-        'created_at' => now(),
-    ]);
+    $posting = (string) Str::uuid();
+
+    foreach ([['transfer_out', $from, $to], ['transfer_in', $to, $from]] as [$type, $account, $related]) {
+        TransactionProjection::factory()->create([
+            'type'                   => $type,
+            'account_uuid'           => $account->uuid,
+            'related_account_uuid'   => $related->uuid,
+            'amount'                 => 2500,
+            'transaction_group_uuid' => $posting,
+        ]);
+    }
+
+    return $posting;
 }
 
-function g385wMoneyEventCount(): int
+function g385wMovementCount(): int
 {
-    return DB::table('stored_events')->pluck('event_class')
-        ->filter(fn (mixed $class): bool => str_starts_with((string) $class, 'App\\Domain\\Account\\Events\\'))
-        ->count();
+    return TransactionProjection::query()->count();
 }
 
 describe('C21 regulatory reports are compliance-only on GraphQL', function (): void {
@@ -681,18 +680,18 @@ describe('C53 smartAccountNonce and BIAN payment reads by a non-party', function
         $payee = g385wCustomer();
         $from = Account::factory()->create(['user_uuid' => $payer->uuid]);
         $to = Account::factory()->create(['user_uuid' => $payee->uuid]);
-        g385wTransferEvent($from, $to);
+        $payment = g385wTransfer($from, $to);
         $outsider = g385wCustomer();
-        $events = g385wMoneyEventCount();
+        $movements = g385wMovementCount();
 
         Sanctum::actingAs($outsider, ['read', 'write', 'delete']);
-        $this->getJson("/api/bian/payment-initiation/{$from->uuid}/retrieve")->assertNotFound();
-        $this->postJson("/api/bian/payment-initiation/{$from->uuid}/payment-status/request")
+        $this->getJson("/api/bian/payment-initiation/{$payment}/retrieve")->assertNotFound();
+        $this->postJson("/api/bian/payment-initiation/{$payment}/payment-status/request")
             ->assertOk()
             ->assertJsonPath('paymentStatusRecord.paymentStatus', 'not_found')
             ->assertJsonPath('paymentStatusRecord.eventCount', 0);
 
-        expect(g385wMoneyEventCount())->toBe($events);
+        expect(g385wMovementCount())->toBe($movements);
     });
 
     it('serves the BIAN payment retrieve and status request to the payer and the payee', function (): void {
@@ -700,14 +699,14 @@ describe('C53 smartAccountNonce and BIAN payment reads by a non-party', function
         $payee = g385wCustomer();
         $from = Account::factory()->create(['user_uuid' => $payer->uuid]);
         $to = Account::factory()->create(['user_uuid' => $payee->uuid]);
-        g385wTransferEvent($from, $to);
+        $payment = g385wTransfer($from, $to);
 
         foreach ([$payer, $payee] as $party) {
             Sanctum::actingAs($party, ['read', 'write', 'delete']);
-            $this->getJson("/api/bian/payment-initiation/{$from->uuid}/retrieve")
+            $this->getJson("/api/bian/payment-initiation/{$payment}/retrieve")
                 ->assertOk()
                 ->assertJsonPath('paymentInitiationTransaction.paymentDetails.payeeReference', $to->uuid);
-            $this->postJson("/api/bian/payment-initiation/{$from->uuid}/payment-status/request")
+            $this->postJson("/api/bian/payment-initiation/{$payment}/payment-status/request")
                 ->assertOk()
                 ->assertJsonPath('paymentStatusRecord.paymentStatus', 'completed')
                 ->assertJsonPath('paymentStatusRecord.eventCount', 1);
