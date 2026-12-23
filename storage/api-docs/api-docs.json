@@ -9601,6 +9601,9 @@
                                                             "transactionAmount": {
                                                                 "type": "integer"
                                                             },
+                                                            "transactionCurrency": {
+                                                                "type": "string"
+                                                            },
                                                             "transactionDateTime": {
                                                                 "type": "string",
                                                                 "format": "date-time"
@@ -10292,6 +10295,9 @@
                                                             },
                                                             "paymentAmount": {
                                                                 "type": "integer"
+                                                            },
+                                                            "paymentCurrency": {
+                                                                "type": "string"
                                                             },
                                                             "paymentDateTime": {
                                                                 "type": "string",
@@ -45611,7 +45617,7 @@
                     "Transactions"
                 ],
                 "summary": "Get transaction history for an account",
-                "description": "Retrieves paginated transaction history from event store",
+                "description": "Returns the movements of money on the account, newest first",
                 "operationId": "getAccountTransactions",
                 "parameters": [
                     {

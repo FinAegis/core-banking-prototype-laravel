@@ -6,10 +6,11 @@ namespace App\Http\Controllers\Api\BIAN;
 
 use App\Domain\Account\DataObjects\AccountUuid;
 use App\Domain\Account\DataObjects\Money;
+use App\Domain\Account\Ledger\MoneyHistory;
 use App\Domain\Account\Models\Account;
+use App\Domain\Account\Models\TransactionProjection;
 use App\Domain\Asset\Workflows\AssetTransferWorkflow;
 use App\Http\Controllers\Controller;
-use DB;
 use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -314,22 +315,12 @@ class PaymentInitiationController extends Controller
         response: 401,
         description: 'Unauthenticated'
     )]
-    public function retrieve(string $crReferenceId): JsonResponse
+    public function retrieve(MoneyHistory $history, string $crReferenceId): JsonResponse
     {
-        // Query stored events for transfer details
-        $event = DB::table('stored_events')
-            ->where('event_class', 'App\Domain\Account\Events\MoneyTransferred')
-            ->where('aggregate_uuid', $crReferenceId)
-            ->first();
-
-        if (! $event) {
-            abort(404, 'Payment transaction not found');
-        }
-
-        $properties = json_decode($event->event_properties, true);
+        $payment = $history->transfer($crReferenceId);
 
         // Only parties to the payment may read it; anything else is "not found".
-        if (! $this->userOwnsAnyAccount($this->partyAccountUuids($event))) {
+        if ($payment === null || ! $this->userIsParty($payment)) {
             abort(404, 'Payment transaction not found');
         }
 
@@ -339,16 +330,16 @@ class PaymentInitiationController extends Controller
                     'crReferenceId'  => $crReferenceId,
                     'paymentStatus'  => 'completed',
                     'paymentDetails' => [
-                        'payerReference'  => $properties['from_uuid'] ?? $event->aggregate_uuid,
-                        'payeeReference'  => $properties['to_uuid'] ?? null,
-                        'paymentAmount'   => $properties['money']['amount'] ?? 0,
-                        'paymentCurrency' => 'USD',
+                        'payerReference'  => MoneyHistory::payerUuid($payment),
+                        'payeeReference'  => MoneyHistory::payeeUuid($payment),
+                        'paymentAmount'   => $payment->amount,
+                        'paymentCurrency' => $payment->asset_code,
                     ],
                     'paymentSchedule' => [
-                        'initiationDate' => $event->created_at,
-                        'completionDate' => $event->created_at,
+                        'initiationDate' => $payment->created_at?->toIso8601String(),
+                        'completionDate' => $payment->created_at?->toIso8601String(),
                     ],
-                    'paymentReference' => $properties['hash']['hash'] ?? null,
+                    'paymentReference' => $payment->hash,
                 ],
             ]
         );
@@ -456,36 +447,13 @@ class PaymentInitiationController extends Controller
         response: 401,
         description: 'Unauthenticated'
     )]
-    public function requestPaymentStatus(string $crReferenceId): JsonResponse
+    public function requestPaymentStatus(MoneyHistory $history, string $crReferenceId): JsonResponse
     {
-        // Query for payment events
-        $events = DB::table('stored_events')
-            ->where('aggregate_uuid', $crReferenceId)
-            ->whereIn(
-                'event_class',
-                [
-                    'App\Domain\Account\Events\MoneyTransferred',
-                    'App\Domain\Account\Events\MoneyAdded',
-                    'App\Domain\Account\Events\MoneySubtracted',
-                ]
-            )
-            ->orderBy('created_at', 'desc')
-            ->get();
-
-        // Events of an account the caller does not own are reported exactly
-        // like an unknown reference.
-        if ($events->isNotEmpty()) {
-            $parties = [$crReferenceId];
-            foreach ($events as $event) {
-                $parties = array_merge($parties, $this->partyAccountUuids($event));
-            }
-
-            if (! $this->userOwnsAnyAccount($parties)) {
-                $events = collect();
-            }
-        }
-
-        $status = $events->isEmpty() ? 'not_found' : 'completed';
+        // A payment between accounts the caller does not own is reported
+        // exactly like an unknown reference.
+        $payment = $history->transfer($crReferenceId);
+        $booked = $payment !== null && $this->userIsParty($payment);
+        $status = $booked ? 'completed' : 'not_found';
 
         return response()->json(
             [
@@ -494,7 +462,7 @@ class PaymentInitiationController extends Controller
                     'bqReferenceId'       => Str::uuid()->toString(),
                     'paymentStatus'       => $status,
                     'statusCheckDateTime' => now()->toIso8601String(),
-                    'eventCount'          => $events->count(),
+                    'eventCount'          => $booked ? 1 : 0,
                 ],
             ]
         );
@@ -539,6 +507,7 @@ class PaymentInitiationController extends Controller
         new OA\Property(property: 'payerReference', type: 'string'),
         new OA\Property(property: 'payeeReference', type: 'string'),
         new OA\Property(property: 'paymentAmount', type: 'integer'),
+        new OA\Property(property: 'paymentCurrency', type: 'string'),
         new OA\Property(property: 'paymentDateTime', type: 'string', format: 'date-time'),
         new OA\Property(property: 'paymentHash', type: 'string', nullable: true),
         ])),
@@ -559,7 +528,7 @@ class PaymentInitiationController extends Controller
         response: 401,
         description: 'Unauthenticated'
     )]
-    public function retrievePaymentHistory(Request $request, string $accountReference): JsonResponse
+    public function retrievePaymentHistory(Request $request, MoneyHistory $history, string $accountReference): JsonResponse
     {
         $account = Account::where('uuid', $accountReference)->firstOrFail();
 
@@ -575,52 +544,29 @@ class PaymentInitiationController extends Controller
             ]
         );
 
-        // Query stored events for payment history
-        $query = DB::table('stored_events')
-            ->where('event_class', 'App\Domain\Account\Events\MoneyTransferred')
-            ->where(
-                function ($q) use ($accountReference) {
-                    $q->where('aggregate_uuid', $accountReference)
-                        ->orWhere('event_properties->to_uuid', $accountReference)
-                        ->orWhere('event_properties->from_uuid', $accountReference);
-                }
-            );
-
-        if (isset($validated['fromDate'])) {
-            $query->where('created_at', '>=', $validated['fromDate']);
-        }
-
-        if (isset($validated['toDate'])) {
-            $query->where('created_at', '<=', $validated['toDate']);
-        }
-
-        $events = $query->orderBy('created_at', 'desc')->get();
-
-        $payments = $events->map(
-            function ($event) use ($accountReference) {
-                $properties = json_decode($event->event_properties, true);
-                $fromUuid = $properties['from_uuid'] ?? $event->aggregate_uuid;
-                $toUuid = $properties['to_uuid'] ?? null;
-
-                return [
-                    'paymentReference' => $event->aggregate_uuid,
-                    'paymentDirection' => $fromUuid === $accountReference ? 'sent' : 'received',
-                    'payerReference'   => $fromUuid,
-                    'payeeReference'   => $toUuid,
-                    'paymentAmount'    => $properties['money']['amount'] ?? 0,
-                    'paymentDateTime'  => $event->created_at,
-                    'paymentHash'      => $properties['hash']['hash'] ?? null,
-                ];
-            }
+        $query = MoneyHistory::between(
+            $history->transfersOf($account->uuid),
+            $validated['fromDate'] ?? null,
+            $validated['toDate'] ?? null
         );
 
-        if (isset($validated['paymentDirection']) && $validated['paymentDirection'] !== 'all') {
-            $payments = $payments->filter(
-                function ($payment) use ($validated) {
-                    return $payment['paymentDirection'] === $validated['paymentDirection'];
-                }
-            );
+        $direction = $validated['paymentDirection'] ?? 'all';
+        if ($direction !== 'all') {
+            $query->where('type', $direction === 'sent' ? 'transfer_out' : 'transfer_in');
         }
+
+        $payments = $query->get()->map(
+            fn (TransactionProjection $row): array => [
+                'paymentReference' => $row->transaction_group_uuid,
+                'paymentDirection' => $row->type === 'transfer_out' ? 'sent' : 'received',
+                'payerReference'   => MoneyHistory::payerUuid($row),
+                'payeeReference'   => MoneyHistory::payeeUuid($row),
+                'paymentAmount'    => $row->amount,
+                'paymentCurrency'  => $row->asset_code,
+                'paymentDateTime'  => $row->created_at?->toIso8601String(),
+                'paymentHash'      => $row->hash,
+            ]
+        );
 
         return response()->json(
             [
@@ -639,37 +585,10 @@ class PaymentInitiationController extends Controller
         );
     }
 
-    /**
-     * Account uuids that are a party to a stored money event: the aggregate
-     * itself plus the from/to accounts of a transfer.
-     *
-     * @return list<string>
-     */
-    private function partyAccountUuids(object $event): array
+    private function userIsParty(TransactionProjection $payment): bool
     {
-        $properties = json_decode((string) ($event->event_properties ?? ''), true);
-        $properties = is_array($properties) ? $properties : [];
-
-        $uuids = [
-            (string) ($event->aggregate_uuid ?? ''),
-            (string) ($properties['from_uuid'] ?? ''),
-            (string) ($properties['to_uuid'] ?? ''),
-            (string) ($properties['from']['uuid'] ?? ''),
-            (string) ($properties['to']['uuid'] ?? ''),
-        ];
-
-        return array_values(array_unique(array_filter($uuids, static fn (string $uuid): bool => $uuid !== '')));
-    }
-
-    /**
-     * @param  list<string>  $accountUuids
-     */
-    private function userOwnsAnyAccount(array $accountUuids): bool
-    {
-        $user = Auth::user();
-
-        foreach ($accountUuids as $uuid) {
-            if ($uuid !== '' && Account::findOwnedBy($uuid, $user) !== null) {
+        foreach ([$payment->account_uuid, $payment->related_account_uuid] as $uuid) {
+            if ($uuid !== null && Account::findOwnedBy($uuid, Auth::user()) !== null) {
                 return true;
             }
         }

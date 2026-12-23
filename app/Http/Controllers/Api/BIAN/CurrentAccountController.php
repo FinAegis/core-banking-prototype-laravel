@@ -6,7 +6,9 @@ namespace App\Http\Controllers\Api\BIAN;
 
 use App\Domain\Account\DataObjects\AccountUuid;
 use App\Domain\Account\DataObjects\Money;
+use App\Domain\Account\Ledger\MoneyHistory;
 use App\Domain\Account\Models\Account;
+use App\Domain\Account\Models\TransactionProjection;
 use App\Domain\Account\Services\AccountService;
 use App\Domain\Account\Workflows\CreateAccountWorkflow;
 use App\Domain\Account\Workflows\DepositAccountWorkflow;
@@ -15,7 +17,6 @@ use App\Domain\Account\Workflows\UnfreezeAccountWorkflow;
 use App\Domain\Account\Workflows\WithdrawAccountWorkflow;
 use App\Http\Controllers\Controller;
 use App\Support\StaffRoles;
-use DB;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -709,6 +710,7 @@ class CurrentAccountController extends Controller
         new OA\Property(property: 'transactionReference', type: 'string'),
         new OA\Property(property: 'transactionType', type: 'string', enum: ['credit', 'debit']),
         new OA\Property(property: 'transactionAmount', type: 'integer'),
+        new OA\Property(property: 'transactionCurrency', type: 'string'),
         new OA\Property(property: 'transactionDateTime', type: 'string', format: 'date-time'),
         new OA\Property(property: 'transactionDescription', type: 'string'),
         ])),
@@ -729,7 +731,7 @@ class CurrentAccountController extends Controller
         response: 401,
         description: 'Unauthenticated'
     )]
-    public function retrieveTransactionReport(Request $request, string $crReferenceId): JsonResponse
+    public function retrieveTransactionReport(Request $request, MoneyHistory $history, string $crReferenceId): JsonResponse
     {
         $account = $this->findOwnedAccount($crReferenceId);
 
@@ -741,49 +743,31 @@ class CurrentAccountController extends Controller
             ]
         );
 
-        // Query stored events for transaction history
-        $query = DB::table('stored_events')
-            ->where('aggregate_uuid', $crReferenceId)
-            ->whereIn(
-                'event_class',
-                [
-                    'App\Domain\Account\Events\MoneyAdded',
-                    'App\Domain\Account\Events\MoneySubtracted',
-                ]
-            );
+        $query = MoneyHistory::between(
+            $history->ofAccount($account->uuid),
+            $validated['fromDate'] ?? null,
+            $validated['toDate'] ?? null
+        );
 
-        if (isset($validated['fromDate'])) {
-            $query->where('created_at', '>=', $validated['fromDate']);
+        $type = $validated['transactionType'] ?? 'all';
+        if ($type !== 'all') {
+            $query->whereIn('type', $type === 'credit' ? MoneyHistory::INCOMING : MoneyHistory::OUTGOING);
         }
 
-        if (isset($validated['toDate'])) {
-            $query->where('created_at', '<=', $validated['toDate']);
-        }
-
-        $events = $query->orderBy('created_at', 'desc')->get();
-
-        $transactions = $events->map(
-            function ($event) {
-                $properties = json_decode($event->event_properties, true);
-                $eventClass = class_basename($event->event_class);
+        $transactions = $query->get()->map(
+            function (TransactionProjection $row): array {
+                $credit = in_array($row->type, MoneyHistory::INCOMING, true);
 
                 return [
-                    'transactionReference'   => $event->aggregate_uuid,
-                    'transactionType'        => $eventClass === 'MoneyAdded' ? 'credit' : 'debit',
-                    'transactionAmount'      => $properties['money']['amount'] ?? 0,
-                    'transactionDateTime'    => $event->created_at,
-                    'transactionDescription' => $eventClass === 'MoneyAdded' ? 'Deposit' : 'Withdrawal',
+                    'transactionReference'   => $row->uuid,
+                    'transactionType'        => $credit ? 'credit' : 'debit',
+                    'transactionAmount'      => $row->amount,
+                    'transactionCurrency'    => $row->asset_code,
+                    'transactionDateTime'    => $row->created_at?->toIso8601String(),
+                    'transactionDescription' => $row->description ?? ($credit ? 'Deposit' : 'Withdrawal'),
                 ];
             }
         );
-
-        if (isset($validated['transactionType']) && $validated['transactionType'] !== 'all') {
-            $transactions = $transactions->filter(
-                function ($transaction) use ($validated) {
-                    return $transaction['transactionType'] === $validated['transactionType'];
-                }
-            );
-        }
 
         return response()->json(
             [

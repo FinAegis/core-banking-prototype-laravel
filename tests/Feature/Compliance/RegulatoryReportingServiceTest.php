@@ -2,13 +2,12 @@
 
 declare(strict_types=1);
 
-use App\Domain\Account\Events\MoneyAdded;
 use App\Domain\Account\Models\Account;
+use App\Domain\Account\Models\TransactionProjection;
 use App\Domain\Compliance\Models\AuditLog;
 use App\Domain\Compliance\Services\RegulatoryReportingService;
 use App\Models\User;
 use Illuminate\Support\Facades\Storage;
-use Spatie\EventSourcing\StoredEvents\Models\EloquentStoredEvent as StoredEvent;
 
 beforeEach(function () {
     Storage::fake();
@@ -32,34 +31,10 @@ test('generates currency transaction report for large transactions', function ()
     $date = now();
 
     // Create a large transaction (over $10,000)
-    $largeEvent = new StoredEvent();
-    $largeEvent->aggregate_uuid = $this->accounts['approved']->uuid;
-    $largeEvent->aggregate_version = 1;
-    $largeEvent->event_version = 1;
-    $largeEvent->event_class = MoneyAdded::class;
-    $largeEvent->event_properties = [
-        'money' => ['amount' => 1500000, 'currency' => 'USD'], // $15,000
-        'hash'  => ['value' => hash('sha3-512', 'test')],
-    ];
-    /** @phpstan-ignore-next-line */
-    $largeEvent->meta_data = [];
-    $largeEvent->created_at = $date;
-    $largeEvent->save();
+    TransactionProjection::factory()->deposit()->create(['account_uuid' => $this->accounts['approved']->uuid, 'amount' => 1500000, 'created_at' => $date]);
 
     // Create a small transaction (under threshold)
-    $smallEvent = new StoredEvent();
-    $smallEvent->aggregate_uuid = $this->accounts['approved']->uuid;
-    $smallEvent->aggregate_version = 2;
-    $smallEvent->event_version = 1;
-    $smallEvent->event_class = MoneyAdded::class;
-    $smallEvent->event_properties = [
-        'money' => ['amount' => 50000, 'currency' => 'USD'], // $500
-        'hash'  => ['value' => hash('sha3-512', 'test2')],
-    ];
-    /** @phpstan-ignore-next-line */
-    $smallEvent->meta_data = [];
-    $smallEvent->created_at = $date;
-    $smallEvent->save();
+    TransactionProjection::factory()->deposit()->create(['account_uuid' => $this->accounts['approved']->uuid, 'amount' => 50000, 'created_at' => $date]);
 
     $filename = $this->reportingService->generateCTR($date);
 
@@ -83,19 +58,7 @@ test('detects suspicious patterns for SAR candidates', function () {
     // Create rapid succession transactions (potential structuring)
     $account = $this->accounts['high_risk'];
     for ($i = 0; $i < 15; $i++) {
-        $event = new StoredEvent();
-        $event->aggregate_uuid = $account->uuid;
-        $event->aggregate_version = $i + 1;
-        $event->event_version = 1;
-        $event->event_class = MoneyAdded::class;
-        $event->event_properties = [
-            'money' => ['amount' => 950000, 'currency' => 'USD'], // Just under $10k
-            'hash'  => ['value' => hash('sha3-512', "test{$i}")],
-        ];
-        /** @phpstan-ignore-next-line */
-        $event->meta_data = [];
-        $event->created_at = $startDate->copy()->addHours($i);
-        $event->save();
+        TransactionProjection::factory()->deposit()->create(['account_uuid' => $account->uuid, 'amount' => 950000, 'created_at' => $startDate->copy()->addHours($i)]);
     }
 
     $filename = $this->reportingService->generateSARCandidates($startDate, $endDate);
@@ -174,19 +137,7 @@ test('detects round number transaction patterns', function () {
     $amounts = [1000000, 2000000, 5000000, 10000000]; // $10k, $20k, $50k, $100k
     foreach ($amounts as $i => $amount) {
         for ($j = 0; $j < 2; $j++) { // Create 2 of each to meet threshold
-            $event = new StoredEvent();
-            $event->aggregate_uuid = $account->uuid;
-            $event->aggregate_version = ($i * 2) + $j + 1;
-            $event->event_version = 1;
-            $event->event_class = MoneyAdded::class;
-            $event->event_properties = [
-                'money' => ['amount' => $amount, 'currency' => 'USD'],
-                'hash'  => ['value' => hash('sha3-512', "test{$i}{$j}")],
-            ];
-            /** @phpstan-ignore-next-line */
-            $event->meta_data = [];
-            $event->created_at = $startDate->copy()->addDays($i);
-            $event->save();
+            TransactionProjection::factory()->deposit()->create(['account_uuid' => $account->uuid, 'amount' => $amount, 'created_at' => $startDate->copy()->addDays($i)]);
         }
     }
 

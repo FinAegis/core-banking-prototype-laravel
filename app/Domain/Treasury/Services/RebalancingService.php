@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Domain\Treasury\Services;
 
+use App\Domain\Shared\EventSourcing\StoredEventName;
 use App\Domain\Treasury\Aggregates\PortfolioAggregate;
-use App\Domain\Treasury\Models\PortfolioEvent;
+use App\Domain\Treasury\Events\Portfolio\PortfolioRebalanced;
+use App\Domain\Treasury\Events\Portfolio\RebalancingTriggered;
+use App\Domain\Treasury\Models\TreasuryEvent;
 use Exception;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -198,10 +201,10 @@ class RebalancingService
         return Cache::remember($cacheKey, self::CACHE_TTL, function () use ($portfolioId) {
             try {
                 // Query portfolio events for rebalancing history
-                $events = PortfolioEvent::where('aggregate_uuid', $portfolioId)
+                $events = TreasuryEvent::where('aggregate_uuid', $portfolioId)
                     ->whereIn('event_class', [
-                        'App\Domain\Treasury\Events\Portfolio\PortfolioRebalanced',
-                        'App\Domain\Treasury\Events\Portfolio\RebalancingTriggered',
+                        ...StoredEventName::all(PortfolioRebalanced::class),
+                        ...StoredEventName::all(RebalancingTriggered::class),
                     ])
                     ->orderBy('created_at', 'desc')
                     ->limit(50)
@@ -213,7 +216,7 @@ class RebalancingService
 
                     return [
                         'event_id'     => $event->id,
-                        'event_type'   => class_basename($event->event_class),
+                        'event_type'   => StoredEventName::short($event->event_class),
                         'portfolio_id' => $event->aggregate_uuid,
                         'timestamp'    => is_string($event->created_at) ? $event->created_at : $event->created_at->toISOString(),
                         'data'         => $eventData,
@@ -254,8 +257,8 @@ class RebalancingService
 
         $averageFrequency = null;
         if ($totalRebalances > 1 && $firstRebalance && $lastRebalance) {
-            $daysDifference = now()->parse($lastRebalance['timestamp'])
-                ->diffInDays(now()->parse($firstRebalance['timestamp']));
+            $daysDifference = now()->parse($firstRebalance['timestamp'])
+                ->diffInDays(now()->parse($lastRebalance['timestamp']));
             $averageFrequency = $daysDifference / ($totalRebalances - 1);
         }
 

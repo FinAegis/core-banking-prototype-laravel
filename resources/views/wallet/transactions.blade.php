@@ -10,10 +10,10 @@
             <div class="bg-white dark:bg-gray-800 overflow-hidden shadow-xl sm:rounded-lg">
                 <div class="p-6 lg:p-8" x-data="transactionHistory()">
                     <!-- Filters -->
-                    <div class="mb-6 grid grid-cols-1 md:grid-cols-4 gap-4">
+                    <div class="mb-6 grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div>
                             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Asset</label>
-                            <select x-model="filters.asset" @change="loadTransactions()" class="w-full rounded-md border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white">
+                            <select x-model="filters.asset" @change="goToPage(1)" class="w-full rounded-md border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white">
                                 <option value="">All Assets</option>
                                 <option value="GCU">GCU</option>
                                 <option value="USD">USD</option>
@@ -24,62 +24,11 @@
                         
                         <div>
                             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Type</label>
-                            <select x-model="filters.type" @change="loadTransactions()" class="w-full rounded-md border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white">
+                            <select x-model="filters.type" @change="goToPage(1)" class="w-full rounded-md border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white">
                                 <option value="">All Types</option>
-                                <option value="deposit">Deposits</option>
-                                <option value="withdrawal">Withdrawals</option>
-                                <option value="transfer_in">Transfers In</option>
-                                <option value="transfer_out">Transfers Out</option>
-                                <option value="conversion">Conversions</option>
+                                <option value="credit">Money in</option>
+                                <option value="debit">Money out</option>
                             </select>
-                        </div>
-                        
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Date Range</label>
-                            <select x-model="filters.range" @change="loadTransactions()" class="w-full rounded-md border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white">
-                                <option value="7">Last 7 days</option>
-                                <option value="30">Last 30 days</option>
-                                <option value="90">Last 90 days</option>
-                                <option value="365">Last year</option>
-                                <option value="">All time</option>
-                            </select>
-                        </div>
-                        
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Search</label>
-                            <input 
-                                type="text" 
-                                x-model="filters.search" 
-                                @input.debounce.300ms="loadTransactions()"
-                                placeholder="Reference, description..."
-                                class="w-full rounded-md border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
-                            >
-                        </div>
-                    </div>
-
-                    <!-- Summary Cards -->
-                    <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
-                        <div class="bg-gray-50 dark:bg-gray-700 rounded-lg p-4">
-                            <p class="text-sm text-gray-600 dark:text-gray-400">Total In</p>
-                            <p class="text-xl font-bold text-green-600 dark:text-green-400">
-                                +$<span x-text="formatAmount(summary.total_in)">0.00</span>
-                            </p>
-                        </div>
-                        <div class="bg-gray-50 dark:bg-gray-700 rounded-lg p-4">
-                            <p class="text-sm text-gray-600 dark:text-gray-400">Total Out</p>
-                            <p class="text-xl font-bold text-red-600 dark:text-red-400">
-                                -$<span x-text="formatAmount(summary.total_out)">0.00</span>
-                            </p>
-                        </div>
-                        <div class="bg-gray-50 dark:bg-gray-700 rounded-lg p-4">
-                            <p class="text-sm text-gray-600 dark:text-gray-400">Net Change</p>
-                            <p class="text-xl font-bold" :class="summary.net_change >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'">
-                                <span x-text="summary.net_change >= 0 ? '+' : ''"></span>$<span x-text="formatAmount(Math.abs(summary.net_change))">0.00</span>
-                            </p>
-                        </div>
-                        <div class="bg-gray-50 dark:bg-gray-700 rounded-lg p-4">
-                            <p class="text-sm text-gray-600 dark:text-gray-400">Transactions</p>
-                            <p class="text-xl font-bold text-gray-900 dark:text-white" x-text="summary.count">0</p>
                         </div>
                     </div>
 
@@ -93,7 +42,6 @@
                                     <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Description</th>
                                     <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Asset</th>
                                     <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Amount</th>
-                                    <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Balance</th>
                                     <th class="px-6 py-3 text-center text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Status</th>
                                 </tr>
                             </thead>
@@ -124,10 +72,7 @@
                                             </div>
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-sm text-right font-medium" :class="transaction.amount >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'">
-                                            <span x-text="transaction.amount >= 0 ? '+' : ''"></span><span x-text="formatCurrencyAmount(transaction.amount, transaction.asset_code)"></span>
-                                        </td>
-                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-right text-gray-900 dark:text-white">
-                                            <span x-text="formatCurrencyAmount(transaction.balance_after, transaction.asset_code)"></span>
+                                            <span x-text="transaction.amount >= 0 ? '+' : '-'"></span><span x-text="formatCurrencyAmount(transaction.amount, transaction.asset_code)"></span>
                                         </td>
                                         <td class="px-6 py-4 whitespace-nowrap text-center">
                                             <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800 dark:bg-green-800 dark:text-green-100">
@@ -137,11 +82,11 @@
                                     </tr>
                                 </template>
                                 <tr x-show="transactions.length === 0">
-                                    <td colspan="7" class="px-6 py-12 text-center text-gray-500 dark:text-gray-400">
+                                    <td colspan="6" class="px-6 py-12 text-center text-gray-500 dark:text-gray-400">
                                         <svg class="mx-auto h-12 w-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path>
                                         </svg>
-                                        <p class="mt-2">No transactions found</p>
+                                        <p class="mt-2" x-text="failed ? 'Your transactions could not be loaded. Please try again.' : 'No transactions found'"></p>
                                     </td>
                                 </tr>
                             </tbody>
@@ -188,22 +133,15 @@
     <script>
         function transactionHistory() {
             return {
-                transactions: @json($transactionsJson ?? []),
+                transactions: @json($transactionRows),
+                failed: false,
                 filters: {
                     asset: '',
-                    type: '',
-                    range: '30',
-                    search: ''
-                },
-                summary: {
-                    total_in: 0,
-                    total_out: 0,
-                    net_change: 0,
-                    count: 0
+                    type: ''
                 },
                 currentPage: 1,
                 perPage: 20,
-                totalTransactions: 0,
+                totalTransactions: @json($transactionTotal),
                 
                 get totalPages() {
                     return Math.ceil(this.totalTransactions / this.perPage);
@@ -220,16 +158,6 @@
                     return pages;
                 },
                 
-                init() {
-                    // If we have server-side data, use it directly
-                    if (this.transactions.length > 0) {
-                        this.totalTransactions = this.transactions.length;
-                        this.calculateSummary();
-                    } else {
-                        this.loadTransactions();
-                    }
-                },
-                
                 async loadTransactions() {
                     try {
                         // Build query parameters
@@ -238,83 +166,31 @@
                             per_page: this.perPage
                         });
                         
-                        if (this.filters.asset) params.append('asset', this.filters.asset);
+                        if (this.filters.asset) params.append('asset_code', this.filters.asset);
                         if (this.filters.type) params.append('type', this.filters.type);
-                        if (this.filters.range) params.append('days', this.filters.range);
-                        if (this.filters.search) params.append('search', this.filters.search);
                         
                         const accountUuid = '{{ auth()->user()->accounts->first()->uuid ?? '' }}';
-                        const response = await fetch(`/api/accounts/${accountUuid}/transactions?${params}`);
+                        const response = await fetch(`/api/accounts/${accountUuid}/transactions?${params}`, {
+                            headers: { Accept: 'application/json' }
+                        });
+                        if (!response.ok) throw new Error(`HTTP ${response.status}`);
                         const data = await response.json();
                         
-                        this.transactions = data.data || [];
+                        this.transactions = (data.data || []).map(row => ({
+                            ...row,
+                            type: row.description === 'Transfer'
+                                ? { credit: 'transfer_in', debit: 'transfer_out' }[row.type]
+                                : { credit: 'deposit', debit: 'withdrawal' }[row.type],
+                            amount: row.type === 'debit' ? -row.amount : row.amount,
+                        }));
                         this.totalTransactions = data.meta?.total || 0;
-                        this.calculateSummary();
-                        
+                        this.failed = false;
                     } catch (error) {
                         console.error('Failed to load transactions:', error);
-                        // For demo, load mock data
-                        this.loadMockTransactions();
+                        this.transactions = [];
+                        this.totalTransactions = 0;
+                        this.failed = true;
                     }
-                },
-                
-                loadMockTransactions() {
-                    // Mock transaction data for demonstration
-                    this.transactions = [
-                        {
-                            id: 1,
-                            created_at: new Date().toISOString(),
-                            type: 'deposit',
-                            description: 'Initial GCU deposit',
-                            reference: 'DEP-001',
-                            asset_code: 'GCU',
-                            asset_symbol: 'Ǥ',
-                            amount: 100000, // 1000.00 GCU
-                            balance_after: 100000
-                        },
-                        {
-                            id: 2,
-                            created_at: new Date(Date.now() - 86400000).toISOString(),
-                            type: 'conversion',
-                            description: 'Convert USD to GCU',
-                            reference: 'CNV-001',
-                            asset_code: 'USD',
-                            asset_symbol: '$',
-                            amount: -110000, // -1100.00 USD
-                            balance_after: 0
-                        },
-                        {
-                            id: 3,
-                            created_at: new Date(Date.now() - 172800000).toISOString(),
-                            type: 'transfer_in',
-                            description: 'Transfer from John Doe',
-                            reference: 'TRF-001',
-                            asset_code: 'EUR',
-                            asset_symbol: '€',
-                            amount: 50000, // 500.00 EUR
-                            balance_after: 50000
-                        }
-                    ];
-                    this.totalTransactions = 3;
-                    this.calculateSummary();
-                },
-                
-                calculateSummary() {
-                    this.summary = this.transactions.reduce((acc, tx) => {
-                        if (tx.amount > 0) {
-                            acc.total_in += tx.amount;
-                        } else {
-                            acc.total_out += Math.abs(tx.amount);
-                        }
-                        acc.count++;
-                        return acc;
-                    }, { total_in: 0, total_out: 0, net_change: 0, count: 0 });
-                    
-                    this.summary.net_change = this.summary.total_in - this.summary.total_out;
-                },
-                
-                formatAmount(amount) {
-                    return (amount / 100).toFixed(2);
                 },
                 
                 formatCurrencyAmount(amount, assetCode) {

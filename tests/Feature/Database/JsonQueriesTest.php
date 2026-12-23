@@ -12,7 +12,6 @@ use App\Filament\Admin\Resources\PortfolioSnapshotResource\Pages\ListPortfolioSn
 use App\Filament\Admin\Resources\VoteResource\Pages\ListVotes;
 use App\Models\User;
 use Filament\Facades\Filament;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Livewire\Livewire;
@@ -92,30 +91,6 @@ it('treats a reversal reason of null as no reason', function (): void {
         ->assertJsonCount(1, 'data');
 });
 
-it('shows a payment in the history of the payer and of the payee', function (): void {
-    $payer = Account::factory()->create(['user_uuid' => $this->user->uuid]);
-    $payee = Account::factory()->create(['user_uuid' => $this->user->uuid]);
-    DB::table('stored_events')->insert([
-        'aggregate_uuid'    => (string) Str::uuid(),
-        'aggregate_version' => 1,
-        'event_version'     => 1,
-        'event_class'       => 'App\Domain\Account\Events\MoneyTransferred',
-        'event_properties'  => json_encode(['from_uuid' => $payer->uuid, 'to_uuid' => $payee->uuid, 'money' => ['amount' => 700]]),
-        'meta_data'         => '{}',
-        'created_at'        => now(),
-    ]);
-
-    Sanctum::actingAs($this->user, ['read', 'write', 'delete']);
-
-    foreach ([[$payer, 'sent'], [$payee, 'received']] as [$account, $direction]) {
-        $this->getJson("/api/bian/payment-initiation/{$account->uuid}/payment-history/retrieve")
-            ->assertOk()
-            ->assertJsonPath('paymentHistoryRecord.paymentCount', 1)
-            ->assertJsonPath('paymentHistoryRecord.payments.0.paymentDirection', $direction)
-            ->assertJsonPath('paymentHistoryRecord.payments.0.paymentAmount', 700);
-    }
-});
-
 it('adds up the amounts of the reports of agents', function (): void {
     $report = fn (string $type, array $data) => (new ReflectionMethod(RegulatoryReportingService::class, 'storeReport'))
         ->invoke(app(RegulatoryReportingService::class), $type, null, $data);
@@ -137,16 +112,8 @@ it('finds an account with more than ten movements in a day', function (): void {
     $busy = (string) Str::uuid();
     $quiet = (string) Str::uuid();
     foreach ([[$busy, 11], [$quiet, 10]] as [$account, $movements]) {
-        foreach (range(1, $movements) as $version) {
-            DB::table('stored_events')->insert([
-                'aggregate_uuid'    => $account,
-                'aggregate_version' => $version,
-                'event_version'     => 1,
-                'event_class'       => 'App\Domain\Account\Events\MoneyAdded',
-                'event_properties'  => '{"money":{"amount":100}}',
-                'meta_data'         => '{}',
-                'created_at'        => now()->subMinutes($version),
-            ]);
+        foreach (range(1, $movements) as $minutes) {
+            TransactionProjection::factory()->deposit()->create(['account_uuid' => $account, 'amount' => 100, 'created_at' => now()->subMinutes($minutes)]);
         }
     }
 

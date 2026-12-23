@@ -16,8 +16,8 @@ class GenerateRegulatoryReports extends Command
      */
     protected $signature = 'compliance:generate-reports 
                             {--type= : Report type (ctr, sar, summary, kyc, all)}
-                            {--date= : Date for the report (YYYY-MM-DD)}
-                            {--month= : Month for monthly reports (YYYY-MM)}';
+                            {--date= : Date for the report (YYYY-MM-DD), yesterday when not given}
+                            {--month= : Month for monthly reports (YYYY-MM), the last finished month when not given}';
 
     /**
      * The console command description.
@@ -32,8 +32,8 @@ class GenerateRegulatoryReports extends Command
     public function handle(RegulatoryReportingService $reportingService): int
     {
         $type = $this->option('type') ?? 'all';
-        $date = $this->option('date') ? Carbon::parse($this->option('date')) : now();
-        $month = $this->option('month') ? Carbon::parse($this->option('month') . '-01') : now();
+        $date = $this->option('date') ? Carbon::parse($this->option('date')) : now()->subDay();
+        $month = $this->option('month') ? Carbon::parse($this->option('month') . '-01') : now()->startOfMonth()->subMonth();
 
         $this->info('🏛️ Generating Regulatory Reports');
         $this->info('================================');

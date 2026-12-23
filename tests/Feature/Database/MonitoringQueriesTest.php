@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Domain\Account\Models\Account;
+use App\Domain\Account\Models\TransactionProjection;
 use App\Domain\Account\Models\Turnover;
 use App\Domain\Account\Repositories\TurnoverRepository;
 use App\Domain\Monitoring\Services\EventStoreService;
@@ -63,16 +64,8 @@ it('shows a new account in every period of the growth chart', function (string $
 
 it('shows a new movement in every period of the transaction chart', function (string $period): void {
     $this->travelTo('2026-12-23 10:30:00');
-    foreach ([['MoneyAdded', now()], ['MoneyAdded', now()], ['MoneySubtracted', now()], ['MoneyTransferred', now()->subDay()->addMinute()]] as $i => [$event, $at]) {
-        DB::table('transactions')->insert([
-            'aggregate_uuid'    => (string) Str::uuid(),
-            'aggregate_version' => 1,
-            'event_version'     => 1,
-            'event_class'       => 'App\Domain\Account\Events\\' . $event,
-            'event_properties'  => '{}',
-            'meta_data'         => '{}',
-            'created_at'        => $at,
-        ]);
+    foreach ([['deposit', now()], ['deposit', now()], ['withdrawal', now()], ['transfer_out', now()->subDay()->addMinute()]] as [$type, $at]) {
+        TransactionProjection::factory()->create(['type' => $type, 'related_account_uuid' => $type === 'transfer_out' ? (string) Str::uuid() : null, 'created_at' => $at]);
     }
 
     $data = monitoringQuery(new RecentTransactionsChart(), 'getTransactionData', $period);

@@ -6,13 +6,13 @@ namespace App\Http\Controllers\Api;
 
 use App\Domain\Account\Aggregates\AssetTransactionAggregate;
 use App\Domain\Account\DataObjects\AccountUuid;
+use App\Domain\Account\Ledger\MoneyHistory;
 use App\Domain\Account\Models\Account;
-use App\Domain\Account\Models\Transfer;
+use App\Domain\Account\Models\TransactionProjection;
 use App\Domain\Asset\Models\Asset;
 use App\Domain\Wallet\Workflows\WalletTransferWorkflow;
 use App\Http\Controllers\Concerns\ConvertsMajorUnitAmounts;
 use App\Http\Controllers\Controller;
-use DB;
 use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -196,32 +196,27 @@ class TransferController extends Controller
     /**
      * Get transfer details.
      */
-    public function show(Request $request, string $uuid): JsonResponse
+    public function show(Request $request, MoneyHistory $history, string $uuid): JsonResponse
     {
-        // Since transfers are event sourced, we need to query stored_events
-        $event = DB::table('stored_events')
-            ->where('event_class', 'App\Domain\Account\Events\MoneyTransferred')
-            ->where('aggregate_uuid', $uuid)
-            ->first();
+        $transfer = $history->transfer($uuid);
 
         // Only a party to the transfer (owner of the sending or receiving
         // account) may read it; anything else is "not found".
-        if (! $event || ! $this->userOwnsAnyAccount($request, $this->partyAccountUuids($event))) {
+        if ($transfer === null || ! $this->userIsParty($request, $transfer)) {
             abort(404, 'Transfer not found');
         }
-
-        $properties = json_decode($event->event_properties, true);
 
         return response()->json(
             [
                 'data' => [
                     'uuid'              => $uuid,
-                    'from_account_uuid' => $properties['from_uuid'] ?? null,
-                    'to_account_uuid'   => $properties['to_uuid'] ?? null,
-                    'amount'            => $properties['money']['amount'] ?? 0,
-                    'hash'              => $properties['hash']['hash'] ?? null,
-                    'created_at'        => $event->created_at,
-                    'updated_at'        => $event->created_at,
+                    'from_account_uuid' => MoneyHistory::payerUuid($transfer),
+                    'to_account_uuid'   => MoneyHistory::payeeUuid($transfer),
+                    'amount'            => $transfer->amount,
+                    'asset_code'        => $transfer->asset_code,
+                    'hash'              => $transfer->hash,
+                    'created_at'        => $transfer->created_at?->toIso8601String(),
+                    'updated_at'        => $transfer->created_at?->toIso8601String(),
                 ],
             ]
         );
@@ -230,7 +225,7 @@ class TransferController extends Controller
     /**
      * Get transfer history for an account.
      */
-    public function history(Request $request, string $accountUuid): JsonResponse
+    public function history(Request $request, MoneyHistory $history, string $accountUuid): JsonResponse
     {
         $account = Account::where('uuid', $accountUuid)->firstOrFail();
 
@@ -245,81 +240,37 @@ class TransferController extends Controller
             );
         }
 
-        // Since transfers are event sourced, we need to query stored_events
-        $events = DB::table('stored_events')
-            ->where('event_class', 'App\Domain\Account\Events\MoneyTransferred')
-            ->where(
-                function ($query) use ($accountUuid) {
-                    // Laravel's JSON path syntax compiles per driver; the raw
-                    // `->>` operator is MySQL-only and failed on MariaDB (prod).
-                    $query->where('aggregate_uuid', $accountUuid)
-                        ->orWhere('event_properties->to_uuid', $accountUuid)
-                        ->orWhere('event_properties->from_uuid', $accountUuid);
-                }
-            )
-            ->orderBy('created_at', 'desc')
-            ->paginate(50);
+        $rows = $history->transfersOf($account->uuid)->paginate(50);
 
-        // Transform events to transfer-like format
-        $transfers = collect($events->items())->map(
-            function ($event) use ($accountUuid) {
-                $properties = json_decode($event->event_properties, true);
-
-                return [
-                    'uuid'              => $event->aggregate_uuid,
-                    'from_account_uuid' => $properties['from_uuid'] ?? $event->aggregate_uuid,
-                    'to_account_uuid'   => $properties['to_uuid'] ?? null,
-                    'amount'            => $properties['money']['amount'] ?? 0,
-                    'direction'         => ($properties['from_uuid'] ?? $event->aggregate_uuid) === $accountUuid ? 'outgoing' : 'incoming',
-                    'created_at'        => $event->created_at,
-                ];
-            }
+        $transfers = collect($rows->items())->map(
+            fn (TransactionProjection $row): array => [
+                'uuid'              => $row->transaction_group_uuid,
+                'from_account_uuid' => MoneyHistory::payerUuid($row),
+                'to_account_uuid'   => MoneyHistory::payeeUuid($row),
+                'amount'            => $row->amount,
+                'asset_code'        => $row->asset_code,
+                'direction'         => $row->type === 'transfer_out' ? 'outgoing' : 'incoming',
+                'created_at'        => $row->created_at?->toIso8601String(),
+            ]
         );
 
         return response()->json(
             [
                 'data' => $transfers,
                 'meta' => [
-                    'current_page' => $events->currentPage(),
-                    'last_page'    => $events->lastPage(),
-                    'per_page'     => $events->perPage(),
-                    'total'        => $events->total(),
+                    'current_page' => $rows->currentPage(),
+                    'last_page'    => $rows->lastPage(),
+                    'per_page'     => $rows->perPage(),
+                    'total'        => $rows->total(),
                 ],
             ]
         );
     }
 
-    /**
-     * Account uuids that are a party to a stored transfer event: the
-     * aggregate itself plus the from/to accounts.
-     *
-     * @return list<string>
-     */
-    private function partyAccountUuids(object $event): array
+    private function userIsParty(Request $request, TransactionProjection $transfer): bool
     {
-        $properties = json_decode((string) ($event->event_properties ?? ''), true);
-        $properties = is_array($properties) ? $properties : [];
-
-        $uuids = [
-            (string) ($event->aggregate_uuid ?? ''),
-            (string) ($properties['from_uuid'] ?? ''),
-            (string) ($properties['to_uuid'] ?? ''),
-            (string) ($properties['from']['uuid'] ?? ''),
-            (string) ($properties['to']['uuid'] ?? ''),
-        ];
-
-        return array_values(array_unique(array_filter($uuids, static fn (string $uuid): bool => $uuid !== '')));
-    }
-
-    /**
-     * @param  list<string>  $accountUuids
-     */
-    private function userOwnsAnyAccount(Request $request, array $accountUuids): bool
-    {
-        $user = $request->user();
-
-        foreach ($accountUuids as $uuid) {
-            if (Account::findOwnedBy($uuid, $user) !== null) {
+        foreach ([$transfer->account_uuid, $transfer->related_account_uuid] as $uuid) {
+            if ($uuid !== null && Account::findOwnedBy($uuid, $request->user()) !== null) {
                 return true;
             }
         }
