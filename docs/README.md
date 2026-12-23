@@ -131,9 +131,10 @@ These runbooks are for operators of the hosted Zelta deployment.
 
 ## Platform status
 
-FinAegis is an open-source reference platform. The current release is v7.20.14, from 20 December 2026.
+FinAegis is an open-source reference platform. The current release is v7.20.15, from 23 December 2026.
 
 ### Recent releases
+- **v7.20.15** fixes the staff tools for fraud, the completion of governance polls and the deletion of assets. An asset with financial records can no longer be deleted, and a balance changes only through the ledger. The migrations now also run on PostgreSQL, but MySQL and MariaDB remain the supported databases.
 - **v7.20.14** adds sanctions controls for SEPA payments after a legal review. Customers are checked against more lists by their verified identity, a confirmed match freezes the whole customer, and every hold gets a report task with a deadline. Decisions that release money need a second person. A transaction ban and the European Union rules on Russia are enforced. Everything stays off until SEPA is switched on.
 - **v7.20.13** adds operations checks for an external monitor and an Operations page in the admin panel. It changes the SEPA payee name check after a legal review: a close match shows the name from the holder's identity check, and checks have daily limits that never stop a payment.
 - **v7.20.12** limits what the Solana sponsor pays to open a receiver's token account. It opens one only for a send of at least 1 USDC or USDT, never again for a receiver who closed it, and only for an account that is older than 7 days or has received money on Solana. Any send below 0.01 is refused.

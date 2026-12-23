@@ -3254,6 +3254,25 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.20.15 — Fraud Tools, Polls and the First PostgreSQL Steps (December 2026)
+
+**Theme**: Tools that staff could not use work again, records are safer, and the platform starts to run on PostgreSQL.
+
+### Added
+- All migrations run on PostgreSQL, and a schema check compares them with MariaDB (#1485). Identifiers, caught database errors and row locks behave as on MySQL and MariaDB (#1487, #1492). PostgreSQL is not a supported database yet.
+- The OpenSanctions data can be used as a fourth sanctions list. It is off and needs a licence (#1482).
+
+### Fixed
+- An asset with settlements, transfers, exchange rates or basket parts can no longer be deleted (#1488).
+- Governance polls can be completed, and the real-time fraud check runs to the end (#1490).
+- Compliance staff can use the fraud rule, case and score endpoints (#1491).
+
+### Changed
+- Account balances can no longer be edited by hand in the admin panel (#1490).
+- The zelta.app page offers the Android app on Google Play and no longer says that crypto can be bought in the app (#1486, #1489).
+
+---
+
 ## Version 7.20.14 — Sanctions Controls for SEPA (December 2026)
 
 **Theme**: SEPA sanctions screening follows a legal review of 2026-12-18. Everything stays off until SEPA is switched on.
