@@ -247,7 +247,11 @@
                         const response = await fetch(`/api/accounts/${accountUuid}/transactions?${params}`);
                         const data = await response.json();
                         
-                        this.transactions = data.data || [];
+                        this.transactions = (data.data || []).map(row => ({
+                            ...row,
+                            type: { credit: 'deposit', debit: 'withdrawal' }[row.type] ?? row.type,
+                            amount: row.type === 'debit' ? -row.amount : row.amount,
+                        }));
                         this.totalTransactions = data.meta?.total || 0;
                         this.calculateSummary();
                         

@@ -2,7 +2,7 @@
 
 namespace App\Filament\Admin\Resources\AccountResource\Widgets;
 
-use App\Domain\Account\Models\Transaction as TransactionEvent;
+use App\Domain\Account\Ledger\MoneyHistory;
 use Exception;
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
@@ -90,14 +90,7 @@ class SystemHealthWidget extends BaseWidget
 
     private function getTransactionRate(): string
     {
-        $rate = TransactionEvent::whereIn(
-            'event_class',
-            [
-                'App\\Domain\\Account\\Events\\MoneyAdded',
-                'App\\Domain\\Account\\Events\\MoneySubtracted',
-                'App\\Domain\\Account\\Events\\MoneyTransferred',
-            ]
-        )
+        $rate = app(MoneyHistory::class)->movements()
             ->where('created_at', '>=', now()->subMinute())
             ->count();
 
@@ -193,14 +186,7 @@ class SystemHealthWidget extends BaseWidget
         $data = [];
 
         for ($i = 6; $i >= 0; $i--) {
-            $count = TransactionEvent::whereIn(
-                'event_class',
-                [
-                    'App\\Domain\\Account\\Events\\MoneyAdded',
-                    'App\\Domain\\Account\\Events\\MoneySubtracted',
-                    'App\\Domain\\Account\\Events\\MoneyTransferred',
-                ]
-            )
+            $count = app(MoneyHistory::class)->movements()
                 ->where('created_at', '>=', now()->subMinutes($i + 1))
                 ->where('created_at', '<', now()->subMinutes($i))
                 ->count();

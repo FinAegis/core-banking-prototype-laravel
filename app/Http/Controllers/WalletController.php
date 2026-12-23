@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\Account\Ledger\MoneyHistory;
 use App\Domain\Account\Models\Account;
 use App\Domain\Asset\Models\Asset;
 use App\Domain\Asset\Models\ExchangeRate;
@@ -186,7 +187,7 @@ class WalletController extends Controller
                     'reference'     => $transaction->reference ?? '',
                     'asset_code'    => $transaction->asset_code,
                     'asset_symbol'  => $this->getAssetSymbol($transaction->asset_code),
-                    'amount'        => $transaction->type === 'debit' ? -$transaction->amount : $transaction->amount,
+                    'amount'        => in_array($transaction->type, ['debit', 'transfer_debit', ...MoneyHistory::OUTGOING], true) ? -$transaction->amount : $transaction->amount,
                     'balance_after' => $transaction->balance_after ?? 0,
                 ];
             }
