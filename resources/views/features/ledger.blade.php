@@ -174,12 +174,12 @@
                             </div>
                             <div>
                                 <h3 class="font-display text-xl font-bold">EloquentDriver</h3>
-                                <span class="text-xs text-slate-500">Default, uses MySQL</span>
+                                <span class="text-xs text-slate-500">Default, uses your main database</span>
                             </div>
                         </div>
                         <span class="bg-blue-50 text-blue-700 text-xs font-medium px-2 py-1 rounded">Default</span>
                     </div>
-                    <p class="text-slate-500 mb-4">This driver stores entries in MySQL through Eloquent. Postings run inside <code class="text-xs bg-slate-100 px-1 rounded">DB::transaction()</code> and use <code class="text-xs bg-slate-100 px-1 rounded">lockForUpdate()</code> to keep balances consistent. It suits most deployments.</p>
+                    <p class="text-slate-500 mb-4">This driver stores entries in the main database of the platform, which can be MySQL, MariaDB or PostgreSQL. Postings run inside <code class="text-xs bg-slate-100 px-1 rounded">DB::transaction()</code> and use <code class="text-xs bg-slate-100 px-1 rounded">lockForUpdate()</code> to keep balances consistent. It suits most deployments.</p>
                     <ul class="space-y-2 text-sm text-slate-500">
                         <li class="flex items-start"><svg class="w-5 h-5 text-blue-600 mr-2 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>No extra infrastructure</li>
                         <li class="flex items-start"><svg class="w-5 h-5 text-blue-600 mr-2 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>Full access to the Eloquent query builder</li>
@@ -253,7 +253,7 @@
     </section>
 
     <x-site.cta title="Study Double-Entry Accounting in Code">
-        The engine enforces the accounting rules, so your code can focus on the product. You start with MySQL and can move to TigerBeetle later.
+        The engine enforces the accounting rules, so your code can focus on the product. You start with your main database and can move to TigerBeetle later.
         <x-slot:actions>
             <a href="{{ route('register') }}" class="btn-primary btn-lg">Create a Sandbox Account</a>
             <a href="{{ route('developers') }}" class="btn-outline-dark btn-lg">View API Docs</a>

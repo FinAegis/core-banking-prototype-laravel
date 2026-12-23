@@ -7,6 +7,7 @@ use Illuminate\Console\Scheduling\Schedule;
 use Spatie\Backup\Tasks\Backup\DbDumperFactory;
 use Spatie\Backup\Tasks\Backup\FileSelection;
 use Spatie\DbDumper\Databases\MySql;
+use Spatie\DbDumper\Databases\PostgreSql;
 
 /**
  * The RPO claim is only as real as the scheduled job behind it. These tests
@@ -157,3 +158,25 @@ it('dumps in one consistent read and skips only the monitoring table rows', func
         'telescope_monitoring',
     ]);
 })->with('backupConnections');
+
+it('dumps PostgreSQL without the monitoring table rows, the owner and the grants', function (): void {
+    config(['database.connections.pgsql.database' => 'finaegis']);
+
+    $dumper = DbDumperFactory::createFromConnection('pgsql');
+    assert($dumper instanceof PostgreSql);
+    $command = $dumper->getDumpCommand('/tmp/dump.sql');
+
+    expect($command)->toContain('pg_dump', ' --no-owner ', ' --no-privileges ');
+
+    foreach (['pulse_aggregates', 'pulse_entries', 'pulse_values', 'telescope_entries', 'telescope_entries_tags', 'telescope_monitoring'] as $table) {
+        expect($command)->toMatch("/ --exclude-table-data={$table}( |$)/");
+    }
+    expect(substr_count($command, '--exclude-table-data='))->toBe(6);
+});
+
+it('takes the TLS mode of every PostgreSQL connection from one setting', function (): void {
+    $config = (string) file_get_contents(config_path('database.php'));
+
+    expect(substr_count($config, "=> env('DB_SSLMODE', 'prefer')"))
+        ->toBe(preg_match_all("/'sslmode'\s*=>/", $config));
+});

@@ -564,6 +564,33 @@ it('skips the privacy provider check when the stack is in demo mode', function (
         ->and($check['result'])->toBe('SKIP');
 });
 
+it('checks that the tenancy connections use the same kind of database as the main one', function (string $main, string $central, string $template, string $result): void {
+    $default = config('database.default');
+    opsVerifyEnvAllGoodConfig();
+    config([
+        'database.default'                            => $main,
+        'tenancy.database.central_connection'         => $central,
+        'tenancy.database.template_tenant_connection' => $template,
+    ]);
+
+    try {
+        Artisan::call('ops:verify-env', ['--json' => true]);
+    } finally {
+        // The test case closes its transaction on the default connection.
+        config(['database.default' => $default]);
+    }
+    $check = collect(json_decode(Artisan::output(), true)['checks'])->firstWhere('name', 'database.tenancy');
+
+    expect($check['result'] ?? null)->toBe($result);
+})->with([
+    'MariaDB everywhere'                => ['mariadb', 'mariadb', 'mariadb', 'PASS'],
+    'MySQL with MariaDB tenancy'        => ['mysql', 'mariadb', 'mariadb', 'PASS'],
+    'PostgreSQL everywhere'             => ['pgsql', 'pgsql', 'pgsql', 'PASS'],
+    'PostgreSQL with template defaults' => ['pgsql', 'mariadb', 'mariadb', 'FAIL'],
+    'only the template left behind'     => ['pgsql', 'pgsql', 'mariadb', 'FAIL'],
+    'MariaDB with PostgreSQL tenancy'   => ['mariadb', 'pgsql', 'pgsql', 'FAIL'],
+]);
+
 // Phase 3 removed the server-side RAILGUN provider. A leftover railgun value
 // falls back to the demo services, so it is a FAIL: blocking in production,
 // a non-blocking diagnostic elsewhere.

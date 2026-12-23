@@ -3,7 +3,7 @@
 **Version:** 1.4  
 **Last Updated:** 2026-11-30 (reviewed for v7.19.2)  
 **Laravel Version:** 12.x  
-**Database:** MySQL 8.0+ (MariaDB is also supported)
+**Database:** MySQL 8.0+ (MariaDB and PostgreSQL 15+ are also supported)
 
 ## Overview
 
@@ -567,7 +567,7 @@ Foreign key constraints enforce referential integrity, and unique constraints pr
 
 ### Backup Strategy
 
-Production runs `backup:run` every night at 01:30 UTC with `spatie/laravel-backup`, then `backup:clean` at 02:30 UTC. Each archive holds the database dump and the stored files listed in `config/backup.php`. It is encrypted with `BACKUP_ARCHIVE_PASSWORD` and sent to an off-server disk (`BACKUP_DISK=backups`). The `BACKUP_KEEP_*` settings set the retention. By default all backups are kept for 7 days, daily backups for 16 days, weekly backups for 8 weeks, monthly backups for 4 months and yearly backups for 2 years. Point-in-time recovery needs the MySQL binary log, which the database host must enable. Restores should be tested regularly on a staging environment.
+Production runs `backup:run` every night at 01:30 UTC with `spatie/laravel-backup`, then `backup:clean` at 02:30 UTC. Each archive holds the database dump and the stored files listed in `config/backup.php`. It is encrypted with `BACKUP_ARCHIVE_PASSWORD` and sent to an off-server disk (`BACKUP_DISK=backups`). The `BACKUP_KEEP_*` settings set the retention. By default all backups are kept for 7 days, daily backups for 16 days, weekly backups for 8 weeks, monthly backups for 4 months and yearly backups for 2 years. Point-in-time recovery needs the binary log on MySQL and MariaDB, or an archive of the write-ahead log on PostgreSQL. The database host must enable it. Restores should be tested regularly on a staging environment.
 
 ## Security Considerations
 

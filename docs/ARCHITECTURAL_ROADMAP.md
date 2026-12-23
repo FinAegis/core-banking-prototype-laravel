@@ -44,7 +44,7 @@ Since v7.19.0 every change to a custodial balance goes through `LedgerPostingSer
 
 ### Infrastructure
 
-The platform uses event sourcing (Spatie, with domain-specific event tables) and a Command and Query Bus in `app/Infrastructure/`. It runs sagas and workflows for multi-step flows. It supports team-based multi-tenancy, Kubernetes deployment through a Helm chart, WebSockets through Soketi, Redis and MySQL. Demo mode replaces outside services with simulated ones.
+The platform uses event sourcing (Spatie, with domain-specific event tables) and a Command and Query Bus in `app/Infrastructure/`. It runs sagas and workflows for multi-step flows. It supports team-based multi-tenancy, Kubernetes deployment through a Helm chart, WebSockets through Soketi, Redis, and MySQL, MariaDB or PostgreSQL. Demo mode replaces outside services with simulated ones.
 
 ### Domain Inventory (61 Bounded Contexts)
 

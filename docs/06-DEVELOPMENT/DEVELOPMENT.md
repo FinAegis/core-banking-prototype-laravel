@@ -82,7 +82,7 @@ The platform uses the `durable-workflow/workflow` package (formerly Laravel Work
 
 - PHP 8.4+
 - Composer
-- MySQL 8 or MariaDB
+- MySQL 8, MariaDB, or PostgreSQL 15 or newer
 - Redis (for queues, cache and many tests)
 - Node.js (for asset compilation)
 
@@ -111,6 +111,8 @@ The platform uses the `durable-workflow/workflow` package (formerly Laravel Work
    php artisan migrate
    php artisan db:seed
    ```
+
+   For PostgreSQL, first set `DB_CONNECTION=pgsql` and `DB_PORT=5432` in `.env`. The [Deployment Guide](../10-OPERATIONS/DEPLOYMENT_GUIDE.md#postgresql) shows how to create the database.
 
    `db:seed` does not create demo users. Run `php artisan demo:populate` for the demo personas (password `demo123`). Create an admin with `php artisan user:create --admin`.
 

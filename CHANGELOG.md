@@ -11,10 +11,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- FinAegis can now be installed on PostgreSQL 15 and newer. MySQL and MariaDB are supported as before, and MariaDB stays the default. Only a new installation is supported, because there is no tool that moves the data of an existing installation from MySQL or MariaDB. The [Deployment Guide](docs/10-OPERATIONS/DEPLOYMENT_GUIDE.md#postgresql) describes the installation, the backup and the restore.
+- A developer can start the local environment on PostgreSQL with `docker-compose.pgsql.yml`, and a Kubernetes installation uses `helm/finaegis/values-postgresql.yaml`. The production image contains the PHP extension and the client tools for PostgreSQL.
+- The setting `DB_SSLMODE` says how a PostgreSQL connection uses TLS, and `DB_SSLROOTCERT` names the certificate it checks the server against. The default is `prefer`, as before.
+- `ops:verify-env` reports when the main database is PostgreSQL and the tenancy connections are not, or the other way round.
+- The nightly backup on PostgreSQL leaves out the rows of the monitoring tables, as it does on MySQL and MariaDB. The dump can be restored under any user name.
+
 ### Fixed
 - Composing a basket and splitting it now work (`POST /api/v2/accounts/{uuid}/baskets/compose` and `/decompose`). Before, both always answered with an error and moved nothing. Each exchange is now one ledger posting inside the account, so all balances change together or none does. The compliance reports do not count it as money that came in or went out. The parts are now worth the same as the basket: one unit holds a fixed amount of each asset, worked out from the prices and the number of decimals of the assets. Amounts are rounded so that repeating the two cannot create money. A basket cannot contain itself.
 - The identifier that a new transfer returns is now the identifier of the booked transfer, so `GET /api/transfers/{uuid}` finds it. Before, the answer held a random identifier that nothing knew. The same is fixed in the BIAN payment initiation and in the transfer and payment status tools of the assistant. The API documentation of `POST /api/transfers` now shows the fields that the endpoint really returns.
 - The identity check of a payment agent is written to the agent's own history. Before, the check had no agent identifier, so the second one failed, and the transaction limits could not see the first.
+- The Docker setup starts. Before, `docker compose up` ran the scheduler instead of the website, the web server refused its own configuration, and settings that were not given reached the application as empty text. The website image that the Kubernetes workflow builds had the same faults. The Helm chart still starts that image as a user it does not support, and the Deployment Guide now says so. The setup now runs the code that is built into the image and takes its settings from `.env`. A new automatic check starts it on MySQL and on PostgreSQL.
+- The home page opens with the settings of `.env.example`. Before, it failed, because the example switched sign-up off and the page links to it.
+- The compliance check of encryption accepts a PostgreSQL connection only when TLS is required. Before, it also accepted settings that allow a connection without TLS.
 - An event that holds a fixed choice, such as the level of an identity check, can be read back from the event store. Before, reading it failed. Events that are already stored are read too.
 
 ### Changed

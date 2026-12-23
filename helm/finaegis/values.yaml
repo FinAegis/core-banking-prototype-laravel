@@ -313,6 +313,9 @@ networkPolicy:
               app.kubernetes.io/name: mariadb
         - podSelector:
             matchLabels:
+              app.kubernetes.io/name: postgresql
+        - podSelector:
+            matchLabels:
               app.kubernetes.io/name: redis
     - to:
         - ipBlock:

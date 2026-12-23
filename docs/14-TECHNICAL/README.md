@@ -29,7 +29,7 @@ FinAegis is an open-source reference platform. Zelta is the hosted non-custodial
 - **GraphQL.** Lighthouse 6.74 serves 43 domain schemas at `/graphql`.
 - **Multi-tenancy.** Teams are isolated with `stancl/tenancy` 3.10.
 - **Caching and queues.** Redis backs the cache, the queues and the event streams.
-- **Stack.** The platform runs on PHP 8.4, Laravel 12.73, Filament 3.3 and MySQL 8, with PHPStan at level 8.
+- **Stack.** The platform runs on PHP 8.4, Laravel 12.73, Filament 3.3 and MySQL 8, MariaDB or PostgreSQL, with PHPStan at level 8.
 
 ### Demo Modules
 

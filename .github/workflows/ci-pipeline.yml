@@ -94,21 +94,19 @@ jobs:
           echo "- Performance Tests: ${{ needs.performance-tests.result }}"
           echo "- Build Assets: ${{ needs.build-assets.result }}"
           
+      # A cancelled or skipped suite counts as a failure too, because this job
+      # is a required check on main. The performance tests only report.
       - name: Determine Overall Status
         if: |
-          needs.code-quality.result == 'failure' ||
-          needs.security-scan.result == 'failure' ||
-          needs.test-suite.result == 'failure' ||
-          needs.security-tests.result == 'failure'
+          needs.code-quality.result != 'success' ||
+          needs.security-scan.result != 'success' ||
+          needs.test-suite.result != 'success' ||
+          needs.security-tests.result != 'success' ||
+          needs.build-assets.result != 'success'
         run: |
-          echo "❌ Pipeline failed - critical issues detected"
+          echo "❌ Pipeline failed - a required part did not succeed"
           exit 1
-          
+
       - name: Success Status
-        if: |
-          needs.code-quality.result == 'success' &&
-          needs.security-scan.result == 'success' &&
-          needs.test-suite.result == 'success' &&
-          needs.security-tests.result == 'success'
         run: |
           echo "✅ Pipeline completed successfully"

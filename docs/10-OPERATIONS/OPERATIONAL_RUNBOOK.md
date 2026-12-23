@@ -174,7 +174,7 @@ php artisan performance:report --format=markdown
 # Projector lag and failures
 php artisan projector:health --stale-only
 
-# Slow queries: read the MySQL slow query log (manual)
+# Slow queries: read the MySQL slow query log, or pg_stat_statements on PostgreSQL (manual)
 # Cache hit rates: redis-cli INFO stats  (keyspace_hits / keyspace_misses) (manual)
 ```
 
@@ -552,10 +552,10 @@ php artisan up
 #### Index Optimization
 ```bash
 # Analyze tables
-mysql -e "ANALYZE TABLE accounts, transactions, ledger_entries, orders;"
+mysql -e "ANALYZE TABLE accounts, account_balances, transactions, orders;"
 
 # Optimize tables (during low traffic)
-mysql -e "OPTIMIZE TABLE accounts, transactions, ledger_entries, orders;"
+mysql -e "OPTIMIZE TABLE accounts, account_balances, transactions, orders;"
 
 # Check for fragmentation
 mysql -e "SELECT TABLE_NAME, DATA_FREE FROM information_schema.TABLES WHERE TABLE_SCHEMA='finaegis' AND DATA_FREE > 0;"
@@ -704,12 +704,12 @@ kubectl get services -n finaegis
 
 ```bash
 # Fetch the latest backup zip from the off-server BACKUP_DISK destination (manual).
-# spatie/laravel-backup zips hold db-dumps/mysql-<database>.sql and are
+# spatie/laravel-backup zips hold db-dumps/<driver>-<database>.sql and are
 # AES-256 encrypted with BACKUP_ARCHIVE_PASSWORD; plain unzip cannot read
 # them, 7-Zip can.
 7z e -so -p"$BACKUP_ARCHIVE_PASSWORD" latest_backup.zip 'db-dumps/*.sql' > database.sql
 
-# Import to new database
+# Import to new database (for PostgreSQL see "Commands for PostgreSQL" below)
 mysql -h $NEW_DB_HOST -u root -p <database> < database.sql
 
 # Verify data integrity — verify the transaction hash chain (real command)
@@ -743,6 +743,34 @@ curl -s https://finaegis.example.com/api/monitoring/health
 # Verify financial integrity — run the daily reconciliation (real command; --force re-runs even if done today)
 php artisan reconciliation:daily --force
 php artisan ledger:verify-balances   # balances must equal their streams
+```
+
+### Commands for PostgreSQL
+
+The database commands in this runbook are for MySQL and MariaDB. An installation on PostgreSQL uses these instead. Run them as a user who may see and end the connections of the application.
+
+```bash
+# Current connections and running queries
+psql -d finaegis -c "SELECT count(*) FROM pg_stat_activity WHERE datname = 'finaegis';"
+psql -d finaegis -c "SELECT pid, state, now() - query_start AS running_for, left(query, 80) AS query FROM pg_stat_activity WHERE datname = 'finaegis' ORDER BY query_start;"
+
+# Stop one query, and end connections that are idle for more than 5 minutes
+psql -d finaegis -c "SELECT pg_cancel_backend(<pid>);"
+psql -d finaegis -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'finaegis' AND state = 'idle' AND state_change < now() - interval '5 minutes';"
+
+# Copy of the database before maintenance, and its restore into an empty database
+pg_dump -h $DB_HOST -U $DB_USER --no-owner --no-privileges $DB_NAME | gzip > backup_pre_maintenance.sql.gz
+gunzip < backup_pre_maintenance.sql.gz | psql -h $DB_HOST -U $DB_USER -d <empty database> -v ON_ERROR_STOP=1 --single-transaction
+
+# Refresh the statistics and give free space back for reuse (autovacuum also does this)
+psql -d finaegis -c "VACUUM (ANALYZE) accounts, account_balances, transactions, orders;"
+
+# Tables with many dead rows
+psql -d finaegis -c "SELECT relname, n_live_tup, n_dead_tup FROM pg_stat_user_tables ORDER BY n_dead_tup DESC LIMIT 20;"
+
+# A throwaway server for the monthly restore test. Use the same major version as in production.
+docker run -d --name finaegis-restore-test -e POSTGRES_PASSWORD=restore-test -e POSTGRES_DB=restore_test -p 127.0.0.1:5433:5432 postgres:17
+7z e -so -p"$BACKUP_ARCHIVE_PASSWORD" latest_backup.zip 'db-dumps/*.sql' | psql -h 127.0.0.1 -p 5433 -U postgres -d restore_test -v ON_ERROR_STOP=1 --single-transaction
 ```
 
 ### Backup Verification

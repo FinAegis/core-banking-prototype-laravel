@@ -10,16 +10,30 @@ use Illuminate\Support\Str;
  * and they made up most of the uncompressed dump. After a restore these
  * tables are empty and fill again on their own.
  */
+$monitoringTables = [
+    'pulse_aggregates',
+    'pulse_entries',
+    'pulse_values',
+    'telescope_entries',
+    'telescope_entries_tags',
+    'telescope_monitoring',
+];
+
 $backupDump = [
     'useSingleTransaction' => true,
-    'exclude_tables_data'  => [
-        'pulse_aggregates',
-        'pulse_entries',
-        'pulse_values',
-        'telescope_entries',
-        'telescope_entries_tags',
-        'telescope_monitoring',
-    ],
+    'exclude_tables_data'  => $monitoringTables,
+];
+
+/*
+ * The same for PostgreSQL. pg_dump always reads one consistent snapshot. The
+ * owner and the grants are left out, so the dump can be restored by any user.
+ */
+$backupDumpPostgres = [
+    'add_extra_option' => implode(' ', [
+        '--no-owner',
+        '--no-privileges',
+        ...array_map(fn (string $table): string => "--exclude-table-data={$table}", $monitoringTables),
+    ]),
 ];
 
 /*
@@ -95,7 +109,8 @@ return [
             'strict'         => true,
             'engine'         => null,
             'search_path'    => 'public',
-            'sslmode'        => 'prefer',
+            'sslmode'        => env('DB_SSLMODE', 'prefer'),
+            'sslrootcert'    => env('DB_SSLROOTCERT'),
             'options'        => extension_loaded('pdo_mysql') ? array_filter([
                 Pdo\Mysql::ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
             ]) : [],
@@ -117,7 +132,8 @@ return [
             'strict'         => true,
             'engine'         => null,
             'search_path'    => 'public',
-            'sslmode'        => 'prefer',
+            'sslmode'        => env('DB_SSLMODE', 'prefer'),
+            'sslrootcert'    => env('DB_SSLROOTCERT'),
             'options'        => extension_loaded('pdo_mysql') ? array_filter([
                 Pdo\Mysql::ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
             ]) : [],
@@ -152,7 +168,8 @@ return [
             'strict'         => true,
             'engine'         => null,
             'search_path'    => 'public',
-            'sslmode'        => 'prefer',
+            'sslmode'        => env('DB_SSLMODE', 'prefer'),
+            'sslrootcert'    => env('DB_SSLROOTCERT'),
             'options'        => extension_loaded('pdo_mysql') ? array_filter([
                 Pdo\Mysql::ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
             ]) : [],
@@ -212,7 +229,9 @@ return [
             'prefix'         => '',
             'prefix_indexes' => true,
             'search_path'    => 'public',
-            'sslmode'        => 'prefer',
+            'sslmode'        => env('DB_SSLMODE', 'prefer'),
+            'sslrootcert'    => env('DB_SSLROOTCERT'),
+            'dump'           => $backupDumpPostgres,
         ],
 
         'sqlsrv' => [

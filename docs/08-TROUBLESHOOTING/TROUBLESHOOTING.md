@@ -3,7 +3,7 @@
 **Last Updated:** 2026-11-30  
 **Platform version:** v7.19.2
 
-This guide helps you fix common problems when you develop or run FinAegis. The stack is PHP 8.4, Laravel 12, MySQL 8 or MariaDB, and Redis.
+This guide helps you fix common problems when you develop or run FinAegis. The stack is PHP 8.4, Laravel 12, MySQL 8, MariaDB or PostgreSQL, and Redis.
 
 ## Table of Contents
 

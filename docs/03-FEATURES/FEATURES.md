@@ -762,7 +762,7 @@ This section is a historical record of the September 2024 work.
 ### Prerequisites
 - PHP 8.4
 - Laravel 12
-- MySQL 8.0 or MariaDB
+- MySQL 8.0, MariaDB or PostgreSQL 15 and newer
 - Redis 7
 - Node.js 20
 

@@ -5,7 +5,7 @@
 **Updated**: 2026-11-23 (v7.18.0 — added the non-custodial RAILGUN support endpoints, the card provider layer with Lepo Finance, card top-ups and 3-D Secure codes, and the wallet send outcome handling)
 **Updated**: 2026-11-24 (v7.18.1 — added the MCP consent spending limit and the asset transfer and conversion money path)
 **Updated**: 2026-11-30 (v7.19.2 — added card withdrawals, the single balance ledger, the mobile feature and SSL pin endpoints and the HyperSwitch deposit webhook, and corrected the description of the hybrid encryption service)
-**Platform**: PHP 8.4 / Laravel 12 / MySQL 8 / Redis
+**Platform**: PHP 8.4 / Laravel 12 / MySQL 8, MariaDB or PostgreSQL / Redis
 **PHPStan Level**: 8 (strict)
 **Domain Modules**: 61 bounded contexts (DDD)
 **Route Count**: ~1,500 registered routes

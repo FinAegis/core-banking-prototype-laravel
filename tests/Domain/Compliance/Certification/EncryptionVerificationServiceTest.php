@@ -28,6 +28,30 @@ describe('EncryptionVerificationService', function () {
             ->and($result['checks'])->toBeArray();
     });
 
+    it('accepts a PostgreSQL connection only when TLS is required', function (string $mode, bool $passed) {
+        $default = config('database.default');
+        config([
+            'app.env'                            => 'production',
+            'database.default'                   => 'pgsql',
+            'database.connections.pgsql.sslmode' => $mode,
+        ]);
+
+        try {
+            $check = collect((new EncryptionVerificationService())->verifyAtRest()['checks'])
+                ->firstWhere('name', 'Database connection encryption');
+        } finally {
+            // The test case closes its transaction on the default connection.
+            config(['database.default' => $default]);
+        }
+
+        expect($check['passed'] ?? null)->toBe($passed);
+    })->with([
+        ['disable', false],
+        ['prefer', false],
+        ['require', true],
+        ['verify-full', true],
+    ]);
+
     it('verifies in-transit encryption', function () {
         $service = new EncryptionVerificationService();
         $result = $service->verifyInTransit();
