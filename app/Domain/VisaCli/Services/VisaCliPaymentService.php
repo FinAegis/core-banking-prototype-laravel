@@ -38,15 +38,11 @@ class VisaCliPaymentService
         }
 
         // Atomic check-and-reserve: prevents race condition on concurrent payments
-        $payment = DB::transaction(function () use ($request): VisaCliPayment {
-            /** @var VisaCliSpendingLimit|null $limit */
-            $limit = VisaCliSpendingLimit::where('agent_id', $request->agentId)
-                ->lockForUpdate()
-                ->first();
+        $limitId = $this->spendingLimitService->getOrCreateLimit($request->agentId)->getKey();
 
-            if ($limit === null) {
-                $limit = $this->spendingLimitService->getOrCreateLimit($request->agentId);
-            }
+        $payment = DB::transaction(function () use ($request, $limitId): VisaCliPayment {
+            /** @var VisaCliSpendingLimit $limit */
+            $limit = VisaCliSpendingLimit::query()->whereKey($limitId)->lockForUpdate()->firstOrFail();
 
             if (! $limit->canSpend($request->amountCents)) {
                 throw new VisaCliPaymentException(

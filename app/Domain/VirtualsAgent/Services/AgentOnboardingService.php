@@ -13,6 +13,7 @@ use App\Domain\VirtualsAgent\Models\VirtualsAgentProfile;
 use App\Domain\VisaCli\Services\VisaCliSpendingLimitService;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -30,14 +31,38 @@ class AgentOnboardingService
     /**
      * Onboard a new Virtuals agent into FinAegis.
      *
-     * Atomic operation: creates profile, provisions spending limit, generates
+     * Atomic operation: creates profile, sets the spending limit, generates
      * TrustCert subject, and activates — all within a single transaction.
+     * Only a default spending limit may stay behind when it fails.
      */
     public function onboardAgent(AgentOnboardingRequest $request): VirtualsAgentProfile
     {
         // Validate inputs
         $this->validateOnboardingRequest($request);
 
+        // The limit is saved before the transaction. Inside it, a payment of
+        // the same agent would not see the limit yet and would create another.
+        $this->spendingLimitService->getOrCreateLimit($request->virtualsAgentId);
+
+        try {
+            return $this->createAgent($request);
+        } catch (UniqueConstraintViolationException $e) {
+            // Another sign-up of the same agent was saved after our check.
+            if (VirtualsAgentProfile::where('virtuals_agent_id', $request->virtualsAgentId)->exists()) {
+                throw $this->alreadyRegistered($request);
+            }
+
+            throw $e;
+        }
+    }
+
+    private function alreadyRegistered(AgentOnboardingRequest $request): RuntimeException
+    {
+        return new RuntimeException("Virtuals agent [{$request->virtualsAgentId}] is already registered.");
+    }
+
+    private function createAgent(AgentOnboardingRequest $request): VirtualsAgentProfile
+    {
         return DB::transaction(function () use ($request): VirtualsAgentProfile {
             // Atomic duplicate check under transaction isolation
             $existing = VirtualsAgentProfile::where('virtuals_agent_id', $request->virtualsAgentId)
@@ -45,9 +70,7 @@ class AgentOnboardingService
                 ->first();
 
             if ($existing !== null) {
-                throw new RuntimeException(
-                    "Virtuals agent [{$request->virtualsAgentId}] is already registered."
-                );
+                throw $this->alreadyRegistered($request);
             }
 
             // 1. Create profile in REGISTERED state
@@ -104,7 +127,7 @@ class AgentOnboardingService
             ]);
 
             return $profile->refresh();
-        });
+        }, attempts: 3);
     }
 
     /**

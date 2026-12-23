@@ -38,7 +38,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
-use Throwable;
 
 final class IapSubscriptionService
 {
@@ -527,8 +526,8 @@ final class IapSubscriptionService
             $isNew = true;
         }
 
-        $this->appendEvent(
-            aggregate: $subscription,
+        IapSubscriptionEvent::record(
+            subscription: $subscription,
             eventClass: match (true) {
                 $isNew         => 'AppleSubscriptionVerified',
                 $isResubscribe => 'AppleSubscriptionReactivated',
@@ -675,8 +674,8 @@ final class IapSubscriptionService
             $isNew = true;
         }
 
-        $this->appendEvent(
-            aggregate: $subscription,
+        IapSubscriptionEvent::record(
+            subscription: $subscription,
             eventClass: match (true) {
                 $isNew         => 'GoogleSubscriptionVerified',
                 $isResubscribe => 'GoogleSubscriptionReactivated',
@@ -931,39 +930,6 @@ final class IapSubscriptionService
 
             throw $e;
         }
-    }
-
-    /**
-     * @param array<string, mixed> $payload
-     */
-    private function appendEvent(IapSubscription $aggregate, string $eventClass, array $payload): void
-    {
-        // Two concurrent webhook deliveries for the same aggregate (e.g.
-        // SUBSCRIBED + DID_RENEW arriving simultaneously) used to both read the
-        // same max(aggregate_version) and race to insert maxVersion+1 — one
-        // would commit, the other would hit the unique constraint on
-        // (aggregate_uuid, aggregate_version) and be lost via the outer
-        // Throwable catch in the webhook controllers. Hold the aggregate's
-        // event rows under lockForUpdate so the max read + insert is atomic
-        // for the duration of the enclosing DB::transaction().
-        /** @var int $maxVersion */
-        $maxVersion = (int) IapSubscriptionEvent::query()
-            ->where('aggregate_uuid', $aggregate->id)
-            ->lockForUpdate()
-            ->max('aggregate_version');
-
-        IapSubscriptionEvent::query()->create([
-            'id'                => (string) Str::uuid(),
-            'aggregate_uuid'    => $aggregate->id,
-            'aggregate_version' => $maxVersion + 1,
-            'event_class'       => $eventClass,
-            'event_payload'     => $payload,
-            'metadata'          => [
-                'recordedAt' => now()->toIso8601String(),
-                'store'      => $aggregate->store,
-            ],
-            'created_at' => Carbon::now()->format('Y-m-d H:i:s.u'),
-        ]);
     }
 
     /**

@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Domain\VisaCli\Services;
 
+use App\Domain\VisaCli\Exceptions\VisaCliPaymentException;
 use App\Domain\VisaCli\Models\VisaCliSpendingLimit;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -37,18 +40,20 @@ class VisaCliSpendingLimitService
      */
     public function recordSpending(string $agentId, int $amountCents): void
     {
-        DB::transaction(function () use ($agentId, $amountCents): void {
-            /** @var VisaCliSpendingLimit $limit */
-            $limit = VisaCliSpendingLimit::where('agent_id', $agentId)
-                ->lockForUpdate()
-                ->first();
+        $limitId = $this->getOrCreateLimit($agentId)->getKey();
 
-            if ($limit === null) {
-                $limit = $this->createDefaultLimit($agentId);
-            }
+        DB::transaction(function () use ($limitId, $amountCents): void {
+            /** @var VisaCliSpendingLimit $limit */
+            $limit = VisaCliSpendingLimit::query()->whereKey($limitId)->lockForUpdate()->firstOrFail();
 
             $limit->recordSpending($amountCents);
         });
+    }
+
+    /** @phpstan-impure another request may create the limit between two calls */
+    private function findLimit(string $agentId): ?VisaCliSpendingLimit
+    {
+        return VisaCliSpendingLimit::where('agent_id', $agentId)->first();
     }
 
     /**
@@ -56,13 +61,14 @@ class VisaCliSpendingLimitService
      */
     public function getOrCreateLimit(string $agentId): VisaCliSpendingLimit
     {
-        $limit = VisaCliSpendingLimit::where('agent_id', $agentId)->first();
-
-        if ($limit === null) {
-            $limit = $this->createDefaultLimit($agentId);
+        // One request creates the limit at a time: the unique key does not
+        // cover a limit without a team.
+        try {
+            return $this->findLimit($agentId) ?? Cache::lock('spending-limit:visa-cli:' . hash('sha256', $agentId), 10)
+                ->block(5, fn (): VisaCliSpendingLimit => $this->findLimit($agentId) ?? $this->createDefaultLimit($agentId));
+        } catch (LockTimeoutException $e) {
+            throw new VisaCliPaymentException("Another payment of agent {$agentId} is being checked. Please try again.", 0, $e);
         }
-
-        return $limit;
     }
 
     /**

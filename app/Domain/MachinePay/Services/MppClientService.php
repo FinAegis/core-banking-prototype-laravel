@@ -11,7 +11,9 @@ use App\Domain\MachinePay\Exceptions\MppSettlementException;
 use App\Domain\MachinePay\Models\MppSpendingLimit;
 use App\Support\MachinePaymentScope;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -122,6 +124,38 @@ class MppClientService
         return null;
     }
 
+    /** @phpstan-impure another request may create the limit between two calls */
+    private function findLimit(string $agentId, ?Authenticatable $user): ?MppSpendingLimit
+    {
+        return MachinePaymentScope::spendingLimits(MppSpendingLimit::where('agent_id', $agentId), $user)->first();
+    }
+
+    /**
+     * The limit of the agent under the caller, created with the defaults when
+     * there is none. It is saved before the payment locks it, and one request
+     * creates it at a time: the unique keys do not cover a limit that has
+     * neither a team nor a user.
+     */
+    private function findOrCreateLimit(string $agentId, ?Authenticatable $user): MppSpendingLimit
+    {
+        $owner = MachinePaymentScope::limitOwner($user);
+        $lock = 'spending-limit:mpp:' . hash('sha256', (string) json_encode([$agentId, $owner]));
+
+        try {
+            return $this->findLimit($agentId, $user) ?? Cache::lock($lock, 10)->block(5, fn (): MppSpendingLimit => $this->findLimit($agentId, $user) ?? MppSpendingLimit::create([
+                'agent_id'     => $agentId,
+                'daily_limit'  => (int) config('machinepay.agent_spending.default_daily_limit', 5000),
+                'per_tx_limit' => (int) config('machinepay.agent_spending.default_per_transaction_limit', 100),
+                'spent_today'  => 0,
+                'auto_pay'     => (bool) config('machinepay.client.auto_pay', false),
+                'last_reset'   => now()->toDateString(),
+                ...$owner,
+            ]));
+        } catch (LockTimeoutException $e) {
+            throw MppSettlementException::spendingLimitBusy($agentId, $e);
+        }
+    }
+
     /**
      * Enforce agent spending limits with row-level locking.
      *
@@ -136,24 +170,11 @@ class MppClientService
      */
     private function enforceSpendingLimit(string $agentId, int $amountCents, ?Authenticatable $user): void
     {
-        DB::transaction(function () use ($agentId, $amountCents, $user): void {
-            /** @var MppSpendingLimit|null $limit */
-            $limit = MachinePaymentScope::spendingLimits(MppSpendingLimit::where('agent_id', $agentId), $user)
-                ->lockForUpdate()
-                ->first();
+        $limitId = $this->findOrCreateLimit($agentId, $user)->getKey();
 
-            if ($limit === null) {
-                // Create the default limit under the caller's team (or user).
-                $limit = MppSpendingLimit::create([
-                    'agent_id'     => $agentId,
-                    'daily_limit'  => (int) config('machinepay.agent_spending.default_daily_limit', 5000),
-                    'per_tx_limit' => (int) config('machinepay.agent_spending.default_per_transaction_limit', 100),
-                    'spent_today'  => 0,
-                    'auto_pay'     => (bool) config('machinepay.client.auto_pay', false),
-                    'last_reset'   => now()->toDateString(),
-                    ...MachinePaymentScope::limitOwner($user),
-                ]);
-            }
+        DB::transaction(function () use ($agentId, $amountCents, $limitId): void {
+            /** @var MppSpendingLimit $limit */
+            $limit = MppSpendingLimit::query()->whereKey($limitId)->lockForUpdate()->firstOrFail();
 
             // Reset daily spending if new day (UTC to avoid timezone drift)
             $todayUtc = gmdate('Y-m-d');

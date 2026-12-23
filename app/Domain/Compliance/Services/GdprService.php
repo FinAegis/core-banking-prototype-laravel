@@ -355,33 +355,38 @@ class GdprService
         // processor 5xx can never block erasure of local data.
         $this->notifyProcessorsOfErasure($user);
 
+        // Audit rows and KYC documents live on the tenant connection, and
+        // audit_logs.user_uuid refers to the users row. They are written
+        // before the transaction below locks that row: on PostgreSQL they
+        // would wait for this very transaction, without an end.
+        AuditLog::log(
+            'gdpr.deletion_requested',
+            $user,
+            null,
+            null,
+            ['options' => $options],
+            'gdpr,compliance,deletion'
+        );
+
+        // Delete KYC documents if requested
+        if ($options['delete_documents'] ?? false) {
+            $this->deleteKycDocuments($user);
+        }
+
+        // Anonymize transaction data
+        if ($options['anonymize_transactions'] ?? true) {
+            $this->anonymizeTransactions($user);
+        }
+
         // NOTE: every model mutated inside this transaction lives on the
         // default connection — never add a UsesTenantConnection model here
         // (separate MySQL session => self-deadlock; see CLAUDE.md).
         DB::transaction(
-            function () use ($user, $options) {
-                // Log the deletion request
-                AuditLog::log(
-                    'gdpr.deletion_requested',
-                    $user,
-                    null,
-                    null,
-                    ['options' => $options],
-                    'gdpr,compliance,deletion'
-                );
-
-                // Anonymize user data instead of hard delete
+            function () use ($user) {
+                // Anonymize user data instead of hard delete. The users row
+                // comes first: registering an address and linking a sign-in
+                // lock it first too, and then the rows of the user.
                 $this->anonymizeUser($user);
-
-                // Delete KYC documents if requested
-                if ($options['delete_documents'] ?? false) {
-                    $this->deleteKycDocuments($user);
-                }
-
-                // Anonymize transaction data
-                if ($options['anonymize_transactions'] ?? true) {
-                    $this->anonymizeTransactions($user);
-                }
 
                 // Per-table erasure for everything added since v7.13
                 $this->eraseSubscriptionData($user);
@@ -390,22 +395,22 @@ class GdprService
                 $this->eraseMobilePaymentData($user);
                 $this->eraseDeviceData($user);
                 $this->eraseApiAuditData($user);
-
-                // Log the deletion completion
-                AuditLog::log(
-                    'gdpr.deletion_completed',
-                    $user,
-                    null,
-                    null,
-                    ['options' => $options],
-                    'gdpr,compliance,deletion'
-                );
             }
         );
 
         // Card data lives on the tenant connection, so it is erased after the
         // default-connection transaction above, never inside it.
         $this->eraseCardData($user);
+
+        // Log the deletion completion
+        AuditLog::log(
+            'gdpr.deletion_completed',
+            $user,
+            null,
+            null,
+            ['options' => $options],
+            'gdpr,compliance,deletion'
+        );
     }
 
     /**

@@ -10,10 +10,14 @@ use App\Domain\CardIssuance\Models\Cardholder;
 use App\Domain\Compliance\Models\AuditLog;
 use App\Domain\Compliance\Models\KycDocument;
 use App\Domain\Compliance\Services\AccountClosureService;
+use App\Domain\Compliance\Services\GdprService;
 use App\Models\User;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Mockery;
+use Tests\MultiConnection\MultiConnectionTestCase;
 
 // A user deletes their own account, so the request is authenticated as that
 // user. Audit rows then carry the user's uuid, and audit_logs.user_uuid has a
@@ -56,4 +60,26 @@ it('closes an account for the signed-in user without deadlock under real multi-s
         ->and(KycDocument::query()->where('user_uuid', $user->uuid)->count())->toBe(0)
         ->and(Cardholder::query()->whereKey($cardholder->id)->first()?->first_name)->toBe('Erased')
         ->and(AuditLog::query()->where('action', 'gdpr.deletion_completed')->where('user_uuid', $user->uuid)->exists())->toBeTrue();
+});
+
+// Registering a wallet address and linking a sign-in both lock the user first
+// and the rows of the user after that. In the opposite order the two requests
+// would wait for each other.
+it('holds the user before it touches the wallet addresses of the user', function () {
+    /** @var MultiConnectionTestCase $this */
+    Http::fake();
+    $user = User::factory()->createOne();
+    $waited = null;
+    $armed = true;
+    DB::listen(function (QueryExecuted $query) use (&$armed, &$waited, $user): void {
+        if ($armed && preg_match('/^update .blockchain_addresses./i', $query->sql) === 1) {
+            $armed = false;
+            $waited = $this->competeWith(fn () => User::query()->whereKey($user->id)->lockForUpdate()->first());
+        }
+    });
+
+    app(GdprService::class)->deleteUserData($user);
+
+    expect($armed)->toBeFalse()
+        ->and($waited)->not->toBeNull();
 });

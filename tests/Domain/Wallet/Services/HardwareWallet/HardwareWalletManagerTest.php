@@ -12,6 +12,7 @@ use App\Domain\Wallet\Services\HardwareWallet\TrezorSignerService;
 use App\Domain\Wallet\ValueObjects\HardwareWalletDevice;
 use App\Domain\Wallet\ValueObjects\PendingSigningRequest as PendingSigningRequestVO;
 use App\Domain\Wallet\ValueObjects\TransactionData;
+use App\Models\User;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -32,6 +33,8 @@ class HardwareWalletManagerTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        $this->user = User::factory()->createOne();
 
         $this->ledgerService = new LedgerSignerService();
         $this->trezorService = new TrezorSignerService();
@@ -55,14 +58,14 @@ class HardwareWalletManagerTest extends TestCase
         );
 
         $association = $this->manager->registerDevice(
-            userId: 1,
+            userId: $this->user->id,
             device: $device,
             chain: 'ethereum',
             derivationPath: "44'/60'/0'/0/0"
         );
 
         $this->assertInstanceOf(HardwareWalletAssociation::class, $association);
-        $this->assertEquals(1, $association->user_id);
+        $this->assertEquals($this->user->id, $association->user_id);
         $this->assertEquals('ledger_nano_x', $association->device_type);
         $this->assertEquals('ethereum', $association->chain);
         $this->assertEquals('0x1234567890123456789012345678901234567890', $association->address);
@@ -83,7 +86,7 @@ class HardwareWalletManagerTest extends TestCase
         );
 
         $association = $this->manager->registerDevice(
-            userId: 2,
+            userId: User::factory()->createOne()->id,
             device: $device,
             chain: 'ethereum',
             derivationPath: "m/44'/60'/0'/0/0"
@@ -97,7 +100,7 @@ class HardwareWalletManagerTest extends TestCase
     public function it_creates_signing_request(): void
     {
         $association = HardwareWalletAssociation::create([
-            'user_id'          => 1,
+            'user_id'          => $this->user->id,
             'device_type'      => 'ledger_nano_x',
             'device_id'        => 'ledger_123',
             'device_label'     => 'Test Ledger',
@@ -155,7 +158,7 @@ class HardwareWalletManagerTest extends TestCase
         );
 
         $association = HardwareWalletAssociation::create([
-            'user_id'          => 1,
+            'user_id'          => $this->user->id,
             'device_type'      => 'ledger_nano_x',
             'device_id'        => 'ledger_123',
             'device_label'     => 'Test Ledger',
@@ -168,7 +171,7 @@ class HardwareWalletManagerTest extends TestCase
         ]);
 
         $request = PendingSigningRequest::create([
-            'user_id'          => 1,
+            'user_id'          => $this->user->id,
             'association_id'   => $association->id,
             'transaction_data' => json_encode([
                 'from'     => '0x1234567890123456789012345678901234567890',
@@ -201,7 +204,7 @@ class HardwareWalletManagerTest extends TestCase
     public function it_cancels_signing_request(): void
     {
         $association = HardwareWalletAssociation::create([
-            'user_id'          => 1,
+            'user_id'          => $this->user->id,
             'device_type'      => 'ledger_nano_x',
             'device_id'        => 'ledger_123',
             'device_label'     => 'Test Ledger',
@@ -214,7 +217,7 @@ class HardwareWalletManagerTest extends TestCase
         ]);
 
         $request = PendingSigningRequest::create([
-            'user_id'          => 1,
+            'user_id'          => $this->user->id,
             'association_id'   => $association->id,
             'transaction_data' => json_encode(['test' => 'data']),
             'chain'            => 'ethereum',
@@ -233,7 +236,7 @@ class HardwareWalletManagerTest extends TestCase
     public function it_cannot_cancel_completed_request(): void
     {
         $association = HardwareWalletAssociation::create([
-            'user_id'          => 1,
+            'user_id'          => $this->user->id,
             'device_type'      => 'ledger_nano_x',
             'device_id'        => 'ledger_123',
             'device_label'     => 'Test Ledger',
@@ -246,7 +249,7 @@ class HardwareWalletManagerTest extends TestCase
         ]);
 
         $request = PendingSigningRequest::create([
-            'user_id'          => 1,
+            'user_id'          => $this->user->id,
             'association_id'   => $association->id,
             'transaction_data' => json_encode(['test' => 'data']),
             'chain'            => 'ethereum',
@@ -265,7 +268,7 @@ class HardwareWalletManagerTest extends TestCase
     public function it_gets_user_associations(): void
     {
         HardwareWalletAssociation::create([
-            'user_id'          => 1,
+            'user_id'          => $this->user->id,
             'device_type'      => 'ledger_nano_x',
             'device_id'        => 'ledger_123',
             'device_label'     => 'Ledger 1',
@@ -278,7 +281,7 @@ class HardwareWalletManagerTest extends TestCase
         ]);
 
         HardwareWalletAssociation::create([
-            'user_id'          => 1,
+            'user_id'          => $this->user->id,
             'device_type'      => 'trezor_model_t',
             'device_id'        => 'trezor_456',
             'device_label'     => 'Trezor 1',
@@ -291,7 +294,7 @@ class HardwareWalletManagerTest extends TestCase
         ]);
 
         HardwareWalletAssociation::create([
-            'user_id'          => 2,
+            'user_id'          => User::factory()->createOne()->id,
             'device_type'      => 'ledger_nano_s',
             'device_id'        => 'ledger_789',
             'device_label'     => 'Other User Ledger',
@@ -303,7 +306,7 @@ class HardwareWalletManagerTest extends TestCase
             'is_active'        => true,
         ]);
 
-        $associations = $this->manager->getUserAssociations(1);
+        $associations = $this->manager->getUserAssociations($this->user->id);
 
         $this->assertCount(2, $associations);
     }
@@ -312,7 +315,7 @@ class HardwareWalletManagerTest extends TestCase
     public function it_removes_association(): void
     {
         $association = HardwareWalletAssociation::create([
-            'user_id'          => 1,
+            'user_id'          => $this->user->id,
             'device_type'      => 'ledger_nano_x',
             'device_id'        => 'ledger_123',
             'device_label'     => 'Test Ledger',

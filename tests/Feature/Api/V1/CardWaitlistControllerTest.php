@@ -6,6 +6,8 @@ namespace Tests\Feature\Api\V1;
 
 use App\Domain\CardIssuance\Models\CardWaitlist;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Sleep;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -48,6 +50,32 @@ class CardWaitlistControllerTest extends TestCase
             ->assertJsonPath('position', 1);
 
         $this->assertStringStartsWith('wl_', $response->json('id'));
+    }
+
+    public function test_join_waitlist_does_not_wait_when_already_joined(): void
+    {
+        config(['cache.default' => 'array']);
+        Sanctum::actingAs($this->user, ['read', 'write', 'delete']);
+        CardWaitlist::create(['user_id' => $this->user->id, 'position' => 1, 'joined_at' => now()]);
+        Sleep::fake(syncWithCarbon: true);
+        Cache::lock('card-waitlist:position', 60)->get();
+
+        $this->postJson('/api/v1/cards/waitlist')->assertStatus(409)->assertJsonPath('position', 1);
+        Sleep::assertNeverSlept();
+    }
+
+    public function test_join_waitlist_asks_to_try_again_when_many_join_at_once(): void
+    {
+        config(['cache.default' => 'array']);
+        Sanctum::actingAs($this->user, ['read', 'write', 'delete']);
+        Sleep::fake(syncWithCarbon: true);
+        Cache::lock('card-waitlist:position', 60)->get();
+
+        $this->postJson('/api/v1/cards/waitlist')
+            ->assertStatus(503)
+            ->assertHeader('Retry-After', '5')
+            ->assertJsonPath('message', 'Many people are joining right now. Please try again in a few seconds.');
+        $this->assertDatabaseCount('card_waitlist', 0);
     }
 
     public function test_status_returns_joined_true_for_enrolled_user(): void

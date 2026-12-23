@@ -16,7 +16,10 @@ use Symfony\Component\Finder\Finder;
 
 /** Places that need no savepoint, each with its reason. */
 const CAUGHT_WITHOUT_SAVEPOINT = [
-    'app/Domain/Account/Ledger/LedgerPostingService.php::book' => 'The error is always thrown again, so nothing runs after it.',
+    'app/Domain/Account/Ledger/LedgerPostingService.php::book'                   => 'The error is always thrown again, so nothing runs after it.',
+    'app/Domain/MachinePay/Services/MppSettlementService.php::settle'            => 'settleOnce() is one transaction, so inside another one it is a savepoint.',
+    'app/Domain/MachinePay/Services/MppSettlementService.php::settleOnce'        => 'The catch always throws, so the transaction ends.',
+    'app/Domain/VirtualsAgent/Services/AgentOnboardingService.php::onboardAgent' => 'createAgent() is one transaction, so inside another one it is a savepoint.',
 ];
 
 /**
@@ -75,7 +78,7 @@ it('runs every statement whose database error is caught in a savepoint', functio
     }
 
     expect($missing)->toBe([])
-        ->and(array_values(array_unique($used)))->toBe(array_keys(CAUGHT_WITHOUT_SAVEPOINT));
+        ->and(array_values(array_unique($used)))->toEqualCanonicalizing(array_keys(CAUGHT_WITHOUT_SAVEPOINT));
 });
 
 it('notices a catch without a savepoint and accepts one with it', function () {
