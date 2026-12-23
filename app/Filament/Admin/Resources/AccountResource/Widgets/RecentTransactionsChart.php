@@ -3,6 +3,7 @@
 namespace App\Filament\Admin\Resources\AccountResource\Widgets;
 
 use App\Domain\Account\Models\Transaction as TransactionEvent;
+use App\Infrastructure\Database\Sql;
 use Filament\Widgets\ChartWidget;
 use Illuminate\Support\Facades\DB;
 
@@ -91,14 +92,7 @@ class RecentTransactionsChart extends ChartWidget
             default => $endDate->copy()->subDays(7),
         };
 
-        $groupBy = match ($period) {
-            '24h' => config('database.default') === 'mysql'
-                ? "DATE_FORMAT(created_at, '%H:00')"
-                : "strftime('%H:00', created_at)",
-            default => config('database.default') === 'mysql'
-                ? 'DATE(created_at)'
-                : 'date(created_at)',
-        };
+        $groupBy = Sql::period('created_at', $period === '24h' ? 'hour' : 'day', (new TransactionEvent())->getConnection());
 
         // Query stored events for transaction data
         $transactions = TransactionEvent::select(
@@ -123,16 +117,15 @@ class RecentTransactionsChart extends ChartWidget
 
         // Fill in missing dates with zeros
         $data = collect();
-        $current = $startDate->copy();
-        $format = $period === '24h' ? 'H:00' : 'Y-m-d';
+        $current = $period === '24h' ? $startDate->copy()->startOfHour() : $startDate->copy()->startOfDay();
+        $format = $period === '24h' ? 'Y-m-d H:00' : 'Y-m-d';
 
         while ($current <= $endDate) {
-            $dateKey = $current->format($format);
-            $transaction = $transactions->firstWhere('date', $dateKey);
+            $transaction = $transactions->firstWhere('date', $current->format($format));
 
             $data->push(
                 [
-                    'date'        => $period === '24h' ? $dateKey : $current->format('M d'),
+                    'date'        => $current->format($period === '24h' ? 'H:00' : 'M d'),
                     'deposits'    => $transaction?->deposits ?? 0,
                     'withdrawals' => $transaction?->withdrawals ?? 0,
                     'transfers'   => $transaction?->transfers ?? 0,

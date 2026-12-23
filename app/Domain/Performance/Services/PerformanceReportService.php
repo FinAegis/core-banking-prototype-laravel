@@ -130,9 +130,9 @@ class PerformanceReportService
         return Cache::remember('performance:summary', 60, function (): array {
             $summary = PerformanceMetric::selectRaw("
                 COUNT(*) as total,
-                SUM(CASE WHEN DATE(created_at) = CURDATE() THEN 1 ELSE 0 END) as today,
+                SUM(CASE WHEN created_at >= ? AND created_at < ? THEN 1 ELSE 0 END) as today,
                 AVG(CASE WHEN type = 'response_time' AND created_at >= ? THEN value END) as avg_rt
-            ", [now()->subDay()])
+            ", [today(), today()->addDay(), now()->subDay()])
                 ->first();
 
             return [

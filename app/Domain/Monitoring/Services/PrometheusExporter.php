@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Monitoring\Services;
 
+use App\Infrastructure\Database\Sql;
 use App\Models\User;
 use Exception;
 use Illuminate\Support\Facades\Cache;
@@ -125,7 +126,7 @@ class PrometheusExporter
 
         // Database connections
         try {
-            $connections = DB::connection()->table('information_schema.processlist')->count();
+            $connections = Sql::openConnections() ?? 0;
             $output .= "# HELP infra_db_connections Current database connections\n";
             $output .= "# TYPE infra_db_connections gauge\n";
             $output .= "infra_db_connections {$connections}\n";

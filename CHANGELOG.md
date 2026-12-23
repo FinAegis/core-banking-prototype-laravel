@@ -12,10 +12,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- The queries that FinAegis writes by hand now give the same answer on PostgreSQL, MySQL, MariaDB and SQLite. The few expressions that differ between databases are in one class, `App\Infrastructure\Database\Sql`, and a test keeps them out of the rest of the code. MySQL and MariaDB remain the supported databases for now.
 - Compliance staff can download the file of a piece of evidence in a fraud case (`GET /api/fraud/cases/{case}/evidence/{evidence}/file`). The file keeps the name it was uploaded with, and the audit log records each download.
 - The audit log records every change of a fraud rule: who made it, what the rule was before and what it is now. A change that cannot be recorded is not made.
 
 ### Fixed
+- The account growth chart always shows the newest accounts. Before, it could leave out the current week or month. The chart of the last 24 hours no longer adds yesterday's movements of the same hour to today's. Both charts now also work when the database connection is named `mariadb`.
+- On MariaDB, the payment history of an account now includes the payments it received. Before, only the payments it sent were found.
+- On MySQL and MariaDB, a transaction whose reversal reason is empty no longer counts as a reversal.
+- The average duration of workflows is no longer negative, and the averages have two decimals.
+- The summary of performance metrics no longer ends in an error on MySQL and MariaDB.
+- The filter for invalid votes in the admin panel works together with the other filters. The search by name in the list of portfolio snapshots works on MySQL.
+- The average time of a refund counts minutes too, not only whole hours.
 - When a confirmed fraud case turns out not to be fraud, the account owner gets the earlier risk rating back. The rating stays high while another confirmed case of the same owner still holds. Cases that were confirmed before this version do not hold the earlier rating, so their owners keep the current one.
 - A status change on the web page of a fraud case is now written to the history of the case together with its note, and it changes the risk rating in the same way. Before, the note was lost.
 

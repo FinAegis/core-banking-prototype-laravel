@@ -33,51 +33,27 @@ final class TurnoverRepository
     ): Turnover {
         $dateString = $date->toDateString();
 
-        // Use raw SQL for atomic upsert operation
-        if (config('database.default') === 'sqlite') {
-            // SQLite specific implementation
-            DB::statement(
-                'INSERT INTO turnovers (account_uuid, date, count, amount, debit, credit, created_at, updated_at) 
-                VALUES (?, ?, 1, ?, ?, ?, ?, ?) 
-                ON CONFLICT(account_uuid, date) 
-                DO UPDATE SET 
-                    count = count + 1,
-                    amount = amount + excluded.amount,
-                    debit = debit + excluded.debit,
-                    credit = credit + excluded.credit,
-                    updated_at = excluded.updated_at',
-                [
-                    $accountUuid,
-                    $dateString,
-                    $amount,
-                    $amount < 0 ? abs($amount) : 0,
-                    $amount > 0 ? $amount : 0,
-                    now(),
-                    now(),
-                ]
-            );
-        } else {
-            // MySQL specific implementation
-            DB::statement(
-                'INSERT INTO turnovers (account_uuid, date, count, amount, debit, credit, created_at, updated_at) 
-                VALUES (?, ?, 1, ?, ?, ?, ?, ?) 
-                ON DUPLICATE KEY UPDATE 
-                    count = count + 1,
-                    amount = amount + VALUES(amount),
-                    debit = debit + VALUES(debit),
-                    credit = credit + VALUES(credit),
-                    updated_at = VALUES(updated_at)',
-                [
-                    $accountUuid,
-                    $dateString,
-                    $amount,
-                    $amount < 0 ? abs($amount) : 0,
-                    $amount > 0 ? $amount : 0,
-                    now(),
-                    now(),
-                ]
-            );
-        }
+        $debit = $amount < 0 ? abs($amount) : 0;
+        $credit = $amount > 0 ? $amount : 0;
+
+        // One statement, so that two bookings at the same moment both count.
+        Turnover::query()->upsert(
+            [
+                'account_uuid' => $accountUuid,
+                'date'         => $dateString,
+                'count'        => 1,
+                'amount'       => $amount,
+                'debit'        => $debit,
+                'credit'       => $credit,
+            ],
+            ['account_uuid', 'date'],
+            [
+                'count'  => DB::raw('turnovers.count + 1'),
+                'amount' => DB::raw("turnovers.amount + ({$amount})"),
+                'debit'  => DB::raw("turnovers.debit + {$debit}"),
+                'credit' => DB::raw("turnovers.credit + {$credit}"),
+            ]
+        );
 
         // Fetch and return the updated record
         return Turnover::where('account_uuid', $accountUuid)

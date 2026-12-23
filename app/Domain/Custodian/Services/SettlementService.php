@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Custodian\Services;
 
 use App\Domain\Account\DataObjects\Money;
+use App\Infrastructure\Database\Sql;
 use Exception;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -550,46 +551,24 @@ class SettlementService
      */
     public function getSettlementStatistics(): array
     {
-        // Use database-agnostic approach for better compatibility
-        $driver = DB::connection()->getDriverName();
+        $duration = Sql::secondsBetween('created_at', 'completed_at');
 
-        if ($driver === 'sqlite') {
-            // SQLite-compatible query
-            $stats = DB::table('settlements')
-                ->selectRaw(
-                    '
-                    COUNT(*) as total_settlements,
-                    SUM(CASE WHEN status = "completed" THEN 1 ELSE 0 END) as completed,
-                    SUM(CASE WHEN status = "failed" THEN 1 ELSE 0 END) as failed,
-                    SUM(CASE WHEN status = "pending" THEN 1 ELSE 0 END) as pending,
-                    SUM(gross_amount) as total_gross,
-                    SUM(net_amount) as total_net,
-                    SUM(transfer_count) as total_transfers,
-                    AVG(CASE WHEN status = "completed" 
-                        THEN (JULIANDAY(completed_at) - JULIANDAY(created_at)) * 86400
-                        ELSE NULL END) as avg_settlement_seconds
-                '
-                )
-                ->first();
-        } else {
-            // MySQL/MariaDB query
-            $stats = DB::table('settlements')
-                ->selectRaw(
-                    '
-                    COUNT(*) as total_settlements,
-                    SUM(CASE WHEN status = "completed" THEN 1 ELSE 0 END) as completed,
-                    SUM(CASE WHEN status = "failed" THEN 1 ELSE 0 END) as failed,
-                    SUM(CASE WHEN status = "pending" THEN 1 ELSE 0 END) as pending,
-                    SUM(gross_amount) as total_gross,
-                    SUM(net_amount) as total_net,
-                    SUM(transfer_count) as total_transfers,
-                    AVG(CASE WHEN status = "completed" 
-                        THEN TIMESTAMPDIFF(SECOND, created_at, completed_at)
-                        ELSE NULL END) as avg_settlement_seconds
-                '
-                )
-                ->first();
-        }
+        $stats = DB::table('settlements')
+            ->selectRaw(
+                "
+                COUNT(*) as total_settlements,
+                SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed,
+                SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) as failed,
+                SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as pending,
+                SUM(gross_amount) as total_gross,
+                SUM(net_amount) as total_net,
+                SUM(transfer_count) as total_transfers,
+                AVG(CASE WHEN status = 'completed'
+                    THEN {$duration}
+                    ELSE NULL END) as avg_settlement_seconds
+            "
+            )
+            ->first();
 
         $byType = DB::table('settlements')
             ->select('type', DB::raw('COUNT(*) as count'), DB::raw('SUM(net_amount) as amount'))

@@ -103,15 +103,15 @@ class OrderRepository implements OrderRepositoryInterface
     {
         $stats = OrderProjection::where('base_currency', $baseCurrency)
             ->where('quote_currency', $quoteCurrency)
-            ->selectRaw('
+            ->selectRaw("
                 COUNT(*) as total_orders,
-                COUNT(CASE WHEN status = "filled" THEN 1 END) as filled_orders,
-                COUNT(CASE WHEN status = "cancelled" THEN 1 END) as cancelled_orders,
-                AVG(CASE WHEN status = "filled" THEN fill_price END) as avg_fill_price,
-                SUM(CASE WHEN status = "filled" THEN amount END) as total_volume,
+                COUNT(CASE WHEN status = 'filled' THEN 1 END) as filled_orders,
+                COUNT(CASE WHEN status = 'cancelled' THEN 1 END) as cancelled_orders,
+                AVG(CASE WHEN status = 'filled' THEN average_price END) as avg_fill_price,
+                SUM(CASE WHEN status = 'filled' THEN amount END) as total_volume,
                 MIN(created_at) as first_order_at,
                 MAX(created_at) as last_order_at
-            ')
+            ")
             ->first();
 
         return $stats ? $stats->toArray() : [];

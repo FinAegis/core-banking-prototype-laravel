@@ -7,6 +7,7 @@ namespace App\Domain\AgentProtocol\Services;
 use App\Domain\AgentProtocol\Events\AgentKycVerified;
 use App\Domain\AgentProtocol\Events\AgentTransactionLimitExceeded;
 use App\Domain\Compliance\Services\ComplianceAlertService;
+use App\Infrastructure\Database\Sql;
 use App\Models\Agent;
 use App\Models\AgentTransaction;
 use App\Models\RegulatoryReport;
@@ -481,11 +482,7 @@ class RegulatoryReportingService
      */
     private function getSarStatistics(Carbon $startDate, Carbon $endDate): array
     {
-        return RegulatoryReport::where('report_type', 'SAR')
-            ->whereBetween('generated_at', [$startDate, $endDate])
-            ->selectRaw('count(*) as total, sum(JSON_EXTRACT(report_data, "$.total_suspicious_amount")) as total_amount')
-            ->first()
-            ->toArray();
+        return $this->getReportStatistics('SAR', 'total_suspicious_amount', $startDate, $endDate);
     }
 
     /**
@@ -493,11 +490,28 @@ class RegulatoryReportingService
      */
     private function getCtrStatistics(Carbon $startDate, Carbon $endDate): array
     {
-        return RegulatoryReport::where('report_type', 'CTR')
+        return $this->getReportStatistics('CTR', 'summary.total_amount', $startDate, $endDate);
+    }
+
+    /**
+     * How many reports of a type there are, and what their amounts add up to.
+     *
+     * @return array{total: int, total_amount: float|null}
+     */
+    private function getReportStatistics(string $type, string $amount, Carbon $startDate, Carbon $endDate): array
+    {
+        $statistics = RegulatoryReport::where('report_type', $type)
             ->whereBetween('generated_at', [$startDate, $endDate])
-            ->selectRaw('count(*) as total, sum(JSON_EXTRACT(report_data, "$.summary.total_amount")) as total_amount')
-            ->first()
-            ->toArray();
+            ->toBase()
+            ->selectRaw('count(*) as total, sum(' . Sql::jsonNumber('report_data', $amount, (new RegulatoryReport())->getConnection()) . ') as total_amount')
+            ->first();
+
+        // The database adds the amounts up exactly. The sum goes into the
+        // report as a number, as it always did.
+        return [
+            'total'        => (int) ($statistics->total ?? 0),
+            'total_amount' => isset($statistics->total_amount) ? (float) $statistics->total_amount : null,
+        ];
     }
 
     /**

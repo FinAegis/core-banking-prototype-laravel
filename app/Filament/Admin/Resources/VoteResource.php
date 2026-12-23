@@ -7,6 +7,7 @@ namespace App\Filament\Admin\Resources;
 use App\Domain\Governance\Models\Poll;
 use App\Domain\Governance\Models\Vote;
 use App\Filament\Admin\Resources\VoteResource\Pages;
+use App\Infrastructure\Database\Sql;
 use App\Models\User;
 use Filament\Forms;
 use Filament\Forms\Form;
@@ -206,7 +207,10 @@ class VoteResource extends Resource
                         ->label('Recent Votes (7 days)'),
 
                     Tables\Filters\Filter::make('invalid_votes')
-                        ->query(fn (Builder $query) => $query->whereRaw('voting_power <= 0 OR selected_options = "[]"'))
+                        ->query(fn (Builder $query): Builder => $query->where(function (Builder $query): void {
+                            /** @var Builder<Vote> $query */
+                            $query->where('voting_power', '<=', 0)->orWhereRaw(Sql::jsonIsEmpty('selected_options', (new Vote())->getConnection()));
+                        }))
                         ->label('Invalid Votes'),
                 ]
             )
