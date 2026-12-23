@@ -233,7 +233,7 @@ class RegulatoryReportingService
             )
             ->whereBetween('created_at', [$startDate, $endDate])
             ->groupBy('aggregate_uuid')
-            ->having('transaction_count', '>', 10)
+            ->havingRaw('count(*) > ?', [10])
             ->get()
             ->filter(
                 function ($item) {

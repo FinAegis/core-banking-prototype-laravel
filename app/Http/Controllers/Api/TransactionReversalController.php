@@ -262,7 +262,7 @@ class TransactionReversalController extends Controller
             ->where(function ($q) {
                 $q->where('subtype', 'reversal')
                     ->orWhereNotNull('parent_transaction_id')
-                    ->orWhereRaw("JSON_EXTRACT(metadata, '$.reversal_reason') IS NOT NULL");
+                    ->orWhereNotNull('metadata->reversal_reason');
             })
             ->orderBy('created_at', 'desc');
 
@@ -343,7 +343,7 @@ class TransactionReversalController extends Controller
             ->where(function ($q) {
                 $q->where('subtype', 'reversal')
                     ->orWhereNotNull('parent_transaction_id')
-                    ->orWhereRaw("JSON_EXTRACT(metadata, '$.reversal_reason') IS NOT NULL");
+                    ->orWhereNotNull('metadata->reversal_reason');
             })
             ->first();
 

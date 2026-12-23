@@ -206,7 +206,9 @@ class VoteResource extends Resource
                         ->label('Recent Votes (7 days)'),
 
                     Tables\Filters\Filter::make('invalid_votes')
-                        ->query(fn (Builder $query) => $query->whereRaw('voting_power <= 0 OR selected_options = "[]"'))
+                        ->query(fn (Builder $query) => $query->where(
+                            fn (Builder $query) => $query->where('voting_power', '<=', 0)->orWhereJsonLength('selected_options', 0)
+                        ))
                         ->label('Invalid Votes'),
                 ]
             )
