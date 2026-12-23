@@ -111,7 +111,6 @@ it('leaves every ordinary condition as it is', function (Closure $where, string 
     'another column'           => [fn (Builder $q) => $q->where('email', 'x'), '"email" = ?'],
     'a column ending in id'    => [fn (Builder $q) => $q->where('paid', 'x'), '"paid" = ?'],
     'a comparison'             => [fn (Builder $q) => $q->where('user_id', '>', '5'), '"user_id" > ?'],
-    'a search'                 => [fn (Builder $q) => $q->where('uuid', 'like', 'a%'), '"uuid"::text like ?'],
 ]);
 
 it('does not ask for the column type when the value is a real identifier or a number', function () {
@@ -126,3 +125,14 @@ it('does not ask for the column type when the value is a real identifier or a nu
         ->where('uuid', GRAMMAR_TEST_UUID)->where('user_id', 5)->where('email', 'x')->toSql())
         ->toBe('select * from "events" where "uuid" = ? and "user_id" = ? and "email" = ?');
 });
+
+it('ignores letter case in a search unless the code asks for an exact one', function (Closure $where, string $sql) {
+    expect(grammarTestWhere('events', $where))->toBe($sql);
+})->with([
+    'like'            => [fn (Builder $q) => $q->where('name', 'like', '%a%'), '"name"::text ilike ?'],
+    'LIKE'            => [fn (Builder $q) => $q->where('name', 'LIKE', '%a%'), '"name"::text ilike ?'],
+    'not like'        => [fn (Builder $q) => $q->where('name', 'not like', '%a%'), '"name"::text not ilike ?'],
+    'an identifier'   => [fn (Builder $q) => $q->where('uuid', 'like', 'a%'), '"uuid"::text ilike ?'],
+    'whereLike'       => [fn (Builder $q) => $q->whereLike('name', '%a%'), '"name"::text ilike ?'],
+    'whereLike exact' => [fn (Builder $q) => $q->whereLike('name', '%a%', caseSensitive: true), '"name"::text like ?'],
+]);

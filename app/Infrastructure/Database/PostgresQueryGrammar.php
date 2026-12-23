@@ -169,9 +169,9 @@ class PostgresQueryGrammar extends PostgresGrammar
         $type = $this->typeOf($query, $column);
 
         return match (true) {
+            $type === null                  => ! $isUuid && ! ctype_digit($value),
             $type === 'uuid'                => ! $isUuid,
             isset(self::MAX_INTEGER[$type]) => ! ctype_digit($value) || bccomp($value, self::MAX_INTEGER[$type]) > 0,
-            $type === null                  => ! $isUuid && ! ctype_digit($value),
             default                         => false,
         };
     }
