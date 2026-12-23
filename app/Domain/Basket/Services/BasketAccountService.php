@@ -10,12 +10,14 @@ use App\Domain\Account\Ledger\PostingLeg;
 use App\Domain\Account\Ledger\PostingRequest;
 use App\Domain\Account\Models\Account;
 use App\Domain\Account\Models\AccountBalance;
+use App\Domain\Asset\Models\Asset;
 use App\Domain\Basket\Events\BasketDecomposed;
 use App\Domain\Basket\Models\BasketAsset;
 use App\Domain\Basket\Models\BasketComponent;
 use Exception;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Throwable;
 
 class BasketAccountService
 {
@@ -108,6 +110,7 @@ class BasketAccountService
     public function decomposeBasket(Account $account, string $basketCode, int $amount): array
     {
         $basket = $this->activeBasket($basketCode, $amount);
+        $basket->toAsset();
 
         // Weights below 100 percent are allowed, so an owner can always leave a
         // basket. Weights above it would give out more than was put in.
@@ -128,13 +131,19 @@ class BasketAccountService
 
         $this->exchange($account, $basketCode, 'basket_decompose', "Split basket {$basketCode}", [$basketCode => -$amount] + $components);
 
-        event(new BasketDecomposed(
-            accountUuid: (string) $account->uuid,
-            basketCode: $basketCode,
-            amount: $amount,
-            componentAmounts: $components,
-            decomposedAt: now()
-        ));
+        // The money has moved. A failure to record the event must not tell the
+        // owner that nothing happened, because they would split again.
+        try {
+            event(new BasketDecomposed(
+                accountUuid: (string) $account->uuid,
+                basketCode: $basketCode,
+                amount: $amount,
+                componentAmounts: $components,
+                decomposedAt: now()
+            ));
+        } catch (Throwable $failure) {
+            report($failure);
+        }
 
         return [
             'basket_code'   => $basketCode,
@@ -224,25 +233,61 @@ class BasketAccountService
     }
 
     /**
-     * How much of each part belongs to an amount of the basket.
+     * How much of each part belongs to an amount of the basket, in the minor
+     * units of the part.
+     *
+     * One unit of a basket holds a fixed amount of each part: its share of the
+     * base value at the base price (see BasketValueCalculationService). The
+     * price now does not matter, so composing at one price and splitting at
+     * another gives back the same parts.
      *
      * @return array<string, int>
      */
     private function componentAmounts(BasketAsset $basket, int $amount, bool $roundUp): array
     {
-        $amounts = [];
+        $valuation = $this->valueCalculationService->calculateValue($basket, useCache: false)->component_values;
+        $baseValue = $this->decimal((float) ($valuation['_metadata']['base_value'] ?? 0));
+        $components = $basket->activeComponents()->get();
+        $precisions = Asset::query()
+            ->whereIn('code', [$basket->code, ...$components->pluck('asset_code')->all()])
+            ->pluck('precision', 'code');
 
-        foreach ($basket->activeComponents as $component) {
-            $share = bcmul((string) $amount, $this->weightOf($component), 2);
-            $whole = bcdiv($share, '100', 0);
-            if ($roundUp && bccomp(bcmul($whole, '100', 2), $share, 2) < 0) {
-                $whole = bcadd($whole, '1', 0);
+        $amounts = [];
+        foreach ($components as $component) {
+            $code = $component->asset_code;
+            if ($code === $basket->code) {
+                throw new Exception("Basket {$basket->code} is a part of itself");
             }
 
-            $amounts[$component->asset_code] = (int) $whole;
+            $basePrice = $this->decimal((float) ($valuation[$code]['base_price'] ?? 0));
+            if (bccomp($basePrice, '0', 12) <= 0) {
+                throw new Exception("Basket {$basket->code} cannot be exchanged now, because a part of it has no price.");
+            }
+
+            $share = bcmul(bcmul((string) $amount, $baseValue, 12), $this->weightOf($component), 14);
+            $share = bcmul($share, bcpow('10', (string) (int) $precisions[$code], 0), 14);
+            $divisor = bcmul(bcmul($basePrice, '100', 14), bcpow('10', (string) (int) $precisions[$basket->code], 0), 14);
+
+            $whole = bcdiv($share, $divisor, 0);
+            if ($roundUp && bccomp(bcmul($whole, $divisor, 14), $share, 14) < 0) {
+                $whole = bcadd($whole, '1', 0);
+            }
+            if (bccomp($whole, (string) PHP_INT_MAX, 0) > 0) {
+                throw new Exception('The amount is too large.');
+            }
+
+            $amounts[$code] = (int) $whole;
         }
 
         return $amounts;
+    }
+
+    /**
+     * @return numeric-string
+     */
+    private function decimal(float $value): string
+    {
+        return number_format($value, 12, '.', '');
     }
 
     /**
@@ -319,6 +364,8 @@ class BasketAccountService
         if (! $basket) {
             throw new Exception("Basket not found: {$basketCode}");
         }
+
+        $basket->toAsset();
 
         return $this->componentAmounts($basket, $amount, roundUp: true);
     }

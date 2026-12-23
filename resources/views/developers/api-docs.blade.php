@@ -627,7 +627,7 @@ curl -H "Authorization: Bearer your_api_key" \
                                     </div>
                                 </div>
                                 
-                                <p class="text-slate-600 mb-4">This endpoint turns individual assets into basket units.</p>
+                                <p class="text-slate-600 mb-4">This endpoint turns individual assets into basket units. The amount is in the smallest unit of the basket. It works only in demo and test environments by default.</p>
                                 
                                 <x-code-block language="bash">
 curl -X POST \
@@ -635,7 +635,7 @@ curl -X POST \
   -H "Content-Type: application/json" \
   -d '{
     "basket_code": "GCU",
-    "amount": "100.00"
+    "amount": 10000
   }' \
   {{ config('app.url') }}/api/v2/accounts/acct_123/baskets/compose
                                 </x-code-block>
@@ -650,7 +650,7 @@ curl -X POST \
                                     </div>
                                 </div>
                                 
-                                <p class="text-slate-600 mb-4">This endpoint turns basket units back into individual assets.</p>
+                                <p class="text-slate-600 mb-4">This endpoint turns basket units back into individual assets. The amount is in the smallest unit of the basket. It works only in demo and test environments by default.</p>
                                 
                                 <x-code-block language="bash">
 curl -X POST \
@@ -658,7 +658,7 @@ curl -X POST \
   -H "Content-Type: application/json" \
   -d '{
     "basket_code": "GCU",
-    "amount": "50.00"
+    "amount": 5000
   }' \
   {{ config('app.url') }}/api/v2/accounts/acct_123/baskets/decompose
                                 </x-code-block>

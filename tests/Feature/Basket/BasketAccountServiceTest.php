@@ -48,6 +48,8 @@ class BasketAccountServiceTest extends ServiceTestCase
             'from_asset_code' => 'EUR',
             'to_asset_code'   => 'USD',
             'rate'            => 1.1000,
+            'valid_at'        => now(),
+            'expires_at'      => null,
             'is_active'       => true,
         ]);
 
@@ -55,6 +57,8 @@ class BasketAccountServiceTest extends ServiceTestCase
             'from_asset_code' => 'GBP',
             'to_asset_code'   => 'USD',
             'rate'            => 1.2500,
+            'valid_at'        => now(),
+            'expires_at'      => null,
             'is_active'       => true,
         ]);
 
@@ -81,9 +85,9 @@ class BasketAccountServiceTest extends ServiceTestCase
     public function it_can_decompose_basket_into_components()
     {
         // Give account some basket holdings
-        LedgerBalances::seed($this->account->uuid, 'STBL_BSKT', 10000); // 100.00 basket units
+        LedgerBalances::seed($this->account->uuid, 'STBL_BSKT', 100000); // 10.0000 units, one dollar each
 
-        $result = $this->service->decomposeBasket($this->account, 'STBL_BSKT', 5000); // 50.00 units
+        $result = $this->service->decomposeBasket($this->account, 'STBL_BSKT', 50000); // 5.0000 units
 
         $this->assertArrayHasKey('basket_code', $result);
         $this->assertArrayHasKey('basket_amount', $result);
@@ -91,12 +95,12 @@ class BasketAccountServiceTest extends ServiceTestCase
         $this->assertArrayHasKey('decomposed_at', $result);
 
         $this->assertEquals('STBL_BSKT', $result['basket_code']);
-        $this->assertEquals(5000, $result['basket_amount']);
+        $this->assertEquals(50000, $result['basket_amount']);
 
-        // Check component amounts (50% of basket)
-        $this->assertEquals(2000, $result['components']['USD']); // 40% of 5000
-        $this->assertEquals(1750, $result['components']['EUR']); // 35% of 5000
-        $this->assertEquals(1250, $result['components']['GBP']); // 25% of 5000
+        // Five dollars, by weight, at the base prices, rounded down
+        $this->assertEquals(200, $result['components']['USD']);
+        $this->assertEquals(159, $result['components']['EUR']); // 1.75 / 1.10
+        $this->assertEquals(100, $result['components']['GBP']); // 1.25 / 1.25
     }
 
     #[Test]
@@ -118,7 +122,7 @@ class BasketAccountServiceTest extends ServiceTestCase
         LedgerBalances::seed($this->account->uuid, 'EUR', 3500);  // 35.00 EUR
         LedgerBalances::seed($this->account->uuid, 'GBP', 2500);  // 25.00 GBP
 
-        $result = $this->service->composeBasket($this->account, 'STBL_BSKT', 5000); // 50.00 units
+        $result = $this->service->composeBasket($this->account, 'STBL_BSKT', 50000); // 5.0000 units
 
         $this->assertArrayHasKey('basket_code', $result);
         $this->assertArrayHasKey('basket_amount', $result);
@@ -126,26 +130,26 @@ class BasketAccountServiceTest extends ServiceTestCase
         $this->assertArrayHasKey('composed_at', $result);
 
         $this->assertEquals('STBL_BSKT', $result['basket_code']);
-        $this->assertEquals(5000, $result['basket_amount']);
+        $this->assertEquals(50000, $result['basket_amount']);
 
-        // Check components used
-        $this->assertEquals(2000, $result['components_used']['USD']); // 40% of 5000
-        $this->assertEquals(1750, $result['components_used']['EUR']); // 35% of 5000
-        $this->assertEquals(1250, $result['components_used']['GBP']); // 25% of 5000
+        // Five dollars, by weight, at the base prices, rounded up
+        $this->assertEquals(200, $result['components_used']['USD']);
+        $this->assertEquals(160, $result['components_used']['EUR']); // 1.75 / 1.10
+        $this->assertEquals(100, $result['components_used']['GBP']); // 1.25 / 1.25
     }
 
     #[Test]
     public function it_cannot_compose_with_insufficient_components()
     {
         // Give account insufficient component balances
-        LedgerBalances::seed($this->account->uuid, 'USD', 1000);  // 10.00 USD (need 20.00)
+        LedgerBalances::seed($this->account->uuid, 'USD', 100);  // 1.00 USD (need 2.00)
         LedgerBalances::seed($this->account->uuid, 'EUR', 3500);  // 35.00 EUR
         LedgerBalances::seed($this->account->uuid, 'GBP', 2500);  // 25.00 GBP
 
         $this->expectException(Exception::class);
         $this->expectExceptionMessage('Insufficient USD balance');
 
-        $this->service->composeBasket($this->account, 'STBL_BSKT', 5000);
+        $this->service->composeBasket($this->account, 'STBL_BSKT', 50000);
     }
 
     #[Test]
@@ -270,9 +274,9 @@ class BasketAccountServiceTest extends ServiceTestCase
         $this->assertArrayHasKey('EUR', $required);
         $this->assertArrayHasKey('GBP', $required);
 
-        $this->assertEquals(4000, $required['USD']); // 40% of 10000
-        $this->assertEquals(3500, $required['EUR']); // 35% of 10000
-        $this->assertEquals(2500, $required['GBP']); // 25% of 10000
+        $this->assertEquals(40, $required['USD']); // one unit is one dollar
+        $this->assertEquals(32, $required['EUR']); // 0.35 / 1.10, rounded up
+        $this->assertEquals(20, $required['GBP']); // 0.25 / 1.25
     }
 
     #[Test]

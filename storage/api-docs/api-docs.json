@@ -11893,7 +11893,7 @@
                                     },
                                     "amount": {
                                         "type": "integer",
-                                        "description": "Amount in smallest unit",
+                                        "description": "The amount of the basket, in its smallest unit",
                                         "example": 10000
                                     }
                                 },
@@ -11977,7 +11977,7 @@
                                     },
                                     "amount": {
                                         "type": "integer",
-                                        "description": "Amount of basket to create",
+                                        "description": "The amount of the basket to create, in its smallest unit",
                                         "example": 10000
                                     }
                                 },

@@ -126,6 +126,8 @@ if ($rebalanceService->shouldRebalance($basket)) {
 
 Both operations exchange assets inside one account. `BasketAccountService` books each of them as one `conversion` posting through `LedgerPostingService`, so all balances change together or none does. A conversion is not a deposit or a withdrawal, so the compliance reports do not count it as money that came in or went out.
 
+One unit of a basket holds a fixed amount of each part: its share of the base value at the base price, which `BasketValueCalculationService` keeps. The parts are therefore worth the same as the basket. An exchange is refused when a part has no price.
+
 Composing rounds each part up to a whole minor unit, and splitting rounds it down. Repeating the two can therefore never create money.
 
 The endpoints work only while `LEDGER_DIRECT_FUNDING_ENABLED` is on. It is off in production by default.

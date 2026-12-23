@@ -276,7 +276,7 @@ The scheduler in `routes/console.php` runs `basket:calculate-performance` every 
 
 ## Step 4: Compose and Decompose
 
-Composing turns component balances into basket units. Decomposing turns basket units back into components. Amounts are integers in the smallest unit, and each component amount is `amount × weight / 100`, rounded.
+Composing turns component balances into basket units. Decomposing turns basket units back into components. Amounts are integers in the smallest unit of the basket, and a basket has four decimals by default, so 10000 is one unit. One unit holds a fixed amount of each component: the base value × weight / 100, divided by the base price of the component. The base comes from the valuation in step 3, so the parts are worth the same as the basket. Every component needs a price.
 
 ```http
 POST /api/v2/accounts/{uuid}/baskets/compose
@@ -300,7 +300,7 @@ $result = app(BasketService::class)->composeBasket(
 );
 ```
 
-The exchange is one `conversion` posting through `LedgerPostingService`, inside the account. All parts leave and the basket arrives together, or nothing changes. Composing rounds each part up to a whole minor unit, and splitting rounds it down, so repeating the two cannot create money.
+The exchange is one `conversion` posting through `LedgerPostingService`, inside the account. All parts leave and the basket arrives together, or nothing changes. Composing rounds each part up to a whole minor unit, and splitting rounds it down, so repeating the two cannot create money, also when prices changed in between.
 
 Both endpoints work only while `LEDGER_DIRECT_FUNDING_ENABLED` is on. It is off in production by default, and the endpoints then answer 404.
 

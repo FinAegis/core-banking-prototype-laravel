@@ -12,8 +12,10 @@ use App\Domain\Account\Ledger\PostingRequest;
 use App\Domain\Account\Models\Account;
 use App\Domain\Account\Models\AccountBalance;
 use App\Domain\Asset\Models\Asset;
+use App\Domain\Asset\Models\ExchangeRate;
 use App\Domain\Basket\Models\BasketAsset;
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
 use Laravel\Sanctum\Sanctum;
 use Tests\Support\LedgerBalances;
 
@@ -27,7 +29,11 @@ beforeEach(function (): void {
     foreach (['USD' => 'US Dollar', 'EUR' => 'Euro', 'GBP' => 'British Pound'] as $code => $name) {
         Asset::query()->firstOrCreate(['code' => $code], ['name' => $name, 'type' => 'fiat', 'precision' => 2, 'is_active' => true]);
     }
+    basketPrice('EUR', 1.10);
+    basketPrice('GBP', 1.25);
 
+    // The first valuation sets one unit at one dollar, and a unit has four
+    // decimals. So one unit holds 0.40 USD, 0.35 / 1.10 EUR and 0.20 GBP.
     $this->basket = BasketAsset::create([
         'code' => 'TRIO', 'name' => 'Trio', 'type' => 'fixed', 'rebalance_frequency' => 'never', 'is_active' => true,
     ]);
@@ -43,6 +49,13 @@ beforeEach(function (): void {
     Sanctum::actingAs($this->owner, ['read', 'write', 'delete']);
 });
 
+function basketPrice(string $asset, float $usd): void
+{
+    ExchangeRate::query()->where('from_asset_code', $asset)->delete();
+    ExchangeRate::factory()->create(['from_asset_code' => $asset, 'to_asset_code' => 'USD', 'rate' => $usd, 'valid_at' => now(), 'expires_at' => null, 'is_active' => true]);
+    Cache::flush();
+}
+
 /** @return array<string, int> what the account's stream holds; the rows must say the same */
 function basketHoldings(Account $account): array
 {
@@ -57,15 +70,15 @@ function basketHoldings(Account $account): array
 }
 
 it('splits a basket in one posting that is not a deposit or a withdrawal', function (): void {
-    LedgerBalances::seed($this->account->uuid, 'TRIO', 10_000);
+    LedgerBalances::seed($this->account->uuid, 'TRIO', 100_000);
     $before = app(MoneyHistory::class)->movements()->count();
 
-    $this->postJson("/api/v2/accounts/{$this->account->uuid}/baskets/decompose", ['basket_code' => 'TRIO', 'amount' => 5_000])
+    $this->postJson("/api/v2/accounts/{$this->account->uuid}/baskets/decompose", ['basket_code' => 'TRIO', 'amount' => 50_000])
         ->assertOk()
-        ->assertJsonPath('basket_amount', 5_000)
-        ->assertJsonPath('components', ['USD' => 2_000, 'EUR' => 1_750, 'GBP' => 1_250]);
+        ->assertJsonPath('basket_amount', 50_000)
+        ->assertJsonPath('components', ['USD' => 200, 'EUR' => 159, 'GBP' => 100]);
 
-    expect(basketHoldings($this->account))->toBe(['TRIO' => 5_000, 'USD' => 2_000, 'EUR' => 1_750, 'GBP' => 1_250])
+    expect(basketHoldings($this->account))->toBe(['TRIO' => 50_000, 'USD' => 200, 'EUR' => 159, 'GBP' => 100])
         ->and(LedgerPosting::query()->where('kind', 'conversion')->count())->toBe(1)
         ->and(app(MoneyHistory::class)->movements()->count())->toBe($before)
         ->and(app(MoneyHistory::class)->ofAccount($this->account->uuid)->where('subtype', 'basket_decompose')->pluck('type')->countBy()->all())
@@ -73,48 +86,109 @@ it('splits a basket in one posting that is not a deposit or a withdrawal', funct
 });
 
 it('composes a basket in one posting', function (): void {
-    foreach (['USD' => 2_000, 'EUR' => 1_750, 'GBP' => 1_300] as $code => $amount) {
+    foreach (['USD' => 200, 'EUR' => 160, 'GBP' => 150] as $code => $amount) {
         LedgerBalances::seed($this->account->uuid, $code, $amount);
     }
 
-    $this->postJson("/api/v2/accounts/{$this->account->uuid}/baskets/compose", ['basket_code' => 'TRIO', 'amount' => 5_000])
+    $this->postJson("/api/v2/accounts/{$this->account->uuid}/baskets/compose", ['basket_code' => 'TRIO', 'amount' => 50_000])
         ->assertOk()
-        ->assertJsonPath('components_used', ['USD' => 2_000, 'EUR' => 1_750, 'GBP' => 1_250]);
+        ->assertJsonPath('components_used', ['USD' => 200, 'EUR' => 160, 'GBP' => 100]);
 
-    expect(basketHoldings($this->account))->toBe(['TRIO' => 5_000, 'USD' => 0, 'EUR' => 0, 'GBP' => 50])
+    expect(basketHoldings($this->account))->toBe(['TRIO' => 50_000, 'USD' => 0, 'EUR' => 0, 'GBP' => 50])
         ->and(LedgerPosting::query()->where('kind', 'conversion')->count())->toBe(1);
 });
 
 it('moves nothing when one part is missing', function (): void {
-    LedgerBalances::seed($this->account->uuid, 'USD', 2_000);
-    LedgerBalances::seed($this->account->uuid, 'EUR', 1_750);
+    LedgerBalances::seed($this->account->uuid, 'USD', 200);
+    LedgerBalances::seed($this->account->uuid, 'EUR', 160);
 
-    $this->postJson("/api/v2/accounts/{$this->account->uuid}/baskets/compose", ['basket_code' => 'TRIO', 'amount' => 5_000])
+    $this->postJson("/api/v2/accounts/{$this->account->uuid}/baskets/compose", ['basket_code' => 'TRIO', 'amount' => 50_000])
         ->assertStatus(422)
-        ->assertJsonPath('message', 'Insufficient GBP balance. Required: 1250, Available: 0');
+        ->assertJsonPath('message', 'Insufficient GBP balance. Required: 100, Available: 0');
     $this->postJson("/api/v2/accounts/{$this->account->uuid}/baskets/decompose", ['basket_code' => 'TRIO', 'amount' => 1])->assertStatus(422);
 
-    expect(basketHoldings($this->account))->toBe(['TRIO' => 0, 'USD' => 2_000, 'EUR' => 1_750, 'GBP' => 0]);
+    expect(basketHoldings($this->account))->toBe(['TRIO' => 0, 'USD' => 200, 'EUR' => 160, 'GBP' => 0]);
 });
 
 it('never gives out more parts than were put in, whatever the amounts', function (): void {
     foreach (['USD', 'EUR', 'GBP'] as $code) {
         LedgerBalances::seed($this->account->uuid, $code, 100);
     }
+    $url = "/api/v2/accounts/{$this->account->uuid}/baskets";
 
-    // 3 units need 1.2, 1.05 and 0.75 parts, so each is rounded up.
-    $this->postJson("/api/v2/accounts/{$this->account->uuid}/baskets/compose", ['basket_code' => 'TRIO', 'amount' => 3])
+    // 300 is three hundredths of a unit: 1.2, 0.95 and 0.6 cents, each rounded up.
+    $this->postJson("{$url}/compose", ['basket_code' => 'TRIO', 'amount' => 300])
         ->assertOk()
-        ->assertJsonPath('components_used', ['USD' => 2, 'EUR' => 2, 'GBP' => 1]);
+        ->assertJsonPath('components_used', ['USD' => 2, 'EUR' => 1, 'GBP' => 1]);
 
-    // One unit is worth less than one part of anything.
-    $this->postJson("/api/v2/accounts/{$this->account->uuid}/baskets/decompose", ['basket_code' => 'TRIO', 'amount' => 1])->assertStatus(422)->assertJsonPath('message', 'The amount is too small to split.');
+    // This is worth less than one cent of anything.
+    $this->postJson("{$url}/decompose", ['basket_code' => 'TRIO', 'amount' => 1])
+        ->assertStatus(422)
+        ->assertJsonPath('message', 'The amount is too small to split.');
 
-    $this->postJson("/api/v2/accounts/{$this->account->uuid}/baskets/decompose", ['basket_code' => 'TRIO', 'amount' => 3])
+    $this->postJson("{$url}/decompose", ['basket_code' => 'TRIO', 'amount' => 300])
         ->assertOk()
-        ->assertJsonPath('components', ['USD' => 1, 'EUR' => 1]);
+        ->assertJsonPath('components', ['USD' => 1]);
 
     expect(basketHoldings($this->account))->toBe(['TRIO' => 0, 'USD' => 99, 'EUR' => 99, 'GBP' => 99]);
+});
+
+it('gives out parts worth the basket when they have other prices and decimals', function (): void {
+    Asset::query()->firstOrCreate(['code' => 'JPY'], ['name' => 'Yen', 'type' => 'fiat', 'precision' => 0, 'is_active' => true]);
+    Asset::query()->firstOrCreate(['code' => 'XAU'], ['name' => 'Gold', 'type' => 'commodity', 'precision' => 3, 'is_active' => true]);
+    basketPrice('JPY', 0.0067);
+    basketPrice('XAU', 2600.0);
+    $mixed = BasketAsset::create(['code' => 'MIXED', 'name' => 'Mixed', 'type' => 'fixed', 'rebalance_frequency' => 'never', 'is_active' => true]);
+    $mixed->components()->createMany([
+        ['asset_code' => 'USD', 'weight' => 50.0],
+        ['asset_code' => 'JPY', 'weight' => 30.0],
+        ['asset_code' => 'XAU', 'weight' => 20.0],
+    ]);
+    $mixed->toAsset();
+    LedgerBalances::seed($this->account->uuid, 'MIXED', 20_000_000);
+    $url = "/api/v2/accounts/{$this->account->uuid}/baskets/decompose";
+
+    // 1000 units are worth 1000 dollars: 500 USD, 300 USD of yen and 200 USD of gold.
+    $this->postJson($url, ['basket_code' => 'MIXED', 'amount' => 10_000_000])
+        ->assertOk()
+        ->assertJsonPath('components', ['USD' => 50_000, 'JPY' => 44_776, 'XAU' => 76]);
+
+    // A unit holds the same amounts after a price changed; its value moves with them.
+    basketPrice('XAU', 5200.0);
+    $this->postJson($url, ['basket_code' => 'MIXED', 'amount' => 10_000_000])
+        ->assertOk()
+        ->assertJsonPath('components', ['USD' => 50_000, 'JPY' => 44_776, 'XAU' => 76]);
+});
+
+it('moves nothing when a part has no price', function (): void {
+    Asset::query()->firstOrCreate(['code' => 'NOPRICE'], ['name' => 'Unpriced', 'type' => 'custom', 'precision' => 2, 'is_active' => true]);
+    $this->basket->components()->where('asset_code', 'GBP')->update(['asset_code' => 'NOPRICE']);
+    LedgerBalances::seed($this->account->uuid, 'TRIO', 100_000);
+
+    $this->postJson("/api/v2/accounts/{$this->account->uuid}/baskets/decompose", ['basket_code' => 'TRIO', 'amount' => 50_000])
+        ->assertStatus(422)
+        ->assertJsonPath('message', 'Basket TRIO cannot be exchanged now, because a part of it has no price.');
+
+    expect(basketHoldings($this->account)['TRIO'])->toBe(100_000);
+});
+
+it('does not accept a basket that is a part of itself', function (): void {
+    $this->basket->components()->where('asset_code', 'GBP')->update(['asset_code' => 'TRIO']);
+    basketPrice('TRIO', 1.0);
+    LedgerBalances::seed($this->account->uuid, 'TRIO', 100_000);
+
+    $this->postJson("/api/v2/accounts/{$this->account->uuid}/baskets/decompose", ['basket_code' => 'TRIO', 'amount' => 50_000])->assertStatus(422);
+
+    expect(basketHoldings($this->account)['TRIO'])->toBe(100_000);
+});
+
+it('does not create a basket that contains itself', function (): void {
+    Sanctum::actingAs(User::factory()->withAdminRole()->create(), ['read', 'write', 'delete']);
+
+    $this->postJson('/api/v2/baskets', [
+        'code' => 'EUR', 'name' => 'Loop', 'type' => 'fixed', 'rebalance_frequency' => 'never',
+        'components' => [['asset_code' => 'USD', 'weight' => 50], ['asset_code' => 'EUR', 'weight' => 50]],
+    ])->assertStatus(422)->assertJsonValidationErrors('components.1.asset_code');
 });
 
 it('does not split a basket whose parts add up to more than the whole', function (): void {

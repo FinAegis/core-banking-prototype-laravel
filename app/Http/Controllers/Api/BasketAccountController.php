@@ -32,7 +32,7 @@ class BasketAccountController extends Controller
             ],
             requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(required: ['basket_code', 'amount'], properties: [
             new OA\Property(property: 'basket_code', type: 'string', example: 'STABLE_BASKET'),
-            new OA\Property(property: 'amount', type: 'integer', example: 10000, description: 'Amount in smallest unit'),
+            new OA\Property(property: 'amount', type: 'integer', example: 10000, description: 'The amount of the basket, in its smallest unit'),
             ]))
         )]
     #[OA\Response(
@@ -98,7 +98,7 @@ class BasketAccountController extends Controller
             ],
             requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(required: ['basket_code', 'amount'], properties: [
             new OA\Property(property: 'basket_code', type: 'string', example: 'STABLE_BASKET'),
-            new OA\Property(property: 'amount', type: 'integer', example: 10000, description: 'Amount of basket to create'),
+            new OA\Property(property: 'amount', type: 'integer', example: 10000, description: 'The amount of the basket to create, in its smallest unit'),
             ]))
         )]
     #[OA\Response(
