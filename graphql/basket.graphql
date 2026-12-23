@@ -14,8 +14,8 @@ type BasketPortfolio @model(class: "App\\Domain\\Basket\\Models\\BasketAsset") {
 input CreateBasketInput {
     name: String!
     description: String
-    type: String @rules(apply: ["in:fixed,dynamic"])
-    rebalance_frequency: String @rules(apply: ["in:daily,weekly,monthly,quarterly,never"])
+    type: String @rules(apply: ["nullable", "in:fixed,dynamic"])
+    rebalance_frequency: String @rules(apply: ["nullable", "in:daily,weekly,monthly,quarterly,never"])
 }
 
 input RebalanceBasketInput {

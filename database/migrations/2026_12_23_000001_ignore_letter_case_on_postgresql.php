@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -31,6 +32,7 @@ return new class () extends Migration {
         ['user_invitations', 'email', 255],
         ['user_profiles', 'email', 255],
         ['users', 'email', 255],
+        ['users', 'referral_code', 8],
     ];
 
     public function up(): void
@@ -103,14 +105,20 @@ return new class () extends Migration {
 
     private function createExtension(): void
     {
-        if (DB::table('pg_extension')->where('extname', 'citext')->exists()) {
-            return;
-        }
-
         if (! DB::table('pg_available_extensions')->where('name', 'citext')->exists()) {
             throw new RuntimeException('FinAegis needs the PostgreSQL extension citext, and this server does not offer it. It is part of the standard contrib package.');
         }
 
-        DB::statement('CREATE EXTENSION IF NOT EXISTS citext');
+        if (! DB::table('pg_extension')->where('extname', 'citext')->exists()) {
+            try {
+                DB::statement('CREATE EXTENSION citext');
+            } catch (QueryException $refused) {
+                throw new RuntimeException('FinAegis needs the PostgreSQL extension citext, and this database user may not create it. Ask the owner of the database to run CREATE EXTENSION citext, then run the migration again.', 0, $refused);
+            }
+        }
+
+        if (DB::scalar("select to_regtype('citext')") === null) {
+            throw new RuntimeException('The PostgreSQL extension citext is installed in a schema that the connection does not search. Move it with ALTER EXTENSION citext SET SCHEMA public, then run the migration again.');
+        }
     }
 };

@@ -180,7 +180,7 @@ class AccountResource extends Resource
                                 // reaches the query as a 14-digit string, so
                                 // large balances compared wrongly.
                                 $amount = DecimalString::fromNumeric($data['balance_amount'] ?? null, 8);
-                                if ($amount === null || bccomp($amount, '0', 8) === 0) {
+                                if ($amount === null || strlen($amount) > 50 || bccomp($amount, '0', 8) === 0) {
                                     return $query;
                                 }
 

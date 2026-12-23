@@ -41,6 +41,7 @@ return [
     'column user_invitations.email: type string(255) on mariadb, citext on pgsql'                     => 'MariaDB ignores letter case in every text column. PostgreSQL does so in a citext column.',
     'column user_profiles.email: type string(255) on mariadb, citext on pgsql'                        => 'MariaDB ignores letter case in every text column. PostgreSQL does so in a citext column.',
     'column users.email: type string(255) on mariadb, citext on pgsql'                                => 'MariaDB ignores letter case in every text column. PostgreSQL does so in a citext column.',
+    'column users.referral_code: type string(8) on mariadb, citext on pgsql'                          => 'MariaDB ignores letter case in every text column. PostgreSQL does so in a citext column.',
     'index iap_subscriptions unique(active_user_id): only on mariadb'                                 => 'One live store subscription per user: a generated column with a unique key on MariaDB, a partial unique index on PostgreSQL.',
     'index iap_subscriptions unique(user_id): only on pgsql'                                          => 'One live store subscription per user: a generated column with a unique key on MariaDB, a partial unique index on PostgreSQL.',
 ];

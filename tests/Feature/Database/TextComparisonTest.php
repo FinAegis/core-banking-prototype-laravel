@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use App\Actions\Fortify\CreateNewUser;
 use App\Domain\Account\Models\Account;
+use App\Domain\Account\Models\BlockchainAddress;
 use App\Domain\Account\Models\TransactionProjection;
 use App\Domain\Newsletter\Models\Subscriber;
 use App\Domain\Newsletter\Services\SubscriberEmailService;
@@ -21,6 +23,12 @@ use Illuminate\Support\Str;
 function searchHasEscapes(): bool
 {
     return DB::getDriverName() !== 'sqlite';
+}
+
+/** @return array<string, mixed> */
+function textComparisonTransaction(string $addressUuid): array
+{
+    return ['uuid' => (string) Str::uuid(), 'address_uuid' => $addressUuid, 'tx_hash' => '0x1', 'type' => 'receive', 'amount' => '1', 'from_address' => 'a', 'to_address' => 'b', 'chain' => 'polygon', 'status' => 'confirmed', 'created_at' => now(), 'updated_at' => now()];
 }
 
 it('finds a name in other letters', function (): void {
@@ -110,8 +118,20 @@ describe('an email address in other letters', function (): void {
 it('finds a referral code in other letters', function (): void {
     $owner = User::factory()->create();
     ReferralCode::create(['user_id' => $owner->id, 'code' => 'ABCD1234']);
+    $owner->forceFill(['referral_code' => 'ABCD1234'])->save();
+    config(['fortify.registration_enabled' => true]);
 
-    expect(ReferralCode::query()->where('code', 'abcd1234')->exists())->toBeTrue();
+    $friend = app(CreateNewUser::class)->create([
+        'name'                  => 'Friend',
+        'email'                 => 'friend@example.com',
+        'referral_code'         => 'abcd1234',
+        'password'              => 'Correct-Horse-9',
+        'password_confirmation' => 'Correct-Horse-9',
+        'terms'                 => '1',
+    ]);
+
+    expect(ReferralCode::query()->where('code', 'abcd1234')->exists())->toBeTrue()
+        ->and($friend->refresh()->referred_by)->toBe($owner->id);
 })->skip(fn () => DB::getDriverName() === 'sqlite', 'SQLite compares letters exactly');
 
 describe('on PostgreSQL', function (): void {
@@ -130,6 +150,19 @@ describe('on PostgreSQL', function (): void {
             ->pluck('table_name');
 
         expect($others->all())->toBe([]);
+    });
+
+    it('keeps the stored rows on the way back and forth', function (): void {
+        $user = User::factory()->create(['email' => 'Agne.Person@Example.com']);
+        $address = BlockchainAddress::create(['user_uuid' => $user->uuid, 'chain' => 'polygon', 'address' => '0x' . str_repeat('a', 40), 'public_key' => 'key', 'is_active' => true]);
+        DB::table('blockchain_address_transactions')->insert(textComparisonTransaction((string) $address->uuid));
+
+        $this->migration->down();
+        expect(User::query()->where('email', 'agne.person@example.com')->exists())->toBeFalse();
+        $this->migration->up();
+
+        expect(User::query()->where('email', 'agne.person@example.com')->value('email'))->toBe('Agne.Person@Example.com')
+            ->and($user->blockchainTransactions()->count())->toBe(1);
     });
 
     it('stops when an old database holds one address twice, and names no address', function (): void {
@@ -151,7 +184,7 @@ describe('on PostgreSQL', function (): void {
 
     it('stops when an on-chain transaction refers to no identifier', function (): void {
         $this->migration->down();
-        DB::table('blockchain_address_transactions')->insert(['uuid' => (string) Str::uuid(), 'address_uuid' => 'not-an-identifier', 'tx_hash' => '0x1', 'type' => 'receive', 'amount' => '1', 'from_address' => 'a', 'to_address' => 'b', 'chain' => 'polygon', 'status' => 'confirmed', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('blockchain_address_transactions')->insert(textComparisonTransaction('not-an-identifier'));
 
         expect(fn () => $this->migration->up())->toThrow(RuntimeException::class, 'blockchain_address_transactions has 1 rows');
     });

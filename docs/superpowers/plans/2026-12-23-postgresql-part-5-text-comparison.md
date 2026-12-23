@@ -62,7 +62,7 @@ The spec planned an email helper for about 45 lookups and a unique index on `low
 - Test: `tests/Feature/Database/TextComparisonTest.php`, `tests/MultiConnection/Auth/SameEmailTest.php`
 
 **Interfaces:**
-- Produces: type `citext` for every column named `email` (11 tables: `cardholders`, `cgo_investments`, `cgo_notifications`, `contact_submissions`, `investor_inquiries`, `password_reset_tokens`, `subscribers`, `team_invitations`, `user_invitations`, `user_profiles`, `users`) and for `referral_code` in `users` and `financial_institution_applications`.
+- Produces: type `citext` for every column named `email` (11 tables: `cardholders`, `cgo_investments`, `cgo_notifications`, `contact_submissions`, `investor_inquiries`, `password_reset_tokens`, `subscribers`, `team_invitations`, `user_invitations`, `user_profiles`, `users`) and for the referral code in `users` and `referral_codes`, the two tables where a code is looked up.
 
 - [ ] Write tests: sign-in, password reset, invitation and referral with other letters; registration of a taken address in other letters is refused; every `email` column of the schema is `citext` on PostgreSQL, so that a new table cannot forget it.
 - [ ] Write the two-session test: two requests register one address in different letters, and one user exists afterwards.

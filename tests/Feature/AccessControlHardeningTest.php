@@ -1055,6 +1055,13 @@ describe('GraphQL mutations on platform records', function (): void {
         expect(achGraphqlError($json))->toBeNull()
             ->and($json['data']['createBasket']['name'] ?? null)->toBe('Operator basket');
 
+        $json = achGraphql($this, achUserWithRole('admin'), 'mutation { createBasket(input: { name: "Empty choices", type: null, rebalance_frequency: null }) { name type } }');
+        expect($json['data']['createBasket'] ?? null)->toBe(['name' => 'Empty choices', 'type' => 'fixed']);
+
+        $json = achGraphql($this, achUserWithRole('admin'), 'mutation { createBasket(input: { name: "Unknown type", type: "static" }) { name } }');
+        expect($json['errors'][0]['extensions']['validation'] ?? null)->not->toBeNull()
+            ->and(App\Domain\Basket\Models\BasketAsset::query()->where('name', 'Unknown type')->exists())->toBeFalse();
+
         $json = achGraphql($this, achUserWithRole('bank_admin'), 'mutation ($id: ID!) { rebalanceBasket(input: { id: $id }) { id } }', ['id' => $basket->id]);
         expect(achGraphqlError($json))->not->toBe('You are not authorized to manage baskets.');
     });
