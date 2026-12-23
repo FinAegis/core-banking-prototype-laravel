@@ -8,8 +8,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /*
- * The table is a temporary one: creating an ordinary table would commit the
- * transaction of the test on MySQL and MariaDB.
+ * The table is a temporary one, and it is dropped as one: creating or dropping
+ * an ordinary table ends the transaction of the test on MySQL and MariaDB, and
+ * the next test would build the whole database again.
  */
 beforeEach(function (): void {
     Schema::create('sql_samples', function (Blueprint $table): void {
@@ -22,7 +23,7 @@ beforeEach(function (): void {
 });
 
 afterEach(function (): void {
-    Schema::dropIfExists('sql_samples');
+    DB::statement(in_array(DB::getDriverName(), ['mysql', 'mariadb'], true) ? 'DROP TEMPORARY TABLE sql_samples' : 'DROP TABLE sql_samples');
 });
 
 it('gives the whole seconds between two moments', function (?string $from, ?string $to, ?int $seconds): void {
