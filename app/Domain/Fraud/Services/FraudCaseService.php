@@ -129,6 +129,10 @@ class FraudCaseService
             $from = $case->status;
             $case->update(['status' => $status]);
             $case->recordAction('status_changed', ['from' => $from, 'to' => $status, 'by' => $by]);
+
+            if (in_array($status, [FraudCase::STATUS_FALSE_POSITIVE, FraudCase::STATUS_RESOLVED], true)) {
+                $this->restoreOwnerRating($case);
+            }
         }
 
         $severity = $data['severity'] ?? $data['priority'] ?? null;
@@ -181,7 +185,9 @@ class FraudCaseService
         }
 
         if ($outcome === FraudScore::OUTCOME_FRAUD) {
-            $this->flagAccountOwner($case);
+            $this->raiseOwnerRating($case);
+        } else {
+            $this->restoreOwnerRating($case);
         }
 
         event(new FraudCaseResolved($case));
@@ -431,16 +437,105 @@ class FraudCaseService
         }
     }
 
-    private function flagAccountOwner(FraudCase $case): void
+    /**
+     * Confirmed fraud makes the account owner high risk. The case remembers
+     * the rating the owner had before, for restoreOwnerRating().
+     */
+    private function raiseOwnerRating(FraudCase $case): void
     {
-        if ($case->subject_account_uuid === null) {
+        $owner = $this->accountOwner($case);
+        if ($owner === null || $this->raisedRating($case) !== null) {
             return;
         }
 
-        $ownerUuid = Account::query()->allTeams()->where('uuid', $case->subject_account_uuid)->value('user_uuid');
-        if (is_string($ownerUuid)) {
-            User::query()->where('uuid', $ownerUuid)->update(['risk_rating' => 'high']);
+        // Another case may have raised it already: then its earlier rating counts.
+        $other = $this->otherRaisedRatings($case, $owner)[0] ?? null;
+
+        $case->recordAction('owner_risk_raised', [
+            'from' => $other !== null ? $other['from'] : $owner->risk_rating,
+            'to'   => 'high',
+            'note' => 'Risk rating of the account owner raised to high',
+            'by'   => $this->actorName(),
+        ]);
+        $owner->update(['risk_rating' => 'high']);
+    }
+
+    /**
+     * The case turned out not to be fraud. The owner gets the earlier rating
+     * back, unless another case still makes the owner high risk or somebody
+     * has changed the rating since.
+     */
+    private function restoreOwnerRating(FraudCase $case): void
+    {
+        $owner = $this->accountOwner($case);
+        $raised = $this->raisedRating($case);
+        if ($owner === null || $raised === null) {
+            return;
         }
+
+        if ($owner->risk_rating === 'high' && $this->otherRaisedRatings($case, $owner) === []) {
+            $owner->update(['risk_rating' => $raised['from']]);
+        }
+
+        $rating = $owner->risk_rating ?? 'none';
+        $case->recordAction('owner_risk_restored', [
+            'to'   => $rating,
+            'note' => "Risk rating of the account owner after the correction: {$rating}",
+            'by'   => $this->actorName(),
+        ]);
+    }
+
+    /**
+     * The rating this case raised and has not given back, or null.
+     *
+     * @return array{from: string|null}|null
+     */
+    private function raisedRating(FraudCase $case): ?array
+    {
+        foreach (array_reverse($case->actions_taken ?? []) as $action) {
+            $name = is_array($action) ? ($action['action'] ?? null) : null;
+            if ($name === 'owner_risk_restored') {
+                return null;
+            }
+            if ($name === 'owner_risk_raised') {
+                return ['from' => is_string($action['from'] ?? null) ? $action['from'] : null];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return list<array{from: string|null}>
+     */
+    private function otherRaisedRatings(FraudCase $case, User $owner): array
+    {
+        $cases = FraudCase::query()->allTeams()
+            ->whereKeyNot($case->getKey())
+            ->whereIn('subject_account_uuid', Account::query()->allTeams()->where('user_uuid', $owner->uuid)->pluck('uuid'))
+            ->orderBy('id')
+            ->get();
+
+        $ratings = [];
+        foreach ($cases as $other) {
+            $raised = $this->raisedRating($other);
+            if ($raised !== null) {
+                $ratings[] = $raised;
+            }
+        }
+
+        return $ratings;
+    }
+
+    private function accountOwner(FraudCase $case): ?User
+    {
+        if ($case->subject_account_uuid === null) {
+            return null;
+        }
+
+        $ownerUuid = Account::query()->allTeams()->where('uuid', $case->subject_account_uuid)->value('user_uuid');
+
+        return is_string($ownerUuid) ? User::query()->where('uuid', $ownerUuid)->first() : null;
     }
 
     private function assertStatus(string $status): string

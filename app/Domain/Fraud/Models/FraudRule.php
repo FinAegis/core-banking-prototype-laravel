@@ -2,6 +2,7 @@
 
 namespace App\Domain\Fraud\Models;
 
+use App\Domain\Compliance\Models\AuditLog;
 use App\Domain\Shared\Traits\UsesTenantConnection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -70,6 +71,62 @@ class FraudRule extends Model
         'ml_features',
         'ml_confidence_threshold',
     ];
+
+    /**
+     * What staff decide about a rule. The audit log keeps every change of
+     * these; the counters change each time a rule fires and stay out.
+     */
+    private const array AUDITED = [
+        'code',
+        'name',
+        'description',
+        'category',
+        'severity',
+        'is_active',
+        'is_blocking',
+        'conditions',
+        'thresholds',
+        'time_window',
+        'min_occurrences',
+        'base_score',
+        'weight',
+        'actions',
+        'notification_channels',
+        'ml_enabled',
+        'ml_model_id',
+        'ml_features',
+        'ml_confidence_threshold',
+    ];
+
+    protected static function booted(): void
+    {
+        static::created(function (self $rule): void {
+            AuditLog::log('fraud_rule.created', $rule, null, $rule->only(self::AUDITED), null, 'fraud,rule');
+        });
+
+        static::updated(function (self $rule): void {
+            $changed = array_values(array_intersect(self::AUDITED, array_keys($rule->getChanges())));
+            if ($changed !== []) {
+                $before = array_combine($changed, array_map(fn (string $field): mixed => $rule->getOriginal($field), $changed));
+                AuditLog::log('fraud_rule.updated', $rule, $before, $rule->only($changed), null, 'fraud,rule');
+            }
+        });
+
+        static::deleted(function (self $rule): void {
+            AuditLog::log('fraud_rule.deleted', $rule, $rule->only(self::AUDITED), null, null, 'fraud,rule');
+        });
+    }
+
+    /** A change that cannot be recorded in the audit log is not made. */
+    public function save(array $options = []): bool
+    {
+        return $this->getConnection()->transaction(fn (): bool => parent::save($options));
+    }
+
+    public function delete(): ?bool
+    {
+        return $this->getConnection()->transaction(fn (): ?bool => parent::delete());
+    }
 
     protected $casts = [
         'is_active'               => 'boolean',

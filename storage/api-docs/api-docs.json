@@ -759,6 +759,51 @@
                 ]
             }
         },
+        "/api/fraud/cases/{caseId}/evidence/{evidence}/file": {
+            "get": {
+                "tags": [
+                    "Fraud Cases"
+                ],
+                "summary": "Download an evidence file",
+                "description": "Returns the file of one piece of evidence. The number is its place in the evidence list of the case, counted from 0.",
+                "operationId": "fraudCasesDownloadEvidence",
+                "parameters": [
+                    {
+                        "name": "caseId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "evidence",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 0
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The file"
+                    },
+                    "403": {
+                        "description": "Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)"
+                    },
+                    "404": {
+                        "description": "No such case, no such evidence, or the evidence has no file"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
         "/api/fraud/cases/{caseId}/timeline": {
             "get": {
                 "tags": [

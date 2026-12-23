@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\API\Fraud;
 
+use App\Domain\Compliance\Models\AuditLog;
 use App\Domain\Fraud\Models\FraudCase;
 use App\Domain\Fraud\Services\FraudCaseService;
 use App\Http\Controllers\Controller;
@@ -10,7 +11,9 @@ use App\Support\StaffRoles;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use OpenApi\Attributes as OA;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 #[OA\Tag(
     name: 'Fraud Cases',
@@ -391,6 +394,7 @@ class FraudCaseController extends Controller
             $path = $request->file('file')->store('fraud-evidence', 'local');
             abort_if($path === false, 500, 'The evidence file could not be stored.');
             $evidenceData['file_path'] = $path;
+            $evidenceData['file_name'] = $request->file('file')->getClientOriginalName();
         }
 
         $updatedCase = $this->caseService->updateInvestigation(
@@ -405,6 +409,56 @@ class FraudCaseController extends Controller
                 'message' => 'Evidence added successfully',
                 'case'    => $updatedCase,
             ]
+        );
+    }
+
+        #[OA\Get(
+            path: '/api/fraud/cases/{caseId}/evidence/{evidence}/file',
+            operationId: 'fraudCasesDownloadEvidence',
+            tags: ['Fraud Cases'],
+            summary: 'Download an evidence file',
+            description: 'Returns the file of one piece of evidence. The number is its place in the evidence list of the case, counted from 0.',
+            security: [['sanctum' => []]],
+            parameters: [
+            new OA\Parameter(name: 'caseId', in: 'path', required: true, schema: new OA\Schema(type: 'string')),
+            new OA\Parameter(name: 'evidence', in: 'path', required: true, schema: new OA\Schema(type: 'integer', minimum: 0)),
+            ]
+        )]
+    #[OA\Response(
+        response: 200,
+        description: 'The file'
+    )]
+    #[OA\Response(
+        response: 403,
+        description: 'Compliance staff only (admin, super_admin, bank_admin, compliance_officer, risk_manager)'
+    )]
+    #[OA\Response(
+        response: 404,
+        description: 'No such case, no such evidence, or the evidence has no file'
+    )]
+    public function downloadEvidence(string $caseId, int $evidence): StreamedResponse
+    {
+        $case = FraudCase::query()->allTeams()->findOrFail($caseId);
+        $path = $case->evidence[$evidence]['file_path'] ?? null;
+        $disk = Storage::disk('local');
+
+        // Only a file that addEvidence() stored, never another file of the disk.
+        abort_unless(is_string($path) && preg_match('#^fraud-evidence/[A-Za-z0-9]+(\.[A-Za-z0-9]+)?$#D', $path) === 1 && $disk->exists($path), 404);
+
+        AuditLog::log('fraud_case.evidence_downloaded', $case, null, null, ['evidence' => $evidence], 'fraud,evidence');
+
+        $name = $case->evidence[$evidence]['file_name'] ?? null;
+
+        return response()->streamDownload(
+            function () use ($disk, $path): void {
+                $stream = $disk->readStream($path);
+                if (is_resource($stream)) {
+                    fpassthru($stream);
+                    fclose($stream);
+                }
+            },
+            is_string($name) && $name !== '' ? str_replace(['/', '\\'], '-', $name) : basename($path),
+            ['Content-Type' => 'application/octet-stream', 'X-Content-Type-Options' => 'nosniff'],
         );
     }
 

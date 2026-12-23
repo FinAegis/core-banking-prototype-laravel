@@ -11,6 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Compliance staff can download the file of a piece of evidence in a fraud case (`GET /api/fraud/cases/{case}/evidence/{evidence}/file`). The file keeps the name it was uploaded with, and the audit log records each download.
+- The audit log records every change of a fraud rule: who made it, what the rule was before and what it is now. A change that cannot be recorded is not made.
+
+### Fixed
+- When a confirmed fraud case turns out not to be fraud, the account owner gets the earlier risk rating back. The rating stays high while another confirmed case of the same owner still holds. Cases that were confirmed before this version do not hold the earlier rating, so their owners keep the current one.
+
 ## [7.20.15] - 2026-12-23
 
 ### Added

@@ -173,3 +173,98 @@ it('links cases about the same account', function (): void {
 
     expect($similar->pluck('id')->all())->toBe([$sibling->id]);
 });
+
+/*
+ * Confirmed fraud raises the risk rating of the account owner to high. When
+ * the verdict turns out to be wrong, the owner gets the earlier rating back.
+ */
+describe('risk rating of the account owner', function (): void {
+    beforeEach(function (): void {
+        $this->service = app(FraudCaseService::class);
+        $this->owner = User::factory()->createOne(['risk_rating' => 'low']);
+        $this->newCase = fn (): FraudCase => FraudCase::factory()->create([
+            'status'               => FraudCase::STATUS_INVESTIGATING,
+            'subject_account_uuid' => Account::factory()->create(['user_uuid' => $this->owner->uuid])->uuid,
+        ]);
+        $this->rating = fn (): ?string => $this->owner->refresh()->risk_rating;
+    });
+
+    it('comes back when a wrong verdict is corrected', function (Closure $correct): void {
+        $case = $this->service->resolveCase(($this->newCase)(), 'Confirmed', 'fraud');
+        expect(($this->rating)())->toBe('high');
+
+        $correct($this->service, $case);
+
+        expect(($this->rating)())->toBe('low')
+            ->and(collect($case->refresh()->actions_taken)->pluck('action')->all())->toContain('owner_risk_raised', 'owner_risk_restored');
+    })->with([
+        'resolved again as legitimate' => fn (FraudCaseService $s, FraudCase $c) => $s->resolveCase($c, 'The customer was right', 'legitimate'),
+        'closed without a finding'     => fn (FraudCaseService $s, FraudCase $c) => $s->resolveCase($c, 'No proof', 'unknown'),
+        'the status set by hand'       => fn (FraudCaseService $s, FraudCase $c) => $s->updateInvestigation($c, ['status' => 'false_positive']),
+    ]);
+
+    it('comes back to no rating when there was none', function (): void {
+        $this->owner->update(['risk_rating' => null]);
+        $case = $this->service->resolveCase(($this->newCase)(), 'Confirmed', 'fraud');
+
+        $this->service->resolveCase($case, 'Wrong', 'legitimate');
+
+        expect(($this->rating)())->toBeNull();
+    });
+
+    it('stays high while the case is only looked at again', function (): void {
+        $case = $this->service->resolveCase(($this->newCase)(), 'Confirmed', 'fraud');
+
+        $case = $this->service->updateInvestigation($case, ['status' => 'investigating']);
+        expect(($this->rating)())->toBe('high');
+
+        $this->service->resolveCase($case, 'Wrong', 'legitimate');
+        expect(($this->rating)())->toBe('low');
+    });
+
+    it('stays high while another case of the owner is confirmed', function (): void {
+        $first = $this->service->resolveCase(($this->newCase)(), 'Confirmed', 'fraud');
+        $second = $this->service->resolveCase(($this->newCase)(), 'Confirmed', 'fraud');
+
+        $this->service->resolveCase($first, 'Wrong', 'legitimate');
+        expect(($this->rating)())->toBe('high');
+
+        $this->service->resolveCase($second, 'Wrong too', 'legitimate');
+        expect(($this->rating)())->toBe('low');
+    });
+
+    it('stays high when it was high before the case', function (): void {
+        $this->owner->update(['risk_rating' => 'high']);
+        $case = $this->service->resolveCase(($this->newCase)(), 'Confirmed', 'fraud');
+
+        $this->service->resolveCase($case, 'Wrong', 'legitimate');
+
+        expect(($this->rating)())->toBe('high');
+    });
+
+    it('is left alone when somebody changed it in the meantime', function (): void {
+        $case = $this->service->resolveCase(($this->newCase)(), 'Confirmed', 'fraud');
+        $this->owner->update(['risk_rating' => 'medium']);
+
+        $this->service->resolveCase($case, 'Wrong', 'legitimate');
+
+        expect(($this->rating)())->toBe('medium');
+    });
+
+    it('is not touched by a case that never raised it', function (): void {
+        $this->owner->update(['risk_rating' => 'high']);
+
+        $this->service->resolveCase(($this->newCase)(), 'Nothing wrong', 'legitimate');
+
+        expect(($this->rating)())->toBe('high');
+    });
+
+    it('remembers the first rating when fraud is confirmed twice', function (): void {
+        $case = $this->service->resolveCase(($this->newCase)(), 'Confirmed', 'fraud');
+        $case = $this->service->resolveCase($case, 'Confirmed again', 'fraud');
+
+        $this->service->resolveCase($case, 'Wrong', 'legitimate');
+
+        expect(($this->rating)())->toBe('low');
+    });
+});
