@@ -34,6 +34,21 @@
             @php
                 $releases = [
                     [
+                        'version' => 'v7.20.16',
+                        'date' => 'December 23, 2026',
+                        'label' => 'Fixes',
+                        'label_color' => 'slate',
+                        'badge_color' => 'bg-slate-100 text-slate-700 border-slate-200',
+                        'dot_color' => 'bg-slate-500',
+                        'items' => [
+                            'The transaction history of an account shows its deposits, withdrawals and transfers.',
+                            'The compliance reports and the charts in the admin panel include the movements that the ledger booked.',
+                            'The scheduled compliance reports cover the last finished day or month.',
+                            'When a fraud verdict was wrong, the account owner gets the earlier risk rating back.',
+                            'Searches and email addresses ignore letter case on PostgreSQL too. MySQL and MariaDB remain the supported databases.',
+                        ],
+                    ],
+                    [
                         'version' => 'v7.20.15',
                         'date' => 'December 23, 2026',
                         'label' => 'Fixes',

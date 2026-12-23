@@ -3254,6 +3254,22 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.20.16 — Money History, Reports and PostgreSQL (December 2026)
+
+**Theme**: Pages and reports that were always empty show the booked movements, and PostgreSQL answers like MariaDB.
+
+### Added
+- The audit log records changes of fraud rules, and compliance staff can download the evidence of a fraud case (#1495).
+- Handwritten queries give the same answer on every database (#1494). On PostgreSQL, searches, email addresses and referral codes ignore letter case (#1497). PostgreSQL is not a supported database yet.
+
+### Fixed
+- The account history, the transfer endpoints, the compliance reports and the admin charts read the movements that the ledger booked (#1496).
+- The scheduled compliance reports cover the last finished day or month (#1496).
+- The account owner gets the earlier risk rating back when a fraud verdict was wrong (#1495).
+- The GraphQL mutation `createBasket` works without a type (#1497).
+
+---
+
 ## Version 7.20.15 — Fraud Tools, Polls and the First PostgreSQL Steps (December 2026)
 
 **Theme**: Tools that staff could not use work again, records are safer, and the platform starts to run on PostgreSQL.

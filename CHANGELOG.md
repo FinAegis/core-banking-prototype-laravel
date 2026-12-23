@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [7.20.16] - 2026-12-23
+
+Version 7.20.15 was not installed or published separately. This version contains its changes too.
+
 ### Added
 - On PostgreSQL, a search, an email address and a referral code ignore letter case, as they do on MySQL and MariaDB. An installation on PostgreSQL needs the extension `citext`, which comes with the standard package of PostgreSQL. The migration stops with a clear message when the server does not offer it, or when two accounts have the same address in different letters.
 - The queries that FinAegis writes by hand now give the same answer on PostgreSQL, MySQL, MariaDB and SQLite. The few expressions that differ between databases are in one class, `App\Infrastructure\Database\Sql`, and a test keeps them out of the rest of the code. MySQL and MariaDB remain the supported databases for now.
