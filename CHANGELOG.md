@@ -12,11 +12,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- On PostgreSQL, a search, an email address and a referral code ignore letter case, as they do on MySQL and MariaDB. An installation on PostgreSQL needs the extension `citext`, which comes with the standard package of PostgreSQL. The migration stops with a clear message when the server does not offer it, or when two accounts have the same address in different letters.
 - The queries that FinAegis writes by hand now give the same answer on PostgreSQL, MySQL, MariaDB and SQLite. The few expressions that differ between databases are in one class, `App\Infrastructure\Database\Sql`, and a test keeps them out of the rest of the code. MySQL and MariaDB remain the supported databases for now.
 - Compliance staff can download the file of a piece of evidence in a fraud case (`GET /api/fraud/cases/{case}/evidence/{evidence}/file`). The file keeps the name it was uploaded with, and the audit log records each download.
 - The audit log records every change of a fraud rule: who made it, what the rule was before and what it is now. A change that cannot be recorded is not made.
 
 ### Fixed
+- The GraphQL mutation `createBasket` works when no type is given, and it refuses an unknown type or rebalancing frequency with a clear message. Before, it failed without a type.
+- When a user signs in on more devices than allowed, the oldest session ends, also when several sessions started within one second.
 - The account growth chart always shows the newest accounts. Before, it could leave out the current week or month. The chart of the last 24 hours no longer adds yesterday's movements of the same hour to today's. Both charts now also work when the database connection is named `mariadb`.
 - On MariaDB, the payment history of an account now includes the payments it received. Before, only the payments it sent were found.
 - On MySQL and MariaDB, a transaction whose reversal reason is empty no longer counts as a reversal.
