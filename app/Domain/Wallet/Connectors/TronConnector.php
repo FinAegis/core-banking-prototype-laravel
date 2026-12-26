@@ -24,6 +24,9 @@ use Throwable;
  */
 class TronConnector implements BlockchainConnector
 {
+    // Mainnet energy price since 29 August 2025, the last entry of wallet/getenergyprices
+    private const ENERGY_PRICE_SUN = '100';
+
     public function __construct(
         private readonly string $rpcUrl,
         private readonly string $network = 'mainnet',
@@ -99,9 +102,9 @@ class TronConnector implements BlockchainConnector
     public function estimateGas(TransactionData $transaction): GasEstimate
     {
         // Tron uses bandwidth + energy instead of gas
-        // TRC-20 transfer typically costs ~15 TRX worth of energy
-        $estimatedEnergy = '100000';
-        $energyPrice = '420'; // sun per energy unit
+        // USDT transfer: 64,285 energy if the recipient holds USDT, 130,285 if it holds none
+        $estimatedEnergy = '130285';
+        $energyPrice = self::ENERGY_PRICE_SUN;
         $estimatedCost = bcmul($estimatedEnergy, $energyPrice);
 
         return new GasEstimate(
@@ -182,12 +185,12 @@ class TronConnector implements BlockchainConnector
     /** @return array<string, string> */
     public function getGasPrices(): array
     {
-        // Tron energy/bandwidth pricing
+        // The energy price is a chain parameter, so paying more does not make a transaction faster
         return [
-            'slow'     => '280',
-            'standard' => '420',
-            'fast'     => '420',
-            'instant'  => '420',
+            'slow'     => self::ENERGY_PRICE_SUN,
+            'standard' => self::ENERGY_PRICE_SUN,
+            'fast'     => self::ENERGY_PRICE_SUN,
+            'instant'  => self::ENERGY_PRICE_SUN,
         ];
     }
 
