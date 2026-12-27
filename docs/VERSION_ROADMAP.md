@@ -3254,6 +3254,19 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.21.1 — Security Updates (December 2026)
+
+**Theme**: The packages have no known problem of high or critical severity, and the automatic check stops a change that brings one.
+
+### Security
+- The PHP and JavaScript packages are updated (#1505). FinAegis needs PHP 8.4.1 or newer.
+- The security check counts the problems it finds and stops the change (#1505).
+
+### Fixed
+- The fee estimate for USDT on TRON uses the current energy price, a contribution from outside the team (#1502).
+
+---
+
 ## Version 7.21.0 — PostgreSQL Is a Supported Database (December 2026)
 
 **Theme**: A new installation can run on PostgreSQL, MySQL or MariaDB, and the test suite runs on all three.

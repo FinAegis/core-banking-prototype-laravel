@@ -34,6 +34,20 @@
             @php
                 $releases = [
                     [
+                        'version' => 'v7.21.1',
+                        'date' => 'December 27, 2026',
+                        'label' => 'Security',
+                        'label_color' => 'slate',
+                        'badge_color' => 'bg-slate-100 text-slate-700 border-slate-200',
+                        'dot_color' => 'bg-slate-500',
+                        'items' => [
+                            'The PHP and JavaScript packages are updated to versions without the known serious security problems.',
+                            'The automatic security check stops a change when a package has a serious problem.',
+                            'The platform needs PHP 8.4.1 or newer.',
+                            'The fee estimate for USDT on TRON uses the current price of the network.',
+                        ],
+                    ],
+                    [
                         'version' => 'v7.21.0',
                         'date' => 'December 23, 2026',
                         'label' => 'Platform',

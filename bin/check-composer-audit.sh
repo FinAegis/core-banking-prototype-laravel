@@ -16,7 +16,9 @@ else
 fi
 
 # Advisories are grouped by package: {"advisories": {"vendor/package": [{...}]}}.
-# Composer writes an empty list when it finds nothing. An answer that cannot be
+# Composer writes an empty list when it finds nothing. The problems that
+# composer.json excuses are in "ignored-advisories" and count too, so a problem
+# that becomes serious later still stops the build. An answer that cannot be
 # read stops the build, because it does not prove that the packages are safe.
 unreadable() {
     echo "::error::The answer of composer audit could not be read."
@@ -24,8 +26,8 @@ unreadable() {
 }
 
 if ! rows=$(jq -er '
-    if has("advisories") then .advisories else error("no advisories key") end
-    | [.[] | .[]]
+    if has("advisories") then [.advisories, (."ignored-advisories" // {})] else error("no advisories key") end
+    | [.[] | .[] | .[]]
     | sort_by(.packageName)
     | (map(select(.severity == "critical" or .severity == "high")) | length | tostring),
       (.[] | "\(.severity // "unknown")\t\(.packageName)\t\(.title)\t\(.link // "")")
