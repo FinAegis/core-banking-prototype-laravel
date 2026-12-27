@@ -48,7 +48,7 @@ describe('TronConnector', function (): void {
         $prices = $connector->getGasPrices();
 
         expect($prices)->toHaveKeys(['slow', 'standard', 'fast', 'instant']);
-        expect($prices['standard'])->toBe('420');
+        expect(array_unique(array_values($prices)))->toBe(['100']);
     });
 
     it('generates address from public key', function (): void {
@@ -74,6 +74,7 @@ describe('TronConnector', function (): void {
 
         expect($estimate->chain)->toBe('tron');
         expect($estimate->metadata['fee_type'])->toBe('energy');
-        expect($estimate->metadata)->toHaveKey('energy_required');
+        expect($estimate->metadata['energy_required'])->toBe('130285');
+        expect($estimate->estimatedCost)->toBe('13028500');
     });
 });
