@@ -231,7 +231,7 @@ php artisan horizon
 
 `php artisan horizon` starts the queue workers for every queue defined in `config/horizon.php`.
 
-You need PHP 8.4 or newer, a database, Redis and Node.js 20.19 or newer. The database can be MySQL 8.0, MariaDB or PostgreSQL 15 or newer. CI runs the tests on MySQL 8.0, MariaDB 11.4 and PostgreSQL 15. The [Deployment Guide](docs/10-OPERATIONS/DEPLOYMENT_GUIDE.md#postgresql) explains how to run FinAegis on PostgreSQL.
+You need PHP 8.4.1 or newer, a database, Redis and Node.js 20.19 or newer. The database can be MySQL 8.0, MariaDB or PostgreSQL 15 or newer. CI runs the tests on MySQL 8.0, MariaDB 11.4 and PostgreSQL 15. The [Deployment Guide](docs/10-OPERATIONS/DEPLOYMENT_GUIDE.md#postgresql) explains how to run FinAegis on PostgreSQL.
 
 ### Modular installation
 

@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- The PHP packages are updated to versions without the known security problems. One of these problems was critical and 32 were of high severity. The four that remain are of medium or low severity, and their fixes exist only in the next major version of two packages. `composer.json` names them with the reason why they do not affect this application.
+- The JavaScript packages are updated for the same reason: Axios and semver in the website and in the JavaScript SDK, and Hono in the MCP package.
+- The automatic security check stops a change when a PHP package has a problem of high or critical severity. Before, it found the problems but always counted zero of them.
+
+### Changed
+- FinAegis needs PHP 8.4.1 or newer. Before, it needed PHP 8.4.0. The fixed Symfony packages ask for it.
+
 ## [7.21.0] - 2026-12-23
 
 ### Added
