@@ -30,7 +30,8 @@
         "vite": "^8.4.2"
     },
     "overrides": {
-        "axios": "^1.15.0",
-        "postcss-selector-parser": "^6.1.5"
+        "axios": "$axios",
+        "postcss-selector-parser": "^6.1.5",
+        "semver": "^7.8.6"
     }
 }

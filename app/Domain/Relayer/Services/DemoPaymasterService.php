@@ -62,7 +62,7 @@ class DemoPaymasterService implements PaymasterInterface
 
     public function getAddress(SupportedNetwork $network): string
     {
-        return self::PAYMASTER_ADDRESSES[$network->value] ?? self::PAYMASTER_ADDRESSES['polygon'];
+        return self::PAYMASTER_ADDRESSES[$network->value];
     }
 
     /**
