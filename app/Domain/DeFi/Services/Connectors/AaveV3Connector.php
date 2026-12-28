@@ -10,6 +10,7 @@ use App\Domain\DeFi\Enums\DeFiProtocol;
 use App\Domain\DeFi\Traits\UsesDeFiConfig;
 use App\Infrastructure\Web3\AbiEncoder;
 use App\Infrastructure\Web3\EthRpcClient;
+use App\Support\SimulatedData;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -19,7 +20,8 @@ use RuntimeException;
  *
  * In production, integrates with Aave V3 Pool and UiPoolDataProvider contracts
  * via JSON-RPC for on-chain position reading and market data.
- * Falls back to demo data when RPC is not configured.
+ * Outside production every answer is simulated. In production a call without a
+ * live connection is refused.
  */
 class AaveV3Connector implements LendingProtocolInterface
 {
@@ -54,7 +56,8 @@ class AaveV3Connector implements LendingProtocolInterface
             return $this->supplyViaRpc($chain, $token, $amount, $walletAddress);
         }
 
-        // Demo mode fallback
+        SimulatedData::refuseInProduction('Aave V3 supply');
+
         return [
             'tx_hash'         => '0x' . Str::random(64),
             'supplied_amount' => $amount,
@@ -78,7 +81,8 @@ class AaveV3Connector implements LendingProtocolInterface
             return $this->borrowViaRpc($chain, $token, $amount, $walletAddress);
         }
 
-        // Demo mode fallback
+        SimulatedData::refuseInProduction('Aave V3 borrow');
+
         return [
             'tx_hash'         => '0x' . Str::random(64),
             'borrowed_amount' => $amount,
@@ -102,7 +106,8 @@ class AaveV3Connector implements LendingProtocolInterface
             return $this->repayViaRpc($chain, $token, $amount, $walletAddress);
         }
 
-        // Demo mode fallback
+        SimulatedData::refuseInProduction('Aave V3 repay');
+
         return [
             'tx_hash'        => '0x' . Str::random(64),
             'repaid_amount'  => $amount,
@@ -126,7 +131,8 @@ class AaveV3Connector implements LendingProtocolInterface
             return $this->withdrawViaRpc($chain, $token, $amount, $walletAddress);
         }
 
-        // Demo mode fallback
+        SimulatedData::refuseInProduction('Aave V3 withdraw');
+
         return [
             'tx_hash'          => '0x' . Str::random(64),
             'withdrawn_amount' => $amount,
@@ -138,6 +144,9 @@ class AaveV3Connector implements LendingProtocolInterface
         if (! in_array($chain->value, self::SUPPORTED_CHAINS)) {
             return [];
         }
+
+        // Sample figures: no live market data is read yet.
+        SimulatedData::refuseInProduction('Aave V3 market data');
 
         return [
             [
@@ -183,7 +192,8 @@ class AaveV3Connector implements LendingProtocolInterface
             return $this->getUserPositionsViaRpc($rpcUrl, $chain, $walletAddress);
         }
 
-        // Demo mode fallback
+        SimulatedData::refuseInProduction('Aave V3 positions');
+
         return [
             'supplies' => [
                 ['token' => 'USDC', 'amount' => '10000.00', 'apy' => '3.50'],
@@ -240,12 +250,7 @@ class AaveV3Connector implements LendingProtocolInterface
                 'error'  => $e->getMessage(),
             ]);
 
-            return [
-                'supplies'      => [],
-                'borrows'       => [],
-                'health_factor' => '0',
-                'net_apy'       => '0',
-            ];
+            throw $e;
         }
     }
 
@@ -264,7 +269,7 @@ class AaveV3Connector implements LendingProtocolInterface
     ): array {
         try {
             $assetAddress = $this->resolveTokenAddress($token, $chain);
-            $amountWei = $this->encoder->toSmallestUnit($amount, 18);
+            $amountWei = $this->encoder->toSmallestUnit($amount, $this->tokenDecimals($token));
             $poolAddress = $this->getPoolAddress($chain);
 
             // Encode Pool.supply(address asset, uint256 amount, address onBehalfOf, uint16 referralCode)
@@ -292,11 +297,7 @@ class AaveV3Connector implements LendingProtocolInterface
         } catch (RuntimeException $e) {
             Log::error('Aave V3: Supply on-chain failed', ['error' => $e->getMessage()]);
 
-            return [
-                'tx_hash'         => '',
-                'supplied_amount' => $amount,
-                'atoken_received' => '0',
-            ];
+            throw $e;
         }
     }
 
@@ -315,7 +316,7 @@ class AaveV3Connector implements LendingProtocolInterface
     ): array {
         try {
             $assetAddress = $this->resolveTokenAddress($token, $chain);
-            $amountWei = $this->encoder->toSmallestUnit($amount, 18);
+            $amountWei = $this->encoder->toSmallestUnit($amount, $this->tokenDecimals($token));
             $poolAddress = $this->getPoolAddress($chain);
 
             // Encode Pool.borrow(address asset, uint256 amount, uint256 interestRateMode, uint16 referralCode, address onBehalfOf)
@@ -345,11 +346,7 @@ class AaveV3Connector implements LendingProtocolInterface
         } catch (RuntimeException $e) {
             Log::error('Aave V3: Borrow on-chain failed', ['error' => $e->getMessage()]);
 
-            return [
-                'tx_hash'         => '',
-                'borrowed_amount' => $amount,
-                'health_factor'   => '0',
-            ];
+            throw $e;
         }
     }
 
@@ -368,7 +365,7 @@ class AaveV3Connector implements LendingProtocolInterface
     ): array {
         try {
             $assetAddress = $this->resolveTokenAddress($token, $chain);
-            $amountWei = $this->encoder->toSmallestUnit($amount, 18);
+            $amountWei = $this->encoder->toSmallestUnit($amount, $this->tokenDecimals($token));
             $poolAddress = $this->getPoolAddress($chain);
 
             // Encode Pool.repay(address asset, uint256 amount, uint256 interestRateMode, address onBehalfOf)
@@ -396,11 +393,7 @@ class AaveV3Connector implements LendingProtocolInterface
         } catch (RuntimeException $e) {
             Log::error('Aave V3: Repay on-chain failed', ['error' => $e->getMessage()]);
 
-            return [
-                'tx_hash'        => '',
-                'repaid_amount'  => $amount,
-                'remaining_debt' => $amount,
-            ];
+            throw $e;
         }
     }
 
@@ -419,7 +412,7 @@ class AaveV3Connector implements LendingProtocolInterface
     ): array {
         try {
             $assetAddress = $this->resolveTokenAddress($token, $chain);
-            $amountWei = $this->encoder->toSmallestUnit($amount, 18);
+            $amountWei = $this->encoder->toSmallestUnit($amount, $this->tokenDecimals($token));
             $poolAddress = $this->getPoolAddress($chain);
 
             // Encode Pool.withdraw(address asset, uint256 amount, address to)
@@ -445,10 +438,7 @@ class AaveV3Connector implements LendingProtocolInterface
         } catch (RuntimeException $e) {
             Log::error('Aave V3: Withdraw on-chain failed', ['error' => $e->getMessage()]);
 
-            return [
-                'tx_hash'          => '',
-                'withdrawn_amount' => '0',
-            ];
+            throw $e;
         }
     }
 

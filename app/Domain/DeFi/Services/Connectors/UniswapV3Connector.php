@@ -11,6 +11,7 @@ use App\Domain\DeFi\Traits\UsesDeFiConfig;
 use App\Domain\DeFi\ValueObjects\SwapQuote;
 use App\Infrastructure\Web3\AbiEncoder;
 use App\Infrastructure\Web3\EthRpcClient;
+use App\Support\SimulatedData;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -21,7 +22,8 @@ use RuntimeException;
  *
  * In production, integrates with Uniswap V3 Quoter2 contract via JSON-RPC
  * for on-chain quotes, and SwapRouter02 for swap execution.
- * Falls back to estimated quotes when RPC is not configured.
+ * Outside production quotes and swaps are simulated. In production a call
+ * without a live connection is refused.
  */
 class UniswapV3Connector implements SwapProtocolInterface
 {
@@ -55,6 +57,8 @@ class UniswapV3Connector implements SwapProtocolInterface
         if ($rpcUrl !== null && app()->environment('production')) {
             return $this->getOnChainQuote($rpcUrl, $chain, $fromToken, $toToken, $amount, $slippageTolerance);
         }
+
+        SimulatedData::refuseInProduction('Uniswap V3 quote');
 
         // Demo mode: estimated quote
         $bestFeeTier = $this->findBestFeeTier($fromToken, $toToken, $amount);
@@ -95,7 +99,8 @@ class UniswapV3Connector implements SwapProtocolInterface
             return $this->executeSwapViaRpc($rpcUrl, $quote, $walletAddress);
         }
 
-        // Demo mode fallback
+        SimulatedData::refuseInProduction('Uniswap V3 swap');
+
         return [
             'tx_hash'       => '0x' . Str::random(64),
             'input_amount'  => $quote->inputAmount,
@@ -190,7 +195,7 @@ class UniswapV3Connector implements SwapProtocolInterface
         try {
             $tokenInAddress = $this->resolveTokenAddress($fromToken, $chain);
             $tokenOutAddress = $this->resolveTokenAddress($toToken, $chain);
-            $amountIn = $this->encoder->toSmallestUnit($amount, 18);
+            $amountIn = $this->encoder->toSmallestUnit($amount, $this->tokenDecimals($fromToken));
 
             // Encode QuoteExactInputSingleParams struct:
             // {address tokenIn, address tokenOut, uint256 amountIn, uint24 fee, uint160 sqrtPriceLimitX96}
@@ -215,7 +220,7 @@ class UniswapV3Connector implements SwapProtocolInterface
             $onChainGasEstimate = $decoded[3] ?? '0';
 
             // Convert from smallest unit back to human-readable
-            $amountOut = bcdiv($amountOutRaw, bcpow('10', '18'), 8);
+            $amountOut = bcdiv($amountOutRaw, bcpow('10', (string) $this->tokenDecimals($toToken)), 8);
             $priceImpact = $this->estimatePriceImpact($amount);
 
             Log::info('Uniswap V3: On-chain quote received via ABI encoding', [
@@ -245,28 +250,7 @@ class UniswapV3Connector implements SwapProtocolInterface
                 'error' => $e->getMessage(),
             ]);
 
-            // Fallback to estimated quote
-            $feeRate = $bestFeeTier / 1000000;
-            $feeRateStr = (string) $feeRate;
-            $fee = bcmul($amount, $feeRateStr, 8);
-            $priceImpact = $this->estimatePriceImpact($amount);
-            $impactPercent = bcdiv($priceImpact, '100', 8);
-            $impactFee = bcmul($amount, $impactPercent, 8);
-            $outputAmount = bcsub(bcsub($amount, $fee, 8), $impactFee, 8);
-
-            return new SwapQuote(
-                quoteId: 'uni-v3-est-' . Str::uuid()->toString(),
-                chain: $chain,
-                inputToken: $fromToken,
-                outputToken: $toToken,
-                inputAmount: $amount,
-                outputAmount: $outputAmount,
-                priceImpact: $priceImpact,
-                protocol: DeFiProtocol::UNISWAP_V3,
-                gasEstimate: $this->estimateGas($chain),
-                feeTier: $bestFeeTier,
-                expiresAt: CarbonImmutable::now()->addSeconds((int) config('defi.swap.quote_ttl_seconds', 60)),
-            );
+            throw $e;
         }
     }
 
@@ -286,14 +270,14 @@ class UniswapV3Connector implements SwapProtocolInterface
         try {
             $tokenInAddress = $this->resolveTokenAddress($quote->inputToken, $quote->chain);
             $tokenOutAddress = $this->resolveTokenAddress($quote->outputToken, $quote->chain);
-            $amountIn = $this->encoder->toSmallestUnit($quote->inputAmount, 18);
+            $amountIn = $this->encoder->toSmallestUnit($quote->inputAmount, $this->tokenDecimals($quote->inputToken));
 
             // Calculate amountOutMinimum with slippage (default 0.5%)
             $slippageMultiplier = bcsub('1', '0.005', 8);
             /** @var numeric-string $outputAmount */
             $outputAmount = $quote->outputAmount;
             $minOutputHuman = bcmul($outputAmount, $slippageMultiplier, 8);
-            $amountOutMinimum = $this->encoder->toSmallestUnit($minOutputHuman, 18);
+            $amountOutMinimum = $this->encoder->toSmallestUnit($minOutputHuman, $this->tokenDecimals($quote->outputToken));
 
             $feeTier = $quote->feeTier ?? 3000;
 
@@ -339,12 +323,7 @@ class UniswapV3Connector implements SwapProtocolInterface
                 'error' => $e->getMessage(),
             ]);
 
-            return [
-                'tx_hash'       => '',
-                'input_amount'  => $quote->inputAmount,
-                'output_amount' => '0',
-                'price_impact'  => $quote->priceImpact,
-            ];
+            throw $e;
         }
     }
 }

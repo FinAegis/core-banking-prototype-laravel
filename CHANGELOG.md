@@ -11,6 +11,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- In production, the decentralised finance and cross-chain modules no longer answer with made-up data. The lending markets, staking, flash loans, swaps and bridges that have no live connection now refuse the request. Before, they answered with sample rates and with invented transaction numbers. Outside production they still answer with simulated data, and the answer now says so in the field `simulated`.
+- The GraphQL mutation `initiateBridgeTransfer` needs the address of the sender. It creates a record only when the bridge accepted the transfer. Before, the mutation could not succeed at all.
+
+### Fixed
+- GraphQL queries that ask for a status or a type now answer in seven modules: cross-chain, decentralised finance, governance, key management, mobile payments, trust certificates and x402 payments. Before, such a query always ended with an internal error.
+- A bridge transfer is called started only after the bridge service accepted it, and completed only after the money arrived. Before, a dry run on the blockchain was enough.
+- A cross-chain swap that moved the money but could not swap it now answers with the status `swap_failed`. Before, it answered with `completed`.
+- Live swap and lending calls use the right number of decimals for USDC, USDT and Wrapped Bitcoin. A token without a configured contract address is refused.
+- A blockchain transaction is sent once. Before, it could be sent again when the answer was lost.
+
 ## [7.21.1] - 2026-12-27
 
 Version 7.21.0 was not installed or published separately. This version contains its changes too.

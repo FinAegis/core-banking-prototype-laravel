@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace App\GraphQL\Mutations\CrossChain;
 
 use App\Domain\CrossChain\Enums\CrossChainNetwork;
+use App\Domain\CrossChain\Exceptions\BridgeTransactionFailedException;
+use App\Domain\CrossChain\Exceptions\UnsupportedBridgeRouteException;
 use App\Domain\CrossChain\Models\BridgeTransaction;
 use App\Domain\CrossChain\Services\BridgeOrchestratorService;
+use App\Support\DecimalString;
+use GraphQL\Error\Error;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Support\Facades\Auth;
-use Throwable;
+use RuntimeException;
 
 class InitiateBridgeTransferMutation
 {
@@ -19,7 +23,12 @@ class InitiateBridgeTransferMutation
     }
 
     /**
+     * A record is created only for a transfer the bridge accepted. A refusal is
+     * an error, never a "pending" record that nothing will ever finish.
+     *
      * @param  array<string, mixed>  $args
+     *
+     * @throws Error
      */
     public function __invoke(mixed $rootValue, array $args): BridgeTransaction
     {
@@ -29,47 +38,49 @@ class InitiateBridgeTransferMutation
             throw new AuthenticationException('Unauthenticated.');
         }
 
-        $sourceChain = CrossChainNetwork::from($args['source_chain']);
-        $destChain = CrossChainNetwork::from($args['dest_chain']);
+        $sourceChain = CrossChainNetwork::tryFrom((string) $args['source_chain']);
+        $destChain = CrossChainNetwork::tryFrom((string) $args['dest_chain']);
+        $amount = DecimalString::fromNumeric($args['amount'], 18);
+
+        if ($sourceChain === null || $destChain === null) {
+            throw new Error('Unknown source or destination chain.');
+        }
+
+        if ($amount === null || bccomp($amount, '0', 18) <= 0) {
+            throw new Error('The amount must be greater than zero.');
+        }
 
         try {
             $quote = $this->bridgeService->getBestQuote(
                 sourceChain: $sourceChain,
                 destChain: $destChain,
-                token: $args['token'],
-                amount: $args['amount'],
+                token: (string) $args['token'],
+                amount: $amount,
             );
 
             $result = $this->bridgeService->initiateBridge(
                 quoteId: $quote->quoteId,
-                senderAddress: $args['sender_address'] ?? '',
-                recipientAddress: $args['recipient_address'],
+                senderAddress: (string) $args['sender_address'],
+                recipientAddress: (string) $args['recipient_address'],
                 userUuid: $user->uuid,
             );
-
-            return BridgeTransaction::create([
-                'user_id'           => $user->id,
-                'transaction_id'    => $result['transaction_id'],
-                'source_chain'      => $args['source_chain'],
-                'dest_chain'        => $args['dest_chain'],
-                'token'             => $args['token'],
-                'amount'            => $args['amount'],
-                'recipient_address' => $args['recipient_address'],
-                'provider'          => $quote->getProvider()->value,
-                'status'            => $result['status']->value ?? 'pending',
-            ]);
-        } catch (Throwable $e) {
-            // Fallback: create a pending transaction record for tracking.
-            return BridgeTransaction::create([
-                'user_id'           => $user->id,
-                'source_chain'      => $args['source_chain'],
-                'dest_chain'        => $args['dest_chain'],
-                'token'             => $args['token'],
-                'amount'            => $args['amount'],
-                'recipient_address' => $args['recipient_address'],
-                'provider'          => $args['provider'] ?? 'wormhole',
-                'status'            => 'pending',
-            ]);
+        } catch (BridgeTransactionFailedException | UnsupportedBridgeRouteException | RuntimeException $e) {
+            throw new Error('The bridge transfer was not started: ' . $e->getMessage());
         }
+
+        return BridgeTransaction::create([
+            'user_id'           => $user->id,
+            'source_chain'      => $sourceChain,
+            'dest_chain'        => $destChain,
+            'token'             => $args['token'],
+            'amount'            => $amount,
+            'provider'          => $quote->getProvider(),
+            'status'            => $result['status'],
+            'sender_address'    => $args['sender_address'],
+            'recipient_address' => $args['recipient_address'],
+            'fee_amount'        => $quote->fee,
+            'fee_currency'      => $quote->feeCurrency,
+            'metadata'          => ['transaction_id' => $result['transaction_id']],
+        ]);
     }
 }

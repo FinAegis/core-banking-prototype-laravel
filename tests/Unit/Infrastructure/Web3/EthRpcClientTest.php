@@ -209,5 +209,14 @@ describe('EthRpcClient', function () {
 
             expect($result)->toBe('0xabcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890');
         });
+
+        it('sends a transaction once, also when the answer is an error', function () {
+            config(['web3.rpc_urls.ethereum' => 'https://rpc.example.com']);
+            Http::fake(['rpc.example.com' => Http::response('gateway timeout', 504)]);
+
+            expect(fn () => $this->client->sendTransaction('0xFrom', '0xTo', '0xData', 'ethereum'))
+                ->toThrow(RuntimeException::class, 'Transaction submission failed');
+            Http::assertSentCount(1);
+        });
     });
 });

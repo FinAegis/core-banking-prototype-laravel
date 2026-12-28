@@ -39,7 +39,7 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <h2 class="site-h2 mb-4">Bridge Protocols</h2>
             <p class="site-lead max-w-2xl mb-12">
-                The module has bridge adapters for Wormhole, Circle's Cross-Chain Transfer Protocol, LayerZero and Axelar. Each adapter builds the contract calls and sends them through a blockchain node. The module compares the fees of all bridges before a transfer.
+                The module has bridge adapters for Wormhole, Circle's Cross-Chain Transfer Protocol, LayerZero and Axelar. They are reference adapters. In a test environment they answer with simulated transfers. In production an adapter without a live connection refuses the transfer. The module compares the fees of all bridges before a transfer.
             </p>
 
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
@@ -52,7 +52,7 @@
                     </div>
                     <h3 class="font-display text-2xl font-bold mb-3">Wormhole</h3>
                     <p class="text-slate-500 mb-4">
-                        Wormhole is a message-passing protocol. A network of guardians confirms each message. The adapter encodes the contract calls and sends them through the platform's blockchain client.
+                        Wormhole is a message-passing protocol. A network of guardians confirms each message. The adapter encodes the contract call, checks it with a dry run and passes the transfer to a relayer you set up.
                     </p>
                     <ul class="space-y-2 text-sm text-slate-500">
                         <li class="flex items-center">
@@ -170,7 +170,7 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <h2 class="site-h2 mb-4">Decentralised Finance Protocol Connectors</h2>
             <p class="site-lead max-w-2xl mb-12">
-                One API connects to several third-party decentralised finance protocols. You can swap, lend and stake through it without building a separate integration for each protocol.
+                One API connects to several third-party decentralised finance protocols. Uniswap and Aave have connectors for live calls. Aave market rates, Curve, Lido and flash loans are simulated for now, and production refuses simulated answers.
             </p>
 
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
@@ -301,18 +301,19 @@ const response = await fetch('{{ config('app.url') }}/api/v1/crosschain/bridge/q
     'Content-Type': 'application/json'
   },
   body: JSON.stringify({
-    source_chain: 'ethereum',
-    destination_chain: 'polygon',
+    from_chain: 'ethereum',
+    to_chain: 'polygon',
     token: 'USDC',
     amount: '1000.00'
   })
 });
 
-const { quotes } = await response.json();
-// quotes array sorted by best fee, includes Wormhole, Circle CCTP, LayerZero and Axelar options
-console.log('Best route:', quotes[0].provider);
-console.log('Fee:', quotes[0].fee);
-console.log('ETA:', quotes[0].estimated_time);</code></pre>
+const { simulated, data } = await response.json();
+
+// One quote for each bridge that supports the route
+console.log('Simulated:', simulated);
+console.log('Fee:', data[0].fee, data[0].fee_currency);
+console.log('Seconds:', data[0].estimated_time_seconds);</code></pre>
                 </div>
             </div>
         </div>
@@ -370,7 +371,7 @@ console.log('ETA:', quotes[0].estimated_time);</code></pre>
                         <h3 class="font-display text-2xl font-bold">Cross-Chain Swaps</h3>
                     </div>
                     <p class="text-slate-500 mb-4">
-                        A cross-chain swap moves a token to another blockchain and swaps it there. The module runs the bridge step and the swap step as one saga. If a step fails, the saga undoes the steps before it.
+                        A cross-chain swap moves a token to another blockchain and swaps it there. The module runs the bridge step and the swap step as one saga. If the swap fails after the bridge step, the token stays on the new blockchain and the answer says so.
                     </p>
                     <ul class="space-y-2 text-sm text-slate-500">
                         <li class="flex items-start">

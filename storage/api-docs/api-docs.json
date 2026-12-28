@@ -19269,6 +19269,11 @@
                                             "type": "boolean",
                                             "example": true
                                         },
+                                        "simulated": {
+                                            "type": "boolean",
+                                            "description": "True when the answer is made up. Production never serves made-up answers, so it is false there.",
+                                            "example": true
+                                        },
                                         "data": {
                                             "type": "array",
                                             "items": {
@@ -19445,6 +19450,11 @@
                                     "properties": {
                                         "success": {
                                             "type": "boolean",
+                                            "example": true
+                                        },
+                                        "simulated": {
+                                            "type": "boolean",
+                                            "description": "True when the answer is made up. Production never serves made-up answers, so it is false there.",
                                             "example": true
                                         },
                                         "data": {
@@ -19751,6 +19761,11 @@
                                             "type": "boolean",
                                             "example": true
                                         },
+                                        "simulated": {
+                                            "type": "boolean",
+                                            "description": "True when the answer is made up. Production never serves made-up answers, so it is false there.",
+                                            "example": true
+                                        },
                                         "data": {
                                             "type": "object",
                                             "properties": {
@@ -19934,6 +19949,11 @@
                                     "properties": {
                                         "success": {
                                             "type": "boolean",
+                                            "example": true
+                                        },
+                                        "simulated": {
+                                            "type": "boolean",
+                                            "description": "True when the answer is made up. Production never serves made-up answers, so it is false there.",
                                             "example": true
                                         },
                                         "data": {
@@ -21532,6 +21552,11 @@
                                             "type": "boolean",
                                             "example": true
                                         },
+                                        "simulated": {
+                                            "type": "boolean",
+                                            "description": "True when the answer is made up. Production never serves made-up answers, so it is false there.",
+                                            "example": true
+                                        },
                                         "data": {
                                             "type": "object",
                                             "properties": {
@@ -21706,6 +21731,11 @@
                                             "type": "boolean",
                                             "example": true
                                         },
+                                        "simulated": {
+                                            "type": "boolean",
+                                            "description": "True when the answer is made up. Production never serves made-up answers, so it is false there.",
+                                            "example": true
+                                        },
                                         "data": {
                                             "type": "object",
                                             "properties": {
@@ -21832,6 +21862,11 @@
                                     "properties": {
                                         "success": {
                                             "type": "boolean",
+                                            "example": true
+                                        },
+                                        "simulated": {
+                                            "type": "boolean",
+                                            "description": "True when the answer is made up. Production never serves made-up answers, so it is false there.",
                                             "example": true
                                         },
                                         "data": {
@@ -22235,6 +22270,11 @@
                                     "properties": {
                                         "success": {
                                             "type": "boolean",
+                                            "example": true
+                                        },
+                                        "simulated": {
+                                            "type": "boolean",
+                                            "description": "True when the answer is made up. Production never serves made-up answers, so it is false there.",
                                             "example": true
                                         },
                                         "data": {

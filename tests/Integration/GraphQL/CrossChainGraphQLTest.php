@@ -48,15 +48,12 @@ describe('GraphQL CrossChain API', function () {
                 'variables' => ['id' => $tx->id],
             ]);
 
-        $response->assertOk();
-        $json = $response->json();
-        // Query may return null if enum serialization differs
-        if (isset($json['data']['bridgeTransaction'])) {
-            $data = $json['data']['bridgeTransaction'];
-            expect($data['token'])->toBe('USDC');
-        } else {
-            expect($json)->toBeArray();
-        }
+        $response->assertOk()
+            ->assertJsonMissingPath('errors')
+            ->assertJsonPath('data.bridgeTransaction.source_chain', 'ethereum')
+            ->assertJsonPath('data.bridgeTransaction.dest_chain', 'polygon')
+            ->assertJsonPath('data.bridgeTransaction.token', 'USDC')
+            ->assertJsonPath('data.bridgeTransaction.status', 'initiated');
     });
 
     it('paginates bridge transactions', function () {
@@ -94,51 +91,70 @@ describe('GraphQL CrossChain API', function () {
                 ',
             ]);
 
-        $response->assertOk();
-        $json = $response->json();
-        // Query may return null if enum serialization differs
-        if (isset($json['data']['bridgeTransactions'])) {
-            $data = $json['data']['bridgeTransactions'];
-            expect($data['data'])->toBeArray();
-            expect($data['paginatorInfo']['total'])->toBeGreaterThanOrEqual(3);
-        } else {
-            expect($json)->toBeArray();
-        }
+        $response->assertOk()
+            ->assertJsonMissingPath('errors')
+            ->assertJsonPath('data.bridgeTransactions.paginatorInfo.total', 3)
+            ->assertJsonPath('data.bridgeTransactions.data.0.status', 'initiated');
     });
 
     it('initiates bridge transfer via mutation', function () {
         $user = User::factory()->create();
+        $sender = '0x1111111111111111111111111111111111111111';
+        App\Domain\Account\Models\BlockchainAddress::create([
+            'public_key' => 'test',
+            'user_uuid'  => $user->uuid,
+            'chain'      => 'ethereum',
+            'address'    => $sender,
+            'is_active'  => true,
+        ]);
 
-        $response = $this->actingAs($user, 'sanctum')
-            ->postJson('/graphql', [
-                'query' => '
-                    mutation ($input: InitiateBridgeTransferInput!) {
-                        initiateBridgeTransfer(input: $input) {
-                            id
-                            source_chain
-                            dest_chain
-                            token
-                            status
-                        }
-                    }
-                ',
-                'variables' => [
-                    'input' => [
-                        'source_chain'      => 'ethereum',
-                        'dest_chain'        => 'arbitrum',
-                        'token'             => 'USDC',
-                        'amount'            => 5000.0,
-                        'recipient_address' => '0xabcdef1234567890abcdef1234567890abcdef12',
-                    ],
-                ],
-            ]);
+        $this->actingAs($user, 'sanctum')
+            ->postJson('/graphql', bridgeTransferMutation($sender))
+            ->assertOk()
+            ->assertJsonMissingPath('errors')
+            ->assertJsonPath('data.initiateBridgeTransfer.token', 'USDC')
+            ->assertJsonPath('data.initiateBridgeTransfer.status', 'initiated');
 
-        $response->assertOk();
-        $json = $response->json();
-        expect($json)->toBeArray();
-        // Mutation may fail in test env without full service configuration
-        if (isset($json['data']['initiateBridgeTransfer'])) {
-            expect($json['data']['initiateBridgeTransfer']['token'])->toBe('USDC');
-        }
+        $this->assertDatabaseHas('bridge_transactions', ['user_id' => $user->id, 'sender_address' => $sender]);
+    });
+
+    it('records nothing when the bridge refuses the transfer', function () {
+        $user = User::factory()->create();
+
+        $this->actingAs($user, 'sanctum')
+            ->postJson('/graphql', bridgeTransferMutation('0x2222222222222222222222222222222222222222'))
+            ->assertOk()
+            ->assertJsonPath('data', null)
+            ->assertJsonPath('errors.0.message', 'The bridge transfer was not started: Sender address is not registered to this user');
+
+        $this->assertDatabaseMissing('bridge_transactions', ['user_id' => $user->id]);
     });
 });
+
+/** @return array<string, mixed> */
+function bridgeTransferMutation(string $sender): array
+{
+    return [
+        'query' => '
+            mutation ($input: InitiateBridgeTransferInput!) {
+                initiateBridgeTransfer(input: $input) {
+                    id
+                    source_chain
+                    dest_chain
+                    token
+                    status
+                }
+            }
+        ',
+        'variables' => [
+            'input' => [
+                'source_chain'      => 'ethereum',
+                'dest_chain'        => 'arbitrum',
+                'token'             => 'USDC',
+                'amount'            => 5000.0,
+                'sender_address'    => $sender,
+                'recipient_address' => '0xabcdef1234567890abcdef1234567890abcdef12',
+            ],
+        ],
+    ];
+}

@@ -93,6 +93,9 @@ class CrossChainSwapService
     /**
      * Execute a cross-chain swap using a previously obtained quote.
      *
+     * With status "swap_failed" the money was bridged but not swapped: the output
+     * amount is in the input token on the destination chain.
+     *
      * @return array{bridge_tx: string, swap_tx: ?string, output_amount: string, status: string}
      *
      * @throws BridgeTransactionFailedException
@@ -130,6 +133,20 @@ class CrossChainSwapService
             $swapResult = $this->saga->executeSwapAfterBridge($quote, $walletAddress, $bridgeResult);
             $swapTxHash = $swapResult['tx_hash'];
             $outputAmount = $swapResult['output_amount'];
+
+            if ($swapResult['swap_failed'] ?? false) {
+                Log::warning('Cross-chain swap: bridged but not swapped', [
+                    'quote_id'  => $quote->quoteId,
+                    'bridge_tx' => $bridgeResult['transaction_id'],
+                ]);
+
+                return [
+                    'bridge_tx'     => $bridgeResult['transaction_id'],
+                    'swap_tx'       => null,
+                    'output_amount' => $outputAmount,
+                    'status'        => 'swap_failed',
+                ];
+            }
         }
 
         CrossChainSwapCompleted::dispatch(

@@ -180,6 +180,13 @@ class BridgeOrchestratorService
             // Consume the quote so it cannot be replayed
             Cache::forget("bridge_quote:{$quoteId}");
 
+            if ($result['status'] === BridgeStatus::FAILED) {
+                throw BridgeTransactionFailedException::executionFailed(
+                    $result['transaction_id'],
+                    'the bridge did not accept the transfer',
+                );
+            }
+
             // Record daily volume/count atomically (Finding #14)
             $date = date('Y-m-d');
             $dailyVolumeKey = "bridge_daily_volume:{$userUuid}:{$date}";

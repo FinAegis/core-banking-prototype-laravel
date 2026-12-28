@@ -23,6 +23,7 @@ use App\Domain\DeFi\Contracts\LendingProtocolInterface;
 use App\Domain\DeFi\Contracts\LiquidStakingInterface;
 use App\Domain\DeFi\Services\DeFiPortfolioService;
 use App\Domain\DeFi\Services\SwapRouterService;
+use App\Support\SimulatedData;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -46,8 +47,10 @@ class CrossChainServiceProvider extends ServiceProvider
         $this->app->singleton(BridgeOrchestratorService::class, function ($app) {
             $orchestrator = new BridgeOrchestratorService();
 
-            // Always register demo adapter
-            $orchestrator->registerAdapter(new DemoBridgeAdapter());
+            // The demo adapter invents its answers, so production goes without it.
+            if (SimulatedData::isServed()) {
+                $orchestrator->registerAdapter(new DemoBridgeAdapter());
+            }
 
             // Register production adapters when enabled
             if (config('crosschain.wormhole.enabled', false)) {

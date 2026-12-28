@@ -12,6 +12,7 @@ use App\Domain\CrossChain\ValueObjects\BridgeQuote;
 use App\Domain\CrossChain\ValueObjects\BridgeRoute;
 use App\Infrastructure\Web3\AbiEncoder;
 use App\Infrastructure\Web3\EthRpcClient;
+use App\Support\SimulatedData;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -125,7 +126,8 @@ class WormholeBridgeAdapter implements BridgeAdapterInterface
             );
         }
 
-        // Demo mode fallback
+        SimulatedData::refuseInProduction('Wormhole bridge transfer');
+
         $transactionId = 'wormhole-tx-' . Str::uuid()->toString();
 
         return [
@@ -145,7 +147,8 @@ class WormholeBridgeAdapter implements BridgeAdapterInterface
             return $this->getStatusViaRpc((string) $guardianRpc, $transactionId);
         }
 
-        // Demo mode fallback
+        SimulatedData::refuseInProduction('Wormhole bridge status');
+
         return [
             'status'         => BridgeStatus::COMPLETED,
             'source_tx_hash' => '0x' . hash('sha256', $transactionId . 'source'),
@@ -208,11 +211,11 @@ class WormholeBridgeAdapter implements BridgeAdapterInterface
     }
 
     /**
-     * Initiate bridge transfer via Wormhole Token Bridge contract (production).
+     * Initiate a bridge transfer in production.
      *
-     * Encodes a TokenBridge.transferTokens() call via ABI encoding and
-     * submits it through EthRpcClient. The Token Bridge contract emits a
-     * VAA that guardians will sign for cross-chain delivery.
+     * eth_call only simulates TokenBridge.transferTokens(); it never sends it.
+     * So the call is a dry run for the log, and the transfer starts only when
+     * the configured relayer accepts it.
      *
      * @return array{transaction_id: string, status: BridgeStatus, source_tx_hash: ?string}
      */
@@ -254,40 +257,29 @@ class WormholeBridgeAdapter implements BridgeAdapterInterface
                 $quote->getSourceChain()->value,
             );
 
-            Log::info('Wormhole: Production bridge initiated via ABI encoding', [
+            Log::info('Wormhole: Dry run of transferTokens passed', [
                 'source' => $quote->getSourceChain()->value,
                 'dest'   => $quote->getDestChain()->value,
                 'result' => substr($result, 0, 66),
             ]);
-
-            // Parse sequence number from return value
-            $decoded = $this->encoder->decodeResponse($result, ['uint256']);
-            $sequence = $decoded[0] ?? '0';
-
-            return [
-                'transaction_id' => "wormhole-seq-{$sequence}",
-                'status'         => BridgeStatus::INITIATED,
-                'source_tx_hash' => $result,
-            ];
         } catch (RuntimeException $e) {
-            Log::error('Wormhole RPC: Bridge initiation failed', [
+            Log::warning('Wormhole: Dry run of transferTokens failed', [
                 'error'  => $e->getMessage(),
                 'source' => $quote->getSourceChain()->value,
             ]);
-
-            // Fallback to Guardian REST API
-            return $this->initiateBridgeViaGuardianApi(
-                $guardianRpc,
-                $quote,
-                $senderAddress,
-                $recipientAddress,
-                $destChainId,
-            );
         }
+
+        return $this->initiateBridgeViaGuardianApi(
+            $guardianRpc,
+            $quote,
+            $senderAddress,
+            $recipientAddress,
+            $destChainId,
+        );
     }
 
     /**
-     * Fallback: initiate bridge via Wormhole Guardian REST API.
+     * Start the transfer through the configured relayer.
      *
      * @return array{transaction_id: string, status: BridgeStatus, source_tx_hash: ?string}
      */
@@ -392,11 +384,9 @@ class WormholeBridgeAdapter implements BridgeAdapterInterface
             }
         }
 
-        // VAA signed but not yet redeemed on destination
-        $status = $vaaBytes !== null ? BridgeStatus::COMPLETED : BridgeStatus::CONFIRMING;
-
+        // Signed or not, the money has not been seen on the destination chain yet.
         return [
-            'status'         => $status,
+            'status'         => BridgeStatus::CONFIRMING,
             'source_tx_hash' => $sourceTxHash,
             'dest_tx_hash'   => $destTxHash,
             'confirmations'  => $confirmations,

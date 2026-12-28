@@ -9,6 +9,7 @@ use App\Domain\CrossChain\Services\BridgeOrchestratorService;
 use App\Domain\CrossChain\Services\BridgeTransactionTracker;
 use App\Domain\CrossChain\Services\CrossChainSwapService;
 use App\Http\Controllers\Controller;
+use App\Support\SimulatedData;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -86,6 +87,7 @@ class CrossChainController extends Controller
         description: 'Bridge quotes retrieved',
         content: new OA\JsonContent(properties: [
         new OA\Property(property: 'success', type: 'boolean', example: true),
+        new OA\Property(property: 'simulated', type: 'boolean', example: true, description: 'True when the answer is made up. Production never serves made-up answers, so it is false there.'),
         new OA\Property(property: 'data', type: 'array', items: new OA\Items(properties: [
         new OA\Property(property: 'provider', type: 'string', example: 'wormhole'),
         new OA\Property(property: 'from_chain', type: 'string', example: 'ethereum'),
@@ -138,8 +140,9 @@ class CrossChainController extends Controller
             );
 
             return response()->json([
-                'success' => true,
-                'data'    => array_map(fn ($q) => $q->toArray(), $quotes),
+                'success'   => true,
+                'simulated' => SimulatedData::isServed(),
+                'data'      => array_map(fn ($q) => $q->toArray(), $quotes),
             ]);
         } catch (Throwable $e) {
             Log::error('Bridge quote failed', ['error' => $e->getMessage()]);
@@ -181,6 +184,7 @@ class CrossChainController extends Controller
         description: 'Bridge transfer initiated',
         content: new OA\JsonContent(properties: [
         new OA\Property(property: 'success', type: 'boolean', example: true),
+        new OA\Property(property: 'simulated', type: 'boolean', example: true, description: 'True when the answer is made up. Production never serves made-up answers, so it is false there.'),
         new OA\Property(property: 'data', type: 'object', properties: [
         new OA\Property(property: 'transaction_id', type: 'string', example: 'bridge-tx-abc123'),
         new OA\Property(property: 'status', type: 'string', example: 'pending'),
@@ -254,8 +258,9 @@ class CrossChainController extends Controller
             );
 
             return response()->json([
-                'success' => true,
-                'data'    => [
+                'success'   => true,
+                'simulated' => SimulatedData::isServed(),
+                'data'      => [
                     'transaction_id' => $result['transaction_id'],
                     'status'         => $result['status']->value,
                     'quote'          => $quote->toArray(),
@@ -366,6 +371,7 @@ class CrossChainController extends Controller
         description: 'Cross-chain swap quote',
         content: new OA\JsonContent(properties: [
         new OA\Property(property: 'success', type: 'boolean', example: true),
+        new OA\Property(property: 'simulated', type: 'boolean', example: true, description: 'True when the answer is made up. Production never serves made-up answers, so it is false there.'),
         new OA\Property(property: 'data', type: 'object', properties: [
         new OA\Property(property: 'from_chain', type: 'string', example: 'ethereum'),
         new OA\Property(property: 'to_chain', type: 'string', example: 'polygon'),
@@ -422,8 +428,9 @@ class CrossChainController extends Controller
             );
 
             return response()->json([
-                'success' => true,
-                'data'    => $quote->toArray(),
+                'success'   => true,
+                'simulated' => SimulatedData::isServed(),
+                'data'      => $quote->toArray(),
             ]);
         } catch (Throwable $e) {
             Log::error('Cross-chain swap quote failed', ['error' => $e->getMessage()]);
@@ -462,6 +469,7 @@ class CrossChainController extends Controller
         description: 'Cross-chain swap executed',
         content: new OA\JsonContent(properties: [
         new OA\Property(property: 'success', type: 'boolean', example: true),
+        new OA\Property(property: 'simulated', type: 'boolean', example: true, description: 'True when the answer is made up. Production never serves made-up answers, so it is false there.'),
         new OA\Property(property: 'data', type: 'object', properties: [
         new OA\Property(property: 'swap_id', type: 'string', example: 'swap-xyz789'),
         new OA\Property(property: 'status', type: 'string', example: 'pending'),
@@ -529,8 +537,9 @@ class CrossChainController extends Controller
             $result = $this->swapService->executeSwap($quote, $validated['wallet_address'], $user->uuid);
 
             return response()->json([
-                'success' => true,
-                'data'    => $result,
+                'success'   => true,
+                'simulated' => SimulatedData::isServed(),
+                'data'      => $result,
             ]);
         } catch (Throwable $e) {
             Log::error('Cross-chain swap execution failed', ['error' => $e->getMessage()]);

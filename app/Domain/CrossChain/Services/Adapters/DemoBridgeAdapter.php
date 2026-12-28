@@ -11,6 +11,7 @@ use App\Domain\CrossChain\Enums\CrossChainNetwork;
 use App\Domain\CrossChain\ValueObjects\BridgeQuote;
 use App\Domain\CrossChain\ValueObjects\BridgeRoute;
 use App\Support\DecimalString;
+use App\Support\SimulatedData;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 
@@ -49,6 +50,8 @@ class DemoBridgeAdapter implements BridgeAdapterInterface
         string $token,
         string $amount,
     ): BridgeQuote {
+        SimulatedData::refuseInProduction('Demo bridge quote');
+
         $feeData = $this->estimateFee($sourceChain, $destChain, $token, $amount);
         $outputAmount = bcsub($amount, $feeData['fee'], 8);
 
@@ -78,6 +81,8 @@ class DemoBridgeAdapter implements BridgeAdapterInterface
         string $senderAddress,
         string $recipientAddress,
     ): array {
+        SimulatedData::refuseInProduction('Demo bridge transfer');
+
         $transactionId = 'demo-bridge-' . Str::uuid()->toString();
         $this->transactionStatuses[$transactionId] = BridgeStatus::INITIATED;
 
@@ -90,6 +95,8 @@ class DemoBridgeAdapter implements BridgeAdapterInterface
 
     public function getBridgeStatus(string $transactionId): array
     {
+        SimulatedData::refuseInProduction('Demo bridge status');
+
         $status = $this->transactionStatuses[$transactionId] ?? BridgeStatus::FAILED;
 
         return [

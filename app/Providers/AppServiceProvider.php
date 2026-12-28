@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\GraphQL\Scalars\EnumAwareString;
 use App\Infrastructure\Database\PostgresConnection;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -72,6 +73,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        EnumAwareString::register();
+
         // Plan B Backend-Q1: pin the Stripe API version in a single config key
         // (config/services.php:stripe.api_version, env STRIPE_API_VERSION) so
         // Cashier (subscription path) and any future Stripe Bridge clients use

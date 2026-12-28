@@ -73,7 +73,7 @@ class CrossChainSwapSaga
      *
      * On failure, logs the compensation needed (tokens remain on dest chain).
      *
-     * @return array{tx_hash: string, output_amount: string, swap_failed?: bool}
+     * @return array{tx_hash: ?string, output_amount: string, swap_failed?: bool}
      */
     public function executeSwapAfterBridge(
         CrossChainSwapQuote $quote,
@@ -100,7 +100,7 @@ class CrossChainSwapSaga
 
             // Compensation: return bridged amount as output (tokens on dest chain)
             return [
-                'tx_hash'       => 'failed_swap_' . $bridgeResult['transaction_id'],
+                'tx_hash'       => null,
                 'output_amount' => $quote->bridgeQuote->outputAmount,
                 'swap_failed'   => true,
             ];

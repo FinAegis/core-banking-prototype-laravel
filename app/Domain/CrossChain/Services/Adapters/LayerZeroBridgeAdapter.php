@@ -10,6 +10,7 @@ use App\Domain\CrossChain\Enums\BridgeStatus;
 use App\Domain\CrossChain\Enums\CrossChainNetwork;
 use App\Domain\CrossChain\ValueObjects\BridgeQuote;
 use App\Domain\CrossChain\ValueObjects\BridgeRoute;
+use App\Support\SimulatedData;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -54,6 +55,8 @@ class LayerZeroBridgeAdapter implements BridgeAdapterInterface
         string $token,
         string $amount,
     ): BridgeQuote {
+        SimulatedData::refuseInProduction('LayerZero bridge quote');
+
         $feeData = $this->estimateFee($sourceChain, $destChain, $token, $amount);
         $outputAmount = bcsub($amount, $feeData['fee'], 8);
 
@@ -83,6 +86,8 @@ class LayerZeroBridgeAdapter implements BridgeAdapterInterface
         string $senderAddress,
         string $recipientAddress,
     ): array {
+        SimulatedData::refuseInProduction('LayerZero bridge transfer');
+
         Log::info('LayerZero: Initiating OFT transfer', [
             'source' => $quote->getSourceChain()->value,
             'dest'   => $quote->getDestChain()->value,
@@ -90,7 +95,6 @@ class LayerZeroBridgeAdapter implements BridgeAdapterInterface
             'amount' => $quote->inputAmount,
         ]);
 
-        // In production: call LayerZero endpoint to send OFT message
         $transactionId = 'lz-tx-' . Str::uuid()->toString();
 
         return [
@@ -102,6 +106,8 @@ class LayerZeroBridgeAdapter implements BridgeAdapterInterface
 
     public function getBridgeStatus(string $transactionId): array
     {
+        SimulatedData::refuseInProduction('LayerZero bridge status');
+
         Log::debug('LayerZero: Checking message status', ['transaction_id' => $transactionId]);
 
         return [

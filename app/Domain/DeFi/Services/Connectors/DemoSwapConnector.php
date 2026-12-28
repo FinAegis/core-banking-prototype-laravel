@@ -9,6 +9,7 @@ use App\Domain\DeFi\Contracts\SwapProtocolInterface;
 use App\Domain\DeFi\Enums\DeFiProtocol;
 use App\Domain\DeFi\ValueObjects\SwapQuote;
 use App\Support\DecimalString;
+use App\Support\SimulatedData;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 
@@ -26,6 +27,8 @@ class DemoSwapConnector implements SwapProtocolInterface
         string $amount,
         float $slippageTolerance = 0.5,
     ): SwapQuote {
+        SimulatedData::refuseInProduction('Demo swap quote');
+
         $feeRate = DecimalString::fromNumeric(config('defi.demo.simulated_swap_fee', 0.003), 18) ?? '0';
         $fee = bcmul($amount, $feeRate, 8);
         $outputAmount = bcsub($amount, $fee, 8);
@@ -47,6 +50,8 @@ class DemoSwapConnector implements SwapProtocolInterface
 
     public function executeSwap(SwapQuote $quote, string $walletAddress): array
     {
+        SimulatedData::refuseInProduction('Demo swap');
+
         return [
             'tx_hash'       => '0x' . Str::random(64),
             'input_amount'  => $quote->inputAmount,

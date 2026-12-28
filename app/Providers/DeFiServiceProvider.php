@@ -16,6 +16,7 @@ use App\Domain\DeFi\Services\DeFiPositionTrackerService;
 use App\Domain\DeFi\Services\FlashLoanService;
 use App\Domain\DeFi\Services\SwapAggregatorService;
 use App\Domain\DeFi\Services\SwapRouterService;
+use App\Support\SimulatedData;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -33,8 +34,10 @@ class DeFiServiceProvider extends ServiceProvider
         $this->app->singleton(SwapAggregatorService::class, function ($app) {
             $aggregator = new SwapAggregatorService();
 
-            // Always register demo connector
-            $aggregator->registerConnector(new DemoSwapConnector());
+            // The demo connector invents its answers, so production goes without it.
+            if (SimulatedData::isServed()) {
+                $aggregator->registerConnector(new DemoSwapConnector());
+            }
 
             // Register production connectors when enabled
             if (config('defi.uniswap.enabled', false)) {

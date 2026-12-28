@@ -16,7 +16,7 @@ use RuntimeException;
  * Provides eth_call and eth_getTransactionReceipt methods with:
  * - Automatic RPC URL resolution from crosschain/defi/web3 config
  * - Circuit breaker pattern (opens after 3 failures, resets after 5 minutes)
- * - Retry with backoff (3 attempts, 1s delay)
+ * - Retry with backoff for reads (3 attempts, 1s delay); a transaction is sent once
  * - Structured logging for debugging
  */
 class EthRpcClient
@@ -116,8 +116,8 @@ class EthRpcClient
 
         $this->checkCircuitBreaker($chain);
 
+        // Sent once: a repeat after a lost answer could move the money twice.
         $response = Http::timeout(self::SEND_TX_TIMEOUT)
-            ->retry(self::RETRY_ATTEMPTS, self::RETRY_DELAY_MS)
             ->post($rpcUrl, [
                 'jsonrpc' => '2.0',
                 'method'  => 'eth_sendTransaction',
