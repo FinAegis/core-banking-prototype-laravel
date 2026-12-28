@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Admin\Resources\ExchangeRateResource\Pages;
 
+use App\Domain\Asset\Models\ExchangeRate;
 use App\Filament\Admin\Resources\ExchangeRateResource;
 use Filament\Actions;
 use Filament\Resources\Pages\ViewRecord;
@@ -24,8 +25,8 @@ class ViewExchangeRate extends ViewRecord
                 ->icon('heroicon-m-arrow-path')
                 ->color('warning')
                 ->action(
-                    function () {
-                        $this->getRecord()->update(['valid_at' => now()]);
+                    function (ExchangeRate $record) {
+                        ExchangeRateResource::refreshRate($record);
                         $this->dispatch('$refresh');
                     }
                 )
@@ -44,11 +45,6 @@ class ViewExchangeRate extends ViewRecord
                     }
                 )
                 ->requiresConfirmation(fn () => $this->getRecord()->is_active),
-
-            Actions\DeleteAction::make()
-                ->label('Delete Rate')
-                ->icon('heroicon-m-trash')
-                ->requiresConfirmation(),
         ];
     }
 }

@@ -38,7 +38,7 @@ use Spatie\Permission\Models\Role;
 
 /*
 | Owner and operator rules for the REST card endpoints, the GraphQL
-| rebalancePortfolio, verifyShards and Interledger mutations, team scope of
+| verifyShards and Interledger mutations, team scope of
 | x402 and MPP client spending limits, the is_admin route middleware, the
 | runtime module/plugin management switch, operator-only treasury reads and
 | Interledger REST, the MCP sms.send texts and the env templates.
@@ -291,48 +291,6 @@ describe('REST card endpoints by card id', function (): void {
         $this->getJson('/api/v1/cards/some-card')->assertUnauthorized();
         $this->getJson('/api/v1/cards/some-card/transactions')->assertUnauthorized();
         $this->postJson('/api/v1/cards/some-card/freeze')->assertUnauthorized();
-    });
-});
-
-describe('GraphQL rebalancePortfolio', function (): void {
-    beforeEach(function (): void {
-        Cache::forget('domain_manager_disabled');
-        config(['modules.disabled' => []]);
-    });
-
-    $mutation = 'mutation ($id: String!) { rebalancePortfolio(input: { portfolio_id: $id }) { portfolio_id target_amount } }';
-
-    it('is refused to a user who is not an operator, without the portfolio data', function () use ($mutation): void {
-        $portfolioId = Str::uuid()->toString();
-        DB::table('asset_allocations')->insert([
-            'portfolio_id'   => $portfolioId,
-            'asset_class'    => 'equities',
-            'target_weight'  => 60.0,
-            'current_weight' => 55.0,
-            'drift'          => -5.0,
-            'target_amount'  => 60000.00,
-            'current_amount' => 55000.00,
-            'created_at'     => now(),
-            'updated_at'     => now(),
-        ]);
-
-        $json = acfGraphql($this, User::factory()->create(), $mutation, ['id' => $portfolioId]);
-
-        expect(acfGraphqlError($json))->toBe('You are not authorized to rebalance this portfolio.')
-            ->and($json['data'] ?? null)->toBeNull()
-            ->and((string) json_encode($json))->not->toContain('60000');
-    });
-
-    it('is refused for an unknown portfolio in the same way', function () use ($mutation): void {
-        $json = acfGraphql($this, User::factory()->create(), $mutation, ['id' => Str::uuid()->toString()]);
-
-        expect(acfGraphqlError($json))->toBe('You are not authorized to rebalance this portfolio.');
-    });
-
-    it('lets an operator through', function () use ($mutation): void {
-        $json = acfGraphql($this, acfUserWithRole('admin'), $mutation, ['id' => Str::uuid()->toString()]);
-
-        expect(acfGraphqlError($json))->not->toBe('You are not authorized to rebalance this portfolio.');
     });
 });
 

@@ -134,9 +134,11 @@ it('keeps the decision to block a very risky transaction', function (): void {
 it('adds up the money that moved today, in and out', function (): void {
     [$user, $transactions] = userWithTransactions([2500, -1500]);
     Transaction::query()->whereKey($transactions[0]->id)->update(['created_at' => now()->subDays(2)]);
+    Transaction::factory()->forAccount($user->accounts()->firstOrFail())->createOne(['event_properties' => ['amount' => 70000, 'assetCode' => 'BTC']]);
     Transaction::factory()->forAccount(Account::factory()->createOne())->createOne(['event_properties' => ['amount' => 999, 'assetCode' => 'USD']]);
 
-    expect(fraudServiceCall('getDailyTransactionVolume', $user))->toBe(1500.0);
+    expect(fraudServiceCall('getDailyTransactionVolume', $user, 'USD'))->toBe(1500.0)
+        ->and(fraudServiceCall('getDailyTransactionVolume', $user, 'BTC'))->toBe(70000.0);
 });
 
 it('checks a user with a transaction history', function (): void {

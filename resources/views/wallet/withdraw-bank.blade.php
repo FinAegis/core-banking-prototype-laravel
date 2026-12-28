@@ -38,7 +38,7 @@
                                     <div class="bg-gray-50 dark:bg-gray-900 rounded-lg p-4">
                                         <div class="text-sm text-gray-500 dark:text-gray-400">{{ $balance->asset->name }}</div>
                                         <div class="text-xl font-semibold text-gray-900 dark:text-white">
-                                            {{ $balance->asset->symbol }}{{ number_format($balance->balance / 100, 2) }}
+                                            {{ $balance->asset->formatAmount($balance->balance) }}
                                         </div>
                                         <div class="text-xs text-gray-500 dark:text-gray-400 mt-1">
                                             {{ $balance->asset_code }}
@@ -84,7 +84,7 @@
                                     @foreach($balances as $balance)
                                         @if($balance->balance > 0)
                                             <option value="{{ $balance->asset_code }}" {{ old('currency') == $balance->asset_code ? 'selected' : '' }}>
-                                                {{ $balance->asset_code }} (Available: {{ $balance->asset->symbol }}{{ number_format($balance->balance / 100, 2) }})
+                                                {{ $balance->asset_code }} (Available: {{ $balance->asset->formatAmount($balance->balance) }})
                                             </option>
                                         @endif
                                     @endforeach

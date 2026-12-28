@@ -68,7 +68,9 @@ describe('zelta.app landing page', function (): void {
     });
 
     it('never offers switched-off features or names the sign-in technology', function (): void {
-        $html = strtolower(zeltaLandingHtml($this->get('/app')));
+        // The random page token can contain any short word, "bnb" for example.
+        $html = zeltaLandingHtml($this->get('/app'));
+        $html = strtolower(str_replace((string) csrf_token(), '', $html));
 
         foreach (['passkey', 'ai assistant', 'mcp.zelta.app', 'five networks', 'zelta pro', 'rewards', 'private balance', 'railgun', 'aegis shield', 'bnb', 'privy'] as $phrase) {
             expect(str_contains($html, $phrase))->toBeFalse("The page must not say \"{$phrase}\".");

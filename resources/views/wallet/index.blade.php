@@ -46,7 +46,7 @@
                                 <p class="text-3xl font-bold mt-2">
                                     ${{ number_format(auth()->user()->accounts->first() ? auth()->user()->accounts->first()->getBalance('USD') / 100 : 0, 2) }}
                                 </p>
-                                <p class="text-xs mt-2 opacity-75">Across all currencies</p>
+                                <p class="text-xs mt-2 opacity-75">In US dollars</p>
                             </div>
 
                             <!-- Available Balance -->

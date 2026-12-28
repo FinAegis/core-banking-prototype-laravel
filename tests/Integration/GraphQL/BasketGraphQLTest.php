@@ -118,10 +118,7 @@ describe('GraphQL Basket API', function () {
 
         $response->assertOk();
         $json = $response->json();
-        expect($json)->toBeArray();
-        // Mutation may fail in test env without full service configuration
-        if (isset($json['data']['createBasket'])) {
-            expect($json['data']['createBasket']['name'])->toBe('DeFi Index Basket');
-        }
+        expect($json['errors'] ?? [])->toBe([]);
+        expect($json['data']['createBasket']['name'])->toBe('DeFi Index Basket');
     });
 });

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Admin\Resources\AssetResource\RelationManagers;
 
 use App\Domain\Asset\Models\ExchangeRate;
+use App\Filament\Admin\Resources\ExchangeRateResource;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Resources\RelationManagers\RelationManager;
@@ -171,19 +172,12 @@ class ExchangeRatesRelationManager extends RelationManager
             ->actions(
                 [
                     Tables\Actions\EditAction::make(),
-                    Tables\Actions\DeleteAction::make()
-                        ->requiresConfirmation(),
-
                     Tables\Actions\Action::make('refresh')
                         ->label('Refresh Rate')
                         ->icon('heroicon-m-arrow-path')
                         ->color('warning')
                         ->action(
-                            function ($record) {
-                                // Here you would implement rate refreshing logic
-                                // For now, just update the valid_at timestamp
-                                $record->update(['valid_at' => now()]);
-                            }
+                            fn (ExchangeRate $record) => ExchangeRateResource::refreshRate($record)
                         )
                         ->requiresConfirmation()
                         ->visible(fn ($record) => $record->source !== ExchangeRate::SOURCE_MANUAL),
@@ -193,9 +187,6 @@ class ExchangeRatesRelationManager extends RelationManager
                 [
                     Tables\Actions\BulkActionGroup::make(
                         [
-                            Tables\Actions\DeleteBulkAction::make()
-                                ->requiresConfirmation(),
-
                             Tables\Actions\BulkAction::make('activate')
                                 ->label('Activate')
                                 ->icon('heroicon-m-check-circle')

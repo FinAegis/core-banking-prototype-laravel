@@ -25,7 +25,7 @@ Instead, please report security issues through one of these channels:
    - Fill out the private security advisory form
 
 2. **Email**:
-   - Send details to the repository maintainers
+   - Send details to info@finaegis.org
    - Use subject line: `[SECURITY] Brief description`
 
 ### What to Include

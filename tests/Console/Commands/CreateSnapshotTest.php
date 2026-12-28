@@ -2,176 +2,73 @@
 
 declare(strict_types=1);
 
+use App\Domain\Account\Aggregates\LedgerAggregate;
+use App\Domain\Account\Aggregates\TransactionAggregate;
+use App\Domain\Account\Aggregates\TransferAggregate;
+use App\Domain\Account\DataObjects\AccountUuid;
+use App\Domain\Account\DataObjects\Money;
 use App\Domain\Account\Models\Account;
+use App\Domain\Account\Snapshots\LedgerSnapshot;
+use App\Domain\Account\Snapshots\TransactionSnapshot;
+use App\Domain\Account\Snapshots\TransferSnapshot;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 
-it('creates snapshots for all types by default', function () {
-    // Create some test data
-    Account::factory()->count(3)->create();
+function streamOfDeposits(int $events): string
+{
+    $uuid = (string) Account::factory()->create()->uuid;
+    $aggregate = TransactionAggregate::retrieve($uuid);
+    for ($i = 0; $i < $events; $i++) {
+        $aggregate->credit(new Money(100));
+    }
+    $aggregate->persist();
 
-    $this->artisan('snapshot:create')
-        ->expectsOutput('Starting snapshot creation process...')
-        ->expectsOutput('Creating transaction snapshots...')
-        ->expectsOutputToContain('Created 0 transaction snapshots')
-        ->expectsOutput('Creating transfer snapshots...')
-        ->expectsOutputToContain('Created 0 transfer snapshots')
-        ->expectsOutput('Creating ledger snapshots...')
-        ->expectsOutput('Created ledger snapshots for 4 accounts.')
-        ->expectsOutput('Snapshot creation completed successfully!')
-        ->assertSuccessful();
-});
+    return $uuid;
+}
 
-it('creates only transaction snapshots when specified', function () {
-    // Since transactions are event-sourced, we would need to create actual events
-    // For now, we'll test that the command runs without errors
+it('makes a snapshot of a transaction stream that is long enough', function (): void {
+    $long = streamOfDeposits(100);
+    streamOfDeposits(99);
+
     $this->artisan('snapshot:create --type=transaction')
-        ->expectsOutput('Starting snapshot creation process...')
-        ->expectsOutput('Creating transaction snapshots...')
-        ->expectsOutput('Created 0 transaction snapshots.')
-        ->expectsOutput('Snapshot creation completed successfully!')
+        ->expectsOutput('Created 1 transaction snapshots.')
         ->assertSuccessful();
+
+    expect(TransactionSnapshot::query()->pluck('aggregate_uuid')->all())->toBe([$long])
+        ->and(TransactionAggregate::retrieve($long)->balance)->toBe(10000);
 });
 
-it('creates only transfer snapshots when specified', function () {
-    // Since transfers are event-sourced, we would need to create actual events
-    // For now, we'll test that the command runs without errors
-    $this->artisan('snapshot:create --type=transfer')
-        ->expectsOutput('Starting snapshot creation process...')
-        ->expectsOutput('Creating transfer snapshots...')
-        ->expectsOutput('Created 0 transfer snapshots.')
-        ->expectsOutput('Snapshot creation completed successfully!')
-        ->assertSuccessful();
+it('makes snapshots of short streams of every type when forced', function (): void {
+    Queue::fake(); // the phone notification about a transfer waits in a queue
+    $deposit = streamOfDeposits(1);
+    $transfer = (string) Str::uuid();
+    TransferAggregate::retrieve($transfer)
+        ->transfer(new AccountUuid((string) Account::factory()->create()->uuid), new AccountUuid((string) Account::factory()->create()->uuid), new Money(100))
+        ->persist();
+    $ledger = (string) Account::factory()->create()->uuid;
+    LedgerAggregate::retrieve($ledger)->freezeAccount('Check')->persist();
+
+    $this->artisan('snapshot:create')->expectsOutput('Created 0 ledger snapshots.')->assertSuccessful();
+    $this->artisan('snapshot:create --force')->assertSuccessful();
+
+    expect(TransactionSnapshot::query()->pluck('aggregate_uuid')->all())->toContain($deposit)
+        ->and(TransferSnapshot::query()->pluck('aggregate_uuid')->all())->toContain($transfer)
+        ->and(LedgerSnapshot::query()->pluck('aggregate_uuid')->all())->toContain($ledger);
 });
 
-it('creates only ledger snapshots when specified', function () {
-    // Create 5 accounts (plus 1 from TestCase setup = 6 total)
-    Account::factory()->count(5)->create();
+it('makes a snapshot of one account only', function (): void {
+    $wanted = streamOfDeposits(2);
+    streamOfDeposits(2);
 
-    $this->artisan('snapshot:create --type=ledger')
-        ->expectsOutput('Starting snapshot creation process...')
-        ->expectsOutput('Creating ledger snapshots...')
-        ->expectsOutput('Created ledger snapshots for 6 accounts.')
-        ->expectsOutput('Snapshot creation completed successfully!')
+    $this->artisan("snapshot:create --type=transaction --force --account={$wanted}")
+        ->expectsOutput('Created 1 transaction snapshots.')
         ->assertSuccessful();
+
+    expect(TransactionSnapshot::query()->pluck('aggregate_uuid')->all())->toBe([$wanted]);
 });
 
-it('creates snapshots for specific account when uuid provided', function () {
-    // Create a specific account
-    $targetAccount = Account::factory()->create();
-    $otherAccount = Account::factory()->create();
-
-    $this->artisan('snapshot:create --account=' . $targetAccount->uuid)
-        ->expectsOutput('Starting snapshot creation process...')
-        ->expectsOutput('Creating transaction snapshots...')
-        ->expectsOutput('Created 0 transaction snapshots.')
-        ->expectsOutput('Creating transfer snapshots...')
-        ->expectsOutput('Created 0 transfer snapshots.')
-        ->expectsOutput('Creating ledger snapshots...')
-        ->expectsOutput('Created ledger snapshots for 1 accounts.')
-        ->expectsOutput('Snapshot creation completed successfully!')
-        ->assertSuccessful();
-});
-
-it('respects threshold limits without force flag', function () {
-    // Without actual events in stored_events table, this will just test the command runs
-    $this->artisan('snapshot:create --type=transaction')
-        ->expectsOutput('Starting snapshot creation process...')
-        ->expectsOutput('Creating transaction snapshots...')
-        ->expectsOutput('Created 0 transaction snapshots.')
-        ->expectsOutput('Snapshot creation completed successfully!')
-        ->assertSuccessful();
-});
-
-it('creates snapshots below threshold with force flag', function () {
-    // Without actual events in stored_events table, this will just test the command runs
-    $this->artisan('snapshot:create --type=transaction --force')
-        ->expectsOutput('Starting snapshot creation process...')
-        ->expectsOutput('Creating transaction snapshots...')
-        ->expectsOutput('Created 0 transaction snapshots.')
-        ->expectsOutput('Snapshot creation completed successfully!')
-        ->assertSuccessful();
-});
-
-it('handles empty database gracefully', function () {
-    // TestCase setup creates 1 account
-
-    $this->artisan('snapshot:create')
-        ->expectsOutput('Starting snapshot creation process...')
-        ->expectsOutput('Creating transaction snapshots...')
-        ->expectsOutputToContain('Created 0 transaction snapshots')
-        ->expectsOutput('Creating transfer snapshots...')
-        ->expectsOutputToContain('Created 0 transfer snapshots')
-        ->expectsOutput('Creating ledger snapshots...')
-        ->expectsOutput('Created ledger snapshots for 1 accounts.')
-        ->expectsOutput('Snapshot creation completed successfully!')
-        ->assertSuccessful();
-});
-
-it('shows progress bar for multiple accounts', function () {
-    // Create many accounts to trigger progress bar
-    Account::factory()->count(50)->create();
-
-    $this->artisan('snapshot:create --type=ledger')
-        ->expectsOutput('Starting snapshot creation process...')
-        ->expectsOutput('Creating ledger snapshots...')
-        ->expectsOutput('Created ledger snapshots for 51 accounts.')
-        ->expectsOutput('Snapshot creation completed successfully!')
-        ->assertSuccessful();
-});
-
-it('wraps all operations in a database transaction', function () {
-    // Create test data
-    Account::factory()->count(2)->create();
-
-    // Run command - ledger snapshots should be created for accounts
-    $this->artisan('snapshot:create')
-        ->expectsOutput('Starting snapshot creation process...')
-        ->expectsOutput('Creating transaction snapshots...')
-        ->expectsOutput('Created 0 transaction snapshots.')
-        ->expectsOutput('Creating transfer snapshots...')
-        ->expectsOutput('Created 0 transfer snapshots.')
-        ->expectsOutput('Creating ledger snapshots...')
-        ->expectsOutput('Created ledger snapshots for 3 accounts.')
-        ->expectsOutput('Snapshot creation completed successfully!')
-        ->assertSuccessful();
-});
-
-it('validates type option', function () {
+it('refuses an unknown type', function (): void {
     $this->artisan('snapshot:create --type=invalid')
-        ->expectsOutput('Starting snapshot creation process...')
-        ->expectsOutput('Creating transaction snapshots...')
-        ->expectsOutput('Creating transfer snapshots...')
-        ->expectsOutput('Creating ledger snapshots...')
-        ->expectsOutput('Snapshot creation completed successfully!')
-        ->assertSuccessful();
-});
-
-it('handles accounts with transfers on both sides', function () {
-    // Create accounts - in real scenario, transfers would create events in stored_events
-    Account::factory()->count(3)->create();
-
-    $this->artisan('snapshot:create --type=transfer')
-        ->expectsOutput('Starting snapshot creation process...')
-        ->expectsOutput('Creating transfer snapshots...')
-        ->expectsOutput('Created 0 transfer snapshots.')
-        ->expectsOutput('Snapshot creation completed successfully!')
-        ->assertSuccessful();
-});
-
-it('has correct command signature', function () {
-    $command = new App\Console\Commands\CreateSnapshot();
-
-    expect($command->getName())->toBe('snapshot:create');
-    expect($command->getDescription())->toBe('Create snapshots for aggregates to improve performance');
-});
-
-it('has required method structure', function () {
-    expect((new ReflectionClass(App\Console\Commands\CreateSnapshot::class))->hasMethod('handle'))->toBeTrue();
-    expect((new ReflectionClass(App\Console\Commands\CreateSnapshot::class))->hasMethod('createTransactionSnapshots'))->toBeTrue();
-    expect((new ReflectionClass(App\Console\Commands\CreateSnapshot::class))->hasMethod('createTransferSnapshots'))->toBeTrue();
-    expect((new ReflectionClass(App\Console\Commands\CreateSnapshot::class))->hasMethod('createLedgerSnapshots'))->toBeTrue();
-});
-
-it('has proper inheritance', function () {
-    $reflection = new ReflectionClass(App\Console\Commands\CreateSnapshot::class);
-    expect($reflection->getParentClass()->getName())->toBe('Illuminate\Console\Command');
+        ->expectsOutput("Unknown snapshot type 'invalid'. Use transaction, transfer, ledger or all.")
+        ->assertFailed();
 });

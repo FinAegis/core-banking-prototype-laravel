@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace App\Domain\Governance\Models;
 
+use App\Domain\Governance\Contracts\IVotingPowerStrategy;
+use App\Domain\Governance\Contracts\VotingPowerStrategy;
 use App\Domain\Governance\Enums\PollStatus;
 use App\Domain\Governance\Enums\PollType;
+use App\Domain\Governance\Services\Cache\PollCacheService;
+use App\Domain\Governance\ValueObjects\PollOption;
 use App\Domain\Governance\ValueObjects\PollResult;
 use App\Domain\Shared\Traits\UsesTenantConnection;
 use App\Models\User;
@@ -81,6 +85,14 @@ class Poll extends Model
                 }
             }
         );
+
+        // Polls change in the API, in GraphQL and in the admin panel, so the
+        // cached copies are cleared here and not in each of them.
+        $forget = fn (Poll $poll) => $poll->getConnection()->afterCommit(
+            fn () => app(PollCacheService::class)->invalidatePollCache($poll->uuid)
+        );
+        static::saved($forget);
+        static::deleted($forget);
     }
 
     public function creator(): BelongsTo
@@ -156,20 +168,24 @@ class Poll extends Model
             ])
             ->all();
 
-        // Calculate total eligible voting power
-        // For now, we'll use the sum of all votes as a baseline
-        // This could be enhanced to calculate actual eligible users
-        $totalEligibleVotingPower = (int) max(
-            $this->votes()->sum('voting_power'),
-            1 // Prevent division by zero
-        );
-
         return PollResult::calculate(
             pollUuid: $this->uuid,
             votes: $votes,
             options: $this->options ?? [],
-            totalEligibleVotingPower: $totalEligibleVotingPower
+            totalEligibleVotingPower: $this->eligibleVotingPower()
         );
+    }
+
+    /**
+     * The voting power of everyone who can vote. A balance can shrink after
+     * its owner voted, so it is never less than the power already cast.
+     */
+    public function eligibleVotingPower(): int
+    {
+        /** @var IVotingPowerStrategy|VotingPowerStrategy $strategy */
+        $strategy = app($this->voting_power_strategy ?? 'one_user_one_vote');
+
+        return max($strategy->totalPower($this), $this->getTotalVotingPower());
     }
 
     public function hasUserVoted(string $userUuid): bool

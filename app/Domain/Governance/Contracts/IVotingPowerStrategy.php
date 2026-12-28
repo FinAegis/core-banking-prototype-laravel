@@ -33,4 +33,10 @@ interface IVotingPowerStrategy
      * Get maximum possible voting power for this strategy.
      */
     public function getMaxVotingPower(Poll $poll): ?int;
+
+    /**
+     * The voting power of everyone who can vote in the poll, whether they
+     * voted or not.
+     */
+    public function totalPower(Poll $poll): int;
 }

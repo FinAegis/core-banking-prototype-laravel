@@ -9,13 +9,11 @@ use App\Domain\Lending\Models\LoanApplication;
 use App\Domain\Payment\Contracts\PaymentServiceInterface;
 use App\Domain\Payment\Exceptions\DepositAlreadyProcessedException;
 use App\Domain\Payment\Exceptions\DepositNotAllowedException;
-use App\Domain\Payment\Models\PaymentTransaction;
 use App\Domain\Payment\Services\DepositReplayGuard;
 use App\Domain\Payment\Services\PaymentGatewayService;
 use App\Domain\Payment\Services\PayseraDepositService;
 use App\Domain\Subscription\Models\ProcessedWebhookEvent;
 use App\Http\Controllers\Api\TransactionReversalController;
-use App\Models\Role;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -136,36 +134,6 @@ function ledgerAuthPayseraSigned(string $orderId, int $amount, string $currency 
 }
 
 describe('GraphQL ownership', function (): void {
-    it('refuses initiatePayment from an account the caller does not own', function (): void {
-        $owner = User::factory()->create();
-        $account = Account::factory()->create(['user_uuid' => $owner->uuid]);
-        $attacker = User::factory()->create();
-
-        $json = ledgerAuthGraphql($this, $attacker, '
-            mutation ($input: InitiatePaymentInput!) { initiatePayment(input: $input) { id } }
-        ', ['input' => [
-            'account_uuid' => $account->uuid,
-            'amount'       => 100,
-            'currency'     => 'USD',
-            'type'         => 'transfer',
-        ]]);
-
-        expect($json['errors'][0]['message'] ?? null)->toBe('You are not authorized to use this account.');
-        expect(PaymentTransaction::query()->where('account_uuid', $account->uuid)->exists())->toBeFalse();
-
-        // The owner passes the ownership check.
-        $json = ledgerAuthGraphql($this, $owner, '
-            mutation ($input: InitiatePaymentInput!) { initiatePayment(input: $input) { id } }
-        ', ['input' => [
-            'account_uuid' => $account->uuid,
-            'amount'       => 100,
-            'currency'     => 'USD',
-            'type'         => 'transfer',
-        ]]);
-
-        expect($json['errors'][0]['message'] ?? null)->not->toBe('You are not authorized to use this account.');
-    });
-
     it('refuses initiateAssetTransfer from an account the caller does not own', function (): void {
         $owner = User::factory()->create();
         $source = Account::factory()->create(['user_uuid' => $owner->uuid]);
@@ -182,29 +150,6 @@ describe('GraphQL ownership', function (): void {
         ]]);
 
         expect($json['errors'][0]['message'] ?? null)->toBe('You are not authorized to use this account.');
-    });
-
-    it('limits mintStablecoin and redeemStablecoin to stablecoin operators', function (): void {
-        $user = User::factory()->create();
-
-        $mint = ledgerAuthGraphql($this, $user, '
-            mutation ($input: MintStablecoinInput!) { mintStablecoin(input: $input) { id } }
-        ', ['input' => ['stablecoin_code' => 'FUSD', 'amount' => 100, 'pool_id' => 'pool-1']]);
-        expect($mint['errors'][0]['message'] ?? null)->toBe('You are not authorized to perform stablecoin operations.');
-
-        $redeem = ledgerAuthGraphql($this, $user, '
-            mutation ($input: RedeemStablecoinInput!) { redeemStablecoin(input: $input) { id } }
-        ', ['input' => ['reserve_id' => 'reserve-1', 'amount' => 1]]);
-        expect($redeem['errors'][0]['message'] ?? null)->toBe('You are not authorized to perform stablecoin operations.');
-
-        Role::firstOrCreate(['name' => 'stablecoin_operator', 'guard_name' => 'web']);
-        $operator = User::factory()->create();
-        $operator->assignRole('stablecoin_operator');
-
-        $mint = ledgerAuthGraphql($this, $operator, '
-            mutation ($input: MintStablecoinInput!) { mintStablecoin(input: $input) { id } }
-        ', ['input' => ['stablecoin_code' => 'FUSD', 'amount' => 100, 'pool_id' => 'pool-1']]);
-        expect($mint['errors'][0]['message'] ?? null)->not->toBe('You are not authorized to perform stablecoin operations.');
     });
 
     it('limits approveLoan to administrators', function (): void {

@@ -205,7 +205,8 @@ class BasketAccountServiceTest extends ServiceTestCase
         $stableHolding = collect($holdings['basket_holdings'])->firstWhere('basket_code', 'STBL_BSKT');
         $this->assertEquals(10000, $stableHolding['balance']);
         $this->assertGreaterThan(0, $stableHolding['unit_value']);
-        $this->assertGreaterThan(0, $stableHolding['total_value']);
+        // A basket has four decimals, so 10000 is one whole unit.
+        $this->assertEqualsWithDelta($stableHolding['unit_value'], $stableHolding['total_value'], 0.0001);
     }
 
     #[Test]

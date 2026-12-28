@@ -8,9 +8,11 @@ use App\Domain\Account\Models\Account;
 use App\Domain\Exchange\Projections\Order;
 use App\Domain\Exchange\Services\ExchangeService;
 use App\Models\User;
+use Brick\Math\BigDecimal;
 use GraphQL\Error\Error;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Support\Facades\Auth;
+use InvalidArgumentException;
 
 class PlaceOrderMutation
 {
@@ -42,16 +44,25 @@ class PlaceOrderMutation
             throw new Error('Account not found. Please complete your account setup.');
         }
 
-        $result = $this->exchangeService->placeOrder(
-            accountId: (string) $account->id,
-            type: $args['type'],
-            orderType: $args['order_type'],
-            baseCurrency: $args['base_currency'],
-            quoteCurrency: $args['quote_currency'],
-            amount: $args['amount'],
-            price: $args['price'] ?? null,
-            stopPrice: $args['stop_price'] ?? null,
-        );
+        // The schema takes numbers; the exchange works with decimal strings.
+        $amount = $this->decimal($args['amount']);
+        $price = isset($args['price']) ? $this->decimal($args['price']) : null;
+
+        try {
+            $result = $this->exchangeService->placeOrder(
+                accountId: (string) $account->id,
+                type: $args['type'],
+                orderType: $args['order_type'],
+                baseCurrency: $args['base_currency'],
+                quoteCurrency: $args['quote_currency'],
+                amount: $amount,
+                price: $price,
+                stopPrice: $args['stop_price'] ?? null,
+            );
+        } catch (InvalidArgumentException $e) {
+            // The exchange says what is wrong with the order; the caller sees it.
+            throw new Error($e->getMessage());
+        }
 
         // Return the read-model projection created by the event projector.
         /** @var Order|null $order */
@@ -66,12 +77,21 @@ class PlaceOrderMutation
                 'order_type'     => $args['order_type'],
                 'base_currency'  => $args['base_currency'],
                 'quote_currency' => $args['quote_currency'],
-                'amount'         => $args['amount'],
-                'price'          => $args['price'] ?? null,
+                'amount'         => $amount,
+                'price'          => $price,
                 'status'         => 'open',
             ]);
         }
 
         return $order;
+    }
+
+    /**
+     * A plain decimal string, never scientific notation, with the digits the
+     * caller sent (0.1 stays 0.1).
+     */
+    private function decimal(int|float|string $value): string
+    {
+        return (string) BigDecimal::of((string) $value);
     }
 }

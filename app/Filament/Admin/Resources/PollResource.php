@@ -349,7 +349,9 @@ class PollResource extends Resource
                                     $result = app(GovernanceService::class)->completePoll($record);
                                     Notification::make()
                                         ->title('Poll Completed')
-                                        ->body("{$result->winningOption} won with {$result->totalVotes} votes.")
+                                        ->body($result->hasWinner()
+                                            ? "{$result->winningOption} won. {$result->totalVotes} votes were cast."
+                                            : "No option won. {$result->totalVotes} votes were cast.")
                                         ->success()
                                         ->send();
                                 } catch (Exception $e) {

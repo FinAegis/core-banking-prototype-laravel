@@ -182,7 +182,7 @@ GET    /cgo/payment-verification/{investment}/timeline   - Payment timeline
 ```
 
 ### GraphQL
-`graphql/cgo.graphql` adds the `investment` and `investments` queries and the `createInvestment` mutation. They are registered only when the `Cgo` module is enabled.
+`graphql/cgo.graphql` adds the `investment` and `investments` queries. They are registered only when the `Cgo` module is enabled. An investment is created on the web page only, because the buyer accepts the terms there.
 
 ### Webhooks
 ```

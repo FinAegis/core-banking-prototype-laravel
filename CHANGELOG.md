@@ -11,9 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- The project site answers at `/.well-known/security.txt` with the contact for security reports.
+
 ### Changed
 - In production, the decentralised finance and cross-chain modules no longer answer with made-up data. The lending markets, staking, flash loans, swaps and bridges that have no live connection now refuse the request. Before, they answered with sample rates and with invented transaction numbers. Outside production they still answer with simulated data, and the answer now says so in the field `simulated`.
 - The GraphQL mutation `initiateBridgeTransfer` needs the address of the sender. It creates a record only when the bridge accepted the transfer. Before, the mutation could not succeed at all.
+
+### Removed
+- Six GraphQL mutations that could not do their work are removed: `createInvestment`, `onboardPartner`, `initiatePayment`, `mintStablecoin`, `redeemStablecoin` and `rebalancePortfolio`. The REST API or the web pages do the work of the first five.
 
 ### Fixed
 - GraphQL queries that ask for a status or a type now answer in seven modules: cross-chain, decentralised finance, governance, key management, mobile payments, trust certificates and x402 payments. Before, such a query always ended with an internal error.
@@ -25,6 +31,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A cross-chain swap that moved the money but could not swap it now answers with the status `swap_failed`. Before, it answered with `completed`.
 - The prepared swap and lending calls use the right number of decimals for USDC, USDT and Wrapped Bitcoin. A token without a configured contract address is refused.
 - A blockchain transaction is sent once. Before, it could be sent again when the answer was lost.
+- The participation in a poll is measured against everybody who can vote. Before, it was always 100 percent. A tie has no winner, and the results are correct right after a vote.
+- The basket voting page and its API find the active polls of a basket.
+- The fraud monitoring reports an unusually high number of payments in a short time. Before, this check never reported anything. Each time window counts only its own minutes, and the daily volume counts one asset at a time.
+- The page of a fraud case shows the amount, the transactions and the notes of the case. A customer can open only the cases of their own accounts. A made-up phone number is removed.
+- When two fraud cases of one customer are corrected at the same time, the risk rating returns to the earlier value.
+- The admin panel shows the real number of transactions of an account and the real volume of transfers. An invented chart of bank health is removed.
+- An exchange rate can be switched off, but no longer deleted. The refresh button asks the provider for the current rate. Before, it marked the old rate as new.
+- The withdrawal pages show each asset with its own number of decimals.
+- The value of basket holdings is calculated for whole units. Before, it was too high by the number of decimals of the basket.
+- The command `snapshot:create` finds the event streams. Before, it searched in the wrong table and found none. It refuses an unknown type.
+- The GraphQL mutation `placeOrder` accepts the amount and the price as numbers, and it says why an order is refused. Before, every order ended with an internal error.
+- The GraphQL mutations `createPortfolio` and `submitReport` work. Before, they always ended with an internal error. `submitReport` now needs both dates of the reporting period.
+- The BIAN payment interface no longer says that a payment was cancelled, executed or scheduled when nothing happened. It refuses these requests, and it refuses a currency other than US dollars. Before, a payment in euros was made in dollars.
+- The GraphQL mutation `applyForLoan` returns the application that it created. Before, it could return an older one.
+
 
 ## [7.21.1] - 2026-12-27
 

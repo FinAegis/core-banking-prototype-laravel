@@ -31,6 +31,11 @@ class OneUserOneVoteStrategy implements IVotingPowerStrategy
         return $user->exists();
     }
 
+    public function totalPower(Poll $poll): int
+    {
+        return User::query()->count();
+    }
+
     public function getMaxVotingPower(Poll $poll): ?int
     {
         return 1;

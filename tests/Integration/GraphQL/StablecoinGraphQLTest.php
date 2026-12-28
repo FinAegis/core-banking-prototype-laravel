@@ -91,37 +91,4 @@ describe('GraphQL Stablecoin API', function () {
         expect($data['data'])->toBeArray();
         expect($data['paginatorInfo']['total'])->toBeGreaterThanOrEqual(3);
     });
-
-    it('mints stablecoin via mutation', function () {
-        $user = User::factory()->create();
-
-        $response = $this->actingAs($user, 'sanctum')
-            ->postJson('/graphql', [
-                'query' => '
-                    mutation ($input: MintStablecoinInput!) {
-                        mintStablecoin(input: $input) {
-                            id
-                            stablecoin_code
-                            status
-                            amount
-                        }
-                    }
-                ',
-                'variables' => [
-                    'input' => [
-                        'stablecoin_code' => 'USDT',
-                        'amount'          => 500000.0,
-                        'pool_id'         => 'pool-mint-1',
-                    ],
-                ],
-            ]);
-
-        $response->assertOk();
-        $json = $response->json();
-        expect($json)->toBeArray();
-        // Mutation may fail in test env without full service configuration
-        if (isset($json['data']['mintStablecoin'])) {
-            expect($json['data']['mintStablecoin']['stablecoin_code'])->toBe('USDT');
-        }
-    });
 });

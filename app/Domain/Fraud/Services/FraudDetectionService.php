@@ -86,7 +86,8 @@ class FraudDetectionService
                     // The catch below goes on after a failed step, in the same transaction.
                     Savepoint::forModel($fraudScore, function () use ($transaction, $user, $analysisContext, $fraudScore): void {
                         // 1. Rule-based analysis
-                        $ruleResults = $this->ruleEngine->evaluate($this->inWholeUnits($analysisContext));
+                        $wholeUnits = $this->inWholeUnits($analysisContext);
+                        $ruleResults = $this->ruleEngine->evaluate($wholeUnits);
 
                         // 2. Behavioral analysis
                         $behavioralResults = $this->behavioralAnalysis->analyze($user, $transaction, $analysisContext);
@@ -98,7 +99,8 @@ class FraudDetectionService
                         $anomalyResults = null;
                         if ($this->anomalyOrchestrator) {
                             $anomalyResults = $this->anomalyOrchestrator->detectAnomalies(
-                                $analysisContext,
+                                // The window limits are in whole units, the profile is in minor units.
+                                $analysisContext + ['daily_volume_in_units' => $wholeUnits['daily_transaction_volume'] ?? 0],
                                 (string) $transaction->id,
                                 Transaction::class,
                                 $user->id,
@@ -310,7 +312,7 @@ class FraudDetectionService
 
                 // Velocity metrics
                 'daily_transaction_count'  => $this->getDailyTransactionCount($user),
-                'daily_transaction_volume' => $this->getDailyTransactionVolume($user),
+                'daily_transaction_volume' => $this->getDailyTransactionVolume($user, (string) ($transaction->event_properties['assetCode'] ?? 'USD')),
                 'hourly_transaction_count' => $this->getHourlyTransactionCount($user),
 
                 // Historical data
@@ -332,8 +334,7 @@ class FraudDetectionService
     /**
      * Transactions keep amounts in the smallest unit of the asset, and people
      * write the limits of a rule in whole units. Money in and money out are
-     * measured alike. The volume of a day adds up all assets, so it is exact
-     * only for a user with one asset.
+     * measured alike. The volume of a day counts the asset of the transaction.
      *
      * @param  array<string, mixed>  $context
      * @return array<string, mixed>
@@ -540,12 +541,12 @@ class FraudDetectionService
     /**
      * Get daily transaction volume for user.
      */
-    protected function getDailyTransactionVolume(User $user): float
+    protected function getDailyTransactionVolume(User $user, string $assetCode): float
     {
         return (float) Cache::remember(
-            "user_daily_txn_volume_{$user->id}",
+            "user_daily_txn_volume_{$user->id}_{$assetCode}",
             60, // 1 minute cache
-            function () use ($user) {
+            function () use ($user, $assetCode) {
                 /** @var Collection<int, Transaction> $transactions */
                 $transactions = Transaction::whereHas(
                     'account',
@@ -556,7 +557,9 @@ class FraudDetectionService
                     ->whereDate('created_at', today())
                     ->get();
 
-                return $transactions->sum(fn (Transaction $transaction): int => abs($transaction->eventAmount() ?? 0));
+                return $transactions
+                    ->filter(fn (Transaction $transaction): bool => ($transaction->event_properties['assetCode'] ?? 'USD') === $assetCode)
+                    ->sum(fn (Transaction $transaction): int => abs($transaction->eventAmount() ?? 0));
             }
         );
     }

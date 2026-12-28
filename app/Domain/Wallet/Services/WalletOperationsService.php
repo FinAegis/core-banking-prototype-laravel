@@ -183,7 +183,7 @@ class WalletOperationsService implements WalletOperationsInterface
 
         $balances = [];
         foreach ($account->balances ?? [] as $balance) {
-            $balances[$balance->asset_code] = (string) $balance->amount;
+            $balances[$balance->asset_code] = (string) $balance->balance;
         }
 
         return $balances;

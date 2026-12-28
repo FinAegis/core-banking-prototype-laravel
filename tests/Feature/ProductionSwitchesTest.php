@@ -126,30 +126,6 @@ describe('ledger.direct_funding_enabled', function (): void {
         $this->postJson('/api/webhooks/custodian/mock', [])->assertNotFound();
     });
 
-    it('rejects the GraphQL initiatePayment mutation', function (): void {
-        [$user, $account] = switchesUserWithAccount();
-
-        $response = $this->actingAs($user, 'sanctum')->postJson('/graphql', [
-            'query' => '
-                mutation ($input: InitiatePaymentInput!) {
-                    initiatePayment(input: $input) { id }
-                }
-            ',
-            'variables' => [
-                'input' => [
-                    'account_uuid' => $account->uuid,
-                    'amount'       => 100,
-                    'currency'     => 'USD',
-                    'type'         => 'transfer',
-                ],
-            ],
-        ]);
-
-        $response->assertOk();
-        expect($response->json('errors.0.message'))->toBe('This operation is not available.');
-        expect($response->json('data.initiatePayment'))->toBeNull();
-    });
-
     it('returns 404 for web wallet deposit and withdraw sub-pages but keeps the index pages', function (): void {
         $user = User::factory()->withPersonalTeam()->create();
         $this->actingAs($user);
@@ -268,18 +244,6 @@ describe('MODULES_DISABLED web/API gates', function (): void {
         expect(Route::has('cgo.invest'))->toBeTrue();
     });
 
-    it('rejects the GraphQL createInvestment mutation when Cgo is disabled', function (): void {
-        config(['modules.disabled' => ['Cgo']]);
-        $user = User::factory()->create();
-
-        $response = $this->actingAs($user, 'sanctum')->postJson('/graphql', [
-            'query'     => 'mutation ($input: CreateInvestmentInput!) { createInvestment(input: $input) { id } }',
-            'variables' => ['input' => ['amount' => 1000]],
-        ]);
-
-        expect($response->json('errors.0.message'))->toBe('This operation is not available.');
-    });
-
     it('rejects GraphQL mutations of a disabled domain', function (string $module, string $query, array $variables): void {
         $user = User::factory()->create();
 
@@ -341,22 +305,19 @@ describe('MODULES_DISABLED web/API gates', function (): void {
     it('declares @module on every mutation of a domain that can be disabled', function (): void {
         // Resolver namespace (App\GraphQL\Mutations\<Ns>) => domain name.
         $gated = [
-            'Banking'              => 'Banking',
-            'Basket'               => 'Basket',
-            'Cgo'                  => 'Cgo',
-            'CrossChain'           => 'CrossChain',
-            'DeFi'                 => 'DeFi',
-            'FinancialInstitution' => 'FinancialInstitution',
-            'Governance'           => 'Governance',
-            'ISO20022'             => 'ISO20022',
-            'Interledger'          => 'Interledger',
-            'Ledger'               => 'Ledger',
-            'Lending'              => 'Lending',
-            'Microfinance'         => 'Microfinance',
-            'OpenBanking'          => 'OpenBanking',
-            'PaymentRails'         => 'PaymentRails',
-            'Stablecoin'           => 'Stablecoin',
-            'Treasury'             => 'Treasury',
+            'Banking'      => 'Banking',
+            'Basket'       => 'Basket',
+            'CrossChain'   => 'CrossChain',
+            'DeFi'         => 'DeFi',
+            'Governance'   => 'Governance',
+            'ISO20022'     => 'ISO20022',
+            'Interledger'  => 'Interledger',
+            'Ledger'       => 'Ledger',
+            'Lending'      => 'Lending',
+            'Microfinance' => 'Microfinance',
+            'OpenBanking'  => 'OpenBanking',
+            'PaymentRails' => 'PaymentRails',
+            'Treasury'     => 'Treasury',
         ];
 
         $mutation = app(ASTBuilder::class)->documentAST()->types['Mutation'];

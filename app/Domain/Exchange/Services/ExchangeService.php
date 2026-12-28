@@ -10,8 +10,10 @@ use App\Domain\Exchange\Contracts\ExchangeServiceInterface;
 use App\Domain\Exchange\Projections\OrderBook as OrderBookProjection;
 use App\Domain\Exchange\ValueObjects\OrderMatchingInput;
 use App\Domain\Exchange\Workflows\OrderMatchingWorkflow;
+use Brick\Math\BigDecimal;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use Ramsey\Uuid\Uuid;
 use Workflow\WorkflowStub;
 
 class ExchangeService implements ExchangeServiceInterface
@@ -56,6 +58,20 @@ class ExchangeService implements ExchangeServiceInterface
         }
 
         // Validate order type and price
+        if (! in_array($type, ['buy', 'sell'], true)) {
+            throw new InvalidArgumentException('The order must be a buy or a sell');
+        }
+
+        if (! in_array($orderType, ['market', 'limit', 'stop', 'stop_limit'], true)) {
+            throw new InvalidArgumentException('The order type must be market, limit, stop or stop_limit');
+        }
+
+        foreach ([$price, $stopPrice] as $value) {
+            if ($value !== null && (! is_numeric($value) || BigDecimal::of($value)->isNegativeOrZero())) {
+                throw new InvalidArgumentException('The price must be greater than zero');
+            }
+        }
+
         if ($orderType === 'limit' && ! $price) {
             throw new InvalidArgumentException('Price is required for limit orders');
         }
@@ -223,11 +239,8 @@ class ExchangeService implements ExchangeServiceInterface
 
     private function ensureOrderBookExists(string $baseCurrency, string $quoteCurrency): void
     {
-        $orderBookId = $this->getOrderBookId($baseCurrency, $quoteCurrency);
-
-        $exists = OrderBookProjection::where('order_book_id', $orderBookId)->exists();
-
-        if (! $exists) {
+        if (! OrderBookProjection::forPair($baseCurrency, $quoteCurrency)->exists()) {
+            $orderBookId = $this->getOrderBookId($baseCurrency, $quoteCurrency);
             $orderBook = OrderBook::retrieve($orderBookId);
             $orderBook->initialize(
                 orderBookId: $orderBookId,
@@ -241,9 +254,15 @@ class ExchangeService implements ExchangeServiceInterface
         }
     }
 
+    /**
+     * A saved order book keeps its id. A new one gets a UUID that is always
+     * the same for the pair, because the columns hold a UUID.
+     */
     private function getOrderBookId(string $baseCurrency, string $quoteCurrency): string
     {
-        return "orderbook_{$baseCurrency}_{$quoteCurrency}";
+        $saved = OrderBookProjection::forPair($baseCurrency, $quoteCurrency)->value('order_book_id');
+
+        return is_string($saved) ? $saved : Uuid::uuid5(Uuid::NAMESPACE_URL, "orderbook:{$baseCurrency}/{$quoteCurrency}")->toString();
     }
 
     /**

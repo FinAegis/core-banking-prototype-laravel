@@ -124,11 +124,8 @@ describe('GraphQL Product API', function () {
 
         $response->assertOk();
         $json = $response->json();
-        expect($json)->toBeArray();
-        // Mutation may fail in test env without full service configuration
-        if (isset($json['data']['createProduct'])) {
-            expect($json['data']['createProduct']['name'])->toBe('Business Checking');
-            expect($json['data']['createProduct']['category'])->toBe('checking');
-        }
+        expect($json['errors'] ?? [])->toBe([]);
+        expect($json['data']['createProduct']['name'])->toBe('Business Checking');
+        expect($json['data']['createProduct']['category'])->toBe('checking');
     });
 });

@@ -56,11 +56,8 @@ describe('GraphQL Treasury API', function () {
 
         $response->assertOk();
         $json = $response->json();
-        if (isset($json['data']['portfolio'])) {
-            expect($json['data']['portfolio']['asset_class'])->toBe('equities');
-        } else {
-            expect($json)->toBeArray();
-        }
+        expect($json['errors'] ?? [])->toBe([]);
+        expect($json['data']['portfolio']['asset_class'])->toBe('equities');
     });
 
     it('paginates portfolios', function () {
@@ -99,13 +96,10 @@ describe('GraphQL Treasury API', function () {
 
         $response->assertOk();
         $json = $response->json();
-        if (isset($json['data']['portfolios'])) {
-            $data = $json['data']['portfolios'];
-            expect($data['data'])->toBeArray();
-            expect($data['paginatorInfo']['total'])->toBeGreaterThanOrEqual(3);
-        } else {
-            expect($json)->toBeArray();
-        }
+        expect($json['errors'] ?? [])->toBe([]);
+        $data = $json['data']['portfolios'];
+        expect($data['data'])->toBeArray();
+        expect($data['paginatorInfo']['total'])->toBeGreaterThanOrEqual(3);
     });
 
     it('creates a portfolio via mutation', function () {
@@ -135,10 +129,7 @@ describe('GraphQL Treasury API', function () {
 
         $response->assertOk();
         $json = $response->json();
-        expect($json)->toBeArray();
-        // Mutation may fail in test env without full service configuration
-        if (isset($json['data']['createPortfolio'])) {
-            expect($json['data']['createPortfolio']['asset_class'])->toBe('fixed_income');
-        }
+        expect($json['errors'] ?? [])->toBe([]);
+        expect($json['data']['createPortfolio']['asset_class'])->toBe('fixed_income');
     });
 });

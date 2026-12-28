@@ -476,8 +476,13 @@ class RuleEngineService
             default => 60,
         };
 
-        return Cache::remember(
-            "txn_count_{$userId}_{$timeWindow}",
+        return $this->countTransactionsSince($userId, $minutes);
+    }
+
+    private function countTransactionsSince(int $userId, int $minutes): int
+    {
+        return (int) Cache::remember(
+            "txn_count_{$userId}_{$minutes}m",
             60,
             function () use ($userId, $minutes) {
                 return \App\Domain\Account\Models\Transaction::whereHas(
@@ -623,7 +628,7 @@ class RuleEngineService
     /**
      * Evaluate configurable sliding windows across multiple time periods.
      *
-     * @return array<string, array{exceeded: bool, count: int, volume: float, max_count: int, max_volume: float|int}>
+     * @return array<string, array{exceeded: bool, ratio: float, count: int, volume: float, max_count: int, max_volume: float|int}>
      */
     public function evaluateSlidingWindows(array $context): array
     {
@@ -636,8 +641,8 @@ class RuleEngineService
             $maxCount = (int) ($config['max_count'] ?? 100);
             $maxVolume = (float) ($config['max_volume'] ?? 100000);
 
-            $count = $userId ? $this->getTransactionCountInWindow($userId, $label) : 0;
-            $volume = (float) ($context['daily_transaction_volume'] ?? 0);
+            $count = $userId ? $this->countTransactionsSince((int) $userId, $minutes) : 0;
+            $volume = (float) ($context['daily_volume_in_units'] ?? $context['daily_transaction_volume'] ?? 0);
 
             // For short windows, estimate volume proportionally
             if ($minutes < 1440 && $volume > 0) {
@@ -646,6 +651,7 @@ class RuleEngineService
 
             $results[$label] = [
                 'exceeded'   => $count > $maxCount || $volume > $maxVolume,
+                'ratio'      => round(max($maxCount > 0 ? $count / $maxCount : 0.0, $maxVolume > 0 ? $volume / $maxVolume : 0.0), 4),
                 'count'      => $count,
                 'volume'     => round($volume, 2),
                 'max_count'  => $maxCount,
@@ -678,7 +684,9 @@ class RuleEngineService
         }
 
         $burstRatio = $currentRate / $baselineHourlyRate;
-        $detected = $burstRatio > $burstThreshold;
+        // One or two payments are no burst, however rarely the customer pays.
+        $minimumCount = (int) config('fraud.velocity.burst_min_hourly_count', 5);
+        $detected = $burstRatio > $burstThreshold && $currentRate >= $minimumCount;
 
         return [
             'burst_detected' => $detected,

@@ -16,14 +16,6 @@ type Partner @model(class: "App\\Domain\\FinancialInstitution\\Models\\Financial
     updated_at: DateTime!
 }
 
-input OnboardPartnerInput {
-    institution_name: String!
-    legal_name: String!
-    institution_type: String!
-    country: String!
-    tier: String
-}
-
 extend type Query @module(name: "FinancialInstitution") {
     "Get a financial-institution partner by ID (operators only)."
     partner(id: ID! @eq): Partner
@@ -40,10 +32,4 @@ extend type Query @module(name: "FinancialInstitution") {
         @paginate(defaultCount: 15, model: "App\\Domain\\FinancialInstitution\\Models\\FinancialInstitutionPartner")
         @builder(method: "App\\GraphQL\\Builders\\StaffOnly@operators")
         @guard(with: ["sanctum"])
-}
-
-extend type Mutation @module(name: "FinancialInstitution") {
-    onboardPartner(input: OnboardPartnerInput! @spread): Partner!
-        @guard(with: ["sanctum"])
-        @field(resolver: "App\\GraphQL\\Mutations\\FinancialInstitution\\OnboardPartnerMutation")
 }

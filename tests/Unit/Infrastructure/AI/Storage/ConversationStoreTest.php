@@ -8,6 +8,7 @@ use App\Domain\AI\ValueObjects\ConversationContext;
 use App\Infrastructure\AI\Storage\ConversationStore;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Redis;
+use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
 use Tests\TestCase;
@@ -16,19 +17,24 @@ class ConversationStoreTest extends TestCase
 {
     private ConversationStore $store;
 
+    private string $userId;
+
+    private string $conv;
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->store = new ConversationStore();
 
-        // Clear Redis test data
-        Redis::flushdb();
+        // Every test has its own user and its own conversation ids. Redis is
+        // shared with the tests that run at the same time, so never empty it.
+        $this->userId = 'user-' . Str::uuid();
+        $this->conv = 'conv-' . Str::uuid() . '-';
     }
 
     protected function tearDown(): void
     {
-        // Clean up Redis after tests
-        Redis::flushdb();
+        $this->store->clearUserConversations($this->userId);
         parent::tearDown();
     }
 
@@ -37,7 +43,7 @@ class ConversationStoreTest extends TestCase
     {
         // Arrange
         $conversationId = 'test-conv-' . uniqid();
-        $userId = 'user-123';
+        $userId = $this->userId;
         $messages = [
             ['role' => 'user', 'content' => 'Hello'],
             ['role' => 'assistant', 'content' => 'Hi there!'],
@@ -81,7 +87,7 @@ class ConversationStoreTest extends TestCase
     {
         // Arrange
         $conversationId = 'test-conv-' . uniqid();
-        $userId = 'user-123';
+        $userId = $this->userId;
         $initialMessages = [
             ['role' => 'user', 'content' => 'Hello'],
         ];
@@ -120,13 +126,13 @@ class ConversationStoreTest extends TestCase
     public function it_can_get_user_conversations(): void
     {
         // Arrange
-        $userId = 'user-123';
+        $userId = $this->userId;
 
         // Create multiple conversations with time travel for different timestamps
         Carbon::setTestNow(now());
         for ($i = 0; $i < 5; $i++) {
             $context = new ConversationContext(
-                'conv-' . $i,
+                $this->conv . $i,
                 $userId,
                 [['role' => 'user', 'content' => "Message $i"]]
             );
@@ -140,9 +146,9 @@ class ConversationStoreTest extends TestCase
 
         // Assert
         $this->assertCount(3, $conversations);
-        $this->assertEquals('conv-4', $conversations[0]['conversation_id']);
-        $this->assertEquals('conv-3', $conversations[1]['conversation_id']);
-        $this->assertEquals('conv-2', $conversations[2]['conversation_id']);
+        $this->assertEquals($this->conv . '4', $conversations[0]['conversation_id']);
+        $this->assertEquals($this->conv . '3', $conversations[1]['conversation_id']);
+        $this->assertEquals($this->conv . '2', $conversations[2]['conversation_id']);
     }
 
     #[Test]
@@ -150,7 +156,7 @@ class ConversationStoreTest extends TestCase
     {
         // Arrange
         $conversationId = 'test-conv-' . uniqid();
-        $userId = 'user-123';
+        $userId = $this->userId;
         $context = new ConversationContext($conversationId, $userId);
 
         $this->store->store($context);
@@ -171,12 +177,12 @@ class ConversationStoreTest extends TestCase
     public function it_can_clear_all_user_conversations(): void
     {
         // Arrange
-        $userId = 'user-123';
+        $userId = $this->userId;
 
         // Create multiple conversations
         for ($i = 0; $i < 3; $i++) {
             $context = new ConversationContext(
-                'conv-' . $i,
+                $this->conv . $i,
                 $userId,
                 [['role' => 'user', 'content' => "Message $i"]]
             );
@@ -192,7 +198,7 @@ class ConversationStoreTest extends TestCase
 
         // Check individual conversations are deleted
         for ($i = 0; $i < 3; $i++) {
-            $this->assertNull($this->store->retrieve('conv-' . $i));
+            $this->assertNull($this->store->retrieve($this->conv . $i));
         }
     }
 
@@ -200,12 +206,12 @@ class ConversationStoreTest extends TestCase
     public function it_can_search_conversations_by_content(): void
     {
         // Arrange
-        $userId = 'user-123';
+        $userId = $this->userId;
 
         // Create conversations with different content
         $contexts = [
             new ConversationContext(
-                'conv-1',
+                $this->conv . '1',
                 $userId,
                 [
                     ['role' => 'user', 'content' => 'Tell me about Laravel'],
@@ -213,7 +219,7 @@ class ConversationStoreTest extends TestCase
                 ]
             ),
             new ConversationContext(
-                'conv-2',
+                $this->conv . '2',
                 $userId,
                 [
                     ['role' => 'user', 'content' => 'What is React?'],
@@ -221,7 +227,7 @@ class ConversationStoreTest extends TestCase
                 ]
             ),
             new ConversationContext(
-                'conv-3',
+                $this->conv . '3',
                 $userId,
                 [
                     ['role' => 'user', 'content' => 'Explain PHP'],
@@ -241,21 +247,21 @@ class ConversationStoreTest extends TestCase
         $this->assertCount(2, $results);
 
         $conversationIds = array_column($results, 'conversation_id');
-        $this->assertContains('conv-1', $conversationIds);
-        $this->assertContains('conv-3', $conversationIds);
+        $this->assertContains($this->conv . '1', $conversationIds);
+        $this->assertContains($this->conv . '3', $conversationIds);
     }
 
     #[Test]
     public function it_limits_user_conversations_to_100(): void
     {
         // Arrange
-        $userId = 'user-123';
+        $userId = $this->userId;
 
         // Create 105 conversations
         $baseTime = time();
         for ($i = 0; $i < 105; $i++) {
             $context = new ConversationContext(
-                'conv-' . $i,
+                $this->conv . $i,
                 $userId,
                 [['role' => 'user', 'content' => "Message $i"]]
             );
@@ -279,8 +285,8 @@ class ConversationStoreTest extends TestCase
 
         // Verify oldest conversations were removed
         $conversations = Redis::zrange($userKey, 0, -1);
-        $this->assertNotContains('conv-0', $conversations);
-        $this->assertNotContains('conv-4', $conversations);
-        $this->assertContains('conv-104', $conversations);
+        $this->assertNotContains($this->conv . '0', $conversations);
+        $this->assertNotContains($this->conv . '4', $conversations);
+        $this->assertContains($this->conv . '104', $conversations);
     }
 }

@@ -533,11 +533,6 @@ describe('stablecoin REST endpoints', function (): void {
             ->assertNotFound();
     });
 
-    it('uses one stablecoin operator role set for REST, GraphQL and the web console', function (): void {
-        expect(App\GraphQL\Mutations\Stablecoin\MintStablecoinMutation::OPERATOR_ROLES)
-            ->toBe(App\Support\StaffRoles::STABLECOIN_OPERATORS);
-    });
-
     it('keeps the sub-product gate', function (): void {
         Feature::define('sub_product.stablecoins', false);
         Cache::flush();
@@ -872,7 +867,7 @@ describe('GraphQL back-office mutations', function (): void {
         ],
         'submitReport' => [
             'mutation ($input: SubmitReportInput!) { submitReport(input: $input) { id } }',
-            ['input' => ['report_type' => 'AML', 'jurisdiction' => 'UK']],
+            ['input' => ['report_type' => 'AML', 'jurisdiction' => 'UK', 'reporting_period_start' => '2026-11-01', 'reporting_period_end' => '2026-11-30']],
         ],
     ]);
 

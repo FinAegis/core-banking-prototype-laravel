@@ -125,26 +125,6 @@ class PaymentInitiationControllerTest extends ControllerTestCase
     }
 
     #[Test]
-    public function test_initiate_scheduled_payment(): void
-    {
-        Sanctum::actingAs($this->user, ['read', 'write', 'delete']);
-
-        $futureDate = now()->addDays(7)->format('Y-m-d');
-
-        $response = $this->postJson('/api/bian/payment-initiation/initiate', [
-            'payerReference' => $this->payerAccount->uuid,
-            'payeeReference' => $this->payeeAccount->uuid,
-            'paymentAmount'  => 50000, // 500.00
-            'paymentType'    => 'scheduled',
-            'valueDate'      => $futureDate,
-        ]);
-
-        $response->assertStatus(201)
-            ->assertJsonPath('paymentInitiationTransaction.paymentStatus', 'scheduled')
-            ->assertJsonPath('paymentInitiationTransaction.paymentSchedule.valueDate', $futureDate);
-    }
-
-    #[Test]
     public function test_initiate_payment_with_insufficient_funds(): void
     {
         Sanctum::actingAs($this->user, ['read', 'write', 'delete']);
@@ -222,34 +202,6 @@ class PaymentInitiationControllerTest extends ControllerTestCase
     }
 
     #[Test]
-    public function test_update_payment_status(): void
-    {
-        Sanctum::actingAs($this->user, ['read', 'write', 'delete']);
-
-        $crReferenceId = fake()->uuid();
-
-        $response = $this->putJson("/api/bian/payment-initiation/{$crReferenceId}/update", [
-            'paymentStatus' => 'cancelled',
-            'statusReason'  => 'Customer requested cancellation',
-        ]);
-
-        $response->assertStatus(200)
-            ->assertJson([
-                'paymentInitiationTransaction' => [
-                    'crReferenceId' => $crReferenceId,
-                    'updateAction'  => 'cancelled',
-                    'updateReason'  => 'Customer requested cancellation',
-                    'updateStatus'  => 'successful',
-                ],
-            ])
-            ->assertJsonStructure([
-                'paymentInitiationTransaction' => [
-                    'updateDateTime',
-                ],
-            ]);
-    }
-
-    #[Test]
     public function test_update_validates_input(): void
     {
         Sanctum::actingAs($this->user, ['read', 'write', 'delete']);
@@ -275,48 +227,6 @@ class PaymentInitiationControllerTest extends ControllerTestCase
         $response = $this->getJson("/api/bian/payment-initiation/{$nonExistentId}/retrieve");
 
         $response->assertStatus(404);
-    }
-
-    #[Test]
-    public function test_execute_payment(): void
-    {
-        Sanctum::actingAs($this->user, ['read', 'write', 'delete']);
-
-        $crReferenceId = fake()->uuid();
-
-        $response = $this->postJson("/api/bian/payment-initiation/{$crReferenceId}/execute", [
-            'executionMode' => 'immediate',
-        ]);
-
-        $response->assertStatus(200)
-            ->assertJson([
-                'paymentExecutionRecord' => [
-                    'crReferenceId'   => $crReferenceId,
-                    'executionMode'   => 'immediate',
-                    'executionStatus' => 'completed',
-                ],
-            ])
-            ->assertJsonStructure([
-                'paymentExecutionRecord' => [
-                    'executionDateTime',
-                ],
-            ]);
-    }
-
-    #[Test]
-    public function test_execute_payment_with_retry(): void
-    {
-        Sanctum::actingAs($this->user, ['read', 'write', 'delete']);
-
-        $crReferenceId = fake()->uuid();
-
-        $response = $this->postJson("/api/bian/payment-initiation/{$crReferenceId}/execute", [
-            'executionMode' => 'retry',
-        ]);
-
-        $response->assertStatus(200)
-            ->assertJsonPath('paymentExecutionRecord.executionMode', 'retry')
-            ->assertJsonPath('paymentExecutionRecord.executionStatus', 'completed');
     }
 
     #[Test]

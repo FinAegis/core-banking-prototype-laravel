@@ -121,10 +121,7 @@ describe('GraphQL AgentProtocol API', function () {
 
         $response->assertOk();
         $json = $response->json();
-        expect($json)->toBeArray();
-        // Mutation may fail in test env without full service configuration
-        if (isset($json['data']['registerAgent'])) {
-            expect($json['data']['registerAgent']['name'])->toBe('New Compliance Agent');
-        }
+        expect($json['errors'] ?? [])->toBe([]);
+        expect($json['data']['registerAgent']['name'])->toBe('New Compliance Agent');
     });
 });

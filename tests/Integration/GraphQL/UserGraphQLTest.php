@@ -97,11 +97,8 @@ describe('GraphQL User API', function () {
 
         $response->assertOk();
         $json = $response->json();
-        expect($json)->toBeArray();
-        // Mutation may return stale data if resolver doesn't refresh model
-        if (isset($json['data']['updateProfile'])) {
-            expect($json['data']['updateProfile'])->toBeArray();
-            expect($json['data']['updateProfile'])->toHaveKey('first_name');
-        }
+        expect($json['errors'] ?? [])->toBe([]);
+        expect($json['data']['updateProfile'])->toBeArray();
+        expect($json['data']['updateProfile'])->toHaveKey('first_name');
     });
 });

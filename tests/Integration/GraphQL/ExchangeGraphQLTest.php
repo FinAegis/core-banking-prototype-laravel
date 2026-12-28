@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Domain\Account\Models\Account;
 use App\Domain\Exchange\Projections\Order;
+use App\Domain\Exchange\Projections\OrderBook;
 use App\Models\User;
 use Illuminate\Support\Str;
 
@@ -102,6 +103,7 @@ describe('GraphQL Exchange API', function () {
 
     it('places an order via mutation', function () {
         $user = User::factory()->create();
+        Account::factory()->create(['user_uuid' => $user->uuid]);
 
         $response = $this->actingAs($user, 'sanctum')
             ->postJson('/graphql', [
@@ -121,7 +123,7 @@ describe('GraphQL Exchange API', function () {
                 'variables' => [
                     'input' => [
                         'base_currency'  => 'BTC',
-                        'quote_currency' => 'USDT',
+                        'quote_currency' => 'EUR',
                         'type'           => 'buy',
                         'order_type'     => 'market',
                         'amount'         => 0.5,
@@ -131,11 +133,29 @@ describe('GraphQL Exchange API', function () {
 
         $response->assertOk();
         $json = $response->json();
-        expect($json)->toBeArray();
-        // Mutation may fail in test env without full service configuration
-        if (isset($json['data']['placeOrder'])) {
-            expect($json['data']['placeOrder']['type'])->toBe('buy');
-            expect($json['data']['placeOrder']['base_currency'])->toBe('BTC');
-        }
+        expect($json['errors'] ?? [])->toBe([]);
+        expect($json['data']['placeOrder']['type'])->toBe('buy');
+        expect($json['data']['placeOrder']['base_currency'])->toBe('BTC');
+        expect((float) $json['data']['placeOrder']['amount'])->toBe(0.5);
+        expect(Str::isUuid(OrderBook::query()->sole()->order_book_id))->toBeTrue();
     });
+
+    it('says why an order is refused', function (array $change, string $message) {
+        $user = User::factory()->create();
+        Account::factory()->create(['user_uuid' => $user->uuid]);
+        $order = ['base_currency' => 'BTC', 'quote_currency' => 'EUR', 'type' => 'sell', 'order_type' => 'limit', 'amount' => 0.5, 'price' => 40000.0];
+
+        $response = $this->actingAs($user, 'sanctum')->postJson('/graphql', [
+            'query'     => 'mutation ($input: PlaceOrderInput!) { placeOrder(input: $input) { id } }',
+            'variables' => ['input' => [...$order, ...$change]],
+        ]);
+
+        expect($response->json('errors.0.message'))->toBe($message)
+            ->and(Order::query()->count())->toBe(0);
+    })->with([
+        'unknown currency'   => [['quote_currency' => 'NOPE'], 'Invalid currency pair'],
+        'negative price'     => [['price' => -5.0], 'The price must be greater than zero'],
+        'unknown direction'  => [['type' => 'hold'], 'The order must be a buy or a sell'],
+        'unknown order type' => [['order_type' => 'later'], 'The order type must be market, limit, stop or stop_limit'],
+    ]);
 });

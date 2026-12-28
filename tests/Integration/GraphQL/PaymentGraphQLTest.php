@@ -94,40 +94,4 @@ describe('GraphQL Payment API', function () {
         expect($data['data'])->toBeArray();
         expect($data['paginatorInfo']['total'])->toBeGreaterThanOrEqual(3);
     });
-
-    it('initiates a payment via mutation', function () {
-        $user = User::factory()->create();
-        $accountUuid = Str::uuid()->toString();
-
-        $response = $this->actingAs($user, 'sanctum')
-            ->postJson('/graphql', [
-                'query' => '
-                    mutation ($input: InitiatePaymentInput!) {
-                        initiatePayment(input: $input) {
-                            id
-                            status
-                            amount
-                            currency
-                            type
-                        }
-                    }
-                ',
-                'variables' => [
-                    'input' => [
-                        'account_uuid' => $accountUuid,
-                        'amount'       => 25000.0,
-                        'currency'     => 'EUR',
-                        'type'         => 'withdrawal',
-                    ],
-                ],
-            ]);
-
-        $response->assertOk();
-        $json = $response->json();
-        expect($json)->toBeArray();
-        // Mutation may fail in test env without full service configuration
-        if (isset($json['data']['initiatePayment'])) {
-            expect($json['data']['initiatePayment']['currency'])->toBe('EUR');
-        }
-    });
 });

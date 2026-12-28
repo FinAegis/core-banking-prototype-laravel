@@ -6,9 +6,10 @@ namespace App\Domain\Account\Services;
 
 use App\Domain\Account\Models\Account;
 use App\Domain\Account\Models\AccountBalance;
-use App\Domain\Account\Models\Transaction;
+use App\Domain\Account\Models\TransactionProjection;
 use App\Domain\Shared\Contracts\AccountQueryInterface;
 use App\Domain\Shared\Validation\FinancialInputValidator;
+use Illuminate\Support\Str;
 
 class AccountQueryService implements AccountQueryInterface
 {
@@ -74,7 +75,7 @@ class AccountQueryService implements AccountQueryInterface
 
         /** @var AccountBalance $balance */
         foreach ($account->balances ?? [] as $balance) {
-            $available = (string) ($balance->amount ?? 0);
+            $available = (string) ($balance->balance ?? 0);
             $locked = (string) ($balance->locked_amount ?? 0);
 
             /** @var numeric-string $a */
@@ -206,7 +207,7 @@ class AccountQueryService implements AccountQueryInterface
         $limit = max(1, min(100, $limit)); // Limit between 1-100
         $offset = max(0, $offset);
 
-        $query = Transaction::where('account_uuid', $accountId);
+        $query = TransactionProjection::query()->where('account_uuid', $accountId);
 
         if (isset($filters['asset_code'])) {
             $this->validateAssetCode($filters['asset_code']);
@@ -235,12 +236,11 @@ class AccountQueryService implements AccountQueryInterface
             ->get()
             // @phpstan-ignore argument.unresolvableType
             ->map(fn ($tx) => [
-                'id'            => (string) $tx->id,
-                'type'          => $tx->type ?? 'unknown',
-                'asset_code'    => $tx->asset_code ?? '',
-                'amount'        => (string) ($tx->amount ?? 0),
-                'balance_after' => (string) ($tx->balance_after ?? 0),
-                'reference'     => $tx->reference ?? '',
+                'id'         => (string) $tx->uuid,
+                'type'       => $tx->type ?? 'unknown',
+                'asset_code' => $tx->asset_code ?? '',
+                'amount'     => (string) ($tx->amount ?? 0),
+                'reference'  => $tx->reference ?? '',
                 // @phpstan-ignore method.nonObject, nullsafe.neverNull (created_at is Carbon)
                 'created_at' => $tx->created_at?->toIso8601String() ?? '',
             ])
@@ -258,7 +258,8 @@ class AccountQueryService implements AccountQueryInterface
      */
     public function getTransaction(string $transactionId): ?array
     {
-        $tx = Transaction::find($transactionId);
+        // PostgreSQL refuses to compare a uuid column with any other text.
+        $tx = Str::isUuid($transactionId) ? TransactionProjection::query()->where('uuid', $transactionId)->first() : null;
 
         if (! $tx) {
             return null;
@@ -266,15 +267,13 @@ class AccountQueryService implements AccountQueryInterface
 
         // @phpstan-ignore return.type (SchemalessAttributes metadata is array-like)
         return [
-            'id'             => (string) $tx->id,
-            'account_id'     => (string) ($tx->account_uuid ?? ''),
-            'type'           => (string) ($tx->type ?? 'unknown'),
-            'asset_code'     => (string) ($tx->asset_code ?? ''),
-            'amount'         => (string) ($tx->amount ?? 0),
-            'balance_before' => (string) ($tx->balance_before ?? 0),
-            'balance_after'  => (string) ($tx->balance_after ?? 0),
-            'reference'      => (string) ($tx->reference ?? ''),
-            'metadata'       => $tx->metadata->toArray(),
+            'id'         => (string) $tx->uuid,
+            'account_id' => (string) ($tx->account_uuid ?? ''),
+            'type'       => (string) ($tx->type ?? 'unknown'),
+            'asset_code' => (string) ($tx->asset_code ?? ''),
+            'amount'     => (string) ($tx->amount ?? 0),
+            'reference'  => (string) ($tx->reference ?? ''),
+            'metadata'   => $tx->metadata ?? [],
             // @phpstan-ignore nullsafe.neverNull (created_at can be null for unsaved models)
             'created_at' => $tx->created_at?->toIso8601String() ?? '',
         ];

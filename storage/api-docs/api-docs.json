@@ -9676,7 +9676,9 @@
                                     },
                                     "paymentCurrency": {
                                         "type": "string",
-                                        "pattern": "^[A-Z]{3}$",
+                                        "enum": [
+                                            "USD"
+                                        ],
                                         "default": "USD"
                                     },
                                     "paymentPurpose": {
@@ -9688,14 +9690,13 @@
                                         "enum": [
                                             "internal",
                                             "external",
-                                            "instant",
-                                            "scheduled"
+                                            "instant"
                                         ]
                                     },
                                     "valueDate": {
                                         "type": "string",
                                         "format": "date",
-                                        "description": "For scheduled payments"
+                                        "description": "Only today. A payment is made at once."
                                     }
                                 },
                                 "required": [
@@ -9728,7 +9729,6 @@
                                                     "type": "string",
                                                     "enum": [
                                                         "completed",
-                                                        "scheduled",
                                                         "failed"
                                                     ]
                                                 },
@@ -9834,7 +9834,7 @@
                     "BIAN"
                 ],
                 "summary": "Update payment transaction",
-                "description": "Updates the status of a payment transaction (cancel, suspend, resume)",
+                "description": "A payment is made at once, so it can no longer be cancelled, suspended or resumed. The answer is always a refusal.",
                 "operationId": "updatePayment",
                 "parameters": [
                     {
@@ -9877,40 +9877,8 @@
                     "required": true
                 },
                 "responses": {
-                    "200": {
-                        "description": "Payment updated successfully",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "paymentInitiationTransaction": {
-                                            "type": "object",
-                                            "properties": {
-                                                "crReferenceId": {
-                                                    "type": "string",
-                                                    "format": "uuid"
-                                                },
-                                                "updateAction": {
-                                                    "type": "string"
-                                                },
-                                                "updateReason": {
-                                                    "type": "string"
-                                                },
-                                                "updateStatus": {
-                                                    "type": "string",
-                                                    "example": "successful"
-                                                },
-                                                "updateDateTime": {
-                                                    "type": "string",
-                                                    "format": "date-time"
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                    "409": {
+                        "description": "The payment is already completed"
                     },
                     "404": {
                         "description": "Payment transaction not found"
@@ -10028,7 +9996,7 @@
                     "BIAN"
                 ],
                 "summary": "Execute payment transaction",
-                "description": "Executes a scheduled or pending payment transaction",
+                "description": "A payment is made at once when it is initiated, so it cannot be executed again. The answer is always a refusal.",
                 "operationId": "executePayment",
                 "parameters": [
                     {
@@ -10066,37 +10034,8 @@
                     "required": true
                 },
                 "responses": {
-                    "200": {
-                        "description": "Payment executed successfully",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "paymentExecutionRecord": {
-                                            "type": "object",
-                                            "properties": {
-                                                "crReferenceId": {
-                                                    "type": "string",
-                                                    "format": "uuid"
-                                                },
-                                                "executionMode": {
-                                                    "type": "string"
-                                                },
-                                                "executionStatus": {
-                                                    "type": "string",
-                                                    "example": "completed"
-                                                },
-                                                "executionDateTime": {
-                                                    "type": "string",
-                                                    "format": "date-time"
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                    "409": {
+                        "description": "The payment is already completed"
                     },
                     "404": {
                         "description": "Payment transaction not found"
