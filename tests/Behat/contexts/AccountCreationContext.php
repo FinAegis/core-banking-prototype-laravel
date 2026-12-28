@@ -2,14 +2,14 @@
 
 namespace Tests\Behat\Contexts;
 
-use Behat\Hook\AfterScenario;
-use Behat\Step\Given;
-use Behat\Step\Then;
-use Behat\Step\When;
 use App\Domain\Account\Models\Account;
 use App\Models\User;
 use Behat\Behat\Context\Context;
+use Behat\Hook\AfterScenario;
 use Behat\MinkExtension\Context\MinkContext;
+use Behat\Step\Given;
+use Behat\Step\Then;
+use Behat\Step\When;
 use Exception;
 use PHPUnit\Framework\Assert;
 
