@@ -131,9 +131,10 @@ These runbooks are for operators of the hosted Zelta deployment.
 
 ## Platform status
 
-FinAegis is an open-source reference platform. The current release is v7.21.1, from 27 December 2026.
+FinAegis is an open-source reference platform. The current release is v7.22.0, from 28 December 2026.
 
 ### Recent releases
+- **v7.22.0** corrects many places that answered with sample data or said that work was done when nothing had happened. The payment package Laravel Cashier and the Redis client Predis are upgraded to their current major versions.
 - **v7.21.1** updates the PHP and JavaScript packages to versions without the known serious security problems. FinAegis now needs PHP 8.4.1 or newer. The fee estimate for USDT on TRON uses the current price of the network.
 - **v7.21.0** makes PostgreSQL 15 and newer a supported database for new installations. MySQL and MariaDB are supported as before. Composing and splitting a basket work, a new transfer returns the identifier of the booked transfer, and the Docker setup starts on MySQL and on PostgreSQL.
 - **v7.20.16** repairs the history of money. The transaction history of an account, the compliance reports and the charts in the admin panel show the movements that the ledger booked. A wrong fraud verdict gives the account owner the earlier risk rating back, and every change of a fraud rule is recorded. Searches, email addresses and referral codes ignore letter case on PostgreSQL too. MySQL and MariaDB remain the supported databases.

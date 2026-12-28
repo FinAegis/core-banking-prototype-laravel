@@ -3254,6 +3254,24 @@ Findings #1-2 fixed in v7.1.1, findings #3-15 fixed in this release:
 
 ---
 
+## Version 7.22.0 — Truthful Answers (December 2026)
+
+**Theme**: The platform says plainly when it cannot do something. Many places that answered with sample data, or that reported work which had not happened, are corrected.
+
+### Changed
+- In production, the decentralised finance and cross-chain modules refuse a request when they have no live connection (#1507).
+- Laravel Cashier 16 (#1509), Predis 3 (#1512) and Behat 4 (#1513) replace the older major versions.
+
+### Removed
+- Six GraphQL mutations that could not do their work (#1508).
+
+### Fixed
+- About twenty known bugs in voting, fraud monitoring, exchange rates, baskets, GraphQL and the admin panel (#1508).
+- The page for card deposits works for customers with a saved card, and Stripe gets whole cents (#1509).
+- Three REST endpoints answer `501` instead of saying that work started (#1510).
+
+---
+
 ## Version 7.21.1 — Security Updates (December 2026)
 
 **Theme**: The packages have no known problem of high or critical severity, and the automatic check stops a change that brings one.

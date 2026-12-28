@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [7.22.0] - 2026-12-28
+
 ### Added
 - The project site answers at `/.well-known/security.txt` with the contact for security reports.
 
