@@ -66,5 +66,7 @@ it('also counts the problems that composer.json excuses', function (string $seve
 it('excuses a problem with a plain reason, because Composer older than 2.9 refuses other forms', function (): void {
     $composer = json_decode((string) file_get_contents(dirname(__DIR__, 3) . '/composer.json'), true);
 
-    expect($composer['config']['audit']['ignore'])->each->toBeString();
+    $excused = $composer['config']['audit']['ignore'] ?? [];
+
+    expect(array_filter($excused, fn (mixed $reason): bool => ! is_string($reason)))->toBe([]);
 });
