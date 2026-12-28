@@ -12893,7 +12893,7 @@
                     "Batch Processing"
                 ],
                 "summary": "Execute batch operations",
-                "description": "Execute end-of-day batch processing operations with compensation support",
+                "description": "Not available. No operation is connected to the ledger yet.",
                 "operationId": "ce4b5fc9c19748de39663efc9591ccf2",
                 "requestBody": {
                     "content": {
@@ -12957,59 +12957,27 @@
                     "required": true
                 },
                 "responses": {
-                    "202": {
-                        "description": "Batch processing initiated successfully",
+                    "501": {
+                        "description": "Batch operations are not available. Nothing was started.",
                         "content": {
                             "application/json": {
                                 "schema": {
                                     "type": "object",
                                     "properties": {
                                         "message": {
-                                            "type": "string",
-                                            "example": "Batch processing initiated successfully"
+                                            "type": "string"
                                         },
-                                        "data": {
-                                            "type": "object",
-                                            "properties": {
-                                                "batch_id": {
-                                                    "type": "string",
-                                                    "example": "batch_550e8400_e29b_41d4"
-                                                },
-                                                "status": {
-                                                    "type": "string",
-                                                    "example": "initiated"
-                                                },
-                                                "operations_count": {
-                                                    "type": "integer",
-                                                    "example": 4
-                                                },
-                                                "estimated_duration": {
-                                                    "type": "string",
-                                                    "example": "15-30 minutes"
-                                                },
-                                                "started_at": {
-                                                    "type": "string",
-                                                    "format": "date-time"
-                                                },
-                                                "started_by": {
-                                                    "type": "string",
-                                                    "example": "admin@finaegis.org"
-                                                }
-                                            }
+                                        "error": {
+                                            "type": "string",
+                                            "example": "BATCH_OPERATIONS_NOT_AVAILABLE"
                                         }
                                     }
                                 }
                             }
                         }
                     },
-                    "400": {
-                        "description": "Invalid batch operation request"
-                    },
                     "403": {
                         "description": "Forbidden - Admin access required"
-                    },
-                    "422": {
-                        "description": "Validation error"
                     }
                 },
                 "security": [
@@ -47276,7 +47244,7 @@
                     "Treasury Portfolio"
                 ],
                 "summary": "Trigger portfolio rebalancing",
-                "description": "Initiates rebalancing workflow for a treasury portfolio",
+                "description": "Not available. Read the rebalancing plan and approve it instead.",
                 "operationId": "triggerPortfolioRebalancing",
                 "parameters": [
                     {
@@ -47301,8 +47269,8 @@
                     "required": false
                 },
                 "responses": {
-                    "200": {
-                        "description": "Rebalancing workflow started",
+                    "501": {
+                        "description": "Automatic rebalancing is not available. Read the rebalancing plan and approve it instead.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -47310,23 +47278,14 @@
                                     "properties": {
                                         "success": {
                                             "type": "boolean",
-                                            "example": true
-                                        },
-                                        "data": {
-                                            "type": "object",
-                                            "properties": {
-                                                "workflow_id": {
-                                                    "type": "string"
-                                                },
-                                                "status": {
-                                                    "type": "string",
-                                                    "example": "started"
-                                                }
-                                            }
+                                            "example": false
                                         },
                                         "message": {
+                                            "type": "string"
+                                        },
+                                        "error": {
                                             "type": "string",
-                                            "example": "Rebalancing workflow started"
+                                            "example": "REBALANCING_WORKFLOW_NOT_AVAILABLE"
                                         }
                                     }
                                 }
@@ -47662,7 +47621,7 @@
                     "Treasury Portfolio"
                 ],
                 "summary": "Generate portfolio report",
-                "description": "Generates a comprehensive report for a treasury portfolio",
+                "description": "Not available. Read the performance of the portfolio instead.",
                 "operationId": "generatePortfolioReport",
                 "parameters": [
                     {
@@ -47687,8 +47646,8 @@
                     "required": true
                 },
                 "responses": {
-                    "202": {
-                        "description": "Report generation started",
+                    "501": {
+                        "description": "Report files are not available. Read the performance of the portfolio instead.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -47696,23 +47655,14 @@
                                     "properties": {
                                         "success": {
                                             "type": "boolean",
-                                            "example": true
-                                        },
-                                        "data": {
-                                            "type": "object",
-                                            "properties": {
-                                                "workflow_id": {
-                                                    "type": "string"
-                                                },
-                                                "status": {
-                                                    "type": "string",
-                                                    "example": "started"
-                                                }
-                                            }
+                                            "example": false
                                         },
                                         "message": {
+                                            "type": "string"
+                                        },
+                                        "error": {
                                             "type": "string",
-                                            "example": "Report generation started"
+                                            "example": "REPORT_GENERATION_NOT_AVAILABLE"
                                         }
                                     }
                                 }

@@ -8,8 +8,6 @@ use App\Domain\Treasury\Services\AssetValuationService;
 use App\Domain\Treasury\Services\PerformanceTrackingService;
 use App\Domain\Treasury\Services\PortfolioManagementService;
 use App\Domain\Treasury\Services\RebalancingService;
-use App\Domain\Treasury\Workflows\PerformanceReportingWorkflow;
-use App\Domain\Treasury\Workflows\PortfolioRebalancingWorkflow;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Treasury\Portfolio\AllocateAssetsRequest;
 use App\Http\Requests\Treasury\Portfolio\ApproveRebalancingRequest;
@@ -21,11 +19,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Str;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
-use Workflow\WorkflowStub;
 
 class PortfolioController extends Controller
 {
@@ -559,7 +555,7 @@ class PortfolioController extends Controller
             operationId: 'triggerPortfolioRebalancing',
             tags: ['Treasury Portfolio'],
             summary: 'Trigger portfolio rebalancing',
-            description: 'Initiates rebalancing workflow for a treasury portfolio',
+            description: 'Not available. Read the rebalancing plan and approve it instead.',
             security: [['sanctum' => ['treasury']]],
             parameters: [
             new OA\Parameter(name: 'id', in: 'path', required: true, description: 'Portfolio ID', schema: new OA\Schema(type: 'string', format: 'uuid')),
@@ -567,15 +563,12 @@ class PortfolioController extends Controller
             requestBody: new OA\RequestBody(required: false, content: new OA\JsonContent(type: 'object'))
         )]
     #[OA\Response(
-        response: 200,
-        description: 'Rebalancing workflow started',
+        response: 501,
+        description: 'Automatic rebalancing is not available. Read the rebalancing plan and approve it instead.',
         content: new OA\JsonContent(properties: [
-        new OA\Property(property: 'success', type: 'boolean', example: true),
-        new OA\Property(property: 'data', type: 'object', properties: [
-        new OA\Property(property: 'workflow_id', type: 'string'),
-        new OA\Property(property: 'status', type: 'string', example: 'started'),
-        ]),
-        new OA\Property(property: 'message', type: 'string', example: 'Rebalancing workflow started'),
+        new OA\Property(property: 'success', type: 'boolean', example: false),
+        new OA\Property(property: 'message', type: 'string'),
+        new OA\Property(property: 'error', type: 'string', example: 'REBALANCING_WORKFLOW_NOT_AVAILABLE'),
         ])
     )]
     #[OA\Response(
@@ -584,45 +577,11 @@ class PortfolioController extends Controller
     )]
     public function triggerRebalancing(TriggerRebalancingRequest $request, string $id): JsonResponse
     {
-        try {
-            $workflowId = Str::uuid()->toString();
-
-            // Start the rebalancing workflow
-            $workflow = WorkflowStub::make(PortfolioRebalancingWorkflow::class);
-            $workflow->execute(
-                $id,
-                $request->validated('reason') ?? 'manual_trigger'
-            );
-
-            Log::info('Portfolio rebalancing workflow started', [
-                'portfolio_id' => $id,
-                'workflow_id'  => $workflowId,
-                'reason'       => $request->validated('reason') ?? 'manual_trigger',
-            ]);
-
-            return response()->json([
-                'success' => true,
-                'data'    => [
-                    'workflow_id'  => $workflowId,
-                    'portfolio_id' => $id,
-                    'status'       => 'started',
-                ],
-                'message' => 'Rebalancing workflow started successfully',
-            ]);
-        } catch (Throwable $e) {
-            Log::error('Failed to start portfolio rebalancing workflow', [
-                'error'        => $e->getMessage(),
-                'trace'        => $e->getTraceAsString(),
-                'portfolio_id' => $id,
-                'request'      => $request->validated(),
-            ]);
-
-            return response()->json([
-                'success' => false,
-                'message' => 'Failed to start rebalancing workflow',
-                'error'   => app()->environment('local') ? $e->getMessage() : 'Internal server error',
-            ], Response::HTTP_INTERNAL_SERVER_ERROR);
-        }
+        return response()->json([
+            'success' => false,
+            'message' => 'Automatic rebalancing is not available. Read the rebalancing plan and approve it instead.',
+            'error'   => 'REBALANCING_WORKFLOW_NOT_AVAILABLE',
+        ], Response::HTTP_NOT_IMPLEMENTED);
     }
 
         #[OA\Get(
@@ -909,7 +868,7 @@ class PortfolioController extends Controller
             operationId: 'generatePortfolioReport',
             tags: ['Treasury Portfolio'],
             summary: 'Generate portfolio report',
-            description: 'Generates a comprehensive report for a treasury portfolio',
+            description: 'Not available. Read the performance of the portfolio instead.',
             security: [['sanctum' => ['treasury']]],
             parameters: [
             new OA\Parameter(name: 'id', in: 'path', required: true, description: 'Portfolio ID', schema: new OA\Schema(type: 'string', format: 'uuid')),
@@ -917,15 +876,12 @@ class PortfolioController extends Controller
             requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(type: 'object'))
         )]
     #[OA\Response(
-        response: 202,
-        description: 'Report generation started',
+        response: 501,
+        description: 'Report files are not available. Read the performance of the portfolio instead.',
         content: new OA\JsonContent(properties: [
-        new OA\Property(property: 'success', type: 'boolean', example: true),
-        new OA\Property(property: 'data', type: 'object', properties: [
-        new OA\Property(property: 'workflow_id', type: 'string'),
-        new OA\Property(property: 'status', type: 'string', example: 'started'),
-        ]),
-        new OA\Property(property: 'message', type: 'string', example: 'Report generation started'),
+        new OA\Property(property: 'success', type: 'boolean', example: false),
+        new OA\Property(property: 'message', type: 'string'),
+        new OA\Property(property: 'error', type: 'string', example: 'REPORT_GENERATION_NOT_AVAILABLE'),
         ])
     )]
     #[OA\Response(
@@ -934,47 +890,11 @@ class PortfolioController extends Controller
     )]
     public function generateReport(CreateReportRequest $request, string $id): JsonResponse
     {
-        try {
-            $workflowId = Str::uuid()->toString();
-
-            // Start the performance reporting workflow
-            $workflow = WorkflowStub::make(PerformanceReportingWorkflow::class);
-            $workflow->execute(
-                $id,
-                $request->validated('type'),
-                $request->validated('period')
-            );
-
-            Log::info('Portfolio report generation started', [
-                'portfolio_id' => $id,
-                'workflow_id'  => $workflowId,
-                'type'         => $request->validated('type'),
-                'period'       => $request->validated('period'),
-            ]);
-
-            return response()->json([
-                'success' => true,
-                'data'    => [
-                    'workflow_id'  => $workflowId,
-                    'portfolio_id' => $id,
-                    'status'       => 'started',
-                ],
-                'message' => 'Report generation started successfully',
-            ], Response::HTTP_ACCEPTED);
-        } catch (Throwable $e) {
-            Log::error('Failed to start report generation workflow', [
-                'error'        => $e->getMessage(),
-                'trace'        => $e->getTraceAsString(),
-                'portfolio_id' => $id,
-                'request'      => $request->validated(),
-            ]);
-
-            return response()->json([
-                'success' => false,
-                'message' => 'Failed to start report generation',
-                'error'   => app()->environment('local') ? $e->getMessage() : 'Internal server error',
-            ], Response::HTTP_INTERNAL_SERVER_ERROR);
-        }
+        return response()->json([
+            'success' => false,
+            'message' => 'Report files are not available. Read the performance of the portfolio instead.',
+            'error'   => 'REPORT_GENERATION_NOT_AVAILABLE',
+        ], Response::HTTP_NOT_IMPLEMENTED);
     }
 
         #[OA\Get(

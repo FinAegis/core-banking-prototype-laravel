@@ -102,51 +102,8 @@ class PerformanceTrackingService
             throw new InvalidArgumentException('Portfolio ID cannot be empty');
         }
 
-        $cacheKey = "portfolio_reports:{$portfolioId}";
-
-        return Cache::remember($cacheKey, self::CACHE_TTL, function () use ($portfolioId) {
-            try {
-                // In a real implementation, this would query a reports table
-                // For now, we'll return a mock structure
-                return [
-                    [
-                        'report_id'    => Str::uuid()->toString(),
-                        'portfolio_id' => $portfolioId,
-                        'type'         => 'performance',
-                        'period'       => '30d',
-                        'format'       => 'pdf',
-                        'status'       => 'completed',
-                        'file_size'    => 2.5, // MB
-                        'generated_at' => now()->subDays(7)->toISOString(),
-                        'expires_at'   => now()->addDays(23)->toISOString(),
-                        'download_url' => "/api/treasury/portfolios/{$portfolioId}/reports/download/performance-30d.pdf",
-                        'metadata'     => [
-                            'pages'  => 15,
-                            'charts' => 8,
-                            'tables' => 5,
-                        ],
-                    ],
-                    [
-                        'report_id'    => Str::uuid()->toString(),
-                        'portfolio_id' => $portfolioId,
-                        'type'         => 'risk_analysis',
-                        'period'       => '90d',
-                        'format'       => 'excel',
-                        'status'       => 'completed',
-                        'file_size'    => 1.2, // MB
-                        'generated_at' => now()->subDays(14)->toISOString(),
-                        'expires_at'   => now()->addDays(16)->toISOString(),
-                        'download_url' => "/api/treasury/portfolios/{$portfolioId}/reports/download/risk-analysis-90d.xlsx",
-                        'metadata'     => [
-                            'worksheets'  => 6,
-                            'data_points' => 2500,
-                        ],
-                    ],
-                ];
-            } catch (Exception $e) {
-                throw new RuntimeException("Failed to get portfolio reports: {$e->getMessage()}", 0, $e);
-            }
-        });
+        // Report files are not generated yet, so there are none to list.
+        return [];
     }
 
     public function calculateReturns(string $portfolioId, string $period): array
@@ -729,7 +686,6 @@ class PerformanceTrackingService
             "performance_metrics:{$portfolioId}",
             "portfolio_performance:{$portfolioId}:*",
             "performance_history:{$portfolioId}",
-            "portfolio_reports:{$portfolioId}",
         ];
 
         foreach ($patterns as $pattern) {

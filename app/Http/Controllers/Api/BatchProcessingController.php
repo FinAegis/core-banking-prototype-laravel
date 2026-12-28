@@ -2,17 +2,13 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Domain\Account\Workflows\BatchProcessingWorkflow;
 use App\Domain\Batch\Models\BatchJob;
 use App\Http\Controllers\Controller;
 use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Str;
-use InvalidArgumentException;
 use OpenApi\Attributes as OA;
-use Workflow\WorkflowStub;
 
 #[OA\Tag(
     name: 'Batch Processing',
@@ -24,7 +20,7 @@ class BatchProcessingController extends Controller
             path: '/api/batch-operations/execute',
             tags: ['Batch Processing'],
             summary: 'Execute batch operations',
-            description: 'Execute end-of-day batch processing operations with compensation support',
+            description: 'Not available. No operation is connected to the ledger yet.',
             security: [['bearerAuth' => []]],
             requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(required: ['operations'], properties: [
             new OA\Property(property: 'operations', type: 'array', items: new OA\Items(type: 'object', properties: [
@@ -38,144 +34,29 @@ class BatchProcessingController extends Controller
             ]))
         )]
     #[OA\Response(
-        response: 202,
-        description: 'Batch processing initiated successfully',
+        response: 501,
+        description: 'Batch operations are not available. Nothing was started.',
         content: new OA\JsonContent(properties: [
-        new OA\Property(property: 'message', type: 'string', example: 'Batch processing initiated successfully'),
-        new OA\Property(property: 'data', type: 'object', properties: [
-        new OA\Property(property: 'batch_id', type: 'string', example: 'batch_550e8400_e29b_41d4'),
-        new OA\Property(property: 'status', type: 'string', example: 'initiated'),
-        new OA\Property(property: 'operations_count', type: 'integer', example: 4),
-        new OA\Property(property: 'estimated_duration', type: 'string', example: '15-30 minutes'),
-        new OA\Property(property: 'started_at', type: 'string', format: 'date-time'),
-        new OA\Property(property: 'started_by', type: 'string', example: 'admin@finaegis.org'),
-        ]),
+        new OA\Property(property: 'message', type: 'string'),
+        new OA\Property(property: 'error', type: 'string', example: 'BATCH_OPERATIONS_NOT_AVAILABLE'),
         ])
-    )]
-    #[OA\Response(
-        response: 400,
-        description: 'Invalid batch operation request'
     )]
     #[OA\Response(
         response: 403,
         description: 'Forbidden - Admin access required'
     )]
-    #[OA\Response(
-        response: 422,
-        description: 'Validation error'
-    )]
-    public function executeBatch(Request $request): JsonResponse
+    public function executeBatch(): JsonResponse
     {
         // Only admins can execute batch operations
         if (! Auth::user()->hasRole('admin')) {
             return response()->json(['message' => 'Admin access required'], 403);
         }
 
-        $validated = $request->validate(
-            [
-                'operations'              => 'required|array|min:1',
-                'operations.*.type'       => 'required|string|in:account_interest,fee_collection,balance_reconciliation,report_generation,maintenance_tasks',
-                'operations.*.parameters' => 'required|array',
-                'operations.*.priority'   => 'integer|min:1|max:10',
-                'batch_name'              => 'nullable|string|max:255',
-                'schedule_time'           => 'nullable|date_format:Y-m-d H:i:s',
-                'retry_attempts'          => 'integer|min:0|max:5',
-            ]
-        );
-
-        try {
-            $batchId = 'batch_' . Str::uuid()->toString();
-
-            // Validate each operation has required parameters
-            foreach ($validated['operations'] as $index => $operation) {
-                $this->validateOperationParameters($operation);
-            }
-
-            // Start the batch processing workflow
-            $workflow = WorkflowStub::make(BatchProcessingWorkflow::class);
-
-            // Create batch job record for tracking
-            /** @var \App\Models\User $user */
-            $user = Auth::user();
-            $batchJob = BatchJob::create([
-                'uuid'        => $batchId,
-                'name'        => $validated['batch_name'] ?? 'EOD_' . now()->format('Y_m_d'),
-                'type'        => 'batch_operations',
-                'status'      => 'pending',
-                'total_items' => count($validated['operations']),
-                'user_uuid'   => $user->uuid,
-                'metadata'    => [
-                    'operations'     => $validated['operations'],
-                    'retry_attempts' => $validated['retry_attempts'] ?? 3,
-                ],
-            ]);
-
-            // Execute in background if scheduled, otherwise execute immediately
-            if (isset($validated['schedule_time'])) {
-                $scheduledAt = \Carbon\Carbon::parse($validated['schedule_time']);
-                $delaySeconds = now()->diffInSeconds($scheduledAt, false);
-
-                if ($delaySeconds > 0) {
-                    // Schedule for future execution
-                    $batchJob->update([
-                        'status'       => 'scheduled',
-                        'scheduled_at' => $scheduledAt,
-                    ]);
-
-                    // Dispatch with delay
-                    dispatch(function () use ($workflow, $validated, $batchId, $batchJob) {
-                        $batchJob->update(['status' => 'processing', 'started_at' => now()]);
-                        $workflow->execute($validated['operations'], $batchId);
-                    })->delay($scheduledAt);
-
-                    $status = 'scheduled';
-                } else {
-                    // Scheduled time is in the past, execute immediately
-                    $batchJob->update(['status' => 'processing', 'started_at' => now()]);
-                    $workflow->execute($validated['operations'], $batchId);
-                    $status = 'initiated';
-                }
-            } else {
-                // Execute immediately in background
-                $batchJob->update(['status' => 'processing', 'started_at' => now()]);
-                $workflow->execute($validated['operations'], $batchId);
-                $status = 'initiated';
-            }
-
-            return response()->json(
-                [
-                    'message' => 'Batch processing initiated successfully',
-                    'data'    => [
-                        'batch_id'           => $batchId,
-                        'status'             => $status,
-                        'operations_count'   => count($validated['operations']),
-                        'batch_name'         => $validated['batch_name'] ?? 'EOD_' . now()->format('Y_m_d'),
-                        'estimated_duration' => $this->estimateDuration($validated['operations']),
-                        'started_at'         => now()->toISOString(),
-                        'started_by'         => $user->email,
-                        'retry_attempts'     => $validated['retry_attempts'] ?? 3,
-                    ],
-                ],
-                202
-            );
-        } catch (Exception $e) {
-            logger()->error(
-                'Batch processing initiation failed',
-                [
-                    'operations' => $validated['operations'],
-                    'error'      => $e->getMessage(),
-                    'user_id'    => Auth::id(),
-                ]
-            );
-
-            return response()->json(
-                [
-                    'message' => 'Batch processing initiation failed',
-                    'error'   => 'An internal error occurred. Please try again later.',
-                ],
-                500
-            );
-        }
+        // No operation is connected to the ledger yet, so nothing may be called started.
+        return response()->json([
+            'message' => 'Batch operations are not available. Nothing was started.',
+            'error'   => 'BATCH_OPERATIONS_NOT_AVAILABLE',
+        ], 501);
     }
 
         #[OA\Get(
@@ -520,56 +401,6 @@ class BatchProcessingController extends Controller
                 ],
                 500
             );
-        }
-    }
-
-    /**
-     * Validate operation-specific parameters.
-     */
-    private function validateOperationParameters(array $operation): void
-    {
-        $type = $operation['type'];
-        $parameters = $operation['parameters'];
-
-        switch ($type) {
-            case 'account_interest':
-                if (! isset($parameters['rate']) || ! is_numeric($parameters['rate'])) {
-                    throw new InvalidArgumentException('Interest rate is required for account_interest operation');
-                }
-                break;
-            case 'fee_collection':
-                if (! isset($parameters['fee_type'])) {
-                    throw new InvalidArgumentException('Fee type is required for fee_collection operation');
-                }
-                break;
-            case 'balance_reconciliation':
-                if (! isset($parameters['date'])) {
-                    throw new InvalidArgumentException('Date is required for balance_reconciliation operation');
-                }
-                break;
-            case 'report_generation':
-                if (! isset($parameters['report_type'])) {
-                    throw new InvalidArgumentException('Report type is required for report_generation operation');
-                }
-                break;
-        }
-    }
-
-    /**
-     * Estimate batch duration based on operations.
-     */
-    private function estimateDuration(array $operations): string
-    {
-        $estimatedMinutes = count($operations) * 5; // 5 minutes per operation on average
-
-        if ($estimatedMinutes < 10) {
-            return '5-10 minutes';
-        } elseif ($estimatedMinutes < 30) {
-            return '15-30 minutes';
-        } elseif ($estimatedMinutes < 60) {
-            return '30-60 minutes';
-        } else {
-            return '1-2 hours';
         }
     }
 }

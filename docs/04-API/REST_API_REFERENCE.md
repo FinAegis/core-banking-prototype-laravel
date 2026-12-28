@@ -1219,33 +1219,18 @@ The `bank_code` values must be keys of `UserBankPreference::AVAILABLE_BANKS`.
 
 ## Batch Operations
 
-Batch operations run system jobs such as interest, fee collection and reconciliation in one request. They belong to the `Banking` module and are for platform operators only.
+Batch operations are meant to run system jobs such as interest, fee collection and reconciliation in one request. They are not available yet: no operation is connected to the ledger, so starting one answers `501` with `BATCH_OPERATIONS_NOT_AVAILABLE` and saves nothing. The other endpoints read and cancel the batches that are already saved. They belong to the `Banking` module and are for platform operators only.
 
 The batch transfers and payments of the Batch domain are a separate feature. They run from the `/batch-processing` web pages, the GraphQL `createBatchJob` mutation and scheduled batches. They also need `BATCH_PROCESSING_ENABLED`, which is off by default in production. While it is off, a queued batch item moves no money.
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| POST | `/api/batch-operations/execute` | Start a batch |
+| POST | `/api/batch-operations/execute` | Not available, answers `501` |
 | GET | `/api/batch-operations/{batchId}/status` | Batch status |
 | GET | `/api/batch-operations` | Batch history |
 | POST | `/api/batch-operations/{batchId}/cancel` | Cancel a batch |
 
-### Start a Batch
-```http
-POST /api/batch-operations/execute
-Authorization: Bearer {token}
-Content-Type: application/json
-
-{
-  "batch_name": "Month-end run",
-  "operations": [
-    { "type": "fee_collection", "parameters": {} },
-    { "type": "balance_reconciliation", "parameters": {} }
-  ]
-}
-```
-
-The allowed operation types are `account_interest`, `fee_collection`, `balance_reconciliation`, `report_generation` and `maintenance_tasks`. `schedule_time` (format `Y-m-d H:i:s`) is optional. Cancelling a batch needs a `reason`.
+Cancelling a batch needs a `reason`.
 
 ## Transaction Reversal
 
