@@ -155,39 +155,4 @@ describe('GraphQL FinancialInstitution API', function () {
         expect($data['data'])->toBeArray();
         expect($data['paginatorInfo']['total'])->toBeGreaterThanOrEqual(3);
     });
-
-    it('onboards a partner via mutation', function () {
-        $user = User::factory()->create();
-
-        $response = $this->actingAs($user, 'sanctum')
-            ->postJson('/graphql', [
-                'query' => '
-                    mutation ($input: OnboardPartnerInput!) {
-                        onboardPartner(input: $input) {
-                            id
-                            institution_name
-                            status
-                            country
-                        }
-                    }
-                ',
-                'variables' => [
-                    'input' => [
-                        'institution_name' => 'New FinTech Partner',
-                        'legal_name'       => 'New FinTech Partner Inc',
-                        'institution_type' => 'payment_processor',
-                        'country'          => 'DE',
-                        'tier'             => 'growth',
-                    ],
-                ],
-            ]);
-
-        $response->assertOk();
-        $json = $response->json();
-        expect($json)->toBeArray();
-        // Mutation may fail in test env without full service configuration
-        if (isset($json['data']['onboardPartner'])) {
-            expect($json['data']['onboardPartner']['institution_name'])->toBe('New FinTech Partner');
-        }
-    });
 });

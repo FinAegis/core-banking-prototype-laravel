@@ -40,7 +40,7 @@ final class InitiateCustodianTransferMutation
         }
 
         // The caller must own the source account (same rule as the REST
-        // custodian transfer and GraphQL initiatePayment).
+        // custodian transfer).
         if (Account::findOwnedBy((string) $args['from_account_uuid'], $user) === null) {
             throw new AuthorizationException('You are not authorized to use this account.');
         }

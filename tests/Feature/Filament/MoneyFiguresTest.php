@@ -13,6 +13,7 @@ use App\Filament\Admin\Resources\ExchangeRateResource\Pages\ListExchangeRates;
 use App\Filament\Admin\Widgets\BankOperationsDashboard;
 use App\Models\User;
 use Filament\Facades\Filament;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 
@@ -20,7 +21,7 @@ function signInAsPanelAdmin(): void
 {
     Filament::setCurrentPanel(Filament::getPanel('admin'));
     Filament::setServingStatus(true);
-    test()->actingAs(User::factory()->withAdminRole()->createOne());
+    Auth::login(User::factory()->withAdminRole()->createOne());
 }
 
 function historyRow(Account $account, string $type, string $assetCode, int $amount): TransactionProjection
@@ -80,7 +81,9 @@ it('never deletes an exchange rate', function (): void {
 it('does not mark an old rate as fresh when the provider gives none', function (): void {
     signInAsPanelAdmin();
     $rate = ExchangeRate::factory()->create(['source' => 'test-provider', 'valid_at' => now()->subDays(3)]);
-    $this->mock(ExchangeRateService::class)->shouldReceive('fetchAndStoreRate')->once()->andReturnNull();
+    $service = Mockery::mock(ExchangeRateService::class);
+    $service->shouldReceive('fetchAndStoreRate')->once()->andReturnNull();
+    app()->instance(ExchangeRateService::class, $service);
 
     Livewire::test(ListExchangeRates::class)->callTableAction('refresh', $rate)->assertNotified('The provider gave no rate');
 

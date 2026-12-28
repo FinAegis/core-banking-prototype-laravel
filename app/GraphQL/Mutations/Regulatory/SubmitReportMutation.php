@@ -35,9 +35,11 @@ class SubmitReportMutation
         $report = RegulatoryReport::create([
             'report_type'            => $args['report_type'],
             'jurisdiction'           => $args['jurisdiction'],
-            'reporting_period_start' => $args['reporting_period_start'] ?? null,
-            'reporting_period_end'   => $args['reporting_period_end'] ?? null,
+            'reporting_period_start' => $args['reporting_period_start'],
+            'reporting_period_end'   => $args['reporting_period_end'],
             'status'                 => RegulatoryReport::STATUS_DRAFT,
+            'file_format'            => RegulatoryReport::FORMAT_JSON,
+            'generated_at'           => now(),
             'submitted_by'           => $user->name ?? (string) $user->id,
         ]);
 

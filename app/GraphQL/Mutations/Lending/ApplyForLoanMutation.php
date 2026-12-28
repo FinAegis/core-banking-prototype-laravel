@@ -37,9 +37,7 @@ class ApplyForLoanMutation
 
         // Return the read-model projection or create a fallback record.
         /** @var LoanApplication $application */
-        $application = LoanApplication::where('borrower_id', (string) $user->id)
-            ->latest()
-            ->first()
+        $application = LoanApplication::query()->find($result['applicationId'])
             ?? LoanApplication::create([
                 'borrower_id'      => (string) $user->id,
                 'requested_amount' => $args['requested_amount'],

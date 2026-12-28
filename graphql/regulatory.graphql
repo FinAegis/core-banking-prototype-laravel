@@ -20,8 +20,8 @@ type RegulatoryReport @model(class: "App\\Domain\\Regulatory\\Models\\Regulatory
 input SubmitReportInput {
     report_type: String!
     jurisdiction: String!
-    reporting_period_start: Date
-    reporting_period_end: Date
+    reporting_period_start: Date!
+    reporting_period_end: Date!
 }
 
 extend type Query @module(name: "Regulatory") {

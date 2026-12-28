@@ -127,11 +127,8 @@ describe('GraphQL Compliance API', function () {
 
         $response->assertOk();
         $json = $response->json();
-        expect($json)->toBeArray();
-        // Mutation may fail in test env without full service configuration
-        if (isset($json['data']['submitKycDocument'])) {
-            expect($json['data']['submitKycDocument']['status'])->toBe('pending');
-            expect($json['data']['submitKycDocument']['document_type'])->toBe('passport');
-        }
+        expect($json['errors'] ?? [])->toBe([]);
+        expect($json['data']['submitKycDocument']['status'])->toBe('pending');
+        expect($json['data']['submitKycDocument']['document_type'])->toBe('passport');
     });
 });

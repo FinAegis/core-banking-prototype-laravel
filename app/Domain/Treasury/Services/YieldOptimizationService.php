@@ -7,6 +7,7 @@ namespace App\Domain\Treasury\Services;
 use App\Domain\Treasury\Aggregates\TreasuryAggregate;
 use App\Domain\Treasury\ValueObjects\RiskProfile;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 
 class YieldOptimizationService
 {
@@ -62,6 +63,10 @@ class YieldOptimizationService
         RiskProfile $riskProfile,
         array $constraints = []
     ): array {
+        if ($totalAmount <= 0) {
+            throw new InvalidArgumentException('The amount to invest must be greater than zero.');
+        }
+
         // Filter instruments based on risk profile
         $eligibleInstruments = $this->filterInstrumentsByRisk($riskProfile);
 

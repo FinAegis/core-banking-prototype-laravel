@@ -133,11 +133,8 @@ describe('GraphQL Regulatory API', function () {
 
         $response->assertOk();
         $json = $response->json();
-        expect($json)->toBeArray();
-        // Mutation may fail in test env without full service configuration
-        if (isset($json['data']['submitReport'])) {
-            expect($json['data']['submitReport']['report_type'])->toBe('AML');
-            expect($json['data']['submitReport']['jurisdiction'])->toBe('UK');
-        }
+        expect($json['errors'] ?? [])->toBe([]);
+        expect($json['data']['submitReport']['report_type'])->toBe('AML');
+        expect($json['data']['submitReport']['jurisdiction'])->toBe('UK');
     });
 });

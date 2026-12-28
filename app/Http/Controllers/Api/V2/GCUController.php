@@ -211,7 +211,7 @@ class GCUController extends Controller
     public function activePolls(): JsonResponse
     {
         $polls = Poll::active()
-            ->where('metadata->basket_code', config('baskets.primary_code', 'GCU'))
+            ->whereJsonContains('metadata->basket_code', config('baskets.primary_code', 'GCU'))
             ->with(['votes'])
             ->get();
 

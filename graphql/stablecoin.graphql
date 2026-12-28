@@ -18,17 +18,6 @@ type StablecoinReserve @model(class: "App\\Domain\\Stablecoin\\Models\\Stablecoi
     updated_at: DateTime!
 }
 
-input MintStablecoinInput {
-    stablecoin_code: String!
-    amount: Float!
-    pool_id: String!
-}
-
-input RedeemStablecoinInput {
-    reserve_id: String!
-    amount: Float!
-}
-
 extend type Query @module(name: "Stablecoin") {
     stablecoinReserve(id: ID! @eq): StablecoinReserve
         @find
@@ -43,14 +32,4 @@ extend type Query @module(name: "Stablecoin") {
     ): [StablecoinReserve!]!
         @paginate(defaultCount: 15, model: "App\\Domain\\Stablecoin\\Models\\StablecoinReserve")
         @guard(with: ["sanctum"])
-}
-
-extend type Mutation @module(name: "Stablecoin") {
-    mintStablecoin(input: MintStablecoinInput! @spread): StablecoinReserve!
-        @guard(with: ["sanctum"])
-        @field(resolver: "App\\GraphQL\\Mutations\\Stablecoin\\MintStablecoinMutation")
-
-    redeemStablecoin(input: RedeemStablecoinInput! @spread): StablecoinReserve!
-        @guard(with: ["sanctum"])
-        @field(resolver: "App\\GraphQL\\Mutations\\Stablecoin\\RedeemStablecoinMutation")
 }

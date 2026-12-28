@@ -15,12 +15,6 @@ type CgoInvestment @model(class: "App\\Domain\\Cgo\\Models\\CgoInvestment") {
     updated_at: DateTime!
 }
 
-input CreateInvestmentInput {
-    amount: Float!
-    currency: String
-    payment_method: String
-}
-
 extend type Query @module(name: "Cgo") {
     investment(id: ID! @eq): CgoInvestment
         @find
@@ -35,10 +29,4 @@ extend type Query @module(name: "Cgo") {
         @paginate(defaultCount: 15, model: "App\\Domain\\Cgo\\Models\\CgoInvestment")
         @builder(method: "App\\GraphQL\\Builders\\OwnedByUser@userId")
         @guard(with: ["sanctum"])
-}
-
-extend type Mutation @module(name: "Cgo") {
-    createInvestment(input: CreateInvestmentInput! @spread): CgoInvestment!
-        @guard(with: ["sanctum"])
-        @field(resolver: "App\\GraphQL\\Mutations\\Cgo\\CreateInvestmentMutation")
 }

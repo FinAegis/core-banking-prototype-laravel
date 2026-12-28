@@ -115,11 +115,8 @@ describe('GraphQL Lending API', function () {
 
         $response->assertOk();
         $json = $response->json();
-        expect($json)->toBeArray();
-        // Mutation may fail or return different status in test env
-        if (isset($json['data']['applyForLoan'])) {
-            expect($json['data']['applyForLoan'])->toBeArray();
-            expect($json['data']['applyForLoan'])->toHaveKey('status');
-        }
+        expect($json['errors'] ?? [])->toBe([]);
+        expect($json['data']['applyForLoan'])->toBeArray();
+        expect($json['data']['applyForLoan'])->toHaveKey('status');
     });
 });

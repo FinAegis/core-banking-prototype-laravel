@@ -102,6 +102,7 @@ describe('GraphQL Exchange API', function () {
 
     it('places an order via mutation', function () {
         $user = User::factory()->create();
+        Account::factory()->create(['user_uuid' => $user->uuid]);
 
         $response = $this->actingAs($user, 'sanctum')
             ->postJson('/graphql', [
@@ -121,7 +122,7 @@ describe('GraphQL Exchange API', function () {
                 'variables' => [
                     'input' => [
                         'base_currency'  => 'BTC',
-                        'quote_currency' => 'USDT',
+                        'quote_currency' => 'EUR',
                         'type'           => 'buy',
                         'order_type'     => 'market',
                         'amount'         => 0.5,
@@ -131,11 +132,21 @@ describe('GraphQL Exchange API', function () {
 
         $response->assertOk();
         $json = $response->json();
-        expect($json)->toBeArray();
-        // Mutation may fail in test env without full service configuration
-        if (isset($json['data']['placeOrder'])) {
-            expect($json['data']['placeOrder']['type'])->toBe('buy');
-            expect($json['data']['placeOrder']['base_currency'])->toBe('BTC');
-        }
+        expect($json['errors'] ?? [])->toBe([]);
+        expect($json['data']['placeOrder']['type'])->toBe('buy');
+        expect($json['data']['placeOrder']['base_currency'])->toBe('BTC');
+        expect((float) $json['data']['placeOrder']['amount'])->toBe(0.5);
+    });
+
+    it('says why an order is refused', function () {
+        $user = User::factory()->create();
+        Account::factory()->create(['user_uuid' => $user->uuid]);
+
+        $response = $this->actingAs($user, 'sanctum')->postJson('/graphql', [
+            'query'     => 'mutation ($input: PlaceOrderInput!) { placeOrder(input: $input) { id } }',
+            'variables' => ['input' => ['base_currency' => 'BTC', 'quote_currency' => 'NOPE', 'type' => 'buy', 'order_type' => 'market', 'amount' => 0.5]],
+        ]);
+
+        expect($response->json('errors.0.message'))->toBe('Invalid currency pair');
     });
 });

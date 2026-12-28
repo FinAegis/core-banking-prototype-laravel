@@ -17,11 +17,6 @@ input CreatePortfolioInput {
     target_amount: Float
 }
 
-input RebalancePortfolioInput {
-    portfolio_id: String!
-    threshold: Float
-}
-
 extend type Query @module(name: "Treasury") {
     "Get an asset allocation by ID (operators only; asset allocations have no owner link)."
     portfolio(id: ID! @eq): AssetAllocation
@@ -46,9 +41,4 @@ extend type Mutation @module(name: "Treasury") {
     createPortfolio(input: CreatePortfolioInput! @spread): AssetAllocation!
         @guard(with: ["sanctum"])
         @field(resolver: "App\\GraphQL\\Mutations\\Treasury\\CreatePortfolioMutation")
-
-    "Rebalance an asset allocation (operators only)."
-    rebalancePortfolio(input: RebalancePortfolioInput! @spread): AssetAllocation!
-        @guard(with: ["sanctum"])
-        @field(resolver: "App\\GraphQL\\Mutations\\Treasury\\RebalancePortfolioMutation")
 }

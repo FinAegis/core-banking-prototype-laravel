@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In production, the decentralised finance and cross-chain modules no longer answer with made-up data. The lending markets, staking, flash loans, swaps and bridges that have no live connection now refuse the request. Before, they answered with sample rates and with invented transaction numbers. Outside production they still answer with simulated data, and the answer now says so in the field `simulated`.
 - The GraphQL mutation `initiateBridgeTransfer` needs the address of the sender. It creates a record only when the bridge accepted the transfer. Before, the mutation could not succeed at all.
 
+### Removed
+- Six GraphQL mutations that could not do their work are removed: `createInvestment`, `onboardPartner`, `initiatePayment`, `mintStablecoin`, `redeemStablecoin` and `rebalancePortfolio`. The REST API or the web pages do the same work.
+
 ### Fixed
 - GraphQL queries that ask for a status or a type now answer in seven modules: cross-chain, decentralised finance, governance, key management, mobile payments, trust certificates and x402 payments. Before, such a query always ended with an internal error.
 - A bridge transfer is called started only after the bridge service accepted it, and completed only after the money arrived. Before, a dry run on the blockchain was enough.
@@ -38,6 +41,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The withdrawal pages show each asset with its own number of decimals.
 - The value of basket holdings is calculated for whole units. Before, it was too high by the number of decimals of the basket.
 - The command `snapshot:create` finds the event streams. Before, it searched in the wrong table and found none. It refuses an unknown type.
+- The GraphQL mutation `placeOrder` accepts the amount and the price as numbers, and it says why an order is refused. Before, every order ended with an internal error.
+- The GraphQL mutations `createPortfolio` and `submitReport` work. Before, they always ended with an internal error. `submitReport` now needs both dates of the reporting period.
+- The GraphQL mutation `applyForLoan` returns the application that it created. Before, it could return an older one.
+
 
 ## [7.21.1] - 2026-12-27
 

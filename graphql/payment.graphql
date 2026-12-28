@@ -19,15 +19,6 @@ type PaymentTransaction @model(class: "App\\Domain\\Payment\\Models\\PaymentTran
     updated_at: DateTime!
 }
 
-input InitiatePaymentInput {
-    account_uuid: String!
-    amount: Float!
-    currency: String!
-    type: String!
-    payment_method: String
-    reference: String
-}
-
 extend type Query @module(name: "Payment") {
     payment(id: ID! @eq): PaymentTransaction
         @find
@@ -44,10 +35,4 @@ extend type Query @module(name: "Payment") {
         @paginate(defaultCount: 15, model: "App\\Domain\\Payment\\Models\\PaymentTransaction")
         @builder(method: "App\\GraphQL\\Builders\\OwnedByUser@accountUuid")
         @guard(with: ["sanctum"])
-}
-
-extend type Mutation @module(name: "Payment") {
-    initiatePayment(input: InitiatePaymentInput! @spread): PaymentTransaction!
-        @guard(with: ["sanctum"])
-        @field(resolver: "App\\GraphQL\\Mutations\\Payment\\InitiatePaymentMutation")
 }

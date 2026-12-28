@@ -123,47 +123,4 @@ describe('GraphQL CGO API', function () {
         expect($data['data'])->toBeArray();
         expect($data['paginatorInfo']['total'])->toBeGreaterThanOrEqual(3);
     });
-
-    it('creates an investment via mutation', function () {
-        $user = User::factory()->create();
-        CgoPricingRound::create([
-            'round_number'         => 1,
-            'name'                 => 'Active Round',
-            'share_price'          => 15.0000,
-            'max_shares_available' => 5000.0000,
-            'shares_sold'          => 0.0000,
-            'total_raised'         => 0.00,
-            'is_active'            => true,
-            'started_at'           => now(),
-        ]);
-
-        $response = $this->actingAs($user, 'sanctum')
-            ->postJson('/graphql', [
-                'query' => '
-                    mutation ($input: CreateInvestmentInput!) {
-                        createInvestment(input: $input) {
-                            id
-                            amount
-                            status
-                            currency
-                        }
-                    }
-                ',
-                'variables' => [
-                    'input' => [
-                        'amount'         => 2500.0,
-                        'currency'       => 'USD',
-                        'payment_method' => 'stripe',
-                    ],
-                ],
-            ]);
-
-        $response->assertOk();
-        $json = $response->json();
-        expect($json)->toBeArray();
-        // Mutation may fail in test env without full service configuration
-        if (isset($json['data']['createInvestment'])) {
-            expect($json['data']['createInvestment']['status'])->toBe('pending');
-        }
-    });
 });
