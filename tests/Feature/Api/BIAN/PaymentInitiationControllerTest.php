@@ -26,60 +26,43 @@ it('rejects payment with insufficient funds', function () {
         ->assertJsonPath('paymentInitiationTransaction.statusReason', 'Insufficient funds');
 });
 
-it('can schedule a future payment', function () {
+it('refuses a payment that it could not make today in dollars', function () {
     $user = User::factory()->create();
     Sanctum::actingAs($user, ['read', 'write', 'delete']);
 
     $payerAccount = Account::factory()->forUser($user)->withBalance(1000)->create();
     $payeeAccount = Account::factory()->create();
 
-    $response = $this->postJson('/api/bian/payment-initiation/initiate', [
+    $payment = [
         'payerReference' => $payerAccount->uuid,
         'payeeReference' => $payeeAccount->uuid,
         'paymentAmount'  => 300,
-        'paymentType'    => 'scheduled',
-        'valueDate'      => now()->addDays(7)->toDateString(),
-    ]);
+        'paymentType'    => 'internal',
+    ];
 
-    $response->assertStatus(201)
-        ->assertJsonPath('paymentInitiationTransaction.paymentStatus', 'scheduled')
-        ->assertJsonPath('paymentInitiationTransaction.paymentSchedule.valueDate', now()->addDays(7)->toDateString());
+    foreach ([
+        'paymentType'     => 'scheduled',
+        'valueDate'       => now()->addDays(7)->toDateString(),
+        'paymentCurrency' => 'EUR',
+    ] as $field => $value) {
+        $this->postJson('/api/bian/payment-initiation/initiate', [...$payment, $field => $value])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors([$field]);
+    }
+
+    expect($payerAccount->refresh()->getBalance('USD'))->toBe(1000);
 });
 
-it('can update a payment transaction', function () {
-    $user = User::factory()->create();
-    Sanctum::actingAs($user, ['read', 'write', 'delete']);
+it('does not claim to cancel or execute an unknown payment', function () {
+    Sanctum::actingAs(User::factory()->create(), ['read', 'write', 'delete']);
     $crReferenceId = Str::uuid()->toString();
 
-    $response = $this->putJson("/api/bian/payment-initiation/{$crReferenceId}/update", [
+    $this->putJson("/api/bian/payment-initiation/{$crReferenceId}/update", [
         'paymentStatus' => 'cancelled',
         'statusReason'  => 'Customer requested cancellation',
-    ]);
-
-    $response->assertStatus(200)
-        ->assertJsonPath('paymentInitiationTransaction.updateAction', 'cancelled')
-        ->assertJsonPath('paymentInitiationTransaction.updateStatus', 'successful');
-});
-
-it('can execute a payment transaction', function () {
-    $user = User::factory()->create();
-    Sanctum::actingAs($user, ['read', 'write', 'delete']);
-    $crReferenceId = Str::uuid()->toString();
-
-    $response = $this->postJson("/api/bian/payment-initiation/{$crReferenceId}/execute", [
-        'executionMode' => 'immediate',
-    ]);
-
-    $response->assertStatus(200)
-        ->assertJsonStructure([
-            'paymentExecutionRecord' => [
-                'crReferenceId',
-                'executionMode',
-                'executionStatus',
-                'executionDateTime',
-            ],
-        ])
-        ->assertJsonPath('paymentExecutionRecord.executionStatus', 'completed');
+    ])->assertNotFound();
+    $this->postJson("/api/bian/payment-initiation/{$crReferenceId}/execute", ['executionMode' => 'immediate'])
+        ->assertNotFound();
 });
 
 it('can request payment status', function () {

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\BIAN;
 
 use App\Domain\Account\DataObjects\AccountUuid;
-use App\Domain\Account\DataObjects\Money;
 use App\Domain\Account\Ledger\MoneyHistory;
 use App\Domain\Account\Models\Account;
 use App\Domain\Account\Models\TransactionProjection;
@@ -50,10 +49,10 @@ class PaymentInitiationController extends Controller
         new OA\Property(property: 'payerReference', type: 'string', format: 'uuid', description: 'Payer account UUID'),
         new OA\Property(property: 'payeeReference', type: 'string', format: 'uuid', description: 'Payee account UUID'),
         new OA\Property(property: 'paymentAmount', type: 'integer', minimum: 1, description: 'Payment amount in cents'),
-        new OA\Property(property: 'paymentCurrency', type: 'string', pattern: '^[A-Z]{3}$', default: 'USD'),
+        new OA\Property(property: 'paymentCurrency', type: 'string', enum: ['USD'], default: 'USD'),
         new OA\Property(property: 'paymentPurpose', type: 'string', maxLength: 500),
-        new OA\Property(property: 'paymentType', type: 'string', enum: ['internal', 'external', 'instant', 'scheduled']),
-        new OA\Property(property: 'valueDate', type: 'string', format: 'date', description: 'For scheduled payments'),
+        new OA\Property(property: 'paymentType', type: 'string', enum: ['internal', 'external', 'instant']),
+        new OA\Property(property: 'valueDate', type: 'string', format: 'date', description: 'Only today. A payment is made at once.'),
         ]))
     )]
     #[OA\Response(
@@ -62,7 +61,7 @@ class PaymentInitiationController extends Controller
         content: new OA\JsonContent(properties: [
         new OA\Property(property: 'paymentInitiationTransaction', type: 'object', properties: [
         new OA\Property(property: 'crReferenceId', type: 'string', format: 'uuid'),
-        new OA\Property(property: 'paymentStatus', type: 'string', enum: ['completed', 'scheduled', 'failed']),
+        new OA\Property(property: 'paymentStatus', type: 'string', enum: ['completed', 'failed']),
         new OA\Property(property: 'paymentDetails', type: 'object', properties: [
         new OA\Property(property: 'payerReference', type: 'string'),
         new OA\Property(property: 'payerName', type: 'string'),
@@ -105,10 +104,15 @@ class PaymentInitiationController extends Controller
                 'payerReference'  => 'required|uuid|exists:accounts,uuid',
                 'payeeReference'  => 'required|uuid|exists:accounts,uuid|different:payerReference',
                 'paymentAmount'   => 'required|integer|min:1',
-                'paymentCurrency' => 'sometimes|string|size:3',
+                'paymentCurrency' => 'sometimes|in:USD',
                 'paymentPurpose'  => 'sometimes|string|max:500',
-                'paymentType'     => 'required|in:internal,external,instant,scheduled',
-                'valueDate'       => 'sometimes|date|after_or_equal:today',
+                'paymentType'     => 'required|in:internal,external,instant',
+                'valueDate'       => 'sometimes|date|after_or_equal:today|before:tomorrow',
+            ],
+            [
+                'paymentCurrency.in' => 'Payments are made in USD only.',
+                'paymentType.in'     => 'The payment type must be internal, external or instant. Scheduled payments are not supported.',
+                'valueDate.before'   => 'The payment is made at once, so the value date can only be today.',
             ]
         );
 
@@ -142,28 +146,22 @@ class PaymentInitiationController extends Controller
         // Generate Control Record Reference ID
         $crReferenceId = Str::uuid()->toString();
 
-        // Execute payment if immediate
-        if ($validated['paymentType'] !== 'scheduled' || ! isset($validated['valueDate'])) {
-            $fromUuid = new AccountUuid($validated['payerReference']);
-            $toUuid = new AccountUuid($validated['payeeReference']);
-            $money = new Money($validated['paymentAmount']);
+        $fromUuid = new AccountUuid($validated['payerReference']);
+        $toUuid = new AccountUuid($validated['payeeReference']);
 
-            try {
-                $workflow = WorkflowStub::make(AssetTransferWorkflow::class);
-                $workflow->start(
-                    $fromUuid,
-                    $toUuid,
-                    'USD', // assetCode
-                    $validated['paymentAmount'], // amount as integer
-                    $validated['paymentPurpose'] ?? 'BIAN Payment Initiation',
-                    $crReferenceId
-                );
-                $status = 'completed';
-            } catch (Exception $e) {
-                $status = 'failed';
-            }
-        } else {
-            $status = 'scheduled';
+        try {
+            $workflow = WorkflowStub::make(AssetTransferWorkflow::class);
+            $workflow->start(
+                $fromUuid,
+                $toUuid,
+                'USD', // assetCode
+                $validated['paymentAmount'], // amount as integer
+                $validated['paymentPurpose'] ?? 'BIAN Payment Initiation',
+                $crReferenceId
+            );
+            $status = 'completed';
+        } catch (Exception $e) {
+            $status = 'failed';
         }
 
         $payerAccount->refresh();
@@ -210,7 +208,7 @@ class PaymentInitiationController extends Controller
         operationId: 'updatePayment',
         tags: ['BIAN'],
         summary: 'Update payment transaction',
-        description: 'Updates the status of a payment transaction (cancel, suspend, resume)',
+        description: 'A payment is made at once, so it can no longer be cancelled, suspended or resumed. The answer is always a refusal.',
         security: [['sanctum' => []]],
         parameters: [
         new OA\Parameter(name: 'crReferenceId', in: 'path', required: true, description: 'Control Record Reference ID', schema: new OA\Schema(type: 'string', format: 'uuid')),
@@ -221,17 +219,8 @@ class PaymentInitiationController extends Controller
         ]))
     )]
     #[OA\Response(
-        response: 200,
-        description: 'Payment updated successfully',
-        content: new OA\JsonContent(properties: [
-        new OA\Property(property: 'paymentInitiationTransaction', type: 'object', properties: [
-        new OA\Property(property: 'crReferenceId', type: 'string', format: 'uuid'),
-        new OA\Property(property: 'updateAction', type: 'string'),
-        new OA\Property(property: 'updateReason', type: 'string'),
-        new OA\Property(property: 'updateStatus', type: 'string', example: 'successful'),
-        new OA\Property(property: 'updateDateTime', type: 'string', format: 'date-time'),
-        ]),
-        ])
+        response: 409,
+        description: 'The payment is already completed'
     )]
     #[OA\Response(
         response: 404,
@@ -245,28 +234,16 @@ class PaymentInitiationController extends Controller
         response: 401,
         description: 'Unauthenticated'
     )]
-    public function update(Request $request, string $crReferenceId): JsonResponse
+    public function update(Request $request, MoneyHistory $history, string $crReferenceId): JsonResponse
     {
-        $validated = $request->validate(
+        $request->validate(
             [
                 'paymentStatus' => 'required|in:cancelled,suspended,resumed',
                 'statusReason'  => 'required|string|max:500',
             ]
         );
 
-        // In a real implementation, this would update the payment record
-        // For now, we'll return a simulated response
-        return response()->json(
-            [
-                'paymentInitiationTransaction' => [
-                    'crReferenceId'  => $crReferenceId,
-                    'updateAction'   => $validated['paymentStatus'],
-                    'updateReason'   => $validated['statusReason'],
-                    'updateStatus'   => 'successful',
-                    'updateDateTime' => now()->toIso8601String(),
-                ],
-            ]
-        );
+        return $this->refuseCompletedPayment($history, $crReferenceId);
     }
 
     /**
@@ -358,7 +335,7 @@ class PaymentInitiationController extends Controller
         operationId: 'executePayment',
         tags: ['BIAN'],
         summary: 'Execute payment transaction',
-        description: 'Executes a scheduled or pending payment transaction',
+        description: 'A payment is made at once when it is initiated, so it cannot be executed again. The answer is always a refusal.',
         security: [['sanctum' => []]],
         parameters: [
         new OA\Parameter(name: 'crReferenceId', in: 'path', required: true, description: 'Control Record Reference ID', schema: new OA\Schema(type: 'string', format: 'uuid')),
@@ -368,16 +345,8 @@ class PaymentInitiationController extends Controller
         ]))
     )]
     #[OA\Response(
-        response: 200,
-        description: 'Payment executed successfully',
-        content: new OA\JsonContent(properties: [
-        new OA\Property(property: 'paymentExecutionRecord', type: 'object', properties: [
-        new OA\Property(property: 'crReferenceId', type: 'string', format: 'uuid'),
-        new OA\Property(property: 'executionMode', type: 'string'),
-        new OA\Property(property: 'executionStatus', type: 'string', example: 'completed'),
-        new OA\Property(property: 'executionDateTime', type: 'string', format: 'date-time'),
-        ]),
-        ])
+        response: 409,
+        description: 'The payment is already completed'
     )]
     #[OA\Response(
         response: 404,
@@ -391,24 +360,35 @@ class PaymentInitiationController extends Controller
         response: 401,
         description: 'Unauthenticated'
     )]
-    public function execute(Request $request, string $crReferenceId): JsonResponse
+    public function execute(Request $request, MoneyHistory $history, string $crReferenceId): JsonResponse
     {
-        $validated = $request->validate(
+        $request->validate(
             [
                 'executionMode' => 'required|in:immediate,retry,force',
             ]
         );
 
-        // In a real implementation, this would execute a scheduled/pending payment
+        return $this->refuseCompletedPayment($history, $crReferenceId);
+    }
+
+    /**
+     * Payments are made when they are initiated, so there is never a waiting
+     * payment to change or to execute.
+     */
+    private function refuseCompletedPayment(MoneyHistory $history, string $crReferenceId): JsonResponse
+    {
+        $payment = $history->transfer($crReferenceId);
+
+        if ($payment === null || ! $this->userIsParty($payment)) {
+            abort(404, 'Payment transaction not found');
+        }
+
         return response()->json(
             [
-                'paymentExecutionRecord' => [
-                    'crReferenceId'     => $crReferenceId,
-                    'executionMode'     => $validated['executionMode'],
-                    'executionStatus'   => 'completed',
-                    'executionDateTime' => now()->toIso8601String(),
-                ],
-            ]
+                'error'   => 'PAYMENT_ALREADY_COMPLETED',
+                'message' => 'The payment is already completed and can no longer be changed.',
+            ],
+            409
         );
     }
 

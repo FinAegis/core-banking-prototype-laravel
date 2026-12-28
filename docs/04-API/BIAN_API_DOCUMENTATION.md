@@ -171,10 +171,11 @@ Authorization: Bearer {token}
   "paymentAmount": 1000,
   "paymentCurrency": "USD",
   "paymentPurpose": "Invoice #12345",
-  "paymentType": "internal",
-  "valueDate": "2024-01-20"
+  "paymentType": "internal"
 }
 ```
+
+A payment is made at once and in US dollars. Scheduled payments and other currencies are refused with the status 422.
 
 **Response**:
 ```json
@@ -194,7 +195,7 @@ Authorization: Bearer {token}
     },
     "paymentSchedule": {
       "initiationDate": "2024-01-15T10:30:00Z",
-      "valueDate": "2024-01-20"
+      "valueDate": "2024-01-15"
     },
     "balanceAfterPayment": {
       "payerBalance": 4000,
@@ -232,6 +233,8 @@ Authorization: Bearer {token}
   "executionMode": "immediate"
 }
 ```
+
+A payment is completed when it is initiated. The update and execute operations therefore answer with the status 409 for a completed payment, and with 404 for an unknown one.
 
 #### Behavior Qualifier Operations
 

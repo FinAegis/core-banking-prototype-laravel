@@ -43,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The command `snapshot:create` finds the event streams. Before, it searched in the wrong table and found none. It refuses an unknown type.
 - The GraphQL mutation `placeOrder` accepts the amount and the price as numbers, and it says why an order is refused. Before, every order ended with an internal error.
 - The GraphQL mutations `createPortfolio` and `submitReport` work. Before, they always ended with an internal error. `submitReport` now needs both dates of the reporting period.
+- The BIAN payment interface no longer says that a payment was cancelled, executed or scheduled when nothing happened. It refuses these requests, and it refuses a currency other than US dollars. Before, a payment in euros was made in dollars.
 - The GraphQL mutation `applyForLoan` returns the application that it created. Before, it could return an older one.
 
 

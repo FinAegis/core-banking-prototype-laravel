@@ -163,6 +163,21 @@ describe('transfers', function (): void {
             ->assertJsonPath('paymentStatusRecord.eventCount', 0);
     });
 
+    it('refuses to change or to repeat a completed payment', function (): void {
+        bookDeposit($this->account, 10000);
+        $transfer = bookTransfer($this->account, $this->other, 700);
+        $cancel = ['paymentStatus' => 'cancelled', 'statusReason' => 'Changed my mind'];
+
+        Sanctum::actingAs($this->owner, ['read', 'write', 'delete']);
+        $this->putJson("/api/bian/payment-initiation/{$transfer}/update", $cancel)
+            ->assertStatus(409)->assertJsonPath('error', 'PAYMENT_ALREADY_COMPLETED');
+        $this->postJson("/api/bian/payment-initiation/{$transfer}/execute", ['executionMode' => 'force'])
+            ->assertStatus(409)->assertJsonPath('error', 'PAYMENT_ALREADY_COMPLETED');
+
+        Sanctum::actingAs(User::factory()->create(), ['read', 'write', 'delete']);
+        $this->putJson("/api/bian/payment-initiation/{$transfer}/update", $cancel)->assertNotFound();
+    });
+
     it('answers not found for a reference that is not an identifier', function (): void {
         Sanctum::actingAs($this->owner, ['read', 'write', 'delete']);
 
