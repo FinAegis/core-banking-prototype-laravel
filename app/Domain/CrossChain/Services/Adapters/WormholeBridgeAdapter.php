@@ -14,6 +14,7 @@ use App\Infrastructure\Web3\AbiEncoder;
 use App\Infrastructure\Web3\EthRpcClient;
 use App\Support\SimulatedData;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -28,6 +29,8 @@ use RuntimeException;
  */
 class WormholeBridgeAdapter implements BridgeAdapterInterface
 {
+    use StartsTransferAtRelayer;
+
     private const SUPPORTED_CHAINS = [
         'ethereum', 'polygon', 'bsc', 'arbitrum', 'optimism', 'base', 'solana',
     ];
@@ -77,6 +80,8 @@ class WormholeBridgeAdapter implements BridgeAdapterInterface
         string $token,
         string $amount,
     ): BridgeQuote {
+        SimulatedData::refuseInProduction('Wormhole bridge quote');
+
         $feeData = $this->estimateFee($sourceChain, $destChain, $token, $amount);
         $outputAmount = bcsub($amount, $feeData['fee'], 8);
 
@@ -292,9 +297,10 @@ class WormholeBridgeAdapter implements BridgeAdapterInterface
     ): array {
         $sourceChainId = self::CHAIN_IDS[$quote->getSourceChain()->value] ?? 0;
 
-        $response = Http::timeout(30)
-            ->withHeaders(['Content-Type' => 'application/json'])
-            ->post($guardianRpc . '/v1/token_bridge/transfer', [
+        return $this->startAtRelayer(
+            'Wormhole relayer',
+            $guardianRpc . '/v1/token_bridge/transfer',
+            [
                 'source_chain_id' => $sourceChainId,
                 'target_chain_id' => $destChainId,
                 'token'           => $quote->route->token,
@@ -302,28 +308,10 @@ class WormholeBridgeAdapter implements BridgeAdapterInterface
                 'sender'          => $senderAddress,
                 'recipient'       => $recipientAddress,
                 'relayer_fee'     => $quote->fee,
-            ]);
-
-        if (! $response->successful()) {
-            Log::error('Wormhole Guardian API: Bridge initiation failed', [
-                'status' => $response->status(),
-                'body'   => $response->json(),
-            ]);
-
-            return [
-                'transaction_id' => 'wormhole-failed-' . Str::uuid()->toString(),
-                'status'         => BridgeStatus::FAILED,
-                'source_tx_hash' => null,
-            ];
-        }
-
-        $data = $response->json();
-
-        return [
-            'transaction_id' => (string) ($data['sequence'] ?? $data['transaction_id'] ?? Str::uuid()->toString()),
-            'status'         => BridgeStatus::INITIATED,
-            'source_tx_hash' => (string) ($data['tx_hash'] ?? null),
-        ];
+            ],
+            ['sequence', 'transaction_id'],
+            'tx_hash',
+        );
     }
 
     /**
@@ -337,8 +325,18 @@ class WormholeBridgeAdapter implements BridgeAdapterInterface
     private function getStatusViaRpc(string $guardianRpc, string $transactionId): array
     {
         // Step 1: Poll Guardian RPC for VAA status
-        $response = Http::timeout(15)
-            ->get($guardianRpc . '/v1/signed_vaa/' . $transactionId);
+        try {
+            $response = Http::timeout(15)->get($guardianRpc . '/v1/signed_vaa/' . $transactionId);
+        } catch (HttpClientException) {
+            Log::warning('Wormhole: No answer to a status check');
+
+            return [
+                'status'         => BridgeStatus::CONFIRMING,
+                'source_tx_hash' => null,
+                'dest_tx_hash'   => null,
+                'confirmations'  => 0,
+            ];
+        }
 
         if (! $response->successful()) {
             Log::warning('Wormhole RPC: Status check failed', [

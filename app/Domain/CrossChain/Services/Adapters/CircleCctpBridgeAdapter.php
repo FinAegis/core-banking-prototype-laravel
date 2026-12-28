@@ -14,6 +14,7 @@ use App\Infrastructure\Web3\AbiEncoder;
 use App\Infrastructure\Web3\EthRpcClient;
 use App\Support\SimulatedData;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -30,6 +31,8 @@ use RuntimeException;
  */
 class CircleCctpBridgeAdapter implements BridgeAdapterInterface
 {
+    use StartsTransferAtRelayer;
+
     private const SUPPORTED_CHAINS = [
         'ethereum', 'polygon', 'arbitrum', 'base',
     ];
@@ -75,6 +78,8 @@ class CircleCctpBridgeAdapter implements BridgeAdapterInterface
         string $token,
         string $amount,
     ): BridgeQuote {
+        SimulatedData::refuseInProduction('Circle bridge quote');
+
         $feeData = $this->estimateFee($sourceChain, $destChain, $token, $amount);
         /** @var numeric-string $numericAmount */
         $numericAmount = $amount;
@@ -289,37 +294,20 @@ class CircleCctpBridgeAdapter implements BridgeAdapterInterface
     ): array {
         $sourceDomain = self::DOMAIN_IDS[$quote->getSourceChain()->value] ?? 0;
 
-        $response = Http::timeout(30)
-            ->withHeaders(['Content-Type' => 'application/json'])
-            ->post($attestationApi . '/v1/burns', [
+        return $this->startAtRelayer(
+            'Circle transfer service',
+            $attestationApi . '/v1/burns',
+            [
                 'source_domain'      => $sourceDomain,
                 'destination_domain' => $destDomain,
                 'amount'             => $quote->inputAmount,
                 'burn_token'         => $quote->route->token,
                 'sender'             => $senderAddress,
                 'recipient'          => $recipientAddress,
-            ]);
-
-        if (! $response->successful()) {
-            Log::error('Circle CCTP: Burn initiation failed', [
-                'status' => $response->status(),
-                'body'   => $response->json(),
-            ]);
-
-            return [
-                'transaction_id' => 'cctp-failed-' . Str::uuid()->toString(),
-                'status'         => BridgeStatus::FAILED,
-                'source_tx_hash' => null,
-            ];
-        }
-
-        $data = $response->json();
-
-        return [
-            'transaction_id' => (string) ($data['message_hash'] ?? $data['id'] ?? Str::uuid()->toString()),
-            'status'         => BridgeStatus::INITIATED,
-            'source_tx_hash' => (string) ($data['source_tx_hash'] ?? null),
-        ];
+            ],
+            ['message_hash', 'id'],
+            'source_tx_hash',
+        );
     }
 
     /**
@@ -329,8 +317,18 @@ class CircleCctpBridgeAdapter implements BridgeAdapterInterface
      */
     private function getAttestationStatus(string $attestationApi, string $messageHash): array
     {
-        $response = Http::timeout(15)
-            ->get($attestationApi . '/v1/attestations/' . $messageHash);
+        try {
+            $response = Http::timeout(15)->get($attestationApi . '/v1/attestations/' . $messageHash);
+        } catch (HttpClientException) {
+            Log::warning('Circle CCTP: No answer to a status check');
+
+            return [
+                'status'         => BridgeStatus::CONFIRMING,
+                'source_tx_hash' => null,
+                'dest_tx_hash'   => null,
+                'confirmations'  => 0,
+            ];
+        }
 
         if (! $response->successful()) {
             return [

@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Infrastructure\Web3;
 
 use App\Infrastructure\Monitoring\MetricsService;
+use Illuminate\Http\Client\HttpClientException;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -58,22 +61,20 @@ class EthRpcClient
 
         $this->checkCircuitBreaker($chain);
 
-        $response = Http::timeout(self::HTTP_TIMEOUT)
-            ->retry(self::RETRY_ATTEMPTS, self::RETRY_DELAY_MS)
-            ->post($rpcUrl, [
-                'jsonrpc' => '2.0',
-                'method'  => 'eth_call',
-                'params'  => [['to' => $to, 'data' => $data], 'latest'],
-                'id'      => 1,
-            ]);
+        $response = $this->post(
+            Http::timeout(self::HTTP_TIMEOUT)->retry(self::RETRY_ATTEMPTS, self::RETRY_DELAY_MS, throw: false),
+            $rpcUrl,
+            'eth_call',
+            [['to' => $to, 'data' => $data], 'latest'],
+        );
 
-        if ($response->failed()) {
+        if ($response === null || $response->failed()) {
             $this->recordFailure($chain);
 
             Log::error('EthRpcClient: HTTP request failed', [
                 'chain'  => $chain,
                 'to'     => $to,
-                'status' => $response->status(),
+                'status' => $response?->status(),
             ]);
 
             throw new RuntimeException("RPC call failed for chain: {$chain}");
@@ -117,18 +118,17 @@ class EthRpcClient
         $this->checkCircuitBreaker($chain);
 
         // Sent once: a repeat after a lost answer could move the money twice.
-        $response = Http::timeout(self::SEND_TX_TIMEOUT)
-            ->post($rpcUrl, [
-                'jsonrpc' => '2.0',
-                'method'  => 'eth_sendTransaction',
-                'params'  => [['from' => $from, 'to' => $to, 'data' => $data]],
-                'id'      => 1,
-            ]);
+        $response = $this->post(
+            Http::timeout(self::SEND_TX_TIMEOUT),
+            $rpcUrl,
+            'eth_sendTransaction',
+            [['from' => $from, 'to' => $to, 'data' => $data]],
+        );
 
-        if ($response->failed()) {
+        if ($response === null || $response->failed()) {
             $this->recordFailure($chain);
 
-            throw new RuntimeException("Transaction submission failed for chain: {$chain}");
+            throw new RuntimeException("Transaction submission failed for chain: {$chain}. It may still have been sent, so check before you repeat it.");
         }
 
         $result = $response->json();
@@ -139,7 +139,13 @@ class EthRpcClient
 
         $this->recordSuccess($chain);
 
-        return (string) ($result['result'] ?? '');
+        $hash = $result['result'] ?? null;
+
+        if (! is_string($hash) || $hash === '') {
+            throw new RuntimeException("The node for chain {$chain} gave no transaction hash. Check whether the transaction was sent before you repeat it.");
+        }
+
+        return $hash;
     }
 
     /**
@@ -158,15 +164,9 @@ class EthRpcClient
 
         $this->checkCircuitBreaker($chain);
 
-        $response = Http::timeout(self::HTTP_TIMEOUT)
-            ->post($rpcUrl, [
-                'jsonrpc' => '2.0',
-                'method'  => 'eth_getTransactionReceipt',
-                'params'  => [$txHash],
-                'id'      => 1,
-            ]);
+        $response = $this->post(Http::timeout(self::HTTP_TIMEOUT), $rpcUrl, 'eth_getTransactionReceipt', [$txHash]);
 
-        if ($response->failed()) {
+        if ($response === null || $response->failed()) {
             $this->recordFailure($chain);
 
             return null;
@@ -176,6 +176,21 @@ class EthRpcClient
 
         /** @var array<string, mixed>|null */
         return $response->json('result');
+    }
+
+    /**
+     * Null when the node gave no answer. The exception of the HTTP client holds
+     * the full address of the node, often with a key, so it stops here.
+     *
+     * @param  array<int, mixed>  $params
+     */
+    private function post(PendingRequest $request, string $rpcUrl, string $method, array $params): ?Response
+    {
+        try {
+            return $request->post($rpcUrl, ['jsonrpc' => '2.0', 'method' => $method, 'params' => $params, 'id' => 1]);
+        } catch (HttpClientException) {
+            return null;
+        }
     }
 
     /**

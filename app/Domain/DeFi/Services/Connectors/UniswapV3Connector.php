@@ -219,6 +219,11 @@ class UniswapV3Connector implements SwapProtocolInterface
             $amountOutRaw = $decoded[0] ?? '0';
             $onChainGasEstimate = $decoded[3] ?? '0';
 
+            // An address without the contract answers with nothing, which decodes to zero.
+            if (trim((string) $amountOutRaw, '0') === '') {
+                throw new RuntimeException("Uniswap V3 gave no price for {$fromToken}/{$toToken}.");
+            }
+
             // Convert from smallest unit back to human-readable
             $amountOut = bcdiv($amountOutRaw, bcpow('10', (string) $this->tokenDecimals($toToken)), 8);
             $priceImpact = $this->estimatePriceImpact($amount);

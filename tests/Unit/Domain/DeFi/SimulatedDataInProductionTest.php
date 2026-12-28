@@ -5,12 +5,14 @@ declare(strict_types=1);
 use App\Domain\CrossChain\Enums\BridgeProvider;
 use App\Domain\CrossChain\Enums\BridgeStatus;
 use App\Domain\CrossChain\Enums\CrossChainNetwork;
+use App\Domain\CrossChain\Exceptions\BridgeOutcomeUnknownException;
 use App\Domain\CrossChain\Services\Adapters\AxelarBridgeAdapter;
 use App\Domain\CrossChain\Services\Adapters\CircleCctpBridgeAdapter;
 use App\Domain\CrossChain\Services\Adapters\DemoBridgeAdapter;
 use App\Domain\CrossChain\Services\Adapters\LayerZeroBridgeAdapter;
 use App\Domain\CrossChain\Services\Adapters\WormholeBridgeAdapter;
 use App\Domain\CrossChain\Services\BridgeOrchestratorService;
+use App\Domain\CrossChain\Services\MultiChainPortfolioService;
 use App\Domain\CrossChain\ValueObjects\BridgeQuote;
 use App\Domain\CrossChain\ValueObjects\BridgeRoute;
 use App\Domain\DeFi\Contracts\LendingProtocolInterface;
@@ -25,6 +27,7 @@ use App\Domain\DeFi\ValueObjects\SwapQuote;
 use App\Exceptions\SimulatedInProductionException;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Laravel\Sanctum\Sanctum;
 
@@ -98,6 +101,9 @@ dataset('simulated answers', [
     'LayerZero quote'    => [fn () => app(LayerZeroBridgeAdapter::class)->getQuote(CrossChainNetwork::POLYGON, CrossChainNetwork::BASE, 'USDC', '1')],
     'LayerZero transfer' => [fn () => app(LayerZeroBridgeAdapter::class)->initiateBridge(simulatedBridgeQuote(BridgeProvider::LAYERZERO), SIM_WALLET, SIM_WALLET)],
     'LayerZero status'   => [fn () => app(LayerZeroBridgeAdapter::class)->getBridgeStatus('tx')],
+    'Wormhole quote'     => [fn () => app(WormholeBridgeAdapter::class)->getQuote(CrossChainNetwork::POLYGON, CrossChainNetwork::BASE, 'USDC', '10')],
+    'Circle quote'       => [fn () => app(CircleCctpBridgeAdapter::class)->getQuote(CrossChainNetwork::POLYGON, CrossChainNetwork::BASE, 'USDC', '10')],
+    'Portfolio balances' => [fn () => app(MultiChainPortfolioService::class)->getBalancesAcrossChains(SIM_WALLET)],
     'Wormhole transfer'  => [fn () => app(WormholeBridgeAdapter::class)->initiateBridge(simulatedBridgeQuote(BridgeProvider::WORMHOLE), SIM_WALLET, SIM_WALLET)],
     'Wormhole status'    => [fn () => app(WormholeBridgeAdapter::class)->getBridgeStatus('tx')],
     'Circle transfer'    => [fn () => app(CircleCctpBridgeAdapter::class)->initiateBridge(simulatedBridgeQuote(BridgeProvider::CIRCLE_CCTP), SIM_WALLET, SIM_WALLET)],
@@ -206,6 +212,32 @@ it('does not call a dry run a started transfer', function (string $adapter, Brid
 })->with([
     'Wormhole' => [WormholeBridgeAdapter::class, BridgeProvider::WORMHOLE],
     'Circle'   => [CircleCctpBridgeAdapter::class, BridgeProvider::CIRCLE_CCTP],
+]);
+
+it('says the outcome is unknown when the relayer gives no clear answer', function (string $adapter, BridgeProvider $provider, Closure $answer) {
+    app()->instance('env', 'production');
+    config([
+        'crosschain.wormhole.guardian_rpc' => 'https://relayer.example.com/secret-key',
+        'crosschain.cctp.attestation_api'  => 'https://relayer.example.com/secret-key',
+    ]);
+    Http::fake(['relayer.example.com*' => $answer]);
+
+    try {
+        app($adapter)->initiateBridge(simulatedBridgeQuote($provider), SIM_WALLET, SIM_WALLET);
+        $message = '';
+    } catch (BridgeOutcomeUnknownException $e) {
+        $message = $e->getMessage();
+    }
+
+    expect($message)->toContain('did not confirm')
+        ->and(str_contains($message, 'secret-key'))->toBeFalse();
+})->with([
+    'Wormhole' => [WormholeBridgeAdapter::class, BridgeProvider::WORMHOLE],
+    'Circle'   => [CircleCctpBridgeAdapter::class, BridgeProvider::CIRCLE_CCTP],
+])->with([
+    'no answer'     => [fn () => throw new ConnectionException('cURL error 28: timed out for https://relayer.example.com/secret-key')],
+    'server error'  => [fn () => Http::response('', 502)],
+    'no identifier' => [fn () => Http::response('<html>OK</html>')],
 ]);
 
 it('does not call an attested transfer completed before it arrives', function () {

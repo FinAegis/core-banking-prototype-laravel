@@ -109,6 +109,12 @@ describe('AbiEncoder', function () {
             expect(strlen($result))->toBe(10); // 0x + 8 hex chars
         });
 
+        it('gives the selectors that contracts on Ethereum know', function () {
+            expect($this->encoder->functionSelector('transfer(address,uint256)'))->toBe('0xa9059cbb')
+                ->and($this->encoder->functionSelector('balanceOf(address)'))->toBe('0x70a08231')
+                ->and($this->encoder->functionSelector('approve(address,uint256)'))->toBe('0x095ea7b3');
+        });
+
         it('produces different selectors for different functions', function () {
             $selector1 = $this->encoder->functionSelector('transfer(address,uint256)');
             $selector2 = $this->encoder->functionSelector('approve(address,uint256)');

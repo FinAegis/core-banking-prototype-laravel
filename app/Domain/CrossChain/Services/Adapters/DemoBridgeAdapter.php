@@ -20,8 +20,7 @@ use Illuminate\Support\Str;
  */
 class DemoBridgeAdapter implements BridgeAdapterInterface
 {
-    /** @var array<string, BridgeStatus> */
-    private array $transactionStatuses = [];
+    private const string TRANSACTION_PREFIX = 'demo-bridge-';
 
     public function getProvider(): BridgeProvider
     {
@@ -83,8 +82,7 @@ class DemoBridgeAdapter implements BridgeAdapterInterface
     ): array {
         SimulatedData::refuseInProduction('Demo bridge transfer');
 
-        $transactionId = 'demo-bridge-' . Str::uuid()->toString();
-        $this->transactionStatuses[$transactionId] = BridgeStatus::INITIATED;
+        $transactionId = self::TRANSACTION_PREFIX . Str::uuid()->toString();
 
         return [
             'transaction_id' => $transactionId,
@@ -97,7 +95,9 @@ class DemoBridgeAdapter implements BridgeAdapterInterface
     {
         SimulatedData::refuseInProduction('Demo bridge status');
 
-        $status = $this->transactionStatuses[$transactionId] ?? BridgeStatus::FAILED;
+        // A simulated transfer has arrived by the first time anyone asks. The next
+        // request may be served by another process, so the identifier has to be enough.
+        $status = str_starts_with($transactionId, self::TRANSACTION_PREFIX) ? BridgeStatus::COMPLETED : BridgeStatus::FAILED;
 
         return [
             'status'         => $status,

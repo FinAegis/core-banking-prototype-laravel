@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\GraphQL\Mutations\CrossChain;
 
 use App\Domain\CrossChain\Enums\CrossChainNetwork;
+use App\Domain\CrossChain\Exceptions\BridgeOutcomeUnknownException;
 use App\Domain\CrossChain\Exceptions\BridgeTransactionFailedException;
 use App\Domain\CrossChain\Exceptions\UnsupportedBridgeRouteException;
 use App\Domain\CrossChain\Models\BridgeTransaction;
@@ -24,7 +25,7 @@ class InitiateBridgeTransferMutation
 
     /**
      * A record is created only for a transfer the bridge accepted. A refusal is
-     * an error, never a "pending" record that nothing will ever finish.
+     * an error, and so is an unclear answer.
      *
      * @param  array<string, mixed>  $args
      *
@@ -64,6 +65,8 @@ class InitiateBridgeTransferMutation
                 recipientAddress: (string) $args['recipient_address'],
                 userUuid: $user->uuid,
             );
+        } catch (BridgeOutcomeUnknownException $e) {
+            throw new Error($e->getMessage());
         } catch (BridgeTransactionFailedException | UnsupportedBridgeRouteException | RuntimeException $e) {
             throw new Error('The bridge transfer was not started: ' . $e->getMessage());
         }

@@ -69,6 +69,27 @@ class CrossChainSwapSaga
     }
 
     /**
+     * Only money that is on the destination chain can be swapped there.
+     *
+     * @param  array{transaction_id: string, status: BridgeStatus}  $bridgeResult
+     */
+    public function hasArrived(CrossChainSwapQuote $quote, array $bridgeResult): bool
+    {
+        if ($bridgeResult['status'] === BridgeStatus::COMPLETED) {
+            return true;
+        }
+
+        return $this->bridgeOrchestrator->checkStatus(
+            $bridgeResult['transaction_id'],
+            $quote->bridgeQuote->getProvider(),
+            $quote->sourceChain,
+            $quote->destChain,
+            $quote->bridgeQuote->route->token,
+            $quote->bridgeQuote->inputAmount,
+        )['status'] === BridgeStatus::COMPLETED;
+    }
+
+    /**
      * Execute the swap step after a successful bridge.
      *
      * On failure, logs the compensation needed (tokens remain on dest chain).
