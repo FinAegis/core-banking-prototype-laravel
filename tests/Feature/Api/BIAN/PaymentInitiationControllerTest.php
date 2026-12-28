@@ -40,11 +40,13 @@ it('refuses a payment that it could not make today in dollars', function () {
         'paymentType'    => 'internal',
     ];
 
-    foreach ([
+    foreach (
+        [
         'paymentType'     => 'scheduled',
         'valueDate'       => now()->addDays(7)->toDateString(),
         'paymentCurrency' => 'EUR',
-    ] as $field => $value) {
+        ] as $field => $value
+    ) {
         $this->postJson('/api/bian/payment-initiation/initiate', [...$payment, $field => $value])
             ->assertStatus(422)
             ->assertJsonValidationErrors([$field]);

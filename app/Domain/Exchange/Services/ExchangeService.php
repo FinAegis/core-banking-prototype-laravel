@@ -13,6 +13,7 @@ use App\Domain\Exchange\Workflows\OrderMatchingWorkflow;
 use Brick\Math\BigDecimal;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use Ramsey\Uuid\Uuid;
 use Workflow\WorkflowStub;
 
 class ExchangeService implements ExchangeServiceInterface
@@ -238,11 +239,8 @@ class ExchangeService implements ExchangeServiceInterface
 
     private function ensureOrderBookExists(string $baseCurrency, string $quoteCurrency): void
     {
-        $orderBookId = $this->getOrderBookId($baseCurrency, $quoteCurrency);
-
-        $exists = OrderBookProjection::where('order_book_id', $orderBookId)->exists();
-
-        if (! $exists) {
+        if (! OrderBookProjection::forPair($baseCurrency, $quoteCurrency)->exists()) {
+            $orderBookId = $this->getOrderBookId($baseCurrency, $quoteCurrency);
             $orderBook = OrderBook::retrieve($orderBookId);
             $orderBook->initialize(
                 orderBookId: $orderBookId,
@@ -256,9 +254,15 @@ class ExchangeService implements ExchangeServiceInterface
         }
     }
 
+    /**
+     * A saved order book keeps its id. A new one gets a UUID that is always
+     * the same for the pair, because the columns hold a UUID.
+     */
     private function getOrderBookId(string $baseCurrency, string $quoteCurrency): string
     {
-        return "orderbook_{$baseCurrency}_{$quoteCurrency}";
+        $saved = OrderBookProjection::forPair($baseCurrency, $quoteCurrency)->value('order_book_id');
+
+        return is_string($saved) ? $saved : Uuid::uuid5(Uuid::NAMESPACE_URL, "orderbook:{$baseCurrency}/{$quoteCurrency}")->toString();
     }
 
     /**

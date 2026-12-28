@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Domain\Account\Models\Account;
 use App\Domain\Exchange\Projections\Order;
+use App\Domain\Exchange\Projections\OrderBook;
 use App\Models\User;
 use Illuminate\Support\Str;
 
@@ -136,6 +137,7 @@ describe('GraphQL Exchange API', function () {
         expect($json['data']['placeOrder']['type'])->toBe('buy');
         expect($json['data']['placeOrder']['base_currency'])->toBe('BTC');
         expect((float) $json['data']['placeOrder']['amount'])->toBe(0.5);
+        expect(Str::isUuid(OrderBook::query()->sole()->order_book_id))->toBeTrue();
     });
 
     it('says why an order is refused', function (array $change, string $message) {

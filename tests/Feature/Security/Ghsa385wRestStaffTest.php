@@ -546,21 +546,14 @@ describe('GraphQL createPortfolio', function (): void {
             ->and(AssetAllocation::query()->where('asset_class', 'g385_fixed_income')->exists())->toBeFalse();
     });
 
-    // The operator gets past the role check and the portfolio is optimised.
-    // (Storing the allocation row fails on its own, before and after this
-    // change: the model uses HasUuids on an integer id column.)
     it('lets platform operators through', function (string $role) use ($mutation, $input): void {
-        /** @var YieldOptimizationService&MockInterface $yield */
-        $yield = Mockery::mock(YieldOptimizationService::class);
-        $yield->shouldReceive('optimizePortfolio')->once()->andReturn([]);
-        app()->instance(YieldOptimizationService::class, $yield);
-
         $json = $this->actingAs(g385User($role), 'sanctum')
             ->postJson('/graphql', ['query' => $mutation, 'variables' => ['input' => $input]])
             ->assertOk()
             ->json();
 
-        expect($json['errors'][0]['message'] ?? null)->not->toBe('You are not authorized to create a portfolio.');
+        expect($json['errors'] ?? [])->toBe([])
+            ->and(AssetAllocation::query()->where('asset_class', 'g385_fixed_income')->exists())->toBeTrue();
     })->with(['admin', 'bank_admin']);
 });
 
