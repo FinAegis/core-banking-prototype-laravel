@@ -78,7 +78,7 @@
         "symfony/http-client": "^7.3"
     },
     "require-dev": {
-        "behat/behat": "^3.22",
+        "behat/behat": "^4.1",
         "behat/mink": "^1.12",
         "behat/mink-browserkit-driver": "^2.3",
         "dmore/behat-chrome-extension": "^1.4",
