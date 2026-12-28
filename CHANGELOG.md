@@ -12,10 +12,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- Laravel Cashier is upgraded to version 16. A migration adds two empty columns to `subscription_items`. The Stripe webhook also understands invoices in the newer Stripe format.
 - In production, the decentralised finance and cross-chain modules no longer answer with made-up data. The lending markets, staking, flash loans, swaps and bridges that have no live connection now refuse the request. Before, they answered with sample rates and with invented transaction numbers. Outside production they still answer with simulated data, and the answer now says so in the field `simulated`.
 - The GraphQL mutation `initiateBridgeTransfer` needs the address of the sender. It creates a record only when the bridge accepted the transfer. Before, the mutation could not succeed at all.
 
 ### Fixed
+- The page for card deposits lists the saved cards of a customer. Before, it failed for everybody with a saved card.
+- An investment paid through Stripe is sent as a whole number of cents. Before, an amount such as 19.99 became 1998.9999999999998, and Stripe refused it.
 - GraphQL queries that ask for a status or a type now answer in seven modules: cross-chain, decentralised finance, governance, key management, mobile payments, trust certificates and x402 payments. Before, such a query always ended with an internal error.
 - A bridge transfer is called started only after the bridge service accepted it, and completed only after the money arrived. Before, a dry run on the blockchain was enough.
 - A cross-chain swap starts the swap step only after the money arrived. Until then it answers with the status `bridging`. Before, it answered with `completed` at once.
