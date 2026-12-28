@@ -118,9 +118,7 @@ Feature: Basket Asset Management
 To add custom step definitions, edit the appropriate context file in `features/bootstrap/`:
 
 ```php
-/**
- * @Given I have a premium account
- */
+#[Given('I have a premium account')]
 public function iHaveAPremiumAccount()
 {
     $this->currentUser->update(['account_type' => 'premium']);
