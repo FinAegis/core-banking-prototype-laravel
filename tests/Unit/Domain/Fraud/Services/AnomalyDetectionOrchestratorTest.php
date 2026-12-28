@@ -82,10 +82,10 @@ class AnomalyDetectionOrchestratorTest extends TestCase
 
         $this->ruleEngineService->shouldReceive('evaluateSlidingWindows')
             ->once()
-            ->andReturn(['breaches' => []]);
+            ->andReturn([]);
         $this->ruleEngineService->shouldReceive('detectBurst')
             ->once()
-            ->andReturn(['is_burst' => false]);
+            ->andReturn(['burst_detected' => false, 'burst_ratio' => 0.0]);
 
         $result = $this->orchestrator->detectAnomalies(
             ['amount' => 50000],
@@ -111,14 +111,10 @@ class AnomalyDetectionOrchestratorTest extends TestCase
 
         $this->ruleEngineService->shouldReceive('evaluateSlidingWindows')
             ->once()
-            ->andReturn([
-                'breaches' => [
-                    ['window' => '1h', 'metric' => 'count', 'current' => 20, 'threshold' => 10, 'ratio' => 2.0],
-                ],
-            ]);
+            ->andReturn(['1h' => ['exceeded' => true, 'ratio' => 2.0, 'count' => 20, 'volume' => 0.0, 'max_count' => 10, 'max_volume' => 0.0]]);
         $this->ruleEngineService->shouldReceive('detectBurst')
             ->once()
-            ->andReturn(['is_burst' => false]);
+            ->andReturn(['burst_detected' => false, 'burst_ratio' => 0.0]);
 
         $result = $this->orchestrator->detectAnomalies(
             ['amount' => 100],
@@ -140,10 +136,10 @@ class AnomalyDetectionOrchestratorTest extends TestCase
 
         $this->ruleEngineService->shouldReceive('evaluateSlidingWindows')
             ->once()
-            ->andReturn(['breaches' => []]);
+            ->andReturn([]);
         $this->ruleEngineService->shouldReceive('detectBurst')
             ->once()
-            ->andReturn(['is_burst' => false]);
+            ->andReturn(['burst_detected' => false, 'burst_ratio' => 0.0]);
 
         $this->geoMathService->shouldReceive('isImpossibleTravel')
             ->once()
@@ -185,10 +181,10 @@ class AnomalyDetectionOrchestratorTest extends TestCase
 
         $this->ruleEngineService->shouldReceive('evaluateSlidingWindows')
             ->once()
-            ->andReturn(['breaches' => []]);
+            ->andReturn([]);
         $this->ruleEngineService->shouldReceive('detectBurst')
             ->once()
-            ->andReturn(['is_burst' => false]);
+            ->andReturn(['burst_detected' => false, 'burst_ratio' => 0.0]);
 
         $result = $this->orchestrator->detectAnomalies(
             ['amount' => 10000],
@@ -219,10 +215,10 @@ class AnomalyDetectionOrchestratorTest extends TestCase
 
         $this->ruleEngineService->shouldReceive('evaluateSlidingWindows')
             ->once()
-            ->andReturn(['breaches' => []]);
+            ->andReturn([]);
         $this->ruleEngineService->shouldReceive('detectBurst')
             ->once()
-            ->andReturn(['is_burst' => false]);
+            ->andReturn(['burst_detected' => false, 'burst_ratio' => 0.0]);
 
         $result = $this->orchestrator->detectAnomalies(
             ['amount' => 50],
@@ -241,10 +237,10 @@ class AnomalyDetectionOrchestratorTest extends TestCase
 
         $this->ruleEngineService->shouldReceive('evaluateSlidingWindows')
             ->once()
-            ->andReturn(['breaches' => []]);
+            ->andReturn([]);
         $this->ruleEngineService->shouldReceive('detectBurst')
             ->once()
-            ->andReturn(['is_burst' => false]);
+            ->andReturn(['burst_detected' => false, 'burst_ratio' => 0.0]);
 
         // Should not throw - graceful degradation
         $result = $this->orchestrator->detectAnomalies(['amount' => 100]);
@@ -264,14 +260,10 @@ class AnomalyDetectionOrchestratorTest extends TestCase
 
         $this->ruleEngineService->shouldReceive('evaluateSlidingWindows')
             ->once()
-            ->andReturn([
-                'breaches' => [
-                    ['window' => '5m', 'metric' => 'count', 'current' => 15, 'threshold' => 5, 'ratio' => 3.0],
-                ],
-            ]);
+            ->andReturn(['5m' => ['exceeded' => true, 'ratio' => 3.0, 'count' => 15, 'volume' => 0.0, 'max_count' => 5, 'max_volume' => 0.0]]);
         $this->ruleEngineService->shouldReceive('detectBurst')
             ->once()
-            ->andReturn(['is_burst' => true, 'burst_ratio' => 2.5]);
+            ->andReturn(['burst_detected' => true, 'burst_ratio' => 2.5]);
 
         $this->geoMathService->shouldReceive('isImpossibleTravel')
             ->once()
@@ -310,10 +302,10 @@ class AnomalyDetectionOrchestratorTest extends TestCase
 
         $this->ruleEngineService->shouldReceive('evaluateSlidingWindows')
             ->once()
-            ->andReturn(['breaches' => []]);
+            ->andReturn([]);
         $this->ruleEngineService->shouldReceive('detectBurst')
             ->once()
-            ->andReturn(['is_burst' => false]);
+            ->andReturn(['burst_detected' => false, 'burst_ratio' => 0.0]);
 
         // No user_id means no profile lookup
         $result = $this->orchestrator->detectAnomalies(['amount' => 100]);
@@ -333,10 +325,10 @@ class AnomalyDetectionOrchestratorTest extends TestCase
 
         $this->ruleEngineService->shouldReceive('evaluateSlidingWindows')
             ->once()
-            ->andReturn(['breaches' => []]);
+            ->andReturn([]);
         $this->ruleEngineService->shouldReceive('detectBurst')
             ->once()
-            ->andReturn(['is_burst' => false]);
+            ->andReturn(['burst_detected' => false, 'burst_ratio' => 0.0]);
 
         // Without a user in DB, behavioral detection returns null (no profile)
         $result = $this->orchestrator->detectAnomalies(

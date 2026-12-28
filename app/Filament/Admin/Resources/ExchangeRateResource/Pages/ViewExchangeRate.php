@@ -25,7 +25,7 @@ class ViewExchangeRate extends ViewRecord
                 ->color('warning')
                 ->action(
                     function () {
-                        $this->getRecord()->update(['valid_at' => now()]);
+                        ExchangeRateResource::refreshRate($this->getRecord());
                         $this->dispatch('$refresh');
                     }
                 )
@@ -44,11 +44,6 @@ class ViewExchangeRate extends ViewRecord
                     }
                 )
                 ->requiresConfirmation(fn () => $this->getRecord()->is_active),
-
-            Actions\DeleteAction::make()
-                ->label('Delete Rate')
-                ->icon('heroicon-m-trash')
-                ->requiresConfirmation(),
         ];
     }
 }

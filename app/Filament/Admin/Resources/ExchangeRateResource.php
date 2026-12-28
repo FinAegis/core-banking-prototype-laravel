@@ -5,16 +5,19 @@ declare(strict_types=1);
 namespace App\Filament\Admin\Resources;
 
 use App\Domain\Asset\Models\ExchangeRate;
+use App\Domain\Asset\Services\ExchangeRateService;
 use App\Filament\Admin\Resources\ExchangeRateResource\Pages;
 use App\Filament\Admin\Resources\ExchangeRateResource\Widgets;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Infolists;
 use Filament\Infolists\Infolist;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 
 class ExchangeRateResource extends Resource
 {
@@ -246,17 +249,12 @@ class ExchangeRateResource extends Resource
                 [
                     Tables\Actions\ViewAction::make(),
                     Tables\Actions\EditAction::make(),
-                    Tables\Actions\DeleteAction::make()
-                        ->requiresConfirmation(),
-
                     Tables\Actions\Action::make('refresh')
                         ->label('Refresh')
                         ->icon('heroicon-m-arrow-path')
                         ->color('warning')
                         ->action(
-                            function ($record) {
-                                $record->update(['valid_at' => now()]);
-                            }
+                            fn (ExchangeRate $record) => self::refreshRate($record)
                         )
                         ->requiresConfirmation()
                         ->visible(fn ($record) => $record->source !== ExchangeRate::SOURCE_MANUAL),
@@ -266,9 +264,6 @@ class ExchangeRateResource extends Resource
                 [
                     Tables\Actions\BulkActionGroup::make(
                         [
-                            Tables\Actions\DeleteBulkAction::make()
-                                ->requiresConfirmation(),
-
                             Tables\Actions\BulkAction::make('activate')
                                 ->label('Activate')
                                 ->icon('heroicon-m-check-circle')
@@ -393,6 +388,33 @@ class ExchangeRateResource extends Resource
                         ->collapsible(),
                 ]
             );
+    }
+
+    /**
+     * A rate is switched off, never deleted: bookings made with it keep
+     * pointing to it.
+     */
+    public static function canDelete(Model $record): bool
+    {
+        return false;
+    }
+
+    public static function canDeleteAny(): bool
+    {
+        return false;
+    }
+
+    /**
+     * Asks the provider for the current rate. The old rate is never just marked
+     * as fresh.
+     */
+    public static function refreshRate(ExchangeRate $record): void
+    {
+        $rate = app(ExchangeRateService::class)->fetchAndStoreRate($record->from_asset_code, $record->to_asset_code);
+
+        $rate !== null
+            ? Notification::make()->title('The current rate is stored')->success()->send()
+            : Notification::make()->title('The provider gave no rate')->body('The old rate has not changed.')->danger()->send();
     }
 
     public static function getRelations(): array

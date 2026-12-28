@@ -27,8 +27,8 @@ trait FinancialInputValidator
             throw new InvalidArgumentException("{$fieldName} cannot be empty");
         }
 
-        // UUID v4 pattern
-        $pattern = '/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i';
+        // Any version: new records get ordered UUIDs (version 7), older ones have version 4.
+        $pattern = '/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i';
 
         if (! preg_match($pattern, $value)) {
             throw new InvalidArgumentException("{$fieldName} must be a valid UUID");

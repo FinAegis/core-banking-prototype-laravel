@@ -66,7 +66,7 @@ class AnomalyDetectionOrchestrator
         }
 
         // 3. Velocity anomaly detection
-        $velocity = $this->runVelocityDetection($context);
+        $velocity = $this->runVelocityDetection($context, $profile);
         if ($velocity) {
             $results[] = $velocity;
             $highestScore = max($highestScore, $velocity['score']);
@@ -202,18 +202,22 @@ class AnomalyDetectionOrchestrator
     /**
      * Run velocity anomaly detection.
      */
-    protected function runVelocityDetection(array $context): ?array
+    protected function runVelocityDetection(array $context, ?BehavioralProfile $profile): ?array
     {
         try {
             $slidingWindows = $this->ruleEngineService->evaluateSlidingWindows($context);
-            $burstResult = $this->ruleEngineService->detectBurst($context);
+            $burstResult = $this->ruleEngineService->detectBurst(
+                $context + ['avg_daily_transaction_count' => $profile?->is_established ? $profile->avg_daily_transaction_count : 0]
+            );
 
             $windowScore = 0.0;
-            foreach ($slidingWindows['breaches'] ?? [] as $breach) {
-                $windowScore = max($windowScore, (float) ($breach['ratio'] ?? 1.0) * 40);
+            foreach ($slidingWindows as $window) {
+                if ($window['exceeded']) {
+                    $windowScore = max($windowScore, (float) $window['ratio'] * 40);
+                }
             }
 
-            $burstScore = ($burstResult['is_burst'] ?? false) ? min((float) ($burstResult['burst_ratio'] ?? 1.0) * 30, 80.0) : 0.0;
+            $burstScore = $burstResult['burst_detected'] ? min((float) $burstResult['burst_ratio'] * 30, 80.0) : 0.0;
             $highestScore = max($windowScore, $burstScore);
 
             if ($highestScore <= 0) {

@@ -89,56 +89,40 @@
                     </div>
 
                     <!-- Transaction Details -->
-                    @if($fraudCase->transaction)
+                    @if($fraudCase->amount !== null || $fraudCase->related_transactions)
                         <div class="bg-white dark:bg-gray-800 overflow-hidden shadow-sm sm:rounded-lg">
                             <div class="p-6">
                                 <h3 class="text-lg font-medium text-gray-900 dark:text-white mb-4">Transaction Details</h3>
-                                
+
                                 <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-6">
-                                    <div>
-                                        <dt class="text-sm font-medium text-gray-500 dark:text-gray-400">Transaction ID</dt>
-                                        <dd class="mt-1 text-sm text-gray-900 dark:text-white font-mono">
-                                            {{ $fraudCase->transaction->reference }}
-                                        </dd>
-                                    </div>
-                                    
-                                    <div>
-                                        <dt class="text-sm font-medium text-gray-500 dark:text-gray-400">Amount</dt>
-                                        <dd class="mt-1 text-sm text-gray-900 dark:text-white font-semibold">
-                                            ${{ number_format($fraudCase->transaction->amount / 100, 2) }} {{ $fraudCase->transaction->currency }}
-                                        </dd>
-                                    </div>
-                                    
-                                    <div>
-                                        <dt class="text-sm font-medium text-gray-500 dark:text-gray-400">Type</dt>
-                                        <dd class="mt-1 text-sm text-gray-900 dark:text-white">
-                                            {{ ucfirst($fraudCase->transaction->type) }}
-                                        </dd>
-                                    </div>
-                                    
-                                    <div>
-                                        <dt class="text-sm font-medium text-gray-500 dark:text-gray-400">Status</dt>
-                                        <dd class="mt-1 text-sm">
-                                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium 
-                                                {{ $fraudCase->transaction->status === 'completed' ? 'bg-green-100 text-green-800' : 
-                                                   ($fraudCase->transaction->status === 'pending' ? 'bg-yellow-100 text-yellow-800' : 'bg-red-100 text-red-800') }}">
-                                                {{ ucfirst($fraudCase->transaction->status) }}
-                                            </span>
-                                        </dd>
-                                    </div>
+                                    @if($fraudCase->amount !== null)
+                                        <div>
+                                            <dt class="text-sm font-medium text-gray-500 dark:text-gray-400">Amount</dt>
+                                            <dd class="mt-1 text-sm text-gray-900 dark:text-white font-semibold">
+                                                {{ preg_replace('/(\.\d\d\d*?)0+$/', '$1', $fraudCase->amount) }} {{ $fraudCase->currency }}
+                                            </dd>
+                                        </div>
+                                    @endif
+                                    @if($fraudCase->related_transactions)
+                                        <div>
+                                            <dt class="text-sm font-medium text-gray-500 dark:text-gray-400">Transactions</dt>
+                                            <dd class="mt-1 text-sm text-gray-900 dark:text-white font-mono">{{ implode(', ', array_filter($fraudCase->related_transactions, is_scalar(...))) }}</dd>
+                                        </div>
+                                    @endif
                                 </dl>
                             </div>
                         </div>
                     @endif
 
                     <!-- Risk Indicators -->
+                    @can('view_fraud_alerts')
                     <div class="bg-white dark:bg-gray-800 overflow-hidden shadow-sm sm:rounded-lg">
                         <div class="p-6">
                             <h3 class="text-lg font-medium text-gray-900 dark:text-white mb-4">Risk Indicators</h3>
                             
-                            @if($fraudCase->risk_indicators)
+                            @if($fraudCase->detection_rules)
                                 <ul class="space-y-3">
-                                    @foreach(json_decode($fraudCase->risk_indicators, true) as $indicator)
+                                    @foreach(array_filter($fraudCase->detection_rules, is_scalar(...)) as $indicator)
                                         <li class="flex items-start">
                                             <svg class="h-5 w-5 text-red-500 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
                                                 <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/>
@@ -152,28 +136,25 @@
                             @endif
                         </div>
                     </div>
+                    @endcan
 
                     <!-- Investigation Notes -->
-                    @if($fraudCase->investigator_notes || auth()->user()->can('manage_fraud_cases'))
+                    @can('view_fraud_alerts')
                         <div class="bg-white dark:bg-gray-800 overflow-hidden shadow-sm sm:rounded-lg">
                             <div class="p-6">
                                 <h3 class="text-lg font-medium text-gray-900 dark:text-white mb-4">Investigation Notes</h3>
-                                
-                                @if($fraudCase->investigator_notes)
-                                    <div class="prose dark:prose-invert max-w-none">
-                                        {{ $fraudCase->investigator_notes }}
+
+                                @forelse(array_filter($fraudCase->actions_taken ?? [], fn ($action) => is_string($action['note'] ?? null)) as $action)
+                                    <div class="mb-4">
+                                        <p class="text-sm text-gray-900 dark:text-white whitespace-pre-line">{{ $action['note'] }}</p>
+                                        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ $action['by'] ?? 'system' }}, {{ \Carbon\Carbon::parse($action['timestamp'])->format('M d, Y H:i') }}</p>
                                     </div>
-                                    @if($fraudCase->investigated_at)
-                                        <p class="mt-4 text-sm text-gray-500 dark:text-gray-400">
-                                            Last updated: {{ $fraudCase->investigated_at->format('M d, Y H:i') }}
-                                        </p>
-                                    @endif
-                                @else
+                                @empty
                                     <p class="text-sm text-gray-500 dark:text-gray-400">No investigation notes yet.</p>
-                                @endif
+                                @endforelse
                             </div>
                         </div>
-                    @endif
+                    @endcan
                 </div>
 
                 <!-- Sidebar -->
@@ -202,7 +183,7 @@
                                         
                                         <div>
                                             <label for="notes" class="block text-sm font-medium text-gray-700 dark:text-gray-300">Notes</label>
-                                            <textarea id="notes" name="notes" rows="3" class="mt-1 block w-full rounded-md border-gray-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm" placeholder="Add investigation notes...">{{ $fraudCase->investigator_notes }}</textarea>
+                                            <textarea id="notes" name="notes" rows="3" class="mt-1 block w-full rounded-md border-gray-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm" placeholder="Add investigation notes..."></textarea>
                                         </div>
                                         
                                         <button type="submit" class="w-full inline-flex justify-center items-center px-4 py-2 bg-indigo-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-indigo-700 active:bg-indigo-900 focus:outline-none focus:border-indigo-900 focus:ring focus:ring-indigo-300 disabled:opacity-25 transition">
@@ -224,15 +205,6 @@
                                     <p class="text-sm text-gray-600 dark:text-gray-400">
                                         If you have questions about this fraud case or need immediate assistance:
                                     </p>
-                                </div>
-                                
-                                <div class="border-t border-gray-200 dark:border-gray-700 pt-4">
-                                    <a href="tel:1-800-FRAUD-HELP" class="flex items-center text-indigo-600 hover:text-indigo-500">
-                                        <svg class="h-5 w-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"></path>
-                                        </svg>
-                                        1-800-FRAUD-HELP
-                                    </a>
                                 </div>
                                 
                                 <div>

@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace App\Filament\Admin\Widgets;
 
-use App\Domain\Account\Models\Transfer;
+use App\Domain\Account\Models\TransactionProjection;
 use App\Domain\Custodian\Models\CustodianAccount;
 use App\Domain\Custodian\Services\CustodianHealthMonitor;
 use App\Domain\Custodian\Services\DailyReconciliationService;
 use App\Filament\Admin\Traits\WidgetRespectsModuleVisibility;
+use Carbon\CarbonInterface;
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 
@@ -35,8 +36,8 @@ class BankOperationsDashboard extends BaseWidget
         $discrepancies = $latestReport['summary']['discrepancies_found'] ?? 0;
 
         // Get transfer statistics
-        $todayTransfers = Transfer::whereDate('created_at', today())->count();
-        $todayVolume = Transfer::whereDate('created_at', today())->sum('amount');
+        $todayTransfers = TransactionProjection::where('type', 'transfer_out')->whereDate('created_at', today())->count();
+        $todayVolume = $this->dollarVolume(today());
 
         // Get custodian account statistics
         $activeCustodianAccounts = CustodianAccount::where('status', 'active')->count();
@@ -48,8 +49,7 @@ class BankOperationsDashboard extends BaseWidget
             Stat::make('Bank Health', "{$healthyCount}/{$totalBanks} Healthy")
                 ->description('Active bank connectors')
                 ->descriptionIcon($healthyCount === $totalBanks ? 'heroicon-m-check-circle' : 'heroicon-m-exclamation-triangle')
-                ->color($healthyCount === $totalBanks ? 'success' : 'warning')
-                ->chart($this->getBankHealthChart()),
+                ->color($healthyCount === $totalBanks ? 'success' : 'warning'),
 
             Stat::make('Reconciliation Status', $discrepancies === 0 ? 'All Clear' : "{$discrepancies} Issues")
                 ->description($latestReport ? "Last check: {$latestReport['summary']['date']}" : 'No reports')
@@ -57,7 +57,7 @@ class BankOperationsDashboard extends BaseWidget
                 ->color($discrepancies === 0 ? 'success' : 'danger'),
 
             Stat::make('Today\'s Transfers', number_format($todayTransfers))
-                ->description('$' . number_format($todayVolume / 100, 2) . ' total volume')
+                ->description('$' . number_format($todayVolume / 100, 2) . ' moved in US dollars')
                 ->descriptionIcon('heroicon-m-arrow-trending-up')
                 ->chart($this->getTransferVolumeChart())
                 ->color('primary'),
@@ -69,16 +69,16 @@ class BankOperationsDashboard extends BaseWidget
         ];
     }
 
-    protected function getBankHealthChart(): array
+    /**
+     * Transfers in other currencies are counted but not added up: cents and
+     * satoshis have no common total.
+     */
+    private function dollarVolume(CarbonInterface $day): int
     {
-        // Generate sample health data for the last 7 days
-        $data = [];
-        for ($i = 6; $i >= 0; $i--) {
-            // Simulate health scores (0-100)
-            $data[] = rand(85, 100);
-        }
-
-        return $data;
+        return (int) TransactionProjection::where('type', 'transfer_out')
+            ->where('asset_code', 'USD')
+            ->whereDate('created_at', $day)
+            ->sum('amount');
     }
 
     protected function getTransferVolumeChart(): array
@@ -86,9 +86,7 @@ class BankOperationsDashboard extends BaseWidget
         // Get transfer volume for the last 7 days
         $data = [];
         for ($i = 6; $i >= 0; $i--) {
-            $volume = Transfer::whereDate('created_at', today()->subDays($i))
-                ->sum('amount');
-            $data[] = round($volume / 100000); // Convert to thousands
+            $data[] = round($this->dollarVolume(today()->subDays($i)) / 100000); // Convert to thousands
         }
 
         return $data;

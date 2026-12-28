@@ -92,8 +92,10 @@ class FraudAlertsController extends Controller
         }
 
         // Sort
-        $sortField = $request->get('sort', 'detected_at');
-        $sortDirection = $request->get('direction', 'desc');
+        $sortField = in_array($request->get('sort'), ['detected_at', 'case_number', 'status', 'severity', 'type', 'risk_score', 'amount'], true)
+            ? $request->get('sort')
+            : 'detected_at';
+        $sortDirection = $request->get('direction') === 'asc' ? 'asc' : 'desc';
         $query->orderBy($sortField, $sortDirection);
 
         $fraudCases = $query->paginate(20)->withQueryString();
@@ -161,7 +163,7 @@ class FraudAlertsController extends Controller
         // Check authorization
         if ($user->hasRole(['customer_private', 'customer_business'])) {
             // Customers can only view their own fraud cases
-            if ($fraudCase->subjectAccount && $fraudCase->subjectAccount->user_uuid !== $user->uuid) {
+            if ($fraudCase->subjectAccount?->user_uuid !== $user->uuid) {
                 abort(403);
             }
         } else {

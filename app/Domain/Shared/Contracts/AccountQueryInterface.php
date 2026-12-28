@@ -143,7 +143,6 @@ interface AccountQueryInterface
      *         type: string,
      *         asset_code: string,
      *         amount: string,
-     *         balance_after: string,
      *         reference: string,
      *         created_at: string
      *     }>,
@@ -168,8 +167,6 @@ interface AccountQueryInterface
      *     type: string,
      *     asset_code: string,
      *     amount: string,
-     *     balance_before: string,
-     *     balance_after: string,
      *     reference: string,
      *     metadata: array<string, mixed>,
      *     created_at: string

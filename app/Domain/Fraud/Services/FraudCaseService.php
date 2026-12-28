@@ -14,6 +14,7 @@ use App\Domain\Fraud\Models\FraudCase;
 use App\Domain\Fraud\Models\FraudRule;
 use App\Domain\Fraud\Models\FraudScore;
 use App\Models\User;
+use Closure;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -131,8 +132,8 @@ class FraudCaseService
             $case->recordAction('status_changed', ['from' => $from, 'to' => $status, 'by' => $by]);
 
             match ($status) {
-                FraudCase::STATUS_CONFIRMED                                  => $this->raiseOwnerRating($case),
-                FraudCase::STATUS_FALSE_POSITIVE, FraudCase::STATUS_RESOLVED => $this->restoreOwnerRating($case),
+                FraudCase::STATUS_CONFIRMED                                  => $this->rateOwnerAlone($case, $this->raiseOwnerRating(...)),
+                FraudCase::STATUS_FALSE_POSITIVE, FraudCase::STATUS_RESOLVED => $this->rateOwnerAlone($case, $this->restoreOwnerRating(...)),
                 default                                                      => null,
             };
         }
@@ -187,9 +188,9 @@ class FraudCaseService
         }
 
         if ($outcome === FraudScore::OUTCOME_FRAUD) {
-            $this->raiseOwnerRating($case);
+            $this->rateOwnerAlone($case, $this->raiseOwnerRating(...));
         } else {
-            $this->restoreOwnerRating($case);
+            $this->rateOwnerAlone($case, $this->restoreOwnerRating(...));
         }
 
         event(new FraudCaseResolved($case));
@@ -436,6 +437,21 @@ class FraudCaseService
 
         if (is_string($filters['date_to'] ?? null)) {
             $query->whereDate('created_at', '<=', $filters['date_to']);
+        }
+    }
+
+    /**
+     * Two corrections at once would each see the other case still holding the
+     * rating, and the owner would stay high risk. So they run one by one.
+     *
+     * @param  Closure(FraudCase): void  $change
+     */
+    private function rateOwnerAlone(FraudCase $case, Closure $change): void
+    {
+        $owner = $this->accountOwner($case);
+
+        if ($owner !== null) {
+            Cache::lock("fraud-case:owner-rating:{$owner->id}", 10)->block(5, fn () => $change($case));
         }
     }
 

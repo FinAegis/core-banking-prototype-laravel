@@ -328,7 +328,8 @@ class BasketAccountService
             }
 
             $basketValue = $this->valueCalculationService->calculateValue($basket);
-            $holdingValue = $basketValue->value * $balance->balance;
+            // The balance is in the smallest unit, and the value is for one whole unit.
+            $holdingValue = $basketValue->value * $basket->toAsset()->fromSmallestUnit($balance->balance);
 
             $holdings[] = [
                 'basket_code'     => $balance->asset_code,

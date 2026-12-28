@@ -32,7 +32,7 @@
                                 <div class="bg-gray-50 dark:bg-gray-700 rounded-lg p-4">
                                     <div class="text-sm text-gray-600 dark:text-gray-400">{{ $balance->asset->name }}</div>
                                     <div class="text-xl font-semibold text-gray-900 dark:text-gray-100">
-                                        {{ $balance->asset->symbol }} {{ number_format($balance->balance / 100, 2) }}
+                                        {{ $balance->asset->formatAmount($balance->balance) }}
                                     </div>
                                 </div>
                             @endforeach

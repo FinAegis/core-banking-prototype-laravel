@@ -3,7 +3,7 @@
 namespace App\Filament\Admin\Resources\AccountResource\Widgets;
 
 use App\Domain\Account\Models\Account;
-use App\Domain\Account\Models\Transaction;
+use App\Domain\Account\Models\TransactionProjection;
 use App\Domain\Account\Models\Turnover;
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
@@ -45,7 +45,7 @@ class AccountStatsOverview extends BaseWidget
         // Individual account stats
         $account = $this->record;
 
-        $lastTransaction = Transaction::where('account_uuid', $account->uuid)
+        $lastTransaction = TransactionProjection::where('account_uuid', $account->uuid)
             ->latest()
             ->first();
 
@@ -54,7 +54,7 @@ class AccountStatsOverview extends BaseWidget
             ->whereYear('created_at', now()->year)
             ->first();
 
-        $totalTransactions = Transaction::where('account_uuid', $account->uuid)->count();
+        $totalTransactions = TransactionProjection::where('account_uuid', $account->uuid)->count();
 
         return [
             Stat::make('Current Balance', '$' . number_format($account->balance / 100, 2))

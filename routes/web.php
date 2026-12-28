@@ -391,6 +391,21 @@ Route::get('/.well-known/assetlinks.json', function () {
     ], 200, ['Content-Type' => 'application/json']);
 })->name('well-known.assetlinks');
 
+// RFC 9116: tells security researchers where to report a problem in the
+// open-source project, so only the project site has the file.
+Route::get('/.well-known/security.txt', function () {
+    abort_unless(app()->environment('demo') || config('brand.show_promo_pages'), 404);
+
+    $repository = 'https://github.com/FinAegis/core-banking-prototype-laravel';
+
+    return response(implode("\n", [
+        'Contact: mailto:info@finaegis.org',
+        "Policy: {$repository}/security/policy",
+        'Preferred-Languages: en, lt',
+        'Expires: ' . now()->utc()->startOfMonth()->addMonths(6)->format('Y-m-d\TH:i:s\Z'),
+    ]) . "\n", 200, ['Content-Type' => 'text/plain; charset=utf-8']);
+})->name('well-known.security');
+
 Route::get('/status', [StatusController::class, 'index'])->name('status');
 
 // CGO pages follow MODULES_DISABLED (Cgo): 404 when disabled, names kept

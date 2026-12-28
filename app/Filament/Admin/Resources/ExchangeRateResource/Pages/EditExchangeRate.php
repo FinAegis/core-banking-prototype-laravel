@@ -19,11 +19,6 @@ class EditExchangeRate extends EditRecord
             Actions\ViewAction::make()
                 ->label('View Rate')
                 ->icon('heroicon-m-eye'),
-
-            Actions\DeleteAction::make()
-                ->label('Delete Rate')
-                ->icon('heroicon-m-trash')
-                ->requiresConfirmation(),
         ];
     }
 
