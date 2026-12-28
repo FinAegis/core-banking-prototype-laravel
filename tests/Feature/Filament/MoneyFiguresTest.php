@@ -61,8 +61,8 @@ it('counts the transactions of the account on its admin page', function (): void
 
     $stats = (new ReflectionMethod($widget, 'getStats'))->invoke($widget);
 
-    $values = collect($stats)->mapWithKeys(fn (Stat $stat): array => [(string) $stat->getLabel() => (string) $stat->getValue()]);
-    expect($values['Total Transactions'])->toBe('2');
+    $total = collect($stats)->sole(fn (Stat $stat): bool => $stat->getLabel() === 'Total Transactions');
+    expect($total->getValue())->toBe('2');
 });
 
 it('adds up only the transfers in dollars on the bank dashboard', function (): void {
