@@ -6,7 +6,7 @@ on:
       - 'features/**'
       - 'tests/behat/**'
       - 'features/bootstrap/**'
-      - 'behat.yml'
+      - 'behat.php'
       - '.github/workflows/behat-tests.yml'
   workflow_dispatch:
   workflow_call:

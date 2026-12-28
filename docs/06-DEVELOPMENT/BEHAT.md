@@ -38,7 +38,7 @@ Behat is already installed as a development dependency. These packages come with
 
 ### Test Suites
 
-The `behat.yml` configuration defines three suites:
+The `behat.php` configuration defines three suites:
 - `acceptance` runs the feature files in `features/` with `FeatureContext` and `LaravelFeatureContext`. It skips scenarios tagged `@web`, `@wip` or `@api`.
 - `api` runs the feature files in `features/api/` with `ApiContext`.
 - `web` runs the scenarios tagged `@web` with `WebContext` and `SubproductContext`.
@@ -167,4 +167,4 @@ The `.github/workflows/behat-tests.yml` workflow runs Behat in CI. It starts a L
 Behat uses the testing environment by default. Configure test settings in these files:
 - `.env.testing` holds the environment variables for testing.
 - `phpunit.xml` holds the database and other test settings.
-- `behat.yml` holds the Behat suites, profiles and the Mink base URL (`BEHAT_BASE_URL`).
+- `behat.php` holds the Behat suites, profiles and the Mink base URL (`BEHAT_BASE_URL`).

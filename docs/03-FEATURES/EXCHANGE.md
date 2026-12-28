@@ -99,7 +99,7 @@ The Filament admin panel has two resources in the Exchange group.
 
 ### Feature tests (Behat)
 `features/exchange.feature` describes trading scenarios such as the one below.
-The feature is tagged `@wip`, so the Behat suites in `behat.yml` skip it.
+The feature is tagged `@wip`, so the Behat suites in `behat.php` skip it.
 
 ```gherkin
 Feature: Exchange Trading

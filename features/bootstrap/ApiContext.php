@@ -1,5 +1,8 @@
 <?php
 
+use Behat\Hook\BeforeScenario;
+use Behat\Transformation\Transform;
+use Behat\Step\When;
 use Behat\Behat\Context\Context;
 use Behat\Behat\Tester\Exception\PendingException;
 use Behat\Gherkin\Node\PyStringNode;
@@ -23,9 +26,7 @@ class ApiContext implements Context
     private $currentUser;
     private $bearerToken;
 
-    /**
-     * @BeforeScenario
-     */
+    #[BeforeScenario]
     public function setUp()
     {
         $this->baseUrl = config('app.url', 'http://localhost:8000');
@@ -35,9 +36,7 @@ class ApiContext implements Context
         ];
     }
 
-    /**
-     * @Given I am authenticated as :email
-     */
+    #[Given('I am authenticated as :email')]
     public function iAmAuthenticatedAs($email)
     {
         $user = User::where('email', $email)->firstOrFail();
@@ -49,9 +48,7 @@ class ApiContext implements Context
         $this->headers['Authorization'] = 'Bearer ' . $token;
     }
 
-    /**
-     * @Given I have the following headers:
-     */
+    #[Given('I have the following headers:')]
     public function iHaveTheFollowingHeaders(TableNode $table)
     {
         foreach ($table->getRowsHash() as $key => $value) {
@@ -59,17 +56,13 @@ class ApiContext implements Context
         }
     }
 
-    /**
-     * @Given I have the following payload:
-     */
+    #[Given('I have the following payload:')]
     public function iHaveTheFollowingPayload(PyStringNode $payload)
     {
         $this->payload = json_decode($payload->getRaw(), true);
     }
 
-    /**
-     * @When I send a :method request to :endpoint
-     */
+    #[When('I send a :method request to :endpoint')]
     public function iSendARequestTo($method, $endpoint)
     {
         $url = $this->baseUrl . $endpoint;
@@ -92,9 +85,7 @@ class ApiContext implements Context
         }
     }
 
-    /**
-     * @Then the response status code should be :code
-     */
+    #[Then('the response status code should be :code')]
     public function theResponseStatusCodeShouldBe($code)
     {
         $actualCode = $this->response->getStatusCode();
@@ -106,9 +97,7 @@ class ApiContext implements Context
         }
     }
 
-    /**
-     * @Then the response should contain:
-     */
+    #[Then('the response should contain:')]
     public function theResponseShouldContain(PyStringNode $expectedJson)
     {
         $expected = json_decode($expectedJson->getRaw(), true);
@@ -117,9 +106,7 @@ class ApiContext implements Context
         $this->assertArrayContains($expected, $actual);
     }
 
-    /**
-     * @Then the response should have a :key field
-     */
+    #[Then('the response should have a :key field')]
     public function theResponseShouldHaveAField($key)
     {
         $data = $this->response->json();
@@ -129,9 +116,7 @@ class ApiContext implements Context
         }
     }
 
-    /**
-     * @Then the response :key field should equal :value
-     */
+    #[Then('the response :key field should equal :value')]
     public function theResponseFieldShouldEqual($key, $value)
     {
         $data = $this->response->json();
@@ -147,9 +132,7 @@ class ApiContext implements Context
         }
     }
 
-    /**
-     * @Then the response should be empty
-     */
+    #[Then('the response should be empty')]
     public function theResponseShouldBeEmpty()
     {
         $content = $this->response->getContent();
@@ -158,9 +141,7 @@ class ApiContext implements Context
         }
     }
 
-    /**
-     * @Then I save the response :field as :name
-     */
+    #[Then('I save the response :field as :name')]
     public function iSaveTheResponseFieldAs($field, $name)
     {
         $data = $this->response->json();
@@ -173,9 +154,7 @@ class ApiContext implements Context
         self::$savedData[$name] = $data[$field];
     }
 
-    /**
-     * @Transform :savedValue
-     */
+    #[Transform(':savedValue')]
     public function transformSavedValue($savedValue)
     {
         if (preg_match('/^<(.+)>$/', $savedValue, $matches)) {
@@ -274,9 +253,7 @@ class ApiContext implements Context
         }
     }
 
-    /**
-     * @Given the following exchange rates exist:
-     */
+    #[Given('the following exchange rates exist:')]
     public function theFollowingExchangeRatesExist(TableNode $table)
     {
         foreach ($table->getHash() as $row) {
@@ -290,9 +267,7 @@ class ApiContext implements Context
         }
     }
 
-    /**
-     * @Then the response data should contain :count exchange rates
-     */
+    #[Then('the response data should contain :count exchange rates')]
     public function theResponseDataShouldContainExchangeRates($count)
     {
         $data = $this->response->json();

@@ -1,5 +1,8 @@
 <?php
 
+use Behat\Step\Given;
+use Behat\Step\Then;
+use Behat\Step\When;
 use Behat\Behat\Context\Context;
 use Behat\Gherkin\Node\PyStringNode;
 use Behat\MinkExtension\Context\RawMinkContext;
@@ -10,9 +13,7 @@ use PHPUnit\Framework\Assert;
  */
 class SubproductContext extends RawMinkContext implements Context
 {
-    /**
-     * @Given the application is configured properly
-     */
+    #[Given('the application is configured properly')]
     public function theApplicationIsConfiguredProperly()
     {
         // Clear any caches that might cause route issues
@@ -21,9 +22,7 @@ class SubproductContext extends RawMinkContext implements Context
         exec('php artisan view:clear');
     }
 
-    /**
-     * @Then I should see a link to :text pointing to :url
-     */
+    #[Then('I should see a link to :text pointing to :url')]
     public function iShouldSeeALinkToPointingTo($text, $url)
     {
         $page = $this->getSession()->getPage();
@@ -35,9 +34,7 @@ class SubproductContext extends RawMinkContext implements Context
         Assert::assertStringContainsString($url, $href, "Link does not point to expected URL");
     }
 
-    /**
-     * @Then I should see the main navigation
-     */
+    #[Then('I should see the main navigation')]
     public function iShouldSeeTheMainNavigation()
     {
         $page = $this->getSession()->getPage();
@@ -48,9 +45,7 @@ class SubproductContext extends RawMinkContext implements Context
         Assert::assertStringContainsString('Platform', $page->getText());
     }
 
-    /**
-     * @Then I should see the footer
-     */
+    #[Then('I should see the footer')]
     public function iShouldSeeTheFooter()
     {
         $page = $this->getSession()->getPage();
@@ -58,9 +53,7 @@ class SubproductContext extends RawMinkContext implements Context
         Assert::assertNotNull($footer, 'Footer element not found');
     }
 
-    /**
-     * @Then I should see links to all subproducts
-     */
+    #[Then('I should see links to all subproducts')]
     public function iShouldSeeLinksToAllSubproducts()
     {
         $pageText = $this->getSession()->getPage()->getText();
@@ -70,9 +63,7 @@ class SubproductContext extends RawMinkContext implements Context
         Assert::assertStringContainsString('FinAegis Treasury', $pageText);
     }
 
-    /**
-     * @Then the :text link should point to :url
-     */
+    #[Then('the :text link should point to :url')]
     public function theLinkShouldPointTo($text, $url)
     {
         $page = $this->getSession()->getPage();
@@ -92,9 +83,7 @@ class SubproductContext extends RawMinkContext implements Context
         Assert::assertTrue($found, "No link containing '$text' points to '$url'");
     }
 
-    /**
-     * @Given I am logged in as a user
-     */
+    #[Given('I am logged in as a user')]
     public function iAmLoggedInAsAUser()
     {
         // Create a test user if needed
@@ -117,9 +106,7 @@ class SubproductContext extends RawMinkContext implements Context
         $this->getSession()->wait(2000);
     }
 
-    /**
-     * @When I click on :text
-     */
+    #[When('I click on :text')]
     public function iClickOn($text)
     {
         $this->getSession()->getPage()->clickLink($text);
