@@ -207,7 +207,7 @@ class AnomalyDetectionOrchestrator
         try {
             $slidingWindows = $this->ruleEngineService->evaluateSlidingWindows($context);
             $burstResult = $this->ruleEngineService->detectBurst(
-                $context + ['avg_daily_transaction_count' => $profile?->is_established ? $profile->avg_daily_transaction_count : 0]
+                $context + ['avg_daily_transaction_count' => $profile?->is_established ? $profile->averageTransactionsPerDay() : 0]
             );
 
             $windowScore = 0.0;

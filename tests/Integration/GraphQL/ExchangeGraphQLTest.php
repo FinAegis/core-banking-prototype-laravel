@@ -138,15 +138,22 @@ describe('GraphQL Exchange API', function () {
         expect((float) $json['data']['placeOrder']['amount'])->toBe(0.5);
     });
 
-    it('says why an order is refused', function () {
+    it('says why an order is refused', function (array $change, string $message) {
         $user = User::factory()->create();
         Account::factory()->create(['user_uuid' => $user->uuid]);
+        $order = ['base_currency' => 'BTC', 'quote_currency' => 'EUR', 'type' => 'sell', 'order_type' => 'limit', 'amount' => 0.5, 'price' => 40000.0];
 
         $response = $this->actingAs($user, 'sanctum')->postJson('/graphql', [
             'query'     => 'mutation ($input: PlaceOrderInput!) { placeOrder(input: $input) { id } }',
-            'variables' => ['input' => ['base_currency' => 'BTC', 'quote_currency' => 'NOPE', 'type' => 'buy', 'order_type' => 'market', 'amount' => 0.5]],
+            'variables' => ['input' => [...$order, ...$change]],
         ]);
 
-        expect($response->json('errors.0.message'))->toBe('Invalid currency pair');
-    });
+        expect($response->json('errors.0.message'))->toBe($message)
+            ->and(Order::query()->count())->toBe(0);
+    })->with([
+        'unknown currency'   => [['quote_currency' => 'NOPE'], 'Invalid currency pair'],
+        'negative price'     => [['price' => -5.0], 'The price must be greater than zero'],
+        'unknown direction'  => [['type' => 'hold'], 'The order must be a buy or a sell'],
+        'unknown order type' => [['order_type' => 'later'], 'The order type must be market, limit, stop or stop_limit'],
+    ]);
 });

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Governance\Services;
 
 use App\Domain\Governance\Contracts\IVotingPowerStrategy;
+use App\Domain\Governance\Contracts\VotingPowerStrategy;
 use App\Domain\Governance\Enums\PollStatus;
 use App\Domain\Governance\Enums\PollType;
 use App\Domain\Governance\Models\Poll;
@@ -38,6 +39,15 @@ class GovernanceService
 
     public function createPoll(array $data): Poll
     {
+        $strategy = $data['voting_power_strategy'] ?? 'one_user_one_vote';
+        if (
+            ! in_array($strategy, ['one_user_one_vote', 'asset_weighted_vote'], true)
+            && ! is_subclass_of($strategy, VotingPowerStrategy::class)
+            && ! is_subclass_of($strategy, IVotingPowerStrategy::class)
+        ) {
+            throw new InvalidArgumentException('Unknown voting power strategy. Use one_user_one_vote or asset_weighted_vote.');
+        }
+
         try {
             return (new Poll())->getConnection()->transaction(function () use ($data) {
                 $poll = Poll::create(

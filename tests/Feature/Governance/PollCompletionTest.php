@@ -217,3 +217,15 @@ it('lists the active polls about the basket with their results', function (): vo
         ->assertJsonPath('data.0.id', $poll->id)
         ->assertJsonPath('data.0.current_results.yes.power', 2);
 });
+
+it('refuses a poll with an unknown voting power strategy', function (): void {
+    app(GovernanceService::class)->createPoll([
+        'title'                 => 'Poll',
+        'type'                  => 'yes_no',
+        'options'               => [['id' => 'yes', 'label' => 'Yes']],
+        'start_date'            => now(),
+        'end_date'              => now()->addDay(),
+        'created_by'            => 'somebody',
+        'voting_power_strategy' => 'whatever',
+    ]);
+})->throws(InvalidArgumentException::class, 'Unknown voting power strategy');

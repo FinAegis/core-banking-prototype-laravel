@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The GraphQL mutation `initiateBridgeTransfer` needs the address of the sender. It creates a record only when the bridge accepted the transfer. Before, the mutation could not succeed at all.
 
 ### Removed
-- Six GraphQL mutations that could not do their work are removed: `createInvestment`, `onboardPartner`, `initiatePayment`, `mintStablecoin`, `redeemStablecoin` and `rebalancePortfolio`. The REST API or the web pages do the same work.
+- Six GraphQL mutations that could not do their work are removed: `createInvestment`, `onboardPartner`, `initiatePayment`, `mintStablecoin`, `redeemStablecoin` and `rebalancePortfolio`. The REST API or the web pages do the work of the first five.
 
 ### Fixed
 - GraphQL queries that ask for a status or a type now answer in seven modules: cross-chain, decentralised finance, governance, key management, mobile payments, trust certificates and x402 payments. Before, such a query always ended with an internal error.

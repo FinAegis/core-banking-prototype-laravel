@@ -642,7 +642,7 @@ class RuleEngineService
             $maxVolume = (float) ($config['max_volume'] ?? 100000);
 
             $count = $userId ? $this->countTransactionsSince((int) $userId, $minutes) : 0;
-            $volume = (float) ($context['daily_transaction_volume'] ?? 0);
+            $volume = (float) ($context['daily_volume_in_units'] ?? $context['daily_transaction_volume'] ?? 0);
 
             // For short windows, estimate volume proportionally
             if ($minutes < 1440 && $volume > 0) {
@@ -684,7 +684,9 @@ class RuleEngineService
         }
 
         $burstRatio = $currentRate / $baselineHourlyRate;
-        $detected = $burstRatio > $burstThreshold;
+        // One or two payments are no burst, however rarely the customer pays.
+        $minimumCount = (int) config('fraud.velocity.burst_min_hourly_count', 5);
+        $detected = $burstRatio > $burstThreshold && $currentRate >= $minimumCount;
 
         return [
             'burst_detected' => $detected,

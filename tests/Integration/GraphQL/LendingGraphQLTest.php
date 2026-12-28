@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Domain\Lending\Models\LoanApplication;
 use App\Models\User;
+use Illuminate\Support\Str;
 
 uses(Tests\TestCase::class);
 uses(Illuminate\Foundation\Testing\RefreshDatabase::class);
@@ -91,6 +92,18 @@ describe('GraphQL Lending API', function () {
 
     it('applies for a loan via mutation', function () {
         $user = User::factory()->create();
+        // The newest row of the user is another application.
+        $other = LoanApplication::create([
+            'id'               => (string) Str::uuid(),
+            'borrower_id'      => (string) $user->id,
+            'borrower_info'    => [],
+            'requested_amount' => '1000.00',
+            'term_months'      => 12,
+            'purpose'          => 'Another loan',
+            'status'           => 'submitted',
+            'submitted_at'     => now(),
+        ]);
+        LoanApplication::query()->whereKey($other->id)->update(['created_at' => now()->addHour()]);
 
         $response = $this->actingAs($user, 'sanctum')
             ->postJson('/graphql', [
@@ -118,5 +131,6 @@ describe('GraphQL Lending API', function () {
         expect($json['errors'] ?? [])->toBe([]);
         expect($json['data']['applyForLoan'])->toBeArray();
         expect($json['data']['applyForLoan'])->toHaveKey('status');
+        expect($json['data']['applyForLoan']['purpose'])->toBe('Equipment purchase');
     });
 });

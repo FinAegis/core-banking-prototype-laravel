@@ -162,6 +162,16 @@ class BehavioralProfile extends Model
                $this->total_transaction_count >= 10;
     }
 
+    /**
+     * Payments per day since the profile was opened.
+     */
+    public function averageTransactionsPerDay(): float
+    {
+        $days = max(1.0, (float) ($this->created_at?->diffInDays(now()) ?? 1));
+
+        return (int) $this->total_transaction_count / $days;
+    }
+
     public function updateTransactionStats(array $transactions): void
     {
         if (empty($transactions)) {

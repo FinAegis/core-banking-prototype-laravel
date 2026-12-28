@@ -414,7 +414,7 @@ CREATE TABLE cgo_events (
 
 ## API Endpoints
 
-The CGO module has no REST API. It is served as web pages under `/cgo`, most of them for signed-in users with a verified email, plus two webhooks. The GraphQL schema `graphql/cgo.graphql` adds the `investment` and `investments` queries and the `createInvestment` mutation.
+The CGO module has no REST API. It is served as web pages under `/cgo`, most of them for signed-in users with a verified email, plus two webhooks. The GraphQL schema `graphql/cgo.graphql` adds the `investment` and `investments` queries.
 
 ### Investment Pages
 - `GET /cgo` - Landing page of the demo offering

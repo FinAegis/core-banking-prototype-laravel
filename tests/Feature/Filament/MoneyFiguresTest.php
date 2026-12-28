@@ -13,6 +13,7 @@ use App\Filament\Admin\Resources\ExchangeRateResource\Pages\ListExchangeRates;
 use App\Filament\Admin\Widgets\BankOperationsDashboard;
 use App\Models\User;
 use Filament\Facades\Filament;
+use Filament\Widgets\StatsOverviewWidget\Stat;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
@@ -55,8 +56,13 @@ it('counts the transactions of the account on its admin page', function (): void
     $account = Account::factory()->create();
     historyRow($account, 'deposit', 'USD', 1500);
     historyRow($account, 'deposit', 'USD', 1500);
+    $widget = new AccountStatsOverview();
+    $widget->record = $account;
 
-    Livewire::test(AccountStatsOverview::class, ['record' => $account])->assertOk()->assertSeeInOrder(['Total Transactions', '2']);
+    $stats = (new ReflectionMethod($widget, 'getStats'))->invoke($widget);
+
+    $values = collect($stats)->mapWithKeys(fn (Stat $stat): array => [(string) $stat->getLabel() => (string) $stat->getValue()]);
+    expect($values['Total Transactions'])->toBe('2');
 });
 
 it('adds up only the transfers in dollars on the bank dashboard', function (): void {
@@ -65,6 +71,9 @@ it('adds up only the transfers in dollars on the bank dashboard', function (): v
     historyRow($account, 'transfer_out', 'USD', 123456);
     historyRow($account, 'transfer_out', 'BTC', 900000000);
     historyRow($account, 'transfer_in', 'USD', 123456);
+    TransactionProjection::query()->update(['related_account_uuid' => Account::factory()->create()->uuid]);
+    // A conversion and a basket booking have no other account.
+    historyRow($account, 'transfer_out', 'USD', 500)->update(['related_account_uuid' => null]);
 
     Livewire::test(BankOperationsDashboard::class)->assertOk()->assertSee('$1,234.56 moved in US dollars');
 });

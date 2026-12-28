@@ -75,7 +75,7 @@ class AccountQueryService implements AccountQueryInterface
 
         /** @var AccountBalance $balance */
         foreach ($account->balances ?? [] as $balance) {
-            $available = (string) ($balance->amount ?? 0);
+            $available = (string) ($balance->balance ?? 0);
             $locked = (string) ($balance->locked_amount ?? 0);
 
             /** @var numeric-string $a */

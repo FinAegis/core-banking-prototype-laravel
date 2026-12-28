@@ -86,7 +86,8 @@ class FraudDetectionService
                     // The catch below goes on after a failed step, in the same transaction.
                     Savepoint::forModel($fraudScore, function () use ($transaction, $user, $analysisContext, $fraudScore): void {
                         // 1. Rule-based analysis
-                        $ruleResults = $this->ruleEngine->evaluate($this->inWholeUnits($analysisContext));
+                        $wholeUnits = $this->inWholeUnits($analysisContext);
+                        $ruleResults = $this->ruleEngine->evaluate($wholeUnits);
 
                         // 2. Behavioral analysis
                         $behavioralResults = $this->behavioralAnalysis->analyze($user, $transaction, $analysisContext);
@@ -98,7 +99,8 @@ class FraudDetectionService
                         $anomalyResults = null;
                         if ($this->anomalyOrchestrator) {
                             $anomalyResults = $this->anomalyOrchestrator->detectAnomalies(
-                                $analysisContext,
+                                // The window limits are in whole units, the profile is in minor units.
+                                $analysisContext + ['daily_volume_in_units' => $wholeUnits['daily_transaction_volume'] ?? 0],
                                 (string) $transaction->id,
                                 Transaction::class,
                                 $user->id,

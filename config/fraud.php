@@ -61,8 +61,9 @@ return [
             '24h' => ['minutes' => 1440, 'max_count' => 100, 'max_volume' => 250000],
             '7d'  => ['minutes' => 10080, 'max_count' => 500, 'max_volume' => 1000000],
         ],
-        'burst_ratio_threshold' => (float) env('FRAUD_BURST_RATIO_THRESHOLD', 3.0),
-        'cross_account'         => [
+        'burst_ratio_threshold'  => (float) env('FRAUD_BURST_RATIO_THRESHOLD', 3.0),
+        'burst_min_hourly_count' => 5,
+        'cross_account'          => [
             'enabled'                 => true,
             'shared_device_threshold' => 3,
             'shared_ip_threshold'     => 5,

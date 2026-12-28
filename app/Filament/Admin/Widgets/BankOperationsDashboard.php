@@ -12,6 +12,7 @@ use App\Filament\Admin\Traits\WidgetRespectsModuleVisibility;
 use Carbon\CarbonInterface;
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
+use Illuminate\Database\Eloquent\Builder;
 
 class BankOperationsDashboard extends BaseWidget
 {
@@ -36,7 +37,7 @@ class BankOperationsDashboard extends BaseWidget
         $discrepancies = $latestReport['summary']['discrepancies_found'] ?? 0;
 
         // Get transfer statistics
-        $todayTransfers = TransactionProjection::where('type', 'transfer_out')->whereDate('created_at', today())->count();
+        $todayTransfers = $this->transfers(today())->count();
         $todayVolume = $this->dollarVolume(today());
 
         // Get custodian account statistics
@@ -75,10 +76,22 @@ class BankOperationsDashboard extends BaseWidget
      */
     private function dollarVolume(CarbonInterface $day): int
     {
-        return (int) TransactionProjection::where('type', 'transfer_out')
-            ->where('asset_code', 'USD')
-            ->whereDate('created_at', $day)
-            ->sum('amount');
+        return (int) $this->transfers($day)->where('asset_code', 'USD')->sum('amount');
+    }
+
+    /**
+     * Money that went to another account. Conversions and basket bookings
+     * also write transfer rows, but they have no other account.
+     *
+     * @return Builder<TransactionProjection>
+     */
+    private function transfers(CarbonInterface $day): Builder
+    {
+        return TransactionProjection::query()
+            ->where('type', 'transfer_out')
+            ->where('status', 'completed')
+            ->whereNotNull('related_account_uuid')
+            ->whereDate('created_at', $day);
     }
 
     protected function getTransferVolumeChart(): array
