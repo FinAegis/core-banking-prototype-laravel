@@ -35,7 +35,7 @@ class StripePaymentService
                                 'investment_uuid' => $investment->uuid,
                             ],
                         ],
-                        'unit_amount' => $investment->amount * 100, // Amount in cents
+                        'unit_amount' => $this->cents($investment),
                     ],
                     'quantity' => 1,
                 ]],
@@ -269,7 +269,7 @@ class StripePaymentService
         try {
             $intent = \Stripe\PaymentIntent::create(
                 [
-                'amount'      => $investment->amount * 100, // Amount in cents
+                'amount'      => $this->cents($investment),
                 'currency'    => strtolower(config('cashier.currency')),
                 'description' => 'CGO Investment #' . $investment->uuid,
                 'metadata'    => [
@@ -346,5 +346,14 @@ class StripePaymentService
             );
             throw $e;
         }
+    }
+
+    /**
+     * The amount in cents as a whole number. Stripe refuses 1998.9999999999998,
+     * which is what 19.99 * 100 gives.
+     */
+    private function cents(CgoInvestment $investment): int
+    {
+        return (int) bcmul((string) $investment->amount, '100', 0);
     }
 }

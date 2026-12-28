@@ -218,17 +218,19 @@ class PaymentGatewayService
         }
 
         try {
-            $methods = $user->paymentMethods();
+            $default = $user->defaultPaymentMethod()?->id;
 
-            return $methods->map(
-                function ($method) {
+            return $user->paymentMethods('card')->map(
+                function (CashierPaymentMethod $paymentMethod) use ($default): array {
+                    $method = $paymentMethod->asStripePaymentMethod();
+
                     return [
                         'id'         => $method->id,
-                        'brand'      => $method->card->brand,
-                        'last4'      => $method->card->last4,
-                        'exp_month'  => $method->card->exp_month,
-                        'exp_year'   => $method->card->exp_year,
-                        'is_default' => $method->id === optional($this->defaultPaymentMethod())->id,
+                        'brand'      => $method->card?->brand,
+                        'last4'      => $method->card?->last4,
+                        'exp_month'  => $method->card?->exp_month,
+                        'exp_year'   => $method->card?->exp_year,
+                        'is_default' => $method->id === $default,
                     ];
                 }
             )->toArray();
