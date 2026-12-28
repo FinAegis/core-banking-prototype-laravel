@@ -40,7 +40,7 @@ class UserVotingPollResource extends JsonResource
             'start_date'             => $this->start_date->toISOString(),
             'end_date'               => $this->end_date->toISOString(),
             'required_participation' => $this->required_participation,
-            'current_participation'  => $this->calculateParticipation(),
+            'current_participation'  => $this->calculateParticipation($request),
             'user_context'           => [
                 'has_voted'    => $hasVoted,
                 'voting_power' => $votingPower,
@@ -67,26 +67,28 @@ class UserVotingPollResource extends JsonResource
     /**
      * Calculate current participation percentage.
      */
-    private function calculateParticipation(): float
+    private function calculateParticipation(Request $request): float
     {
         // Use the eager-loaded aggregate value
-        $totalVotingPower = $this->resource->votes_sum_voting_power ?? 0;
-        $potentialVotingPower = $this->estimatePotentialVotingPower();
+        $castPower = (int) ($this->resource->votes_sum_voting_power ?? 0);
+        $eligiblePower = max($this->eligiblePower($request), $castPower);
 
-        if ($potentialVotingPower === 0) {
-            return 0;
-        }
-
-        return round(($totalVotingPower / $potentialVotingPower) * 100, 2);
+        return $eligiblePower === 0 ? 0.0 : round(($castPower / $eligiblePower) * 100, 2);
     }
 
     /**
-     * Estimate potential voting power (simplified for now).
+     * The voting power of everyone who can vote. It is the same for all polls
+     * with one strategy, so a list of polls asks for it once.
      */
-    private function estimatePotentialVotingPower(): int
+    private function eligiblePower(Request $request): int
     {
-        // In production, this would calculate based on total GCU in circulation
-        // For now, return a reasonable estimate
-        return 1000000;
+        $strategy = $this->voting_power_strategy ?? AssetWeightedVotingStrategy::class;
+        $key = 'eligible_voting_power.' . $strategy;
+
+        if (! $request->attributes->has($key)) {
+            $request->attributes->set($key, app($strategy)->totalPower($this->resource));
+        }
+
+        return (int) $request->attributes->get($key);
     }
 }

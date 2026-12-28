@@ -62,6 +62,9 @@ final readonly class PollResult
                 $maxPower = $result['power'];
                 // PHP turns a numeric array key into an int.
                 $winningOption = (string) $optionId;
+            } elseif ($result['power'] === $maxPower) {
+                // Two options share the first place, so nothing won.
+                $winningOption = null;
             }
         }
 

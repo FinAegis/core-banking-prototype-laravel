@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Governance\Models;
 
+use App\Domain\Governance\Services\Cache\PollCacheService;
 use App\Domain\Shared\Traits\UsesTenantConnection;
 use App\Models\User;
 use Database\Factories\VoteFactory;
@@ -81,6 +82,17 @@ class Vote extends Model
                 }
             }
         );
+
+        $forget = fn (Vote $vote) => $vote->getConnection()->afterCommit(function () use ($vote): void {
+            $poll = Poll::query()->find($vote->poll_id);
+
+            if ($poll instanceof Poll) {
+                app(PollCacheService::class)->invalidatePollCache($poll->uuid);
+                app(PollCacheService::class)->invalidateUserPollCache($vote->user_uuid, $poll->uuid);
+            }
+        });
+        static::saved($forget);
+        static::deleted($forget);
     }
 
     public function poll(): BelongsTo

@@ -23,4 +23,10 @@ interface VotingPowerStrategy
      * Check if a user is eligible to vote in this poll.
      */
     public function isEligible(User $user, Poll $poll): bool;
+
+    /**
+     * The voting power of everyone who can vote in the poll, whether they
+     * voted or not.
+     */
+    public function totalPower(Poll $poll): int;
 }

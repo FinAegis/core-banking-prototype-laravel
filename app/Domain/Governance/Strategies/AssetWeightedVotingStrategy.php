@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Governance\Strategies;
 
 use App\Domain\Account\Models\Account;
+use App\Domain\Account\Models\AccountBalance;
 use App\Domain\Governance\Contracts\VotingPowerStrategy;
 use App\Domain\Governance\Models\Poll;
 use App\Models\User;
@@ -35,6 +36,14 @@ class AssetWeightedVotingStrategy implements VotingPowerStrategy
 
         // Return actual voting power (0 if no holdings)
         return $votingPower;
+    }
+
+    public function totalPower(Poll $poll): int
+    {
+        return array_sum(array_map(
+            fn (int $balance): int => max(0, intdiv($balance, 100)),
+            AccountBalance::totalsByUser((string) config('baskets.primary_code', 'PRIMARY')),
+        ));
     }
 
     /**

@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V2;
 
 use App\Domain\Account\Models\AccountBalance;
-use App\Domain\Account\Models\Poll;
 use App\Domain\Basket\Models\BasketAsset;
 use App\Domain\Basket\Models\BasketValue;
+use App\Domain\Governance\Models\Poll;
 use App\Http\Controllers\Controller;
 use Exception;
 use Illuminate\Http\JsonResponse;
@@ -211,14 +211,13 @@ class GCUController extends Controller
     public function activePolls(): JsonResponse
     {
         $polls = Poll::active()
-            ->where('metadata->is_gcu_poll', true)
+            ->where('metadata->basket_code', config('baskets.primary_code', 'GCU'))
             ->with(['votes'])
             ->get();
 
         $data = $polls->map(
             function ($poll) {
-                $totalVotes = $poll->votes->count();
-                $totalVotingPower = $poll->votes->sum('voting_power');
+                $results = $poll->calculateResults();
                 $endDate = $poll->end_date;
                 $now = now();
 
@@ -229,8 +228,8 @@ class GCUController extends Controller
                     'type'               => $poll->type,
                     'start_date'         => $poll->start_date->toIso8601String(),
                     'end_date'           => $endDate->toIso8601String(),
-                    'participation_rate' => $poll->getParticipationRate(),
-                    'current_results'    => $poll->getResults(),
+                    'participation_rate' => round($results->participationRate, 2),
+                    'current_results'    => $results->optionResults,
                     'time_remaining'     => [
                         'days'           => $now->diffInDays($endDate),
                         'hours'          => $now->diffInHours($endDate) % 24,

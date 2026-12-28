@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Governance\Strategies;
 
 use App\Domain\Account\Models\Account;
+use App\Domain\Account\Models\AccountBalance;
 use App\Domain\Governance\Contracts\IVotingPowerStrategy;
 use App\Domain\Governance\Models\Poll;
 use App\Models\User;
@@ -33,6 +34,16 @@ class AssetWeightedVoteStrategy implements IVotingPowerStrategy
             $totalBalance += $balance;
         }
 
+        return $this->powerOf($totalBalance);
+    }
+
+    public function totalPower(Poll $poll): int
+    {
+        return array_sum(array_map($this->powerOf(...), AccountBalance::totalsByUser(self::DEFAULT_ASSET_CODE)));
+    }
+
+    private function powerOf(int $totalBalance): int
+    {
         // Minimum balance requirement
         if ($totalBalance < self::MIN_BALANCE_FOR_VOTE) {
             return 0;

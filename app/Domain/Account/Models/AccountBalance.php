@@ -99,6 +99,24 @@ class AccountBalance extends Model
     ];
 
     /**
+     * What each user holds of an asset in all their accounts together.
+     *
+     * @return array<string, int>  user uuid => amount in the smallest unit
+     */
+    public static function totalsByUser(string $assetCode): array
+    {
+        return self::query()
+            ->join('accounts', 'accounts.uuid', '=', 'account_balances.account_uuid')
+            ->where('account_balances.asset_code', $assetCode)
+            ->groupBy('accounts.user_uuid')
+            ->selectRaw('accounts.user_uuid as user_uuid, SUM(account_balances.balance) as total')
+            ->toBase()
+            ->pluck('total', 'user_uuid')
+            ->map(static fn (mixed $total): int => (int) $total)
+            ->all();
+    }
+
+    /**
      * Get the account that owns this balance.
      *
      * @return BelongsTo<Account, $this>
