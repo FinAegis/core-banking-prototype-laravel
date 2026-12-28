@@ -5,7 +5,7 @@
 @section('seo')
     @include('partials.seo', [
         'title' => 'Changelog | ' . config('brand.name', 'Zelta'),
-        'description' => 'Release history for the ' . config('brand.name') . ' open-source core banking platform. Each entry lists what was added, changed and fixed from v7.0 to v7.21.',
+        'description' => 'Release history for the ' . config('brand.name') . ' open-source core banking platform. Each entry lists what was added, changed and fixed from v7.0 to v7.22.',
         'keywords' => 'changelog, release notes, updates, ' . config('brand.name', 'Zelta') . ', version history, core banking',
     ])
 
@@ -33,6 +33,23 @@
 
             @php
                 $releases = [
+                    [
+                        'version' => 'v7.22.0',
+                        'date' => 'December 28, 2026',
+                        'label' => 'Fixes',
+                        'label_color' => 'slate',
+                        'badge_color' => 'bg-slate-100 text-slate-700 border-slate-200',
+                        'dot_color' => 'bg-slate-500',
+                        'items' => [
+                            'In production, the modules for decentralised finance and cross-chain transfers refuse a request when they have no live connection. Before, they answered with sample data.',
+                            'The platform no longer says that work was done when nothing happened. This concerns batch operations, portfolio reports and some payment requests.',
+                            'The page for card deposits works for customers with a saved card.',
+                            'Polls measure the participation against everybody who can vote.',
+                            'The fraud monitoring reports an unusually high number of payments in a short time.',
+                            'GraphQL queries that ask for a status or a type answer in all modules.',
+                            'The packages for Stripe payments and for Redis are upgraded to their current major versions.',
+                        ],
+                    ],
                     [
                         'version' => 'v7.21.1',
                         'date' => 'December 27, 2026',
