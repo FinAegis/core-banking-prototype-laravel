@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The project site answers at `/.well-known/security.txt` with the contact for security reports.
 
 ### Changed
+- The Redis client Predis is upgraded to version 3. It is used only when `REDIS_CLIENT=predis` is set. The default client phpredis does not change. No known security problem of a package is ignored any more.
+- The Markdown package league/commonmark is updated to a version without a security problem that was published on 28 December 2026. The part with the problem is not used here.
 - Laravel Cashier is upgraded to version 16. A migration adds two empty columns to `subscription_items`. The Stripe webhook also understands invoices in the newer Stripe format.
 - In production, the decentralised finance and cross-chain modules no longer answer with made-up data. The lending markets, staking, flash loans, swaps and bridges that have no live connection now refuse the request. Before, they answered with sample rates and with invented transaction numbers. Outside production they still answer with simulated data, and the answer now says so in the field `simulated`.
 - The GraphQL mutation `initiateBridgeTransfer` needs the address of the sender. It creates a record only when the bridge accepted the transfer. Before, the mutation could not succeed at all.
