@@ -9,6 +9,8 @@ use App\Domain\Treasury\Services\PerformanceTrackingService;
 use App\Domain\Treasury\Services\PortfolioManagementService;
 use App\Domain\Treasury\Services\RebalancingService;
 use App\Domain\Treasury\ValueObjects\InvestmentStrategy;
+use App\Domain\Treasury\Workflows\PerformanceReportingWorkflow;
+use App\Domain\Treasury\Workflows\PortfolioRebalancingWorkflow;
 use App\Models\User;
 use Illuminate\Foundation\Testing\WithFaker;
 use Illuminate\Support\Facades\Cache;
@@ -479,28 +481,15 @@ class PortfolioControllerTest extends TestCase
     }
 
     #[Test]
-    public function it_can_trigger_portfolio_rebalancing(): void
+    public function it_says_that_automatic_rebalancing_is_not_available(): void
     {
         $portfolioId = Str::uuid()->toString();
 
-        $response = $this->postJson("/api/treasury/portfolios/{$portfolioId}/rebalance", [
-            'reason' => 'manual_trigger',
-        ]);
+        $this->postJson("/api/treasury/portfolios/{$portfolioId}/rebalance", ['reason' => 'manual_trigger'])
+            ->assertStatus(501)
+            ->assertJson(['success' => false, 'error' => 'REBALANCING_WORKFLOW_NOT_AVAILABLE']);
 
-        $response->assertOk()
-            ->assertJson([
-                'success' => true,
-                'message' => 'Rebalancing workflow started successfully',
-            ])
-            ->assertJsonStructure([
-                'success',
-                'data' => [
-                    'workflow_id',
-                    'portfolio_id',
-                    'status',
-                ],
-                'message',
-            ]);
+        $this->assertDatabaseMissing('workflows', ['class' => PortfolioRebalancingWorkflow::class]);
     }
 
     #[Test]
@@ -667,30 +656,19 @@ class PortfolioControllerTest extends TestCase
     }
 
     #[Test]
-    public function it_can_generate_portfolio_report(): void
+    public function it_says_that_report_files_are_not_available(): void
     {
         $portfolioId = Str::uuid()->toString();
 
-        $response = $this->postJson("/api/treasury/portfolios/{$portfolioId}/reports", [
+        $this->postJson("/api/treasury/portfolios/{$portfolioId}/reports", [
             'type'   => 'performance',
             'period' => '90d',
             'format' => 'pdf',
-        ]);
+        ])
+            ->assertStatus(501)
+            ->assertJson(['success' => false, 'error' => 'REPORT_GENERATION_NOT_AVAILABLE']);
 
-        $response->assertAccepted()
-            ->assertJson([
-                'success' => true,
-                'message' => 'Report generation started successfully',
-            ])
-            ->assertJsonStructure([
-                'success',
-                'data' => [
-                    'workflow_id',
-                    'portfolio_id',
-                    'status',
-                ],
-                'message',
-            ]);
+        $this->assertDatabaseMissing('workflows', ['class' => PerformanceReportingWorkflow::class]);
     }
 
     #[Test]
@@ -713,32 +691,13 @@ class PortfolioControllerTest extends TestCase
     }
 
     #[Test]
-    public function it_can_list_portfolio_reports(): void
+    public function it_lists_no_invented_reports(): void
     {
         $portfolioId = Str::uuid()->toString();
-        $reports = [
-            [
-                'report_id'    => Str::uuid()->toString(),
-                'type'         => 'performance',
-                'period'       => '90d',
-                'status'       => 'completed',
-                'generated_at' => '2024-01-20T10:00:00Z',
-            ],
-        ];
 
-        $performanceService = $this->mock(PerformanceTrackingService::class);
-        $performanceService->shouldReceive('getPortfolioReports')
-            ->once()
-            ->with($portfolioId)
-            ->andReturn($reports);
-
-        $response = $this->getJson("/api/treasury/portfolios/{$portfolioId}/reports");
-
-        $response->assertOk()
-            ->assertJson([
-                'success' => true,
-                'data'    => $reports,
-            ]);
+        $this->getJson("/api/treasury/portfolios/{$portfolioId}/reports")
+            ->assertOk()
+            ->assertExactJson(['success' => true, 'data' => []]);
     }
 
     #[Test]

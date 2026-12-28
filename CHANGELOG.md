@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - The page for card deposits lists the saved cards of a customer. Before, it failed for everybody with a saved card.
 - An investment paid through Stripe is sent as a whole number of cents. Before, an amount such as 19.99 became 1998.9999999999998, and Stripe refused it.
+- Three REST endpoints answered that work had started, but nothing ran. `POST /api/batch-operations/execute`, `POST /api/treasury/portfolios/{id}/rebalance` and `POST /api/treasury/portfolios/{id}/reports` now answer `501`. The list of portfolio reports no longer shows two invented reports.
 - GraphQL queries that ask for a status or a type now answer in seven modules: cross-chain, decentralised finance, governance, key management, mobile payments, trust certificates and x402 payments. Before, such a query always ended with an internal error.
 - A bridge transfer is called started only after the bridge service accepted it, and completed only after the money arrived. Before, a dry run on the blockchain was enough.
 - A cross-chain swap starts the swap step only after the money arrived. Until then it answers with the status `bridging`. Before, it answered with `completed` at once.
