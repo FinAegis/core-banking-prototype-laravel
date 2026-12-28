@@ -218,7 +218,8 @@ class PaymentGatewayService
         }
 
         try {
-            $default = $user->defaultPaymentMethod()?->id;
+            $default = $user->defaultPaymentMethod();
+            $default = $default instanceof CashierPaymentMethod ? $default->asStripePaymentMethod()->id : null;
 
             return $user->paymentMethods('card')->map(
                 function (CashierPaymentMethod $paymentMethod) use ($default): array {

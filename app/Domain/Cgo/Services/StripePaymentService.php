@@ -31,7 +31,7 @@ class StripePaymentService
                             'name'        => 'CGO Investment - ' . $investment->package,
                             'description' => 'Investment in FinAegis Continuous Growth Offering',
                             'metadata'    => [
-                                'investment_id'   => $investment->id,
+                                'investment_id'   => (string) $investment->id,
                                 'investment_uuid' => $investment->uuid,
                             ],
                         ],
@@ -43,17 +43,17 @@ class StripePaymentService
                 'success_url' => route('cgo.payment.success', ['investment' => $investment->uuid]),
                 'cancel_url'  => route('cgo.payment.cancel', ['investment' => $investment->uuid]),
                 'metadata'    => [
-                    'investment_id'   => $investment->id,
+                    'investment_id'   => (string) $investment->id,
                     'investment_uuid' => $investment->uuid,
-                    'user_id'         => $investment->user_id,
-                    'package'         => $investment->package,
+                    'user_id'         => (string) $investment->user_id,
+                    'package'         => (string) $investment->package,
                 ],
                 'customer_email'      => $investment->user->email,
                 'client_reference_id' => $investment->uuid,
                 'payment_intent_data' => [
                     'description' => 'CGO Investment #' . $investment->uuid,
                     'metadata'    => [
-                        'investment_id'   => $investment->id,
+                        'investment_id'   => (string) $investment->id,
                         'investment_uuid' => $investment->uuid,
                     ],
                 ],
@@ -273,9 +273,9 @@ class StripePaymentService
                 'currency'    => strtolower(config('cashier.currency')),
                 'description' => 'CGO Investment #' . $investment->uuid,
                 'metadata'    => [
-                    'investment_id'   => $investment->id,
+                    'investment_id'   => (string) $investment->id,
                     'investment_uuid' => $investment->uuid,
-                    'user_id'         => $investment->user_id,
+                    'user_id'         => (string) $investment->user_id,
                 ],
                 'receipt_email' => $investment->user->email,
                 ]
