@@ -1,5 +1,11 @@
 <?php
 
+use Behat\Hook\AfterScenario;
+use Behat\Hook\BeforeScenario;
+use Behat\Hook\BeforeSuite;
+use Behat\Step\Given;
+use Behat\Step\Then;
+use Behat\Step\When;
 use App\Domain\Asset\Models\ExchangeRate;
 use App\Domain\Basket\Models\BasketAsset;
 use App\Domain\Basket\Models\BasketComponent;
@@ -40,9 +46,7 @@ class FeatureContext implements Context
         $this->currentUser = $user;
     }
 
-    /**
-     * @BeforeSuite
-     */
+    #[BeforeSuite]
     public static function prepare()
     {
         putenv('APP_ENV=testing');
@@ -54,27 +58,21 @@ class FeatureContext implements Context
         }
     }
 
-    /**
-     * @BeforeScenario
-     */
+    #[BeforeScenario]
     public function setUp()
     {
         // Start database transaction
         DB::beginTransaction();
     }
 
-    /**
-     * @AfterScenario
-     */
+    #[AfterScenario]
     public function tearDown()
     {
         // Rollback transaction
         DB::rollBack();
     }
 
-    /**
-     * @Given the following assets exist:
-     */
+    #[Given('the following assets exist:')]
     public function theFollowingAssetsExist(TableNode $table)
     {
         foreach ($table->getHash() as $row) {
@@ -90,9 +88,7 @@ class FeatureContext implements Context
         }
     }
 
-    /**
-     * @Given the following exchange rates exist:
-     */
+    #[Given('the following exchange rates exist:')]
     public function theFollowingExchangeRatesExist(TableNode $table)
     {
         foreach ($table->getHash() as $row) {
@@ -113,9 +109,7 @@ class FeatureContext implements Context
         }
     }
 
-    /**
-     * @Given the following accounts exist:
-     */
+    #[Given('the following accounts exist:')]
     public function theFollowingAccountsExist(TableNode $table)
     {
         foreach ($table->getHash() as $row) {
@@ -136,9 +130,7 @@ class FeatureContext implements Context
         }
     }
 
-    /**
-     * @When I create a basket :code with the following components:
-     */
+    #[When('I create a basket :code with the following components:')]
     public function iCreateABasketWithTheFollowingComponents($code, TableNode $table)
     {
         try {
@@ -166,9 +158,7 @@ class FeatureContext implements Context
         }
     }
 
-    /**
-     * @Given I have a basket :code with the following components:
-     */
+    #[Given('I have a basket :code with the following components:')]
     public function iHaveABasketWithTheFollowingComponents($code, TableNode $table)
     {
         $this->iCreateABasketWithTheFollowingComponents($code, $table);
@@ -185,9 +175,7 @@ class FeatureContext implements Context
         ]);
     }
 
-    /**
-     * @Given I have a dynamic basket :code with the following components:
-     */
+    #[Given('I have a dynamic basket :code with the following components:')]
     public function iHaveADynamicBasketWithTheFollowingComponents($code, TableNode $table)
     {
         $basket = BasketAsset::create([
@@ -213,9 +201,7 @@ class FeatureContext implements Context
         $this->baskets[$code] = $basket;
     }
 
-    /**
-     * @When I decompose :amount of basket :basketCode
-     */
+    #[When('I decompose :amount of basket :basketCode')]
     public function iDecomposeOfBasket($amount, $basketCode)
     {
         // Get user from LaravelFeatureContext if not set
@@ -247,9 +233,7 @@ class FeatureContext implements Context
         }
     }
 
-    /**
-     * @When I compose :amount units of basket :basketCode
-     */
+    #[When('I compose :amount units of basket :basketCode')]
     public function iComposeUnitsOfBasket($amount, $basketCode)
     {
         // Get user from LaravelFeatureContext if not set
@@ -281,18 +265,14 @@ class FeatureContext implements Context
         }
     }
 
-    /**
-     * @When the basket needs rebalancing
-     */
+    #[When('the basket needs rebalancing')]
     public function theBasketNeedsRebalancing()
     {
         // This is a precondition check - in real scenario, this would be determined by market conditions
         // For testing, we'll assume it needs rebalancing
     }
 
-    /**
-     * @When I trigger a rebalance
-     */
+    #[When('I trigger a rebalance')]
     public function iTriggerARebalance()
     {
         $basket = end($this->baskets);
@@ -306,9 +286,7 @@ class FeatureContext implements Context
         }
     }
 
-    /**
-     * @Then the basket should be created successfully
-     */
+    #[Then('the basket should be created successfully')]
     public function theBasketShouldBeCreatedSuccessfully()
     {
         if ($this->lastException) {
@@ -320,9 +298,7 @@ class FeatureContext implements Context
         }
     }
 
-    /**
-     * @Then the basket value should be calculated correctly
-     */
+    #[Then('the basket value should be calculated correctly')]
     public function theBasketValueShouldBeCalculatedCorrectly()
     {
         $basket = $this->lastResponse;
@@ -337,9 +313,7 @@ class FeatureContext implements Context
         }
     }
 
-    /**
-     * @Then I should have :amount :currency in my account
-     */
+    #[Then('I should have :amount :currency in my account')]
     public function iShouldHaveInMyAccount($amount, $currency)
     {
         $account = $this->accounts[array_key_first($this->accounts)] ??
@@ -353,17 +327,13 @@ class FeatureContext implements Context
         }
     }
 
-    /**
-     * @Then my :currency balance should be :amount
-     */
+    #[Then('my :currency balance should be :amount')]
     public function myBalanceShouldBe($currency, $amount)
     {
         $this->iShouldHaveInMyAccount($amount, $currency);
     }
 
-    /**
-     * @Then the basket should be rebalanced within the weight limits
-     */
+    #[Then('the basket should be rebalanced within the weight limits')]
     public function theBasketShouldBeRebalancedWithinTheWeightLimits()
     {
         if (! is_array($this->lastResponse)) {
@@ -385,9 +355,7 @@ class FeatureContext implements Context
         }
     }
 
-    /**
-     * @Then a rebalancing event should be recorded
-     */
+    #[Then('a rebalancing event should be recorded')]
     public function aRebalancingEventShouldBeRecorded()
     {
         // In a real implementation, we would check for the event in the event store
@@ -397,9 +365,7 @@ class FeatureContext implements Context
         }
     }
 
-    /**
-     * @Then the response data should contain :count exchange rates
-     */
+    #[Then('the response data should contain :count exchange rates')]
     public function theResponseDataShouldContainExchangeRates($count)
     {
         $data = $this->lastResponse->json('data');

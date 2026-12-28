@@ -1,5 +1,7 @@
 <?php
 
+use Behat\Step\Then;
+use Behat\Step\When;
 use Behat\Behat\Context\Context;
 use Behat\MinkExtension\Context\MinkContext;
 use Behat\Gherkin\Node\TableNode;
@@ -11,17 +13,13 @@ use PHPUnit\Framework\Assert;
 class WebContext extends MinkContext implements Context
 {
 
-    /**
-     * @When I visit :path
-     */
+    #[When('I visit :path')]
     public function iVisit($path)
     {
         $this->visit($path);
     }
 
-    /**
-     * @Then I should see the following requirements:
-     */
+    #[Then('I should see the following requirements:')]
     public function iShouldSeeTheFollowingRequirements(TableNode $table)
     {
         $page = $this->getSession()->getPage();

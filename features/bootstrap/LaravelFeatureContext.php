@@ -1,5 +1,11 @@
 <?php
 
+use Behat\Hook\AfterScenario;
+use Behat\Hook\BeforeScenario;
+use Behat\Hook\BeforeSuite;
+use Behat\Step\Given;
+use Behat\Step\Then;
+use Behat\Step\When;
 use Behat\Behat\Context\Context;
 use Behat\Gherkin\Node\TableNode;
 use Illuminate\Support\Facades\Artisan;
@@ -26,9 +32,7 @@ class LaravelFeatureContext implements Context
     protected $lastDeposit = false;
     protected $lastWithdrawal = false;
 
-    /**
-     * @BeforeSuite
-     */
+    #[BeforeSuite]
     public static function prepare()
     {
         putenv('APP_ENV=testing');
@@ -75,9 +79,7 @@ class LaravelFeatureContext implements Context
         }
     }
 
-    /**
-     * @BeforeScenario
-     */
+    #[BeforeScenario]
     public function setUp()
     {
         $this->baseUrl = config('app.url');
@@ -103,9 +105,7 @@ class LaravelFeatureContext implements Context
         $this->ensureRolesExist();
     }
 
-    /**
-     * @AfterScenario
-     */
+    #[AfterScenario]
     public function tearDown()
     {
         // Rollback transaction
@@ -145,9 +145,7 @@ class LaravelFeatureContext implements Context
     }
     
 
-    /**
-     * @Given I am logged in as :email
-     */
+    #[Given('I am logged in as :email')]
     public function iAmLoggedInAs($email)
     {
         $user = User::where('email', $email)->first();
@@ -164,9 +162,7 @@ class LaravelFeatureContext implements Context
         Sanctum::actingAs($user, ['read', 'write', 'delete']);
     }
 
-    /**
-     * @Given I have an account with balance :amount :currency
-     */
+    #[Given('I have an account with balance :amount :currency')]
     public function iHaveAnAccountWithBalance($amount, $currency)
     {
         // Convert amount to cents
@@ -230,9 +226,7 @@ class LaravelFeatureContext implements Context
         $this->currentUser->setAttribute('current_account', $account);
     }
 
-    /**
-     * @When I send a POST request to :endpoint
-     */
+    #[When('I send a POST request to :endpoint')]
     public function iSendAPostRequestTo($endpoint)
     {
         $headers = ['Accept' => 'application/json', 'Content-Type' => 'application/json'];
@@ -270,9 +264,7 @@ class LaravelFeatureContext implements Context
         $this->lastResponse = app()->handle($request);
     }
 
-    /**
-     * @When I deposit :amount :currency into my account
-     */
+    #[When('I deposit :amount :currency into my account')]
     public function iDepositIntoMyAccount($amount, $currency)
     {
         $account = $this->currentUser->getAttribute('current_account') ??
@@ -300,9 +292,7 @@ class LaravelFeatureContext implements Context
         $this->lastResponse = app()->handle($request);
     }
 
-    /**
-     * @When I withdraw :amount :currency from my account
-     */
+    #[When('I withdraw :amount :currency from my account')]
     public function iWithdrawFromMyAccount($amount, $currency)
     {
         $account = $this->currentUser->getAttribute('current_account') ??
@@ -330,17 +320,13 @@ class LaravelFeatureContext implements Context
         $this->lastResponse = app()->handle($request);
     }
 
-    /**
-     * @When I try to withdraw :amount :currency from my account
-     */
+    #[When('I try to withdraw :amount :currency from my account')]
     public function iTryToWithdrawFromMyAccount($amount, $currency)
     {
         $this->iWithdrawFromMyAccount($amount, $currency);
     }
 
-    /**
-     * @When I transfer :amount :currency to account :accountUuid
-     */
+    #[When('I transfer :amount :currency to account :accountUuid')]
     public function iTransferToAccount($amount, $currency, $accountUuid)
     {
         $fromAccount = $this->currentUser->getAttribute('current_account') ??
@@ -370,17 +356,13 @@ class LaravelFeatureContext implements Context
         $this->lastResponse = app()->handle($request);
     }
 
-    /**
-     * @When I try to transfer :amount :currency to account :accountUuid
-     */
+    #[When('I try to transfer :amount :currency to account :accountUuid')]
     public function iTryToTransferToAccount($amount, $currency, $accountUuid)
     {
         $this->iTransferToAccount($amount, $currency, $accountUuid);
     }
 
-    /**
-     * @Then the response status code should be :code
-     */
+    #[Then('the response status code should be :code')]
     public function theResponseStatusCodeShouldBe($code)
     {
         $actualCode = $this->lastResponse->getStatusCode();
@@ -392,9 +374,7 @@ class LaravelFeatureContext implements Context
         }
     }
 
-    /**
-     * @Then the response should have a :field field
-     */
+    #[Then('the response should have a :field field')]
     public function theResponseShouldHaveAField($field)
     {
         $content = json_decode($this->lastResponse->getContent(), true);
@@ -412,9 +392,7 @@ class LaravelFeatureContext implements Context
         throw new \Exception("Response does not have field: $field");
     }
 
-    /**
-     * @Then the response :field field should equal :value
-     */
+    #[Then('the response :field field should equal :value')]
     public function theResponseFieldShouldEqual($field, $value)
     {
         $content = json_decode($this->lastResponse->getContent(), true);
@@ -442,17 +420,13 @@ class LaravelFeatureContext implements Context
         throw new \Exception("Response does not have field: $field");
     }
 
-    /**
-     * @Then the deposit should be successful
-     */
+    #[Then('the deposit should be successful')]
     public function theDepositShouldBeSuccessful()
     {
         $this->theResponseStatusCodeShouldBe(200);
     }
 
-    /**
-     * @Then the withdrawal should be successful
-     */
+    #[Then('the withdrawal should be successful')]
     public function theWithdrawalShouldBeSuccessful()
     {
         $this->theResponseStatusCodeShouldBe(200);
@@ -464,9 +438,7 @@ class LaravelFeatureContext implements Context
         }
     }
 
-    /**
-     * @Then the withdrawal should fail with error :message
-     */
+    #[Then('the withdrawal should fail with error :message')]
     public function theWithdrawalShouldFailWithError($message)
     {
         $this->theResponseStatusCodeShouldBe(422);
@@ -496,17 +468,13 @@ class LaravelFeatureContext implements Context
         }
     }
 
-    /**
-     * @Then the transfer should be successful
-     */
+    #[Then('the transfer should be successful')]
     public function theTransferShouldBeSuccessful()
     {
         $this->theResponseStatusCodeShouldBe(200);
     }
 
-    /**
-     * @Then the transfer should fail with error :message
-     */
+    #[Then('the transfer should fail with error :message')]
     public function theTransferShouldFailWithError($message)
     {
         $this->theResponseStatusCodeShouldBe(422);
@@ -517,9 +485,7 @@ class LaravelFeatureContext implements Context
         }
     }
 
-    /**
-     * @Then my account balance should be :amount :currency
-     */
+    #[Then('my account balance should be :amount :currency')]
     public function myAccountBalanceShouldBe($amount, $currency)
     {
         $expectedBalance = (int) ($amount * 100);
@@ -540,9 +506,7 @@ class LaravelFeatureContext implements Context
         }
     }
 
-    /**
-     * @Then account :accountUuid should have balance :amount :currency
-     */
+    #[Then('account :accountUuid should have balance :amount :currency')]
     public function accountShouldHaveBalance($accountUuid, $amount, $currency)
     {
         $account = Account::where('uuid', $accountUuid)->firstOrFail();
@@ -557,9 +521,7 @@ class LaravelFeatureContext implements Context
         }
     }
 
-    /**
-     * @When I check my total balance
-     */
+    #[When('I check my total balance')]
     public function iCheckMyTotalBalance()
     {
         // Get the last created account (which should have all balances)
@@ -582,9 +544,7 @@ class LaravelFeatureContext implements Context
         $this->lastResponse = app()->handle($request);
     }
 
-    /**
-     * @Then I should see:
-     */
+    #[Then('I should see:')]
     public function iShouldSee(TableNode $table)
     {
         $content = json_decode($this->lastResponse->getContent(), true);
@@ -629,9 +589,7 @@ class LaravelFeatureContext implements Context
         }
     }
 
-    /**
-     * @When I submit the following bulk transfers:
-     */
+    #[When('I submit the following bulk transfers:')]
     public function iSubmitTheFollowingBulkTransfers(TableNode $table)
     {
         $fromAccount = $this->currentUser->getAttribute('current_account') ??
@@ -666,9 +624,7 @@ class LaravelFeatureContext implements Context
         $this->lastResponse = app()->handle($request);
     }
 
-    /**
-     * @Then all transfers should be successful
-     */
+    #[Then('all transfers should be successful')]
     public function allTransfersShouldBeSuccessful()
     {
         $this->theResponseStatusCodeShouldBe(200);
