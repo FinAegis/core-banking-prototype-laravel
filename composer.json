@@ -41,7 +41,7 @@
         "juststeveking/laravel-data-object-tools": "dev-main",
         "kornrunner/keccak": "^1.1",
         "kreait/laravel-firebase": "^7.0",
-        "laravel/cashier": "^15.4",
+        "laravel/cashier": "^16.0",
         "laravel/framework": "^12.0",
         "laravel/horizon": "^5.44",
         "laravel/jetstream": "^5.4",
@@ -168,7 +168,6 @@
         },
         "audit": {
             "ignore": {
-                "PKSA-sxtn-r4mb-ktxv": "The fix exists only in Cashier 16. The app does not link to Cashier's hosted payment page. Remove with the Cashier 16 upgrade.",
                 "PKSA-9dc3-9gw5-3ypy": "The fix exists only in Predis 3. Redis runs through phpredis by default, on one node without cluster or Sentinel. Remove with the Predis 3 upgrade.",
                 "PKSA-hqv4-17sz-1xjt": "The fix exists only in Predis 3. Redis runs through phpredis by default, on one node without cluster or Sentinel. Remove with the Predis 3 upgrade.",
                 "PKSA-b567-hr8h-6y87": "The fix exists only in Predis 3. Redis runs through phpredis by default, on one node without cluster or Sentinel. Remove with the Predis 3 upgrade."

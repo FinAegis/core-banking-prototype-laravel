@@ -113,6 +113,25 @@ it('inserts grace_period_started cue on subscription.updated status=past_due', f
     expect($payload['source'])->toBe('stripe');
 });
 
+it('shows the grace period once per billing period in the Stripe Basil format', function () {
+    $user = User::factory()->create(['stripe_id' => 'cus_basil001']);
+    $subscription = [
+        'id'       => 'sub_basil001',
+        'customer' => 'cus_basil001',
+        'status'   => 'past_due',
+        'items'    => ['data' => [['current_period_start' => now()->startOfMonth()->timestamp]]],
+    ];
+
+    foreach ([0, 5] as $minutes) {
+        $this->travel($minutes)->minutes();
+        $event = json_decode(stripeEvent('customer.subscription.updated', $subscription), true);
+        $event['id'] = "evt_basil_{$minutes}";
+        $this->postJson('/api/webhooks/stripe/subscriptions', $event)->assertOk();
+    }
+
+    expect(Cue::query()->where('user_id', $user->id)->where('kind', 'grace_period_started')->count())->toBe(1);
+});
+
 it('inserts subscription_canceled_external cue on user-initiated cancel', function () {
     $user = User::factory()->create(['stripe_id' => 'cus_sce001']);
 

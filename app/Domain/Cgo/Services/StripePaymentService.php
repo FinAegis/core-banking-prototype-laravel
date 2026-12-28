@@ -31,11 +31,11 @@ class StripePaymentService
                             'name'        => 'CGO Investment - ' . $investment->package,
                             'description' => 'Investment in FinAegis Continuous Growth Offering',
                             'metadata'    => [
-                                'investment_id'   => $investment->id,
+                                'investment_id'   => (string) $investment->id,
                                 'investment_uuid' => $investment->uuid,
                             ],
                         ],
-                        'unit_amount' => $investment->amount * 100, // Amount in cents
+                        'unit_amount' => $this->cents($investment),
                     ],
                     'quantity' => 1,
                 ]],
@@ -43,17 +43,17 @@ class StripePaymentService
                 'success_url' => route('cgo.payment.success', ['investment' => $investment->uuid]),
                 'cancel_url'  => route('cgo.payment.cancel', ['investment' => $investment->uuid]),
                 'metadata'    => [
-                    'investment_id'   => $investment->id,
+                    'investment_id'   => (string) $investment->id,
                     'investment_uuid' => $investment->uuid,
-                    'user_id'         => $investment->user_id,
-                    'package'         => $investment->package,
+                    'user_id'         => (string) $investment->user_id,
+                    'package'         => (string) $investment->package,
                 ],
                 'customer_email'      => $investment->user->email,
                 'client_reference_id' => $investment->uuid,
                 'payment_intent_data' => [
                     'description' => 'CGO Investment #' . $investment->uuid,
                     'metadata'    => [
-                        'investment_id'   => $investment->id,
+                        'investment_id'   => (string) $investment->id,
                         'investment_uuid' => $investment->uuid,
                     ],
                 ],
@@ -269,13 +269,13 @@ class StripePaymentService
         try {
             $intent = \Stripe\PaymentIntent::create(
                 [
-                'amount'      => $investment->amount * 100, // Amount in cents
+                'amount'      => $this->cents($investment),
                 'currency'    => strtolower(config('cashier.currency')),
                 'description' => 'CGO Investment #' . $investment->uuid,
                 'metadata'    => [
-                    'investment_id'   => $investment->id,
+                    'investment_id'   => (string) $investment->id,
                     'investment_uuid' => $investment->uuid,
-                    'user_id'         => $investment->user_id,
+                    'user_id'         => (string) $investment->user_id,
                 ],
                 'receipt_email' => $investment->user->email,
                 ]
@@ -346,5 +346,14 @@ class StripePaymentService
             );
             throw $e;
         }
+    }
+
+    /**
+     * The amount in cents as a whole number. Stripe refuses 1998.9999999999998,
+     * which is what 19.99 * 100 gives.
+     */
+    private function cents(CgoInvestment $investment): int
+    {
+        return (int) bcmul((string) $investment->amount, '100', 0);
     }
 }

@@ -109,6 +109,20 @@ it('writes an outbox row on invoice.payment_succeeded', function () {
     expect($outbox->payload['denomination'])->toBe('EUR');
 });
 
+it('finds the subscription of an invoice in the Stripe Basil format', function () {
+    User::factory()->create(['stripe_id' => 'cus_basil']);
+
+    $this->postJson('/api/webhooks/stripe/subscriptions', planBStripeEvent('evt_basil', 'invoice.payment_succeeded', [
+        'id'          => 'in_basil',
+        'customer'    => 'cus_basil',
+        'parent'      => ['type' => 'subscription_details', 'subscription_details' => ['subscription' => 'sub_basil']],
+        'amount_paid' => 499,
+        'currency'    => 'eur',
+    ]))->assertStatus(200);
+
+    expect(RevenueOutboxEvent::query()->firstOrFail()->payload['aggregateId'])->toBe('sub_basil');
+});
+
 it('is idempotent on Stripe event.id (redelivery is no-op)', function () {
     User::factory()->create(['stripe_id' => 'cus_dedup']);
 

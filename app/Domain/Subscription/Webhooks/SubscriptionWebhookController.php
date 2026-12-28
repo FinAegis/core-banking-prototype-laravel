@@ -229,8 +229,9 @@ final class SubscriptionWebhookController
         $user = $stripeCustomerId !== '' ? $this->resolveUserByStripeCustomer($stripeCustomerId) : null;
 
         $payload = [
-            'userId'       => $user?->id,
-            'aggregateId'  => (string) ($invoice['subscription'] ?? $invoice['id'] ?? ''),
+            'userId' => $user?->id,
+            // Since the Basil API version the subscription is under parent.
+            'aggregateId'  => (string) ($invoice['subscription'] ?? $invoice['parent']['subscription_details']['subscription'] ?? $invoice['id'] ?? ''),
             'amount'       => (int) ($invoice['amount_paid'] ?? 0),
             'decimals'     => 2,
             'denomination' => strtoupper((string) ($invoice['currency'] ?? 'eur')),
@@ -362,7 +363,8 @@ final class SubscriptionWebhookController
             $user = $stripeCustomerId !== '' ? $this->resolveUserByStripeCustomer($stripeCustomerId) : null;
 
             if ($user instanceof User) {
-                $periodStart = $subscription['current_period_start'] ?? null;
+                // Since the Basil API version the billing period is on the items.
+                $periodStart = $subscription['current_period_start'] ?? $subscription['items']['data'][0]['current_period_start'] ?? null;
                 $occurrenceWindow = $periodStart !== null && is_int($periodStart)
                     ? Carbon::createFromTimestamp($periodStart)->toIso8601ZuluString()
                     : now()->toIso8601ZuluString();

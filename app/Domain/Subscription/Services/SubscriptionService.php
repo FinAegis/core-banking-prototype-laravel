@@ -22,7 +22,6 @@ use App\Domain\Subscription\Projections\SubscriptionProjection;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
-use Stripe\Checkout\Session as StripeCheckoutSession;
 use Throwable;
 
 final class SubscriptionService
@@ -145,7 +144,6 @@ final class SubscriptionService
         $remoteIpHash = hash_hmac('sha256', $remoteIp, (string) config('app.key'));
 
         try {
-            /** @var StripeCheckoutSession $session */
             $session = $user->checkout(
                 items: [],
                 sessionOptions: [
@@ -166,7 +164,7 @@ final class SubscriptionService
                     'customer_creation' => $user->stripe_id !== null ? null : 'always',
                 ],
                 customerOptions: [],
-            );
+            )->asStripeCheckoutSession();
         } catch (Throwable $e) {
             Log::error('subscription.checkout.create_failed', [
                 'user_id' => $user->id,
