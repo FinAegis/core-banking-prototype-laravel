@@ -3,7 +3,9 @@
 declare(strict_types=1);
 
 use App\Domain\Account\Models\BlockchainAddress;
+use App\Domain\CrossChain\Enums\BridgeStatus;
 use App\Domain\CrossChain\Enums\CrossChainNetwork;
+use App\Domain\CrossChain\Events\CrossChainSwapCompleted;
 use App\Domain\CrossChain\Services\Adapters\DemoBridgeAdapter;
 use App\Domain\CrossChain\Services\BridgeOrchestratorService;
 use App\Domain\CrossChain\Services\BridgeTransactionTracker;
@@ -15,6 +17,7 @@ use App\Domain\DeFi\Services\SwapAggregatorService;
 use App\Domain\DeFi\Services\SwapRouterService;
 use App\Infrastructure\Web3\AbiEncoder;
 use App\Infrastructure\Web3\EthRpcClient;
+use Illuminate\Support\Facades\Event;
 
 uses(Tests\TestCase::class);
 
@@ -168,5 +171,49 @@ describe('CrossChainSwapService', function () {
 
         expect($quote->sourceChain)->toBe(CrossChainNetwork::ARBITRUM);
         expect($quote->destChain)->toBe(CrossChainNetwork::OPTIMISM);
+    });
+
+    it('says the swap failed when the money was bridged but not swapped', function () {
+        Event::fake([CrossChainSwapCompleted::class]);
+        $quote = $this->service->getQuote(CrossChainNetwork::ETHEREUM, CrossChainNetwork::POLYGON, 'USDC', 'WETH', '1000.00');
+
+        $bridge = new BridgeOrchestratorService();
+        $bridge->registerAdapter(new DemoBridgeAdapter());
+        $withoutConnectors = new SwapRouterService(new SwapAggregatorService());
+        $service = new CrossChainSwapService(
+            $bridge,
+            $withoutConnectors,
+            new CrossChainSwapSaga($bridge, $withoutConnectors, new BridgeTransactionTracker()),
+        );
+
+        $result = $service->executeSwap($quote, '0xWallet123', $this->userUuid);
+
+        expect($result['status'])->toBe('swap_failed')
+            ->and($result['swap_tx'])->toBeNull()
+            ->and($result['output_amount'])->toBe($quote->bridgeQuote->outputAmount);
+        Event::assertNotDispatched(CrossChainSwapCompleted::class);
+    });
+
+    it('swaps nothing while the money is still on its way', function () {
+        Event::fake([CrossChainSwapCompleted::class]);
+        $quote = $this->service->getQuote(CrossChainNetwork::ETHEREUM, CrossChainNetwork::POLYGON, 'USDC', 'WETH', '1000.00');
+        $onItsWay = new class () extends DemoBridgeAdapter {
+            public function getBridgeStatus(string $transactionId): array
+            {
+                return ['status' => BridgeStatus::CONFIRMING, 'source_tx_hash' => null, 'dest_tx_hash' => null, 'confirmations' => 0];
+            }
+        };
+        $bridge = new BridgeOrchestratorService();
+        $bridge->registerAdapter($onItsWay);
+        $router = Mockery::mock(SwapRouterService::class);
+        $router->shouldNotReceive('executeSwap');
+        $service = new CrossChainSwapService($bridge, $router, new CrossChainSwapSaga($bridge, $router, new BridgeTransactionTracker()));
+
+        $result = $service->executeSwap($quote, '0xWallet123', $this->userUuid);
+
+        expect($result['status'])->toBe('bridging')
+            ->and($result['swap_tx'])->toBeNull()
+            ->and($result['output_amount'])->toBeNull();
+        Event::assertNotDispatched(CrossChainSwapCompleted::class);
     });
 });

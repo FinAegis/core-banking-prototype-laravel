@@ -6,13 +6,14 @@ namespace App\Domain\DeFi\Services;
 
 use App\Domain\CrossChain\Enums\CrossChainNetwork;
 use App\Domain\DeFi\Contracts\LendingProtocolInterface;
+use App\Support\SimulatedData;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 /**
  * Flash loan orchestration via Aave V3.
  *
- * In production, executes atomic flash loan + callback operations.
+ * Simulated only: refused in production until Aave V3 is connected.
  */
 class FlashLoanService
 {
@@ -34,6 +35,9 @@ class FlashLoanService
         string $callbackContract,
         array $callbackParams = [],
     ): array {
+        // Not connected yet: Aave V3 Pool.flashLoan().
+        SimulatedData::refuseInProduction('Flash loan');
+
         $feeRate = (string) config('defi.aave.flash_loan_fee', '0.0005');
         $fee = bcmul($amount, $feeRate, 8);
 
@@ -45,7 +49,6 @@ class FlashLoanService
             'callback' => $callbackContract,
         ]);
 
-        // In production: call Aave V3 Pool.flashLoan()
         return [
             'tx_hash'         => '0x' . Str::random(64),
             'borrowed_amount' => $amount,

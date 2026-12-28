@@ -23,8 +23,8 @@ input InitiateBridgeTransferInput {
     dest_chain: String!
     token: String!
     amount: Float!
+    sender_address: String!
     recipient_address: String!
-    provider: String
 }
 
 extend type Query @module(name: "CrossChain") {

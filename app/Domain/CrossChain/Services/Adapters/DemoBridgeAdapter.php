@@ -11,6 +11,7 @@ use App\Domain\CrossChain\Enums\CrossChainNetwork;
 use App\Domain\CrossChain\ValueObjects\BridgeQuote;
 use App\Domain\CrossChain\ValueObjects\BridgeRoute;
 use App\Support\DecimalString;
+use App\Support\SimulatedData;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 
@@ -19,8 +20,7 @@ use Illuminate\Support\Str;
  */
 class DemoBridgeAdapter implements BridgeAdapterInterface
 {
-    /** @var array<string, BridgeStatus> */
-    private array $transactionStatuses = [];
+    private const string TRANSACTION_PREFIX = 'demo-bridge-';
 
     public function getProvider(): BridgeProvider
     {
@@ -49,6 +49,8 @@ class DemoBridgeAdapter implements BridgeAdapterInterface
         string $token,
         string $amount,
     ): BridgeQuote {
+        SimulatedData::refuseInProduction('Demo bridge quote');
+
         $feeData = $this->estimateFee($sourceChain, $destChain, $token, $amount);
         $outputAmount = bcsub($amount, $feeData['fee'], 8);
 
@@ -78,8 +80,9 @@ class DemoBridgeAdapter implements BridgeAdapterInterface
         string $senderAddress,
         string $recipientAddress,
     ): array {
-        $transactionId = 'demo-bridge-' . Str::uuid()->toString();
-        $this->transactionStatuses[$transactionId] = BridgeStatus::INITIATED;
+        SimulatedData::refuseInProduction('Demo bridge transfer');
+
+        $transactionId = self::TRANSACTION_PREFIX . Str::uuid()->toString();
 
         return [
             'transaction_id' => $transactionId,
@@ -90,7 +93,11 @@ class DemoBridgeAdapter implements BridgeAdapterInterface
 
     public function getBridgeStatus(string $transactionId): array
     {
-        $status = $this->transactionStatuses[$transactionId] ?? BridgeStatus::FAILED;
+        SimulatedData::refuseInProduction('Demo bridge status');
+
+        // A simulated transfer has arrived by the first time anyone asks. The next
+        // request may be served by another process, so the identifier has to be enough.
+        $status = str_starts_with($transactionId, self::TRANSACTION_PREFIX) ? BridgeStatus::COMPLETED : BridgeStatus::FAILED;
 
         return [
             'status'         => $status,

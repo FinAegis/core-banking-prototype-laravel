@@ -39,7 +39,7 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <h2 class="site-h2 mb-4">Bridge Protocols</h2>
             <p class="site-lead max-w-2xl mb-12">
-                The module has bridge adapters for Wormhole, Circle's Cross-Chain Transfer Protocol, LayerZero and Axelar. Each adapter builds the contract calls and sends them through a blockchain node. The module compares the fees of all bridges before a transfer.
+                The module has bridge adapters for Wormhole, Circle's Cross-Chain Transfer Protocol, LayerZero and Axelar. They are reference adapters. In a test environment they answer with simulated transfers. Production refuses these transfers, because no adapter has live prices yet. The module compares the fees of all bridges before a transfer.
             </p>
 
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
@@ -52,7 +52,7 @@
                     </div>
                     <h3 class="font-display text-2xl font-bold mb-3">Wormhole</h3>
                     <p class="text-slate-500 mb-4">
-                        Wormhole is a message-passing protocol. A network of guardians confirms each message. The adapter encodes the contract calls and sends them through the platform's blockchain client.
+                        Wormhole is a message-passing protocol. A network of guardians confirms each message. The adapter prepares the contract call and can pass the transfer to a relayer you set up.
                     </p>
                     <ul class="space-y-2 text-sm text-slate-500">
                         <li class="flex items-center">
@@ -170,7 +170,7 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <h2 class="site-h2 mb-4">Decentralised Finance Protocol Connectors</h2>
             <p class="site-lead max-w-2xl mb-12">
-                One API connects to several third-party decentralised finance protocols. You can swap, lend and stake through it without building a separate integration for each protocol.
+                One API covers several third-party decentralised finance protocols. The answers are simulated for now. The connectors for Uniswap and Aave already prepare the contract calls, but they are not connected to a live network. Production refuses simulated answers.
             </p>
 
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
@@ -184,7 +184,7 @@
                     <h3 class="font-display text-xl font-bold mb-2">Uniswap V3</h3>
                     <span class="inline-block bg-slate-100 text-slate-700 text-xs font-medium px-2 py-1 rounded mb-3">Exchange</span>
                     <p class="text-slate-500 text-sm">
-                        Uniswap is a decentralised exchange. The adapter gets price quotes and builds swap transactions. It can route a swap through several pools and stops when the price moves past your slippage limit.
+                        Uniswap is a decentralised exchange. The adapter prepares price quotes and swap transactions. Each swap has a limit on how far the price may move.
                     </p>
                 </div>
 
@@ -198,7 +198,7 @@
                     <h3 class="font-display text-xl font-bold mb-2">Aave V3</h3>
                     <span class="inline-block bg-slate-100 text-slate-700 text-xs font-medium px-2 py-1 rounded mb-3">Lending</span>
                     <p class="text-slate-500 text-sm">
-                        Aave is a lending protocol. The adapter can supply, borrow and repay assets. It also supports flash loans.
+                        Aave is a lending protocol. The adapter prepares transactions that supply, borrow and repay assets. Flash loans are simulated.
                     </p>
                 </div>
 
@@ -301,18 +301,19 @@ const response = await fetch('{{ config('app.url') }}/api/v1/crosschain/bridge/q
     'Content-Type': 'application/json'
   },
   body: JSON.stringify({
-    source_chain: 'ethereum',
-    destination_chain: 'polygon',
+    from_chain: 'ethereum',
+    to_chain: 'polygon',
     token: 'USDC',
     amount: '1000.00'
   })
 });
 
-const { quotes } = await response.json();
-// quotes array sorted by best fee, includes Wormhole, Circle CCTP, LayerZero and Axelar options
-console.log('Best route:', quotes[0].provider);
-console.log('Fee:', quotes[0].fee);
-console.log('ETA:', quotes[0].estimated_time);</code></pre>
+const { simulated, data } = await response.json();
+
+// One quote for each bridge that supports the route
+console.log('Simulated:', simulated);
+console.log('Fee:', data[0].fee, data[0].fee_currency);
+console.log('Seconds:', data[0].estimated_time_seconds);</code></pre>
                 </div>
             </div>
         </div>
@@ -335,20 +336,20 @@ console.log('ETA:', quotes[0].estimated_time);</code></pre>
                         <h3 class="font-display text-2xl font-bold">Multi-Chain Portfolio</h3>
                     </div>
                     <p class="text-slate-500 mb-4">
-                        The portfolio view shows assets from all supported blockchains in one place. It adds up the balances and tracks how they change over time.
+                        The portfolio service puts assets from several blockchains in one place and adds up their value. The balances are sample data for now.
                     </p>
                     <ul class="space-y-2 text-sm text-slate-500">
                         <li class="flex items-start">
                             <svg class="w-5 h-5 text-blue-600 mr-2 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
                             </svg>
-                            Balances from Ethereum, Polygon, Arbitrum, Optimism, Base, BNB Smart Chain, Solana and Tron
+                            Sample balances on Ethereum, Polygon, Arbitrum, Optimism, Base and BNB Smart Chain
                         </li>
                         <li class="flex items-start">
                             <svg class="w-5 h-5 text-blue-600 mr-2 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
                             </svg>
-                            Values in US dollars from price feeds
+                            Values in US dollars
                         </li>
                         <li class="flex items-start">
                             <svg class="w-5 h-5 text-blue-600 mr-2 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -370,7 +371,7 @@ console.log('ETA:', quotes[0].estimated_time);</code></pre>
                         <h3 class="font-display text-2xl font-bold">Cross-Chain Swaps</h3>
                     </div>
                     <p class="text-slate-500 mb-4">
-                        A cross-chain swap moves a token to another blockchain and swaps it there. The module runs the bridge step and the swap step as one saga. If a step fails, the saga undoes the steps before it.
+                        A cross-chain swap moves a token to another blockchain and swaps it there. The module runs the bridge step and the swap step as one saga. The swap starts only after the token has arrived. If the swap fails, the token stays on the new blockchain and the answer says so.
                     </p>
                     <ul class="space-y-2 text-sm text-slate-500">
                         <li class="flex items-start">
@@ -412,7 +413,7 @@ console.log('ETA:', quotes[0].estimated_time);</code></pre>
                             <svg class="w-5 h-5 text-blue-600 mr-2 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
                             </svg>
-                            Flash loans through Aave V3
+                            Simulated flash loans in the style of Aave V3
                         </li>
                         <li class="flex items-start">
                             <svg class="w-5 h-5 text-blue-600 mr-2 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">

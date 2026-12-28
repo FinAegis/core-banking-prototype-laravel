@@ -5,15 +5,13 @@ declare(strict_types=1);
 namespace App\Infrastructure\Web3;
 
 use InvalidArgumentException;
+use kornrunner\Keccak;
 
 /**
  * Utility class for encoding/decoding Solidity function calls using ABI specifications.
  *
  * Supports encoding of addresses, uint256, bytes32, and struct parameters
  * for calling Ethereum smart contracts via JSON-RPC eth_call.
- *
- * Note: Uses SHA3-256 for function selectors. In production, replace with
- * a proper keccak256 library for full Ethereum compatibility.
  */
 class AbiEncoder
 {
@@ -178,10 +176,7 @@ class AbiEncoder
      */
     public function functionSelector(string $signature): string
     {
-        // Ethereum uses keccak256 for function selectors.
-        // SHA3-256 is used here as an approximation; in production
-        // a proper keccak256 library should be used.
-        return '0x' . substr(hash('sha3-256', $signature), 0, 8);
+        return '0x' . substr(Keccak::hash($signature, 256), 0, 8);
     }
 
     /**

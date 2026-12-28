@@ -10,6 +10,7 @@ use App\Domain\CrossChain\Enums\BridgeStatus;
 use App\Domain\CrossChain\Enums\CrossChainNetwork;
 use App\Domain\CrossChain\ValueObjects\BridgeQuote;
 use App\Domain\CrossChain\ValueObjects\BridgeRoute;
+use App\Support\SimulatedData;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -55,6 +56,8 @@ class AxelarBridgeAdapter implements BridgeAdapterInterface
         string $token,
         string $amount,
     ): BridgeQuote {
+        SimulatedData::refuseInProduction('Axelar bridge quote');
+
         $feeData = $this->estimateFee($sourceChain, $destChain, $token, $amount);
         $outputAmount = bcsub($amount, $feeData['fee'], 8);
 
@@ -84,6 +87,8 @@ class AxelarBridgeAdapter implements BridgeAdapterInterface
         string $senderAddress,
         string $recipientAddress,
     ): array {
+        SimulatedData::refuseInProduction('Axelar bridge transfer');
+
         Log::info('Axelar: Initiating GMP transfer', [
             'source' => $quote->getSourceChain()->value,
             'dest'   => $quote->getDestChain()->value,
@@ -91,7 +96,6 @@ class AxelarBridgeAdapter implements BridgeAdapterInterface
             'amount' => $quote->inputAmount,
         ]);
 
-        // In production: call Axelar Gateway contract to initiate GMP transfer
         $transactionId = 'axelar-tx-' . Str::uuid()->toString();
 
         return [
@@ -103,6 +107,8 @@ class AxelarBridgeAdapter implements BridgeAdapterInterface
 
     public function getBridgeStatus(string $transactionId): array
     {
+        SimulatedData::refuseInProduction('Axelar bridge status');
+
         Log::debug('Axelar: Checking GMP status', ['transaction_id' => $transactionId]);
 
         return [

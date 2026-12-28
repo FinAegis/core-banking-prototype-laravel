@@ -443,6 +443,8 @@ describe('after the final review', function (): void {
     });
 
     it('sends one page for many tasks that need action in the same scan', function (): void {
+        // Six days without a holiday: at Christmas they hold too few working days.
+        $this->travelTo(Carbon::parse('2026-12-14 08:00:00', 'UTC'));
         [$user] = repCustomer();
         foreach (range(1, 4) as $i) {
             repFrozen($user, $i . '.00');

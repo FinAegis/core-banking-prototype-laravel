@@ -8,6 +8,7 @@ use App\Domain\CrossChain\Enums\CrossChainNetwork;
 use App\Domain\DeFi\Contracts\SwapProtocolInterface;
 use App\Domain\DeFi\Enums\DeFiProtocol;
 use App\Domain\DeFi\ValueObjects\SwapQuote;
+use App\Support\SimulatedData;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -15,7 +16,8 @@ use Illuminate\Support\Str;
 /**
  * Curve Finance connector: stablecoin-optimized swaps.
  *
- * In production, integrates with Curve Registry and pool contracts.
+ * Simulated only: Curve Registry and pool contracts are not connected yet, so
+ * every call is refused in production.
  */
 class CurveConnector implements SwapProtocolInterface
 {
@@ -35,6 +37,8 @@ class CurveConnector implements SwapProtocolInterface
         string $amount,
         float $slippageTolerance = 0.5,
     ): SwapQuote {
+        SimulatedData::refuseInProduction('Curve quote');
+
         // Curve excels at stablecoin swaps with very low fees
         $isStableSwap = $this->isStablecoinPair($fromToken, $toToken);
         $feeRate = $isStableSwap ? '0.0004' : '0.004'; // 0.04% vs 0.4%
@@ -59,6 +63,8 @@ class CurveConnector implements SwapProtocolInterface
 
     public function executeSwap(SwapQuote $quote, string $walletAddress): array
     {
+        SimulatedData::refuseInProduction('Curve swap');
+
         Log::info('Curve: Executing swap', [
             'chain' => $quote->chain->value,
             'pair'  => "{$quote->inputToken}/{$quote->outputToken}",

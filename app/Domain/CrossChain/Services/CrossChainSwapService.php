@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\CrossChain\Services;
 
+use App\Domain\CrossChain\Enums\BridgeStatus;
 use App\Domain\CrossChain\Enums\CrossChainNetwork;
 use App\Domain\CrossChain\Events\CrossChainSwapCompleted;
 use App\Domain\CrossChain\Events\CrossChainSwapInitiated;
@@ -93,7 +94,13 @@ class CrossChainSwapService
     /**
      * Execute a cross-chain swap using a previously obtained quote.
      *
-     * @return array{bridge_tx: string, swap_tx: ?string, output_amount: string, status: string}
+     * With status "bridging" the money is still on its way, so nothing was swapped
+     * yet and there is no output amount.
+     *
+     * With status "swap_failed" the money was bridged but not swapped: the output
+     * amount is in the input token on the destination chain.
+     *
+     * @return array{bridge_tx: string, swap_tx: ?string, output_amount: ?string, status: string}
      *
      * @throws BridgeTransactionFailedException
      */
@@ -122,6 +129,15 @@ class CrossChainSwapService
         // Step 1: Bridge
         $bridgeResult = $this->saga->executeBridge($quote, $walletAddress, $userUuid);
 
+        if (! $this->saga->hasArrived($quote, $bridgeResult)) {
+            return [
+                'bridge_tx'     => $bridgeResult['transaction_id'],
+                'swap_tx'       => null,
+                'output_amount' => null,
+                'status'        => BridgeStatus::BRIDGING->value,
+            ];
+        }
+
         // Step 2: Swap on destination (if needed)
         $swapTxHash = null;
         $outputAmount = $quote->bridgeQuote->outputAmount;
@@ -130,6 +146,20 @@ class CrossChainSwapService
             $swapResult = $this->saga->executeSwapAfterBridge($quote, $walletAddress, $bridgeResult);
             $swapTxHash = $swapResult['tx_hash'];
             $outputAmount = $swapResult['output_amount'];
+
+            if ($swapResult['swap_failed'] ?? false) {
+                Log::warning('Cross-chain swap: bridged but not swapped', [
+                    'quote_id'  => $quote->quoteId,
+                    'bridge_tx' => $bridgeResult['transaction_id'],
+                ]);
+
+                return [
+                    'bridge_tx'     => $bridgeResult['transaction_id'],
+                    'swap_tx'       => null,
+                    'output_amount' => $outputAmount,
+                    'status'        => 'swap_failed',
+                ];
+            }
         }
 
         CrossChainSwapCompleted::dispatch(

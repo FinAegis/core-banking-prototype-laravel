@@ -26,7 +26,7 @@ interface LendingProtocolInterface
     /**
      * Borrow an asset against collateral.
      *
-     * @return array{tx_hash: string, borrowed_amount: string, health_factor: string}
+     * @return array{tx_hash: string, borrowed_amount: string, health_factor: ?string}
      */
     public function borrow(
         CrossChainNetwork $chain,
@@ -38,7 +38,7 @@ interface LendingProtocolInterface
     /**
      * Repay a borrowed asset.
      *
-     * @return array{tx_hash: string, repaid_amount: string, remaining_debt: string}
+     * @return array{tx_hash: string, repaid_amount: string, remaining_debt: ?string}
      */
     public function repay(
         CrossChainNetwork $chain,

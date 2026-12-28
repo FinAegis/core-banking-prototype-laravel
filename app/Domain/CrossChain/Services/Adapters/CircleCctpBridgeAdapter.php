@@ -12,7 +12,9 @@ use App\Domain\CrossChain\ValueObjects\BridgeQuote;
 use App\Domain\CrossChain\ValueObjects\BridgeRoute;
 use App\Infrastructure\Web3\AbiEncoder;
 use App\Infrastructure\Web3\EthRpcClient;
+use App\Support\SimulatedData;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -29,6 +31,8 @@ use RuntimeException;
  */
 class CircleCctpBridgeAdapter implements BridgeAdapterInterface
 {
+    use StartsTransferAtRelayer;
+
     private const SUPPORTED_CHAINS = [
         'ethereum', 'polygon', 'arbitrum', 'base',
     ];
@@ -74,6 +78,8 @@ class CircleCctpBridgeAdapter implements BridgeAdapterInterface
         string $token,
         string $amount,
     ): BridgeQuote {
+        SimulatedData::refuseInProduction('Circle bridge quote');
+
         $feeData = $this->estimateFee($sourceChain, $destChain, $token, $amount);
         /** @var numeric-string $numericAmount */
         $numericAmount = $amount;
@@ -127,7 +133,8 @@ class CircleCctpBridgeAdapter implements BridgeAdapterInterface
             );
         }
 
-        // Demo mode fallback
+        SimulatedData::refuseInProduction('Circle CCTP bridge transfer');
+
         $transactionId = 'cctp-tx-' . Str::uuid()->toString();
 
         return [
@@ -147,7 +154,8 @@ class CircleCctpBridgeAdapter implements BridgeAdapterInterface
             return $this->getAttestationStatus((string) $attestationApi, $transactionId);
         }
 
-        // Demo mode fallback
+        SimulatedData::refuseInProduction('Circle CCTP bridge status');
+
         return [
             'status'         => BridgeStatus::COMPLETED,
             'source_tx_hash' => '0x' . hash('sha256', $transactionId . 'source'),
@@ -209,11 +217,11 @@ class CircleCctpBridgeAdapter implements BridgeAdapterInterface
     }
 
     /**
-     * Initiate CCTP bridge via TokenMessenger.depositForBurn() on-chain (production).
+     * Initiate a CCTP transfer in production.
      *
-     * Encodes a depositForBurn(uint256 amount, uint32 destinationDomain, bytes32 mintRecipient, address burnToken)
-     * call and submits it to the TokenMessenger contract via EthRpcClient.
-     * Falls back to Circle REST API if on-chain call fails.
+     * eth_call only simulates TokenMessenger.depositForBurn(); it never sends
+     * it. So the call is a dry run for the log, and the transfer starts only
+     * when the configured service accepts it.
      *
      * @return array{transaction_id: string, status: BridgeStatus, source_tx_hash: ?string}
      */
@@ -252,42 +260,28 @@ class CircleCctpBridgeAdapter implements BridgeAdapterInterface
                 $quote->getSourceChain()->value,
             );
 
-            Log::info('Circle CCTP: Production depositForBurn submitted', [
+            Log::info('Circle CCTP: Dry run of depositForBurn passed', [
                 'source' => $quote->getSourceChain()->value,
                 'dest'   => $quote->getDestChain()->value,
                 'result' => substr($result, 0, 66),
             ]);
-
-            // Decode nonce from return value (depositForBurn returns uint64 nonce)
-            $decoded = $this->encoder->decodeResponse($result, ['uint256']);
-            $nonce = $decoded[0] ?? '0';
-
-            // Compute message hash for attestation tracking
-            $messageHash = '0x' . hash('sha256', $nonce . $quote->getSourceChain()->value . $quote->getDestChain()->value);
-
-            return [
-                'transaction_id' => $messageHash,
-                'status'         => BridgeStatus::INITIATED,
-                'source_tx_hash' => $result,
-            ];
         } catch (RuntimeException $e) {
-            Log::warning('Circle CCTP: On-chain depositForBurn failed, falling back to REST API', [
+            Log::warning('Circle CCTP: Dry run of depositForBurn failed', [
                 'error' => $e->getMessage(),
             ]);
-
-            // Fallback to Circle REST API
-            return $this->initiateBridgeViaRestApi(
-                $attestationApi,
-                $quote,
-                $senderAddress,
-                $recipientAddress,
-                $destDomain,
-            );
         }
+
+        return $this->initiateBridgeViaRestApi(
+            $attestationApi,
+            $quote,
+            $senderAddress,
+            $recipientAddress,
+            $destDomain,
+        );
     }
 
     /**
-     * Fallback: initiate bridge via Circle REST API.
+     * Start the transfer through the configured service.
      *
      * @return array{transaction_id: string, status: BridgeStatus, source_tx_hash: ?string}
      */
@@ -300,52 +294,41 @@ class CircleCctpBridgeAdapter implements BridgeAdapterInterface
     ): array {
         $sourceDomain = self::DOMAIN_IDS[$quote->getSourceChain()->value] ?? 0;
 
-        $response = Http::timeout(30)
-            ->withHeaders(['Content-Type' => 'application/json'])
-            ->post($attestationApi . '/v1/burns', [
+        return $this->startAtRelayer(
+            'Circle transfer service',
+            $attestationApi . '/v1/burns',
+            [
                 'source_domain'      => $sourceDomain,
                 'destination_domain' => $destDomain,
                 'amount'             => $quote->inputAmount,
                 'burn_token'         => $quote->route->token,
                 'sender'             => $senderAddress,
                 'recipient'          => $recipientAddress,
-            ]);
-
-        if (! $response->successful()) {
-            Log::error('Circle CCTP: Burn initiation failed', [
-                'status' => $response->status(),
-                'body'   => $response->json(),
-            ]);
-
-            return [
-                'transaction_id' => 'cctp-failed-' . Str::uuid()->toString(),
-                'status'         => BridgeStatus::FAILED,
-                'source_tx_hash' => null,
-            ];
-        }
-
-        $data = $response->json();
-
-        return [
-            'transaction_id' => (string) ($data['message_hash'] ?? $data['id'] ?? Str::uuid()->toString()),
-            'status'         => BridgeStatus::INITIATED,
-            'source_tx_hash' => (string) ($data['source_tx_hash'] ?? null),
-        ];
+            ],
+            ['message_hash', 'id'],
+            'source_tx_hash',
+        );
     }
 
     /**
      * Query Circle Attestation Service for message attestation status (production).
      *
-     * When attestation is ready, encodes MessageTransmitter.receiveMessage(bytes message, bytes attestation)
-     * on the destination chain to complete the CCTP transfer.
-     *
      * @return array{status: BridgeStatus, source_tx_hash: ?string, dest_tx_hash: ?string, confirmations: int}
      */
     private function getAttestationStatus(string $attestationApi, string $messageHash): array
     {
-        // Step 1: GET attestation from Circle API
-        $response = Http::timeout(15)
-            ->get($attestationApi . '/v1/attestations/' . $messageHash);
+        try {
+            $response = Http::timeout(15)->get($attestationApi . '/v1/attestations/' . $messageHash);
+        } catch (HttpClientException) {
+            Log::warning('Circle CCTP: No answer to a status check');
+
+            return [
+                'status'         => BridgeStatus::CONFIRMING,
+                'source_tx_hash' => null,
+                'dest_tx_hash'   => null,
+                'confirmations'  => 0,
+            ];
+        }
 
         if (! $response->successful()) {
             return [
@@ -360,29 +343,15 @@ class CircleCctpBridgeAdapter implements BridgeAdapterInterface
         $attestationStatus = (string) ($data['status'] ?? 'pending');
         $confirmations = (int) ($data['confirmations'] ?? 0);
 
-        // Step 2: When attestation is complete, submit receiveMessage on destination
+        // Attested is not yet arrived: the transfer is complete once the mint on the
+        // destination chain has a transaction hash.
         if ($attestationStatus === 'complete') {
-            $attestation = (string) ($data['attestation'] ?? '');
-            $message = (string) ($data['message'] ?? '');
-            $destChain = (string) ($data['destination_chain'] ?? '');
-
-            if ($attestation !== '' && $message !== '' && $destChain !== '') {
-                $destTxHash = $this->submitReceiveMessage($destChain, $message, $attestation);
-
-                if ($destTxHash !== null) {
-                    return [
-                        'status'         => BridgeStatus::COMPLETED,
-                        'source_tx_hash' => (string) ($data['source_tx_hash'] ?? null),
-                        'dest_tx_hash'   => $destTxHash,
-                        'confirmations'  => $confirmations,
-                    ];
-                }
-            }
+            $destTxHash = (string) ($data['destination_tx_hash'] ?? '');
 
             return [
-                'status'         => BridgeStatus::COMPLETED,
+                'status'         => $destTxHash !== '' ? BridgeStatus::COMPLETED : BridgeStatus::CONFIRMING,
                 'source_tx_hash' => (string) ($data['source_tx_hash'] ?? null),
-                'dest_tx_hash'   => (string) ($data['destination_tx_hash'] ?? null),
+                'dest_tx_hash'   => $destTxHash !== '' ? $destTxHash : null,
                 'confirmations'  => $confirmations,
             ];
         }
@@ -398,52 +367,6 @@ class CircleCctpBridgeAdapter implements BridgeAdapterInterface
             'dest_tx_hash'   => null,
             'confirmations'  => $confirmations,
         ];
-    }
-
-    /**
-     * Submit MessageTransmitter.receiveMessage() on the destination chain.
-     *
-     * Encodes receiveMessage(bytes message, bytes attestation) and submits
-     * via EthRpcClient to finalize the CCTP transfer on the destination.
-     */
-    private function submitReceiveMessage(string $destChain, string $message, string $attestation): ?string
-    {
-        try {
-            // For dynamic bytes, we encode offset + length + data
-            // receiveMessage(bytes,bytes) — two dynamic parameters
-            $msgBytes = $this->encoder->encodeBytes32($message);
-            $attBytes = $this->encoder->encodeBytes32($attestation);
-
-            $callData = $this->encoder->encodeFunctionCall(
-                'receiveMessage(bytes,bytes)',
-                [$msgBytes, $attBytes],
-            );
-
-            $messageTransmitterAddress = (string) config(
-                'crosschain.cctp.message_transmitter_address',
-                '0x0a992d191DEeC32aFe36203Ad87D7d289a738F81',
-            );
-
-            $result = $this->rpcClient->ethCall(
-                $messageTransmitterAddress,
-                $callData,
-                $destChain,
-            );
-
-            Log::info('Circle CCTP: receiveMessage submitted on destination', [
-                'dest_chain' => $destChain,
-                'result'     => substr($result, 0, 66),
-            ]);
-
-            return $result;
-        } catch (RuntimeException $e) {
-            Log::warning('Circle CCTP: receiveMessage submission failed', [
-                'error'      => $e->getMessage(),
-                'dest_chain' => $destChain,
-            ]);
-
-            return null;
-        }
     }
 
     /**

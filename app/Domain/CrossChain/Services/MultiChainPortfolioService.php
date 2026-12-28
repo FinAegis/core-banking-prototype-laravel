@@ -7,6 +7,7 @@ namespace App\Domain\CrossChain\Services;
 use App\Domain\CrossChain\Enums\CrossChainNetwork;
 use App\Domain\CrossChain\ValueObjects\MultiChainBalance;
 use App\Domain\DeFi\Services\DeFiPortfolioService;
+use App\Support\SimulatedData;
 
 /**
  * Aggregated portfolio view across all chains: balances, DeFi positions, bridge history.
@@ -79,6 +80,8 @@ class MultiChainPortfolioService
      */
     public function getBalancesAcrossChains(string $walletAddress): array
     {
+        SimulatedData::refuseInProduction('Multi-chain balances');
+
         $balances = [];
 
         foreach ($this->supportedChains as $chain) {

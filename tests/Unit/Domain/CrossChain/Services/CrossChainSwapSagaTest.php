@@ -77,7 +77,7 @@ describe('CrossChainSwapSaga', function () {
         $swapResult = $this->saga->executeSwapAfterBridge($quote, '0xSagaWallet', $bridgeResult);
 
         expect($swapResult)->toHaveKeys(['tx_hash', 'output_amount']);
-        expect($swapResult['tx_hash'])->not->toStartWith('failed_swap_');
+        expect($swapResult['tx_hash'])->toStartWith('0x');
     });
 
     it('returns compensation on swap failure with graceful degradation', function () {
@@ -103,9 +103,9 @@ describe('CrossChainSwapSaga', function () {
         $result = $failingSaga->executeSwapAfterBridge($quote, '0xSagaWallet', $bridgeResult);
 
         // Should return bridged amount as output (compensation)
-        expect($result['tx_hash'])->toStartWith('failed_swap_');
+        expect($result['tx_hash'])->toBeNull();
         expect($result['output_amount'])->toBe($quote->bridgeQuote->outputAmount);
-        expect($result['swap_failed'])->toBeTrue();
+        expect($result)->toMatchArray(['swap_failed' => true]);
     });
 
     it('checks swap status for tracked transactions', function () {

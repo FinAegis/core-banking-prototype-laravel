@@ -12,6 +12,7 @@ use App\Domain\DeFi\Services\DeFiPortfolioService;
 use App\Domain\DeFi\Services\DeFiPositionTrackerService;
 use App\Domain\DeFi\Services\SwapRouterService;
 use App\Http\Controllers\Controller;
+use App\Support\SimulatedData;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -101,6 +102,7 @@ class DeFiController extends Controller
         description: 'Swap quote returned',
         content: new OA\JsonContent(properties: [
         new OA\Property(property: 'success', type: 'boolean', example: true),
+        new OA\Property(property: 'simulated', type: 'boolean', example: true, description: 'True when the answer is made up. Production never serves made-up answers, so it is false there.'),
         new OA\Property(property: 'data', type: 'object', properties: [
         new OA\Property(property: 'protocol', type: 'string', example: 'uniswap_v3'),
         new OA\Property(property: 'chain', type: 'string', example: 'ethereum'),
@@ -156,8 +158,9 @@ class DeFiController extends Controller
             );
 
             return response()->json([
-                'success' => true,
-                'data'    => $quote->toArray(),
+                'success'   => true,
+                'simulated' => SimulatedData::isServed(),
+                'data'      => $quote->toArray(),
             ]);
         } catch (Throwable $e) {
             Log::error('DeFi swap quote failed', ['error' => $e->getMessage()]);
@@ -199,6 +202,7 @@ class DeFiController extends Controller
         description: 'Swap executed successfully',
         content: new OA\JsonContent(properties: [
         new OA\Property(property: 'success', type: 'boolean', example: true),
+        new OA\Property(property: 'simulated', type: 'boolean', example: true, description: 'True when the answer is made up. Production never serves made-up answers, so it is false there.'),
         new OA\Property(property: 'data', type: 'object', properties: [
         new OA\Property(property: 'tx_hash', type: 'string', example: '0xabc123...'),
         new OA\Property(property: 'protocol', type: 'string', example: 'uniswap_v3'),
@@ -256,8 +260,9 @@ class DeFiController extends Controller
             $result = $this->swapRouter->executeSwap($quote, $validated['wallet_address']);
 
             return response()->json([
-                'success' => true,
-                'data'    => $result,
+                'success'   => true,
+                'simulated' => SimulatedData::isServed(),
+                'data'      => $result,
             ]);
         } catch (Throwable $e) {
             Log::error('DeFi swap execution failed', ['error' => $e->getMessage()]);
@@ -294,6 +299,7 @@ class DeFiController extends Controller
         description: 'Lending markets returned',
         content: new OA\JsonContent(properties: [
         new OA\Property(property: 'success', type: 'boolean', example: true),
+        new OA\Property(property: 'simulated', type: 'boolean', example: true, description: 'True when the answer is made up. Production never serves made-up answers, so it is false there.'),
         new OA\Property(property: 'data', type: 'array', items: new OA\Items(type: 'object', properties: [
         new OA\Property(property: 'asset', type: 'string', example: 'USDC'),
         new OA\Property(property: 'supply_apy', type: 'number', format: 'float', example: 3.45),
@@ -350,8 +356,9 @@ class DeFiController extends Controller
             $markets = $this->lendingProtocol->getMarkets($network);
 
             return response()->json([
-                'success' => true,
-                'data'    => $markets,
+                'success'   => true,
+                'simulated' => SimulatedData::isServed(),
+                'data'      => $markets,
             ]);
         } catch (Throwable $e) {
             return response()->json([
@@ -514,6 +521,7 @@ class DeFiController extends Controller
         description: 'Staking info returned',
         content: new OA\JsonContent(properties: [
         new OA\Property(property: 'success', type: 'boolean', example: true),
+        new OA\Property(property: 'simulated', type: 'boolean', example: true, description: 'True when the answer is made up. Production never serves made-up answers, so it is false there.'),
         new OA\Property(property: 'data', type: 'object', properties: [
         new OA\Property(property: 'protocol', type: 'string', example: 'lido'),
         new OA\Property(property: 'staking_apy', type: 'number', format: 'float', example: 4.85),
@@ -557,8 +565,9 @@ class DeFiController extends Controller
             ];
 
             return response()->json([
-                'success' => true,
-                'data'    => $data,
+                'success'   => true,
+                'simulated' => SimulatedData::isServed(),
+                'data'      => $data,
             ]);
         } catch (Throwable $e) {
             return response()->json([
